@@ -291,10 +291,9 @@ async function studentSession(request, env) {
   await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
   const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
-  const approvalFilter = "AND COALESCE(s.approval_status, 'approved') = 'approved'";
 
   const row = await env.DB.prepare(
-    `SELECT ss.id, ss.student_id, s.name, s.phone
+    `SELECT ss.id, ss.student_id, s.name, s.phone, s.approval_status
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
      JOIN student_devices d
@@ -303,13 +302,12 @@ async function studentSession(request, env) {
       AND d.status = 'approved'
      WHERE ss.token_hash = ?
        AND ss.expires_at > datetime('now')
-       ${activeFilter}
-       ${approvalFilter}`
+       ${activeFilter}`
   )
     .bind(tokenHash)
     .first();
 
-  if (!row) return null;
+  if (!row || row.approval_status !== 'approved') return null;
   // Sliding session: an active student session stays valid for seven days after each authenticated request.
   await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
     .bind(`+${SESSION_DAYS} days`, row.id).run();
