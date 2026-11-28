@@ -1206,6 +1206,17 @@ test("teacher roster only exposes approved active students enrolled in the teach
 });
 
 
+test("admin page keeps ad button handlers alive when optional order filter is absent", () => {
+  const admin = read("admin.html");
+  assert.ok(admin.includes("$('#orderFilter')?.addEventListener('change',loadOrders);"));
+  const filterBinding = admin.indexOf("$('#orderFilter')?.addEventListener('change',loadOrders);");
+  const saveAdBinding = admin.indexOf("$('#saveAdBtn').onclick=");
+  const resetAdBinding = admin.indexOf("$('#resetAdBtn').onclick=");
+  assert.notEqual(filterBinding, -1, "Optional order filter binding must be null-safe");
+  assert.ok(saveAdBinding > filterBinding, "Ad save handler must remain after the optional filter binding");
+  assert.ok(resetAdBinding > filterBinding, "Ad new/reset handler must remain after the optional filter binding");
+});
+
 test("shared theme enforces a unified full-width mobile app layout without desktop sidebar squeeze", () => {
   const css = read("assets/zm-future-theme.css");
   for (const rule of [
