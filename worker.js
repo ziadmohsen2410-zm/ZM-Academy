@@ -277,7 +277,7 @@ async function requireAdmin(request, env) {
 }
 
 async function hasDatabaseColumn(env, table, column) {
-  const allowed = new Set(["admin_users", "students"]);
+  const allowed = new Set(["admin_users", "students", "parents"]);
   if (!allowed.has(table) || !/^[a-z_]+$/.test(column)) return false;
   const result = await env.DB.prepare(`PRAGMA table_info("${table}")`).all();
   return (result.results || []).some((item) => item.name === column);
@@ -3929,9 +3929,10 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensurePlatformSchema(env);
     const token = bearer(request);
     if (!token) return null;
-    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+    const hasApprovalColumn = await hasDatabaseColumn(env, "parents", "approval_status");
+    const approvalField = hasApprovalColumn ? "p.approval_status" : "'approved' AS approval_status";
     const tokenHash = await sha256(token);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, p.approval_status FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
