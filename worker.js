@@ -3930,14 +3930,15 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensurePlatformSchema(env);
     const token = bearer(request);
     if (!token) return null;
+    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const tokenHash = await sha256(token);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, p.approval_status FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
       return null;
     }
-    if (Number(row.is_active) === 0) return null;
+    if (Number(row.is_active) === 0 || row.approval_status !== "approved") return null;
     // Sliding session: extend an active parent session after successful authentication.
     await env.DB.prepare("UPDATE parent_sessions SET expires_at=datetime('now', ?) WHERE id=?")
       .bind(`+${SESSION_DAYS} days`, row.session_id).run();
