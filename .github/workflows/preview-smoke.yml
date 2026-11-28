@@ -115,6 +115,12 @@ jobs:
             -o /tmp/zm-student-register.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-register.json')); assert sys.argv[1] == '201' and d.get('success') is True, d" "$REG_STATUS"
           STUDENT_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-register.json'))['student_id'])")"
+          # Verify that a newly registered student cannot log in before owner approval.
+          PENDING_STUDENT_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"preview-device-token-00000000000000000000000000000000\",\"deviceName\":\"Preview CI Device\"}" \
+            -o /tmp/zm-student-pending-approval.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-pending-approval.json')); assert sys.argv[1]=='403' and d.get('code')=='ACCOUNT_APPROVAL_REQUIRED', d" "$PENDING_STUDENT_STATUS"
           # Approve the newly registered student before exercising the device-approval flow.
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/students/$STUDENT_ID/approval" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -335,6 +341,12 @@ jobs:
             -H "Content-Type: application/json" \
             --data "{\"name\":\"Preview smoke parent\",\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\",\"phone\":\"01000000003\",\"email\":\"preview-parent@example.invalid\"}" \
             -o /tmp/zm-parent-register.json
+          # Verify that a newly registered parent cannot log in before owner approval.
+          PENDING_PARENT_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/parent/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\"}" \
+            -o /tmp/zm-parent-pending-approval.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-pending-approval.json')); assert sys.argv[1]=='403' and d.get('code')=='ACCOUNT_APPROVAL_REQUIRED', d" "$PENDING_PARENT_STATUS"
           # Approve the new parent application before login and child-link tests.
           curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/parent-applications?status=pending" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-parent-applications.json
