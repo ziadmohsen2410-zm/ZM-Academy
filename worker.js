@@ -848,7 +848,8 @@ async function route(request, env) {
       const binary = atob(String(item.content).replace(/\s/g, ""));
       const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
       const ext = fileKey.toLowerCase().split(".").pop();
-      const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";\n      if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
+      const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
+      if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
       return new Response(bytes, { status: 200, headers: {
         ...corsHeaders(request, env), "Content-Type": type,
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
