@@ -1551,11 +1551,12 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // قائمة الطلاب بالتفاصيل الصحيحة
     if (method === "GET" && path === "/api/admin/students") {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
       const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
       const activeField = hasActiveColumn ? ", COALESCE(is_active, 1) AS is_active" : "";
       const rows = await env.DB.prepare(`
         SELECT id, name, phone, parent_phone,
-               grade, school, governorate, created_at ${activeField}
+               grade, school, governorate, created_at, COALESCE(approval_status, 'approved') AS approval_status ${activeField}
         FROM students
         ORDER BY id DESC
         LIMIT 500
@@ -4726,7 +4727,8 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path==='/api/admin/platform/parents') {
       if (!hasPerm(admin.role,'parents')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') {
-        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
+        await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.approval_status,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
         return reply(request, env, {success:true, parents: rows.results||[]});
       }
     }
