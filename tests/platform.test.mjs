@@ -1143,3 +1143,16 @@ test("API responses include baseline browser security headers without widening C
   assert.ok(helper.includes('allowed.includes(origin)'), "CORS must continue checking the configured origin allowlist");
   assert.ok(!helper.includes('access-control-allow-origin": "*"'), "Do not hardcode wildcard CORS");
 });
+
+test("teacher roster only exposes approved active students enrolled in the teacher's assigned subject", () => {
+  const worker = read("worker.js");
+  const rosterStart = worker.indexOf("if(method==='GET'&&path.endsWith('/roster'))");
+  const rosterEnd = worker.indexOf("\n        }", rosterStart);
+  const route = worker.slice(rosterStart, rosterEnd);
+  assert.ok(route.includes("teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?"));
+  assert.ok(route.includes("JOIN student_subjects ss ON ss.student_id=s.id"));
+  assert.ok(route.includes("JOIN subjects sub ON sub.id=ss.subject_id"));
+  assert.ok(route.includes("LOWER(TRIM(sub.name))=LOWER(TRIM(?))"));
+  assert.ok(route.includes("COALESCE(s.is_active,1)=1"));
+  assert.ok(route.includes("COALESCE(s.approval_status,'approved')='approved'"));
+});
