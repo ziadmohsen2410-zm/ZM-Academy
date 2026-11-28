@@ -2593,6 +2593,7 @@ if (method === "POST" && rejectPasswordMatch) {
     let studentId = null;
 
     try {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
       const studentResult = await env.DB.prepare(
         `INSERT INTO students
          (name, phone, parent_phone, grade, school, governorate, approval_status)
