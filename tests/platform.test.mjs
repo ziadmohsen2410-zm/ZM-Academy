@@ -41,6 +41,19 @@ test("Security Center is permission-gated and exposes aggregate signals without 
   assert.ok(admin.includes("security:'audit'"));
 });
 
+test("paid ads routes may safely add legacy advertiser and pricing columns", () => {
+  const worker = read("worker.js");
+  const helperStart = worker.indexOf("async function ensureColumn");
+  const helperEnd = worker.indexOf("\n  }", helperStart);
+  const helper = worker.slice(helperStart, helperEnd);
+  assert.ok(helper.includes("'ads'"), "Ads must be an approved target for the guarded column migration");
+  const routeStart = worker.indexOf("if (path==='/api/admin/platform/ads')");
+  const routeEnd = worker.indexOf("// Notifications", routeStart);
+  const route = worker.slice(routeStart, routeEnd);
+  assert.ok(route.includes("ensureColumn(env,'ads','advertiser_name'"));
+  assert.ok(route.includes("ensureColumn(env,'ads','price_egp'"));
+});
+
 test("worker exposes the platform routes used by the admin and student areas", () => {
   const worker = read("worker.js");
   for (const route of [
