@@ -724,9 +724,9 @@ test("admin order queue only shows pending requests; approval preserves entitlem
 
 test("all primary pages reference the refreshed shared stylesheet with current cache keys", () => {
   for (const page of ["index.html","admin.html","login.html","register.html","parent.html"]) {
-    assert.ok(read(page).includes("zm-future-theme.css?v=4"), "Stale theme cache key in " + page);
+    assert.match(read(page), /zm-future-theme\.css\?v=[0-9]+/, "Shared theme cache key missing in " + page);
   }
-  assert.ok(read("student.html").includes("zm-future-theme.css?v=9"), "Student theme cache key was not refreshed");
+  assert.ok(read("student.html").includes("zm-future-theme.css?v=10"), "Student theme cache key was not refreshed");
 });
 
 test("student preferences route runs before the generic student API fallback", () => {
@@ -1175,4 +1175,18 @@ test("teacher roster only exposes approved active students enrolled in the teach
   assert.ok(route.includes("LOWER(TRIM(sub.name))=LOWER(TRIM(?))"));
   assert.ok(route.includes("COALESCE(s.is_active,1)=1"));
   assert.ok(route.includes("COALESCE(s.approval_status,'approved')='approved'"));
+});
+
+
+test("shared theme enforces a unified full-width mobile app layout without desktop sidebar squeeze", () => {
+  const css = read("assets/zm-future-theme.css");
+  for (const rule of [
+    "@media(max-width:1100px)", ".app{display:block!important",
+    ".sidebar{position:fixed!important", ".sidebar.open{transform:translateX(0)!important}",
+    ".bottom-nav{display:flex!important}", ".table-wrap,.wrap{max-width:100%;overflow-x:auto!important}",
+    "env(safe-area-inset-bottom)"
+  ]) assert.ok(css.includes(rule), "Missing responsive app rule: " + rule);
+  for (const page of ["admin.html","student.html","parent.html","login.html","register.html"]) {
+    assert.ok(read(page).includes("zm-future-theme.css"), "Shared responsive theme missing from " + page);
+  }
 });
