@@ -4603,6 +4603,30 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
+    // Security Center: expose aggregate operational signals only to admins with audit access.
+    if (method==='GET' && path==='/api/admin/platform/security/overview') {
+      if (!hasPerm(admin.role,'audit') && !hasPerm(admin.role,'audit.view')) {
+        return reply(request, env, {success:false,error:'Forbidden'},403);
+      }
+      const count = async (sql) => {
+        try {
+          const row = await env.DB.prepare(sql).first();
+          return Math.max(0, Number(row?.c || 0));
+        } catch { return 0; }
+      };
+      const [adminSessions, studentSessions, parentSessions, limitedBuckets, recent] = await Promise.all([
+        count(`SELECT COUNT(*) AS c FROM admin_sessions WHERE expires_at > datetime('now')`),
+        count(`SELECT COUNT(*) AS c FROM student_sessions WHERE expires_at > datetime('now')`),
+        count(`SELECT COUNT(*) AS c FROM parent_sessions WHERE expires_at > datetime('now')`),
+        count(`SELECT COUNT(*) AS c FROM api_rate_limits WHERE attempts > 3 AND window_start >= unixepoch()-3600`),
+        env.DB.prepare(`SELECT actor_type,actor_label,action,entity_type,entity_id,created_at FROM audit_logs ORDER BY id DESC LIMIT 20`).all()
+      ]);
+      return reply(request, env, {success:true, generated_at:nowIso(), stats:{
+        admin_sessions:adminSessions, student_sessions:studentSessions,
+        parent_sessions:parentSessions, rate_limited_buckets:limitedBuckets
+      }, recent_activity:recent.results||[]});
+    }
+
     // Dashboard stats
     if (method==='GET' && path==='/api/admin/platform/dashboard') {
       if (!hasPerm(admin.role,'dashboard')) return reply(request, env, {success:false,error:'Forbidden'},403);

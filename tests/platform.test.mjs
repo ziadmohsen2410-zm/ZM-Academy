@@ -21,6 +21,26 @@ test("admin dashboard sections exist for core platform tools", () => {
   ]) assert.ok(admin.includes('id="' + id + '"'), "Missing admin section " + id);
 });
 
+
+test("Security Center is permission-gated and exposes aggregate signals without session tokens or raw IPs", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  const start = worker.indexOf("path==='/api/admin/platform/security/overview'");
+  const end = worker.indexOf("// Dashboard stats", start);
+  assert.notEqual(start, -1, "Security Center API route must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("hasPerm(admin.role,'audit')"));
+  assert.ok(route.includes("admin_sessions"));
+  assert.ok(route.includes("student_sessions"));
+  assert.ok(route.includes("parent_sessions"));
+  assert.ok(route.includes("api_rate_limits"));
+  assert.ok(route.includes("recent_activity"));
+  assert.doesNotMatch(route, /SELECT\\s+.*token_hash|CF-Connecting-IP/i);
+  assert.ok(admin.includes('id="sec-security"'));
+  assert.ok(admin.includes("/api/admin/platform/security/overview"));
+  assert.ok(admin.includes("security:'audit'"));
+});
+
 test("worker exposes the platform routes used by the admin and student areas", () => {
   const worker = read("worker.js");
   for (const route of [
