@@ -1082,6 +1082,17 @@ test("approved teacher video and external links are returned to enrolled student
 });
 
 
+test("public teacher applications are rate limited by IP and username", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf('if (method === "POST" && path === "/api/teacher/applications")');
+  const end = worker.indexOf("// Public image delivery", start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("'teacher-application-ip', '*', 10, 3600"));
+  assert.ok(route.includes("'teacher-application-user', username, 3, 3600"));
+  assert.ok(route.includes("teacherApplicationIpAllowed"));
+  assert.ok(route.includes("teacherApplicationUserAllowed"));
+});
+
 test("teacher registration is approval-gated and supports multiple grades including third secondary", () => {
   const worker = read("worker.js");
   const registration = read("teacher-register.html");
