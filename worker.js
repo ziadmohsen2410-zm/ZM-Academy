@@ -1,6 +1,6 @@
 const SESSION_DAYS = 7;
 const PBKDF2_ITERATIONS = 100000;
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_PRICE = 1000000;
 const GITHUB_REPO = "ziadmohsen2410-zm/ZM-Academy-Storage";
 const GITHUB_API = "https://api.github.com/repos/" + GITHUB_REPO + "/contents";
@@ -369,7 +369,7 @@ async function uploadToGitHub(env, fileBytes, fileName, contentType) {
   }
 
   if (fileBytes.length > MAX_FILE_SIZE) {
-    throw new Error("File size must not exceed 25 MB.");
+    throw new Error("File size must not exceed 50 MB.");
   }
 
   const safeName =
@@ -848,7 +848,7 @@ async function route(request, env) {
       const binary = atob(String(item.content).replace(/\s/g, ""));
       const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
       const ext = fileKey.toLowerCase().split(".").pop();
-      const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+      const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";\n      if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
       return new Response(bytes, { status: 200, headers: {
         ...corsHeaders(request, env), "Content-Type": type,
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
@@ -2163,7 +2163,7 @@ if (method === "POST" && rejectPasswordMatch) {
             env,
             {
               success: false,
-              error: "Maximum file size is 25 MB.",
+              error: "Maximum file size is 50 MB.",
             },
             400
           );
