@@ -85,6 +85,19 @@ jobs:
           cat /tmp/zm-health.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-health.json')); assert sys.argv[1] == '200' and d.get('success') is True and d.get('database') == 'connected', d" "$HEALTH_STATUS"
 
+          # Registration APIs must reject missing mandatory parent and teacher contact fields.
+          PARENT_MISSING_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/parent/register" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"Preview parent required fields","username":"preview_parent_missing","password":"PreviewPassword123","phone":"","email":""}' \
+            -o /tmp/zm-parent-required.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-required.json')); assert sys.argv[1]=='400' and d.get('success') is False, d" "$PARENT_MISSING_STATUS"
+
+          TEACHER_MISSING_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/teacher/applications" \
+            -H "Content-Type: application/json" \
+            --data '{"display_name":"Preview teacher required fields","username":"preview_teacher_missing","password":"PreviewPassword123","assignments":[{"grade":"الصف الأول الثانوي","subject":"Preview"}],"phone":"","email":""}' \
+            -o /tmp/zm-teacher-required.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-required.json')); assert sys.argv[1]=='400' and d.get('success') is False, d" "$TEACHER_MISSING_STATUS"
+
           SETUP_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
             -H "Content-Type: application/json" \
             --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_smoke_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
