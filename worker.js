@@ -4722,11 +4722,11 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
-    // Ads: billing metadata is added safely to existing installations.
-    await ensureColumn(env,'ads','advertiser_name','TEXT');
-    await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
-    await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
+    // Ads
     if (path==='/api/admin/platform/ads') {
+      await ensureColumn(env,'ads','advertiser_name','TEXT');
+      await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
+      await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, ads: rows.results||[]}); }
       if (method==='POST') {
