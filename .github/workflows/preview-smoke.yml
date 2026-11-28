@@ -115,6 +115,10 @@ jobs:
             -o /tmp/zm-student-register.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-register.json')); assert sys.argv[1] == '201' and d.get('success') is True, d" "$REG_STATUS"
           STUDENT_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-register.json'))['student_id'])")"
+          # Approve the newly registered student before exercising the device-approval flow.
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/students/$STUDENT_ID/approval" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved"}' -o /tmp/zm-student-account-approved.json
 
           # Create a teacher account with one explicit grade/subject assignment.
           TEACHER_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')"
@@ -331,6 +335,13 @@ jobs:
             -H "Content-Type: application/json" \
             --data "{\"name\":\"Preview smoke parent\",\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\",\"phone\":\"01000000003\",\"email\":\"preview-parent@example.invalid\"}" \
             -o /tmp/zm-parent-register.json
+          # Approve the new parent application before login and child-link tests.
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/parent-applications?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-parent-applications.json
+          PARENT_APPLICATION_ID="$(python3 -c "import json; rows=json.load(open('/tmp/zm-parent-applications.json')).get('applications',[]); match=[x for x in rows if x.get('username')=='preview_parent']; assert match, rows; print(match[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved"}' -o /tmp/zm-parent-account-approved.json
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/parent/login" \
             -H "Content-Type: application/json" \
             --data "{\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\"}" \
