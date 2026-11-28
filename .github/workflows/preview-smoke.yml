@@ -177,16 +177,22 @@ jobs:
           cat /tmp/zm-device-approved.json
           test "$DEVICE_APPROVE_HTTP" = "200"
 
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/students/login" \
+          STUDENT_LOGIN_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
             -H "Content-Type: application/json" \
             --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
-            -o /tmp/zm-student-login.json
+            -o /tmp/zm-student-login.json -w '%{http_code}')"
+          echo "Approved student login HTTP status: $STUDENT_LOGIN_HTTP"
+          cat /tmp/zm-student-login.json
+          test "$STUDENT_LOGIN_HTTP" = "200"
           STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
           test -n "$STUDENT_TOKEN"
           echo "::add-mask::$STUDENT_TOKEN"
 
-          curl --max-time 30 --fail --silent --show-error "$API/api/student/me" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-me.json
+          STUDENT_ME_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-me.json -w '%{http_code}')"
+          echo "Approved student me HTTP status: $STUDENT_ME_HTTP"
+          cat /tmp/zm-student-me.json
+          test "$STUDENT_ME_HTTP" = "200"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-me.json')); assert d.get('success') is True and d.get('student',{}).get('id') == int(sys.argv[1]), d" "$STUDENT_ID"
 
           curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
