@@ -3984,10 +3984,22 @@ if (method === "POST" && rejectPasswordMatch) {
     const theme = await getSetting(env,'theme');
     return reply(request, env, {success:true, settings:{general, theme}});
   }
+  if (method === 'GET' && path === '/api/public/sponsored-posts') {
+    await ensurePlatformSchema(env);
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_posts (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,image_url TEXT,link_url TEXT,audience_type TEXT NOT NULL DEFAULT 'all',audience_value TEXT,status TEXT NOT NULL DEFAULT 'published',created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN sponsor_name TEXT").run().catch(()=>{});
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN is_sponsored INTEGER NOT NULL DEFAULT 0").run().catch(()=>{});
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'").run().catch(()=>{});
+    const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,sponsor_name,media_type,created_at FROM academy_posts WHERE status='published' AND is_sponsored=1 AND audience_type='all' ORDER BY id DESC LIMIT 8`).all();
+    return reply(request, env, {success:true, posts: rows.results||[]});
+  }
   if (method === 'GET' && path === '/api/public/ads') {
     await ensurePlatformSchema(env);
+    await ensureColumn(env,'ads','advertiser_name','TEXT');
+    await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
+    await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
     const placement = clean(url.searchParams.get('placement')||'home', 40);
-    const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,placement,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND (placement=? OR placement='all') AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(placement).all();
+    const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,placement,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all') AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(placement).all();
     return reply(request, env, {success:true, ads: rows.results||[]});
   }
   if (method === 'POST' && /^\/api\/public\/ads\/\d+\/(view|click)$/.test(path)) {
@@ -4712,13 +4724,18 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // Ads
     if (path==='/api/admin/platform/ads') {
+      await ensureColumn(env,'ads','advertiser_name','TEXT');
+      await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
+      await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, ads: rows.results||[]}); }
       if (method==='POST') {
         const b = await readBody(request);
         const title = clean(b?.title,120); if(!title) return reply(request, env,{success:false,error:'title required'},400);
-        await env.DB.prepare(`INSERT INTO ads(title,body,image_url,link_url,cta_text,placement,audience_type,audience_value,priority,starts_at,ends_at,is_active) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(title,clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),clean(b?.placement||'home',40),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active?1:0).run();
+        const paymentStatus=['pending','paid','rejected'].includes(b?.payment_status)?b.payment_status:'pending';
+        const price=Math.max(0,Number(b?.price_egp)||0);
+        await env.DB.prepare(`INSERT INTO ads(title,body,image_url,link_url,cta_text,placement,audience_type,audience_value,priority,starts_at,ends_at,is_active,advertiser_name,price_egp,payment_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(title,clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),clean(b?.placement||'home',40),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),price,paymentStatus).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'ad.create',entity_type:'ad',ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
@@ -4728,8 +4745,10 @@ if (method === "POST" && rejectPasswordMatch) {
       const id = Number(path.split('/').pop());
       if (method==='PUT') {
         const b=await readBody(request);
-        await env.DB.prepare(`UPDATE ads SET title=?,body=?,image_url=?,link_url=?,cta_text=?,placement=?,audience_type=?,audience_value=?,priority=?,starts_at=?,ends_at=?,is_active=?,updated_at=datetime('now') WHERE id=?`)
-          .bind(clean(b?.title,120),clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),clean(b?.placement||'home',40),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active?1:0,id).run();
+        const paymentStatus=['pending','paid','rejected'].includes(b?.payment_status)?b.payment_status:'pending';
+        const price=Math.max(0,Number(b?.price_egp)||0);
+        await env.DB.prepare(`UPDATE ads SET title=?,body=?,image_url=?,link_url=?,cta_text=?,placement=?,audience_type=?,audience_value=?,priority=?,starts_at=?,ends_at=?,is_active=?,advertiser_name=?,price_egp=?,payment_status=?,updated_at=datetime('now') WHERE id=?`)
+          .bind(clean(b?.title,120),clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),clean(b?.placement||'home',40),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),price,paymentStatus,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'ad.update',entity_type:'ad',entity_id:id,ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
