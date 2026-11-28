@@ -39,7 +39,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <label>اسم المستخدم</label><input id="lUser"><label>كلمة المرور</label><input id="lPass" type="password"><button id="loginBtn">دخول</button>
     </div>
     <div class="card"><h2 data-i18n="register">إنشاء حساب ولي أمر</h2>
-      <label>الاسم</label><input id="rName"><label>اسم المستخدم</label><input id="rUser"><label>الهاتف</label><input id="rPhone"><label>البريد</label><input id="rEmail"><label>كلمة المرور</label><input id="rPass" type="password"><button id="regBtn">إنشاء حساب</button>
+      <label>الاسم بالكامل *</label><input id="rName" required maxlength="100" autocomplete="name"><label>اسم المستخدم *</label><input id="rUser" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.-]+" autocomplete="username"><label>رقم الهاتف *</label><input id="rPhone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"><label>البريد الإلكتروني *</label><input id="rEmail" type="email" required maxlength="120" autocomplete="email"><label>كلمة المرور *</label><input id="rPass" type="password" required minlength="8" maxlength="200" autocomplete="new-password"><button id="regBtn">إنشاء حساب</button>
     </div>
   </section>
 
@@ -128,7 +128,7 @@ window.__viewChild=async(id)=>{
  }catch(e){msg(e.message);}
 };
 $('#loginBtn').onclick=async()=>{ try{ const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username:$('#lUser').value.trim(),password:$('#lPass').value})}); token=d.token; localStorage.setItem('zm_parent_token',token); saveParentProfile(d.parent); msg('تم تسجيل الدخول'); boot(); }catch(e){ msg(e.message); } };
-$('#regBtn').onclick=async()=>{ try{ const d=await api('/api/parent/register',{method:'POST',body:JSON.stringify({name:$('#rName').value.trim(),username:$('#rUser').value.trim(),phone:$('#rPhone').value.trim(),email:$('#rEmail').value.trim(),password:$('#rPass').value})}); msg(d.message||'تم استلام طلبك. انتظر موافقة مستر زياد محسن قبل تسجيل الدخول.'); }catch(e){ msg(e.message); } };
+$('#regBtn').onclick=async()=>{ try{ const name=$('#rName').value.trim(),username=$('#rUser').value.trim(),phone=$('#rPhone').value.trim(),email=$('#rEmail').value.trim(),password=$('#rPass').value;if(!name||!username||!phone||!email||!password){msg('أكمل جميع البيانات المطلوبة قبل إنشاء الحساب.');return;}if(!/^[a-z0-9_.-]{3,60}$/i.test(username)){msg('اسم المستخدم يجب أن يكون من 3 إلى 60 حرفًا إنجليزيًا أو رقمًا أو . أو _ أو -.');return;}if(!/^[+0-9()-]{8,20}$/.test(phone)){msg('أدخل رقم هاتف صحيحًا من 8 إلى 20 خانة.');return;}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg('أدخل بريدًا إلكترونيًا صحيحًا.');return;}if(password.length<8||password.length>200){msg('كلمة المرور يجب أن تكون من 8 إلى 200 حرف.');return;}const d=await api('/api/parent/register',{method:'POST',body:JSON.stringify({name,username,phone,email,password})});msg(d.message||'تم استلام طلبك. انتظر موافقة مستر زياد محسن قبل تسجيل الدخول.');}catch(e){msg(e.message);} };
 $('#linkBtn').onclick=async()=>{ try{ await api('/api/parent/link-request',{method:'POST',body:JSON.stringify({student_username:$('#linkUser').value.trim(),student_phone:$('#linkPhone').value.trim()})}); msg('تم إرسال طلب الربط'); loadChildren(); }catch(e){ msg(e.message); } };
 $('#logoutBtn').onclick=async()=>{ try{ await api('/api/parent/logout',{method:'POST'}); }catch{} token=''; localStorage.removeItem('zm_parent_token'); localStorage.removeItem(parentProfileKey); boot(); };
 boot();

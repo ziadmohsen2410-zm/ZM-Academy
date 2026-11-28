@@ -6,11 +6,11 @@
 <div class="card"><h1>ZM Academy | طلب انضمام مدرس</h1><p>قدّم بياناتك والصفوف والمواد التي تدرّسها. لن يتم إنشاء حساب المدرس أو تفعيل الدخول إلا بعد مراجعة الإدارة والموافقة.</p><div class="card" style="margin-top:16px;border-color:#477fca"><strong>موافقة الإدارة إلزامية</strong><p>إرسال الطلب لا يمنحك صلاحية الدخول. يراجع صاحب المنصة <strong>مستر زياد محسن</strong> بياناتك، ولن يتم إنشاء حساب نشط إلا بعد موافقته. تواصل معه لتأكيد طلبك.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">التواصل مع مستر زياد محسن عبر واتساب</a></div><a href="./teacher.html">لديك حساب بالفعل؟ ادخل بوابة المدرس</a></div>
 <form class="card" id="applicationForm">
 <h2>البيانات الأساسية</h2><div class="grid">
-<div><label>الاسم بالكامل</label><input id="displayName" required maxlength="120"></div>
-<div><label>اسم المستخدم باللغة الإنجليزية</label><input id="username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.-]+" autocomplete="username"></div>
-<div><label>كلمة المرور (12 حرفًا على الأقل)</label><input id="password" type="password" required minlength="12" autocomplete="new-password"></div>
-<div><label>البريد الإلكتروني (اختياري)</label><input id="email" type="email"></div>
-<div><label>رقم الهاتف (اختياري)</label><input id="phone" type="tel"></div>
+<div><label>الاسم بالكامل *</label><input id="displayName" required maxlength="120" autocomplete="name"></div>
+<div><label>اسم المستخدم باللغة الإنجليزية *</label><input id="username" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.-]+" autocomplete="username"></div>
+<div><label>كلمة المرور (12 حرفًا على الأقل) *</label><input id="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></div>
+<div><label>البريد الإلكتروني *</label><input id="email" type="email" required maxlength="120" autocomplete="email"></div>
+<div><label>رقم الهاتف *</label><input id="phone" type="tel" required inputmode="tel" maxlength="30" pattern="[+0-9()\-]{8,20}" autocomplete="tel"></div>
 </div>
 <h2>الصفوف والمواد</h2><p class="muted">يمكنك إضافة أكثر من صف ومادة. يمكنك اختيار الصف الثالث الثانوي أيضًا، وإضافة مادة غير موجودة حاليًا ليتم مراجعتها مع الطلب.</p>
 <div id="assignments"></div><button type="button" id="addAssignment">+ إضافة صف ومادة</button>
@@ -29,7 +29,7 @@ function addRow(grade='الصف الأول الثانوي',subject=''){
 $('addAssignment').onclick=()=>addRow();
 addRow();
 $('applicationForm').onsubmit=async e=>{
- e.preventDefault();const msg=$('message'),btn=$('submit');msg.textContent='جارٍ إرسال الطلب...';msg.className='';btn.disabled=true;
+ e.preventDefault();const msg=$('message'),btn=$('submit');if(!$('applicationForm').reportValidity())return;const email=$('email').value.trim();const phone=$('phone').value.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||! /^[+0-9()\-]{8,20}$/.test(phone)){msg.textContent='أدخل بريدًا إلكترونيًا صحيحًا ورقم هاتف من 8 إلى 20 خانة.';msg.className='error';return;}msg.textContent='جارٍ إرسال الطلب...';msg.className='';btn.disabled=true;
  const assignments=[...$('assignments').querySelectorAll('.assignment')].map(row=>({grade:row.querySelector('.grade').value,subject:row.querySelector('.subject').value.trim()})).filter(x=>x.subject);
  try{
   const r=await fetch(API+'/api/teacher/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name:$('displayName').value.trim(),username:$('username').value.trim(),password:$('password').value,email:$('email').value.trim(),phone:$('phone').value.trim(),assignments})});
