@@ -4274,7 +4274,8 @@ if (method === "POST" && rejectPasswordMatch) {
           if(!grade||!subject)return reply(request,env,{success:false,error:'اختر الصف والمادة المسندين.'},400);
           const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?').bind(admin.id,grade,subject).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
-          const rows=await env.DB.prepare('SELECT id,name,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500').bind(grade).all();
+          await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+          const rows=await env.DB.prepare("SELECT id,name,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 AND COALESCE(approval_status,'approved')='approved' ORDER BY name COLLATE NOCASE LIMIT 500").bind(grade).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
       }
