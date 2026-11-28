@@ -165,11 +165,17 @@ jobs:
             -o /tmp/zm-device-pending.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-pending.json')); assert sys.argv[1] == '403' and d.get('code') == 'DEVICE_APPROVAL_REQUIRED', d" "$DEVICE_STATUS"
 
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json
+          DEVICE_REQUESTS_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/admin/device-requests" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json -w '%{http_code}')"
+          echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
+          cat /tmp/zm-device-requests.json
+          test "$DEVICE_REQUESTS_HTTP" = "200"
           DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json
+          DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
+          echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
+          cat /tmp/zm-device-approved.json
+          test "$DEVICE_APPROVE_HTTP" = "200"
 
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/students/login" \
             -H "Content-Type: application/json" \
