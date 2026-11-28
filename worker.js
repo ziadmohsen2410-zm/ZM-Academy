@@ -288,8 +288,10 @@ async function studentSession(request, env) {
   if (!token) return null;
 
   const tokenHash = await sha256(token);
+  await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
   const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
+  const approvalFilter = "AND COALESCE(s.approval_status, 'approved') = 'approved'";
 
   const row = await env.DB.prepare(
     `SELECT ss.id, ss.student_id, s.name, s.phone
@@ -301,7 +303,8 @@ async function studentSession(request, env) {
       AND d.status = 'approved'
      WHERE ss.token_hash = ?
        AND ss.expires_at > datetime('now')
-       ${activeFilter}`
+       ${activeFilter}
+       ${approvalFilter}`
   )
     .bind(tokenHash)
     .first();
@@ -2580,8 +2583,8 @@ if (method === "POST" && rejectPasswordMatch) {
     try {
       const studentResult = await env.DB.prepare(
         `INSERT INTO students
-         (name, phone, parent_phone, grade, school, governorate)
-         VALUES (?, ?, ?, ?, ?, ?)`
+         (name, phone, parent_phone, grade, school, governorate, approval_status)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending')`
       )
         .bind(name, phone, parentPhone, grade, school, governorate)
         .run();
@@ -2721,6 +2724,9 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
+    await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+    const approval = await env.DB.prepare("SELECT approval_status FROM students WHERE id = ?").bind(account.student_id).first();
+    if (approval?.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:approval?.approval_status === "rejected" ? "لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341." : "حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
     if (await hasDatabaseColumn(env, "students", "is_active")) {
       const studentStatus = await env.DB.prepare("SELECT is_active FROM students WHERE id = ?")
         .bind(account.student_id).first();
@@ -3821,6 +3827,7 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensureColumn(env, 'admin_users', 'last_login_at', 'TEXT');
     await ensureColumn(env, 'admin_users', 'created_at', 'TEXT');
     await ensureColumn(env, 'students', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+    await ensureColumn(env, 'students', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'");
     await ensureColumn(env, 'students', 'created_at', 'TEXT');
     await ensureColumn(env, 'students', 'updated_at', 'TEXT');
     await ensureColumn(env, 'orders', 'review_note', 'TEXT');
@@ -3985,9 +3992,10 @@ if (method === "POST" && rejectPasswordMatch) {
     if (!regAllowed) return reply(request, env, {success:false,error:'محاولات كثيرة. حاول لاحقًا.'}, 429);
     const exists = await env.DB.prepare(`SELECT id FROM parents WHERE username=?`).bind(username).first();
     if (exists) return reply(request, env, {success:false,error:'اسم المستخدم مستخدم'}, 409);
+    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const hash = await passwordHash(password);
-    await env.DB.prepare(`INSERT INTO parents(name,email,phone,username,password_hash) VALUES(?,?,?,?,?)`).bind(name,email,phone,username,hash).run();
-    return reply(request, env, {success:true});
+    await env.DB.prepare(`INSERT INTO parents(name,email,phone,username,password_hash,approval_status) VALUES(?,?,?,?,?,'pending')`).bind(name,email,phone,username,hash).run();
+    return reply(request, env, {success:true,status:"pending",message:"تم استلام طلبك. لن تتمكن من الدخول قبل موافقة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},201);
   }
   if (method === 'POST' && path === '/api/parent/login') {
     await ensurePlatformSchema(env);
@@ -3997,8 +4005,10 @@ if (method === "POST" && rejectPasswordMatch) {
     const ipAllowed = await consumeApiRateLimit(env, request, "parent-login-ip", "*", 60, 900);
     const userAllowed = await consumeApiRateLimit(env, request, "parent-login-user", username, 8, 900);
     if (!ipAllowed || !userAllowed) return reply(request, env, {success:false,error:'محاولات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.'}, 429);
+    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const parent = await env.DB.prepare(`SELECT * FROM parents WHERE username=?`).bind(username).first();
     if (!parent || !(await verifyPassword(password, parent.password_hash))) return reply(request, env, {success:false,error:'بيانات الدخول غير صحيحة'}, 401);
+    if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
     if (Number(parent.is_active)===0) return reply(request, env, {success:false,error:'الحساب موقوف'}, 403);
     const token = randomToken(); const tokenHash = await sha256(token);
     await env.DB.prepare(`INSERT INTO parent_sessions(parent_id,token_hash,expires_at) VALUES(?,?,datetime('now', ?))`).bind(parent.id, tokenHash, `+${SESSION_DAYS} days`).run();
