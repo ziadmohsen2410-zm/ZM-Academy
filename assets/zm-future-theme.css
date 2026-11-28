@@ -783,3 +783,64 @@ body.light:has(.zm-shell) #zmPlat .hd button{
   -webkit-text-fill-color:#174F7A!important;
   border:1px solid #BFD5EC!important;
 }
+
+
+/* Unified app-like responsive layout for every portal using the shared theme */
+html,body{width:100%;max-width:100%;min-width:0;overflow-x:hidden}
+*,*::before,*::after{min-width:0}
+img,video,iframe,canvas{max-width:100%}
+:where(.card,.panel,.login,.auth-card,.item){overflow-wrap:anywhere}
+:where(button,a,input,select,textarea){-webkit-tap-highlight-color:transparent}
+:where(button,input,select,textarea){touch-action:manipulation}
+:where(input,select,textarea){max-width:100%}
+@media(max-width:1100px){
+  /* Admin shell becomes a full-width app; navigation is a drawer, never a desktop column. */
+  .app{display:block!important;width:100%!important;min-height:100dvh}
+  .app>.main,.app>main,.main{width:100%!important;max-width:100%!important;min-width:0!important;margin:0!important}
+  .mobile-bar{display:flex!important;position:sticky;top:0;z-index:80;padding-top:max(10px,env(safe-area-inset-top))}
+  .sidebar{position:fixed!important;inset:0 0 0 auto!important;top:0!important;bottom:0!important;width:min(340px,88vw)!important;height:100dvh!important;max-height:100dvh;z-index:100!important;overflow-y:auto!important;overscroll-behavior:contain;transform:translateX(110%);transition:transform .22s ease}
+  .sidebar.open{transform:translateX(0)!important}
+  .sidebar-overlay{position:fixed!important;inset:0!important;z-index:90!important}
+  .sidebar-overlay.open{display:block!important}
+  .main{padding:14px 14px calc(94px + env(safe-area-inset-bottom))!important}
+  .topbar{gap:10px;align-items:stretch}
+  .topbar .title{min-width:0;flex:1}
+  .topbar .title h2{font-size:clamp(19px,4vw,24px);overflow-wrap:anywhere}
+  .topbar .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
+  .topbar .actions input{grid-column:1/-1;width:100%!important;min-width:0!important}
+  .topbar .actions>*{min-width:0}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .split{grid-template-columns:minmax(0,1fr)!important}
+  .bottom-nav{display:flex!important;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+  .bottom-nav button{min-width:0;min-height:54px}
+  .table-wrap,.wrap{max-width:100%;overflow-x:auto!important;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .table-wrap table,.wrap table{min-width:620px}
+  .row{min-width:0}
+  .row>*{min-width:0}
+  .toolbar{min-width:0}
+  .toolbar>*{min-width:0}
+}
+@media(max-width:640px){
+  .main{padding:12px 10px calc(92px + env(safe-area-inset-bottom))!important}
+  .card,.panel,.login,.auth-card{padding:14px!important;border-radius:16px!important}
+  .stats,.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .split,.row{grid-template-columns:minmax(0,1fr)!important}
+  .row>*{width:100%;min-width:0!important}
+  .toolbar{display:grid;grid-template-columns:minmax(0,1fr)!important}
+  .toolbar>*{width:100%;min-width:0!important}
+  :where(button,input,select,textarea){min-height:46px;font-size:16px!important}
+  textarea{min-height:110px}
+  .stat .k{font-size:clamp(20px,6vw,27px)}
+  .topbar{padding:12px!important}
+  .topbar .actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .table-wrap table,.wrap table{min-width:600px}
+  main{width:100%!important;max-width:100%!important;padding:12px 10px calc(24px + env(safe-area-inset-bottom))!important}
+}
+@media(max-width:380px){
+  .stats,.grid{grid-template-columns:minmax(0,1fr)!important}
+  .bottom-nav button{font-size:10px;padding-inline:2px}
+  .brand h1{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){
+  .sidebar{transition:none!important}
+}
