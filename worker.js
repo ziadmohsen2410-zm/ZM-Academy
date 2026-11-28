@@ -1538,6 +1538,17 @@ if (method === "POST" && rejectPasswordMatch) {
       });
     }
 
+    const studentApprovalMatch = path.match(/^\/api\/admin\/students\/(\d+)\/approval$/);
+    if (method === "POST" && studentApprovalMatch) {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+      const id=Number(studentApprovalMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20);
+      if (!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400);
+      const result=await env.DB.prepare("UPDATE students SET approval_status=? WHERE id=?").bind(decision,id).run();
+      if (!result.meta?.changes) return reply(request,env,{success:false,error:"الطالب غير موجود"},404);
+      if (decision==="rejected") await env.DB.prepare("DELETE FROM student_sessions WHERE student_id=?").bind(id).run();
+      return reply(request,env,{success:true,status:decision});
+    }
+
     // قائمة الطلاب بالتفاصيل الصحيحة
     if (method === "GET" && path === "/api/admin/students") {
       const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
@@ -4702,6 +4713,14 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true});
       }
     }
+
+    if (path==='/api/admin/platform/parent-applications') {
+      if (!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'");
+      if(method==='GET') { const status=clean(new URL(request.url).searchParams.get("status")||"pending",20); const rows=await env.DB.prepare("SELECT id,name,username,phone,email,created_at,approval_status FROM parents WHERE (?='' OR approval_status=?) ORDER BY id DESC LIMIT 300").bind(status,status).all(); return reply(request,env,{success:true,applications:rows.results||[]}); }
+    }
+    const parentReviewMatch=path.match(/^\/api\/admin\/platform\/parent-applications\/(\d+)\/review$/);
+    if(method==='POST' && parentReviewMatch) { if(!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403); await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'"); const id=Number(parentReviewMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20); if(!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400); const result=await env.DB.prepare("UPDATE parents SET approval_status=? WHERE id=?").bind(decision,id).run(); if(!result.meta?.changes) return reply(request,env,{success:false,error:"ولي الأمر غير موجود"},404); if(decision==='rejected') await env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=?").bind(id).run(); return reply(request,env,{success:true,status:decision}); }
 
     // Parents management
     if (path==='/api/admin/platform/parents') {
