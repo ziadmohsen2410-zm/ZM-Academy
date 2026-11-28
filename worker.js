@@ -4608,7 +4608,6 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'audit') && !hasPerm(admin.role,'audit.view')) {
         return reply(request, env, {success:false,error:'Forbidden'},403);
       }
-      await ensureApiRateLimitTable(env);
       const count = async (sql) => {
         try {
           const row = await env.DB.prepare(sql).first();
