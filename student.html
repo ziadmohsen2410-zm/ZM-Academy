@@ -874,8 +874,9 @@ function setStudentTheme(mode,save=true){
   }
  }
 }
-// Always start dark on a fresh dashboard load; a saved account preference is applied after it loads.
-setStudentTheme("dark",false);
+// Restore the user's last explicit choice before loading account preferences; never force dark on refresh.
+const initialStudentMode=safeStorage.get("zm_student_theme")||(()=>{try{return JSON.parse(safeStorage.get("zm_student_prefs_cache")||"{}").mode||document.documentElement.dataset.zmMode||"dark";}catch(e){return document.documentElement.dataset.zmMode||"dark";}})();
+setStudentTheme(initialStudentMode,false);
 $("themeBtn").addEventListener("click",()=>{
  setStudentTheme(document.documentElement.dataset.zmMode==="light"?"dark":"light");
 });

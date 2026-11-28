@@ -15,7 +15,7 @@
 const API='https://zm-academy-api.ziadmohsen4567.workers.dev';
 const KEY='zm_teacher_token';let token=localStorage.getItem(KEY)||'',assignments=[];
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function req(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({success:false,error:'استجابة غير مفهومة'}));if(!r.ok||!d.success)throw Error(d.error||'تعذر تنفيذ الطلب');return d}
+async function req(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({success:false,error:'استجابة غير مفهومة'}));if(!r.ok||!d.success){const e=new Error(d.error||'تعذر تنفيذ الطلب');e.status=r.status;throw e;}return d}
 function showPortal(data){assignments=data.assignments||[];$('welcome').textContent='أهلاً '+(data.teacher?.name||'بك');$('grade').innerHTML=assignments.map(x=>'<option value="'+esc(x.grade)+'">'+esc(x.grade)+'</option>').join('');fillSubjects();$('loginBox').classList.add('hidden');$('portal').classList.remove('hidden');$('contentBox').classList.remove('hidden');$('logout').classList.remove('hidden');loadContentSubjects().then(loadMySubmissions).catch(e=>$('contentMsg').textContent=e.message)}
 
 let teacherSubjects=[];
@@ -55,5 +55,5 @@ async function login(){ $('loginMsg').textContent='جارٍ تسجيل الدخ�
 $('login').onclick=login;$('grade').onchange=fillSubjects;$('contentGrade').onchange=fillContentSubjects;$('contentType').onchange=setContentFields;$('submitContent').onclick=submitTeacherContent;$('reloadContent').onclick=()=>loadMySubmissions().catch(e=>$('contentMsg').textContent=e.message);setContentFields();
 $('loadRoster').onclick=async()=>{try{const q='?grade='+encodeURIComponent($('grade').value)+'&subject='+encodeURIComponent($('subject').value);const d=await req('/api/admin/platform/teacher-portal/roster'+q);$('status').textContent='عدد الطلاب: '+d.students.length;$('status').className='ok';$('roster').innerHTML=d.students.map(x=>'<div class="student"><b>'+esc(x.name)+'</b><div class="muted">'+esc(x.grade)+(x.school?' · '+esc(x.school):'')+'</div></div>').join('')||'<p>لا يوجد طلاب في هذا الصف حاليًا.</p>'}catch(e){$('status').textContent=e.message;$('status').className='error';$('roster').innerHTML=''}};
 $('logout').onclick=()=>{localStorage.removeItem(KEY);token='';location.reload()};
-if(token)load().catch(()=>{localStorage.removeItem(KEY);token=''});
+if(token)load().catch(e=>{if(e.status===401){localStorage.removeItem(KEY);token='';}$('loginMsg').textContent=e.message||'تعذر الاتصال مؤقتًا. احتفظنا بجلسة الدخول؛ حاول مرة أخرى.';$('loginMsg').className='error';});
 </script></body></html>

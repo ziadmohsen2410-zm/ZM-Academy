@@ -738,13 +738,28 @@ test("student preferences route runs before the generic student API fallback", (
   assert.ok(!worker.includes("SELECT f.material_id, f.created_at"), "Favorites query still requires a legacy created_at column");
 });
 
-test("student dashboard defaults to black blue-violet and persists the selected theme", () => {
+test("student dashboard restores the user's saved theme and persists later changes", () => {
   const student = read("student.html");
   const theme = read("assets/zm-future-theme.css");
-  assert.ok(student.includes('setStudentTheme("dark",false)'));
+  assert.ok(student.includes('safeStorage.get("zm_student_theme")'));
+  assert.ok(student.includes('setStudentTheme(initialStudentMode,false)'));
+  assert.ok(!student.includes('setStudentTheme("dark",false)'));
   assert.ok(student.includes('api("/api/student/preferences",{method:"PUT"'));
   assert.ok(theme.includes("definitive Future dark palette (blue / violet, never gold)"));
   assert.ok(theme.includes("--zm-primary:#35B8FF;--zm-secondary:#9270FF"));
+});
+
+test("admin theme applies the selected mode to the shared root and body selectors", () => {
+  const admin = read("admin.html");
+  assert.ok(admin.includes("root.dataset.zmMode=light?'light':'dark'"));
+  assert.ok(admin.includes("document.body.dataset.zmMode=light?'light':'dark'"));
+  assert.ok(admin.includes("localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'"));
+});
+
+test("teacher portal keeps its saved login token after transient API failures", () => {
+  const teacher = read("teacher.html");
+  assert.ok(teacher.includes("if(e.status===401){localStorage.removeItem(KEY);token='';}"));
+  assert.ok(teacher.includes("احتفظنا بجلسة الدخول"));
 });
 
 
