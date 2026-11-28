@@ -795,7 +795,7 @@ async function route(request, env) {
     const email = clean(body?.email, 120).toLowerCase();
     const phone = clean(body?.phone, 30);
     const rawAssignments = Array.isArray(body?.assignments) ? body.assignments.slice(0, 30) : [];
-    if (displayName.length < 2 || !/^[A-Za-z0-9_.-]{3,60}$/.test(username) || password.length < 12 || password.length > 200 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^[+0-9()\\-]{8,20}$/.test(phone) || !rawAssignments.length) {
+    if (displayName.length < 2 || !/^[A-Za-z0-9_.-]{3,60}$/.test(username) || password.length < 12 || password.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[+0-9()-]{8,20}$/.test(phone) || !rawAssignments.length) {
       return reply(request, env, {success:false, error:'أكمل الاسم واسم المستخدم وكلمة المرور والبريد الإلكتروني ورقم الهاتف، وأضف صفًا ومادة واحدة على الأقل. تأكد من صحة البريد والهاتف.'}, 400);
     }
     if (!(await consumeApiRateLimit(env, request, 'teacher-application', username, 3, 3600))) {
@@ -4001,7 +4001,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const password = String(body?.password||'');
     const phone = clean(body?.phone, 30);
     const email = clean(body?.email, 120).toLowerCase();
-    if (name.length < 2 || !/^[a-z0-9_.-]{3,60}$/.test(username) || password.length < 8 || password.length > 200 || !/^[+0-9()\\-]{8,20}$/.test(phone) || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return reply(request, env, {success:false,error:'أكمل الاسم واسم المستخدم ورقم الهاتف والبريد الإلكتروني وكلمة المرور بشكل صحيح. رقم الهاتف من 8 إلى 20 خانة وكلمة المرور 8 أحرف على الأقل.'}, 400);
+    if (name.length < 2 || !/^[a-z0-9_.-]{3,60}$/.test(username) || password.length < 8 || password.length > 200 || !/^[+0-9()-]{8,20}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(request, env, {success:false,error:'أكمل الاسم واسم المستخدم ورقم الهاتف والبريد الإلكتروني وكلمة المرور بشكل صحيح. رقم الهاتف من 8 إلى 20 خانة وكلمة المرور 8 أحرف على الأقل.'}, 400);
     const regAllowed = await consumeApiRateLimit(env, request, "parent-register-ip", "*", 20, 3600);
     if (!regAllowed) return reply(request, env, {success:false,error:'محاولات كثيرة. حاول لاحقًا.'}, 429);
     const exists = await env.DB.prepare(`SELECT id FROM parents WHERE username=?`).bind(username).first();
