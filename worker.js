@@ -3802,7 +3802,7 @@ if (method === "POST" && rejectPasswordMatch) {
   async function ensureColumn(env, table, column, ddl) {
     // Verify live D1 schema before altering it. Swallowing every ALTER error
     // allowed later SELECT statements to fail with an opaque internal 500.
-    const allowedTables = new Set(['admin_users','students','orders','materials','subjects','exam_attempts','student_material_progress']);
+    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','exam_attempts','student_material_progress']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
     const inspect = async () => {
       const result = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
