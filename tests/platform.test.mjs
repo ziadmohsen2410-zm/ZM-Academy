@@ -1114,3 +1114,21 @@ test("homepage exposes independent teacher and parent portal entry points", () =
   assert.match(home, /href="\.\/parent\.html">بوابة ولي الأمر/);
   assert.match(home, /href="\.\/teacher-register\.html">التقديم كمدرس/);
 });
+
+test("API responses include baseline browser security headers without widening CORS", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("function corsHeaders(request, env)");
+  const end = worker.indexOf("\nfunction reply(", start);
+  assert.notEqual(start, -1, "CORS header helper must exist");
+  const helper = worker.slice(start, end);
+  for (const header of [
+    '"X-Content-Type-Options": "nosniff"',
+    '"X-Frame-Options": "DENY"',
+    '"Referrer-Policy": "no-referrer"',
+    '"Permissions-Policy": "camera=(), microphone=(), geolocation=()"',
+    '"Content-Security-Policy": "default-src \'none\'; frame-ancestors \'none\'; base-uri \'none\'; form-action \'none\'"',
+    '"Strict-Transport-Security": "max-age=31536000; includeSubDomains"'
+  ]) assert.ok(helper.includes(header), "Missing API security header: " + header);
+  assert.ok(helper.includes('allowed.includes(origin)'), "CORS must continue checking the configured origin allowlist");
+  assert.ok(!helper.includes('access-control-allow-origin": "*"'), "Do not hardcode wildcard CORS");
+});
