@@ -361,6 +361,7 @@ async function uploadToGitHub(env, fileBytes, fileName, contentType) {
     "image/jpeg",
     "image/png",
     "image/webp",
+    "video/mp4",
   ];
 
   if (!allowedTypes.includes(contentType)) {
@@ -376,7 +377,7 @@ async function uploadToGitHub(env, fileBytes, fileName, contentType) {
       .replace(/[^a-zA-Z0-9._-]/g, "_")
       .slice(-100) || "file";
 
-  const folder = contentType.startsWith('image/') ? 'media' : 'materials';
+  const folder = (contentType.startsWith('image/') || contentType.startsWith('video/')) ? 'media' : 'materials';
   const path = `${folder}/${crypto.randomUUID()}-${safeName}`;
 
   const response = await fetch(githubContentsUrl(path), {
@@ -2174,16 +2175,17 @@ if (method === "POST" && rejectPasswordMatch) {
         const isJpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
         const isPng = bytes.length >= 8 && bytes[0]===0x89 && signature.slice(1,4)==="PNG";
         const isWebp = bytes.length >= 12 && signature.slice(0,4)==="RIFF" && signature.slice(8,12)==="WEBP";
-        const contentType = isPDF ? "application/pdf" : isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : "";
+        const isMp4 = bytes.length >= 12 && signature.slice(4,8)==="ftyp";
+        const contentType = isPDF ? "application/pdf" : isJpeg ? "image/jpeg" : isPng ? "image/png" : isWebp ? "image/webp" : isMp4 ? "video/mp4" : "";
         if (!contentType) {
           return reply(request, env, {
             success: false,
-            error: "الملف غير مدعوم أو تالف. ارفع PDF أو صورة JPG أو PNG أو WEBP صحيحة.",
+            error: "الملف غير مدعوم أو تالف. ارفع PDF أو صورة JPG/PNG/WEBP أو فيديو MP4 صحيح.",
           }, 400);
         }
 
         const fileKey = await uploadToGitHub(env, bytes, file.name, contentType);
-        const mediaUrl = contentType.startsWith("image/")
+        const mediaUrl = (contentType.startsWith("image/") || contentType.startsWith("video/"))
           ? `${new URL(request.url).origin}/api/media/${encodeURIComponent(fileKey)}`
           : null;
 
@@ -4427,6 +4429,9 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path==='/api/admin/platform/posts') {
       if (!hasPerm(admin.role,'content')) return reply(request,env,{success:false,error:'Forbidden'},403);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_posts (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,image_url TEXT,link_url TEXT,audience_type TEXT NOT NULL DEFAULT 'all',audience_value TEXT,status TEXT NOT NULL DEFAULT 'published',created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))` ).run();
+      await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN sponsor_name TEXT").run().catch(()=>{});
+      await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN is_sponsored INTEGER NOT NULL DEFAULT 0").run().catch(()=>{});
+      await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'").run().catch(()=>{});
       if (method==='GET') {
         const rows=await env.DB.prepare('SELECT * FROM academy_posts ORDER BY id DESC LIMIT 200').all();
         return reply(request,env,{success:true,posts:rows.results||[]});
@@ -4439,10 +4444,11 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!['all','grade','student'].includes(audience))return reply(request,env,{success:false,error:'الجمهور المستهدف غير صالح.'},400);
         if(audience==='grade'&&!value)return reply(request,env,{success:false,error:'حدد الصف المستهدف.'},400);
         if(audience==='student'&&!/^\d+$/.test(value))return reply(request,env,{success:false,error:'حدد رقم الطالب الصحيح.'},400);
-        const image=clean(b?.image_url,1000),link=clean(b?.link_url,1000);
+        const image=clean(b?.image_url,1000),link=clean(b?.link_url,1000),sponsor=clean(b?.sponsor_name,120),isSponsored=b?.is_sponsored===true||b?.is_sponsored===1||b?.is_sponsored==='1',mediaType=b?.media_type==='video'?'video':'image';
         const validUrl=v=>!v||/^https:\/\//i.test(v);
         if(!validUrl(image)||!validUrl(link))return reply(request,env,{success:false,error:'يجب أن تبدأ الروابط بـ https://'},400);
-        const result=await env.DB.prepare(`INSERT INTO academy_posts(title,body,image_url,link_url,audience_type,audience_value,status,created_by) VALUES(?,?,?,?,?,?, 'published', ?)`).bind(title,body,image||null,link||null,audience,value||null,admin.display_name||admin.username).run();
+        if(isSponsored&&!sponsor)return reply(request,env,{success:false,error:'اسم الراعي مطلوب للإعلان المدفوع.'},400);
+        const result=await env.DB.prepare(`INSERT INTO academy_posts(title,body,image_url,link_url,audience_type,audience_value,status,created_by,sponsor_name,is_sponsored,media_type) VALUES(?,?,?,?,?,?, 'published', ?,?,?,?)`).bind(title,body,image||null,link||null,audience,value||null,admin.display_name||admin.username,isSponsored?sponsor:null,isSponsored?1:0,mediaType).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'social.post.create',entity_type:'academy_post',entity_id:result.meta?.last_row_id,ip,user_agent:ua});
         return reply(request,env,{success:true,id:result.meta?.last_row_id});
       }
