@@ -805,8 +805,10 @@ async function route(request, env) {
     if (displayName.length < 2 || !/^[A-Za-z0-9_.-]{3,60}$/.test(username) || password.length < 12 || password.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^[+0-9()-]{8,20}$/.test(phone) || !rawAssignments.length) {
       return reply(request, env, {success:false, error:'أكمل الاسم واسم المستخدم وكلمة المرور والبريد الإلكتروني ورقم الهاتف، وأضف صفًا ومادة واحدة على الأقل. تأكد من صحة البريد والهاتف.'}, 400);
     }
-    if (!(await consumeApiRateLimit(env, request, 'teacher-application', username, 3, 3600))) {
-      return reply(request, env, { success:false, error:'وصلت للحد المسموح من الطلبات. حاول لاحقًا.' }, 429);
+    const teacherApplicationIpAllowed = await consumeApiRateLimit(env, request, 'teacher-application-ip', '*', 10, 3600);
+    const teacherApplicationUserAllowed = await consumeApiRateLimit(env, request, 'teacher-application-user', username, 3, 3600);
+    if (!teacherApplicationIpAllowed || !teacherApplicationUserAllowed) {
+      return reply(request, env, { success:false, error:'وصلت للحد المسموح من طلبات الانضمام. حاول لاحقًا.' }, 429);
     }
     const existing = await env.DB.prepare('SELECT id FROM admin_users WHERE LOWER(username)=LOWER(?)').bind(username).first();
     if (existing) return reply(request, env, { success:false, error:'اسم المستخدم مستخدم بالفعل.' }, 409);
