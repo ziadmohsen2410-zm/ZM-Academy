@@ -288,12 +288,13 @@ async function studentSession(request, env) {
   if (!token) return null;
 
   const tokenHash = await sha256(token);
-  await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+  const hasApprovalColumn = await hasDatabaseColumn(env, "students", "approval_status");
+  const approvalField = hasApprovalColumn ? "s.approval_status" : "'approved' AS approval_status";
   const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
 
   const row = await env.DB.prepare(
-    `SELECT ss.id, ss.student_id, s.name, s.phone, s.approval_status
+    `SELECT ss.id, ss.student_id, s.name, s.phone, ${approvalField}
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
      JOIN student_devices d
