@@ -844,3 +844,16 @@ img,video,iframe,canvas{max-width:100%}
 @media(prefers-reduced-motion:reduce){
   .sidebar{transition:none!important}
 }
+
+
+/* Critical visibility guard: mobile app layout must never override the hidden login shell. */
+#appView.hidden,
+.app.hidden {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+#appView:not(.hidden) {
+  visibility: visible;
+  pointer-events: auto;
+}
