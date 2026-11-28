@@ -3984,6 +3984,15 @@ if (method === "POST" && rejectPasswordMatch) {
     const theme = await getSetting(env,'theme');
     return reply(request, env, {success:true, settings:{general, theme}});
   }
+  if (method === 'GET' && path === '/api/public/sponsored-posts') {
+    await ensurePlatformSchema(env);
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_posts (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,image_url TEXT,link_url TEXT,audience_type TEXT NOT NULL DEFAULT 'all',audience_value TEXT,status TEXT NOT NULL DEFAULT 'published',created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN sponsor_name TEXT").run().catch(()=>{});
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN is_sponsored INTEGER NOT NULL DEFAULT 0").run().catch(()=>{});
+    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'").run().catch(()=>{});
+    const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,sponsor_name,media_type,created_at FROM academy_posts WHERE status='published' AND is_sponsored=1 AND audience_type='all' ORDER BY id DESC LIMIT 8`).all();
+    return reply(request, env, {success:true, posts: rows.results||[]});
+  }
   if (method === 'GET' && path === '/api/public/ads') {
     await ensurePlatformSchema(env);
     const placement = clean(url.searchParams.get('placement')||'home', 40);
