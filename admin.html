@@ -1068,7 +1068,7 @@ $('#reloadOrders').onclick=loadOrders;
 $('#reloadTeacherApplications')?.addEventListener('click',loadTeacherApplications);
 $('#teacherApplicationStatus')?.addEventListener('change',loadTeacherApplications);
 $('#reloadTeacherContent').onclick=loadTeacherSubmissions;
-$('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter').onchange=loadOrders;
+$('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
 const resetExamForm=()=>{ ['examEditId','examTitle','examGrade','examSubject','examDuration','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).value=''); ['examGrade','examSubject','examDuration','examAttempts','examShuffle','examShowResults','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).disabled=false); $('#examStatus').disabled=false; $('#examStatus').value='draft'; $('#examAttempts').value='1'; $('#examShuffle').checked=false; $('#examShowResults').checked=true; $('#addExamBtn').textContent='إنشاء اختبار'; };
 $('#resetExamBtn').onclick=resetExamForm;
