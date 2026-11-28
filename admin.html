@@ -444,11 +444,25 @@ const readSavedAdminTokens=async()=>{
   return [...new Set(candidates.filter(Boolean))];
 };
 const saveAdminToken=async(token)=>{
-  let persisted=saveAdminCookie(token);
-  try{localStorage.setItem(tokenKey,token);persisted=true;}catch{}
-  try{sessionStorage.setItem(tokenKey,token);persisted=true;}catch{}
-  try{const db=await openAdminTokenDB();await new Promise((resolve,reject)=>{const tx=db.transaction('tokens','readwrite');tx.objectStore('tokens').put(token,tokenKey);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});db.close();persisted=true;}catch{}
-  if(!persisted)throw new Error('تعذر حفظ جلسة الإدارة على هذا الجهاز. اسمح بملفات تعريف الارتباط والتخزين المحلي ثم حاول مرة أخرى.');
+  if(typeof token!=='string'||token.length<20)throw new Error('الخادم لم يُرجع رمز جلسة صالحًا.');
+  let persisted=false;
+  // Save and verify the primary durable store first; do not let optional stores delay login.
+  try{localStorage.setItem(tokenKey,token);persisted=localStorage.getItem(tokenKey)===token;}catch{}
+  try{sessionStorage.setItem(tokenKey,token);persisted=persisted||sessionStorage.getItem(tokenKey)===token;}catch{}
+  saveAdminCookie(token);
+  // IndexedDB is a secondary recovery copy and must never block a successful sign-in.
+  try{
+    const db=await Promise.race([openAdminTokenDB(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('IndexedDB timeout')),1800))]);
+    await Promise.race([new Promise((resolve,reject)=>{
+      const tx=db.transaction('tokens','readwrite');
+      tx.objectStore('tokens').put(token,tokenKey);
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error||new Error('IndexedDB write failed'));
+      tx.onabort=()=>reject(tx.error||new Error('IndexedDB write aborted'));
+    }),new Promise((_,reject)=>setTimeout(()=>reject(new Error('IndexedDB write timeout')),1800))]);
+    db.close();persisted=true;
+  }catch{}
+  if(!persisted)throw new Error('تعذر حفظ جلسة الإدارة محليًا. فعّل تخزين الموقع في المتصفح ثم حاول مرة أخرى.');
 };
 const adminProfileCacheKey='zm_admin_profile_cache';
 const readCachedAdminProfile=()=>{try{const value=JSON.parse(localStorage.getItem(adminProfileCacheKey)||'null');return value&&Number(value.id)>0&&typeof value.role==='string'&&Array.isArray(value.permissions)?value:null;}catch{return null;}};
@@ -900,6 +914,27 @@ window.moveBlock=(i,d)=>{ const c=getPageContent(); const j=i+d; if(j<0||j>=c.bl
 window.updateBlock=(i,k,v)=>{ const c=getPageContent(); if(!c.blocks[i]) return; c.blocks[i][k]=v; $('#pageJson').value=JSON.stringify(c,null,2); renderPagePreview(c); };
 window.applyPageTemplate=(type)=>{ const map={hero:{blocks:[{type:'hero',title:'مرحبًا بك في ZM Academy',text:'منصة تعليمية متقدمة',buttonText:'ابدأ الآن',buttonUrl:'./register.html'}]},cards:{blocks:[{type:'card',title:'محتوى منظم',text:'دروس وملفات واختبارات.'},{type:'card',title:'متابعة مستمرة',text:'تقارير ونتائج واضحة.'}]},announcement:{blocks:[{type:'announcement',title:'تنبيه',text:'رسالة مهمة للطلاب.'}]}}; const c=map[type]||{blocks:[]}; setPageContent(c); };
 function applyAdminTheme(t={}){const root=document.documentElement;let mode=t.mode||localStorage.getItem('zm_admin_theme_mode')||'dark';if(mode==='system')mode=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';const light=mode==='light';const vars={primary:t.primary||'#D4AF62',secondary:t.secondary||'#A9823D',bg:light?'#FFFFFF':(t.background||'#070707'),bg2:light?'#F8F6F0':'#0D0D0D',surface:light?'#fff':(t.surface||'#121212'),surface2:light?'#FBF9F4':'#191919',surface3:light?'#F3EFE5':'#22201A',text:light?'#27231B':'#F7F3E8',muted:light?'#716A5D':'#B8B1A2',line:light?'#E8DFC9':'rgba(212,175,98,.24)',radius:t.radius||'18px'};Object.entries(vars).forEach(([k,v])=>root.style.setProperty('--'+k,v));root.style.colorScheme=light?'light':'dark';root.dataset.zmMode=light?'light':'dark';root.dataset.theme=light?'light':'dark';document.body.dataset.zmMode=light?'light':'dark';document.body.dataset.theme=light?'light':'dark';document.body.classList.toggle('light',light);try{localStorage.setItem('zm_admin_theme_mode',light?'light':'dark');}catch{}const b=$('#themeToggleBtn');if(b)b.textContent=light?'🌙 الوضع الداكن':'☀️ الوضع الفاتح';}
+function bindAdminThemeToggle(){
+  const button=$('#themeToggleBtn');
+  if(!button||button.dataset.themeBound==='1')return;
+  button.dataset.themeBound='1';
+  button.addEventListener('click',()=>{
+    const current=document.documentElement.dataset.zmMode||document.body.dataset.zmMode||'dark';
+    const mode=current==='light'?'dark':'light';
+    applyAdminTheme({mode,primary:$('#themePrimary')?.value,secondary:$('#themeSecondary')?.value,radius:$('#themeRadius')?.value});
+    if($('#themeMode'))$('#themeMode').value=mode;
+    // The device preference is authoritative for this admin browser and is saved synchronously.
+    try{
+      localStorage.setItem('zm_admin_theme_mode',mode);
+      if(localStorage.getItem('zm_admin_theme_mode')!==mode)throw new Error('storage verification failed');
+    }catch(e){showMsg('تم تغيير المظهر، لكن المتصفح منع حفظ الاختيار.');}
+    // Sync the shared platform setting in the background; never block the toggle itself.
+    api('/api/admin/platform/settings').then(d=>{
+      const currentSettings=d.settings?.theme||{};
+      return api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme:{...currentSettings,mode}})});
+    }).catch(e=>showMsg('تم تطبيق المظهر على جهازك. تعذر مزامنته مع إعدادات المنصة: '+e.message));
+  });
+}
 async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D4AF62'; $('#themeSecondary').value=t.secondary||'#A9823D'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
@@ -1033,7 +1068,7 @@ $('#publishPageBtn').onclick=async()=>{ try{ const key=$('#pageKey').value.trim(
 $('#pageJson').addEventListener('input',()=>{ try{ const c=JSON.parse($('#pageJson').value||'{}'); renderPagePreview(c); renderBlocksEditor(c);}catch{} });
 $('#previewThemeBtn').onclick=previewTheme;
 $('#saveThemeBtn').onclick=async()=>{ try{ const theme={mode:$('#themeMode').value,template:$('#themeTemplate').value,primary:$('#themePrimary').value,secondary:$('#themeSecondary').value,background:$('#themeBg').value,surface:$('#themeSurface').value,radius:$('#themeRadius').value}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme})}); applyAdminTheme(theme); showMsg('تم حفظ الثيم وتطبيقه',true); previewTheme(); }catch(e){ showMsg(e.message); } };
-$('#themeToggleBtn').onclick=()=>{const mode=document.documentElement.dataset.zmMode==='light'?'dark':'light';applyAdminTheme({mode,primary:$('#themePrimary')?.value,secondary:$('#themeSecondary')?.value,radius:$('#themeRadius')?.value});if($('#themeMode'))$('#themeMode').value=mode;try{const saved=localStorage.getItem('zm_admin_theme_mode');if(saved!==mode)throw new Error('تعذر حفظ اختيار الثيم محليًا');}catch(e){showMsg('تم تغيير العرض، لكن تعذر حفظ الاختيار على الجهاز.');}api('/api/admin/platform/settings').then(d=>{const current=d.settings?.theme||{};return api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme:{...current,mode}})});}).catch(e=>showMsg('تم تطبيق الثيم على هذه الصفحة، لكن تعذر حفظه في إعدادات الأكاديمية: '+e.message));};
+bindAdminThemeToggle();
 $('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim()}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
 $('#aiMode').addEventListener('change',()=>{if($('#aiMode').value!=='builder')$('#applyAiHomepageBtn').style.display='none';});
 $('#runAiBtn').onclick=async()=>{ const prompt=$('#aiPrompt').value.trim(); if(!prompt) return showMsg('اكتب الطلب أولًا'); $('#runAiBtn').disabled=true; $('#applyAiHomepageBtn').style.display='none'; $('#aiResult').textContent='جارٍ التنفيذ...'; try{ const d=await api('/api/admin/platform/ai',{method:'POST',body:JSON.stringify({prompt,mode:$('#aiMode').value})}); $('#aiResult').textContent=d.text||JSON.stringify(d,null,2); if($('#aiMode').value==='builder'&&d.text) $('#applyAiHomepageBtn').style.display='inline-block'; }catch(e){ $('#aiResult').textContent='خطأ: '+(e.data?.error||e.message); } finally{ $('#runAiBtn').disabled=false; } };
