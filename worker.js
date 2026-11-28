@@ -277,7 +277,7 @@ async function requireAdmin(request, env) {
 }
 
 async function hasDatabaseColumn(env, table, column) {
-  const allowed = new Set(["admin_users", "students"]);
+  const allowed = new Set(["admin_users", "students", "parents"]);
   if (!allowed.has(table) || !/^[a-z_]+$/.test(column)) return false;
   const result = await env.DB.prepare(`PRAGMA table_info("${table}")`).all();
   return (result.results || []).some((item) => item.name === column);
@@ -288,11 +288,13 @@ async function studentSession(request, env) {
   if (!token) return null;
 
   const tokenHash = await sha256(token);
+  const hasApprovalColumn = await hasDatabaseColumn(env, "students", "approval_status");
+  const approvalField = hasApprovalColumn ? "s.approval_status" : "'approved' AS approval_status";
   const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
 
   const row = await env.DB.prepare(
-    `SELECT ss.id, ss.student_id, s.name, s.phone
+    `SELECT ss.id, ss.student_id, s.name, s.phone, ${approvalField}
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
      JOIN student_devices d
@@ -306,7 +308,7 @@ async function studentSession(request, env) {
     .bind(tokenHash)
     .first();
 
-  if (!row) return null;
+  if (!row || row.approval_status !== 'approved') return null;
   // Sliding session: an active student session stays valid for seven days after each authenticated request.
   await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
     .bind(`+${SESSION_DAYS} days`, row.id).run();
@@ -1535,13 +1537,25 @@ if (method === "POST" && rejectPasswordMatch) {
       });
     }
 
+    const studentApprovalMatch = path.match(/^\/api\/admin\/students\/(\d+)\/approval$/);
+    if (method === "POST" && studentApprovalMatch) {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+      const id=Number(studentApprovalMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20);
+      if (!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400);
+      const result=await env.DB.prepare("UPDATE students SET approval_status=? WHERE id=?").bind(decision,id).run();
+      if (!result.meta?.changes) return reply(request,env,{success:false,error:"الطالب غير موجود"},404);
+      if (decision==="rejected") await env.DB.prepare("DELETE FROM student_sessions WHERE student_id=?").bind(id).run();
+      return reply(request,env,{success:true,status:decision});
+    }
+
     // قائمة الطلاب بالتفاصيل الصحيحة
     if (method === "GET" && path === "/api/admin/students") {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
       const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
       const activeField = hasActiveColumn ? ", COALESCE(is_active, 1) AS is_active" : "";
       const rows = await env.DB.prepare(`
         SELECT id, name, phone, parent_phone,
-               grade, school, governorate, created_at ${activeField}
+               grade, school, governorate, created_at, COALESCE(approval_status, 'approved') AS approval_status ${activeField}
         FROM students
         ORDER BY id DESC
         LIMIT 500
@@ -2578,10 +2592,11 @@ if (method === "POST" && rejectPasswordMatch) {
     let studentId = null;
 
     try {
+      await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
       const studentResult = await env.DB.prepare(
         `INSERT INTO students
-         (name, phone, parent_phone, grade, school, governorate)
-         VALUES (?, ?, ?, ?, ?, ?)`
+         (name, phone, parent_phone, grade, school, governorate, approval_status)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending')`
       )
         .bind(name, phone, parentPhone, grade, school, governorate)
         .run();
@@ -2721,6 +2736,9 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
+    await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+    const approval = await env.DB.prepare("SELECT approval_status FROM students WHERE id = ?").bind(account.student_id).first();
+    if (approval?.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:approval?.approval_status === "rejected" ? "لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341." : "حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
     if (await hasDatabaseColumn(env, "students", "is_active")) {
       const studentStatus = await env.DB.prepare("SELECT is_active FROM students WHERE id = ?")
         .bind(account.student_id).first();
@@ -3783,7 +3801,7 @@ if (method === "POST" && rejectPasswordMatch) {
   async function ensureColumn(env, table, column, ddl) {
     // Verify live D1 schema before altering it. Swallowing every ALTER error
     // allowed later SELECT statements to fail with an opaque internal 500.
-    const allowedTables = new Set(['admin_users','students','orders','materials','subjects','exam_attempts','student_material_progress']);
+    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','exam_attempts','student_material_progress']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
     const inspect = async () => {
       const result = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
@@ -3821,6 +3839,7 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensureColumn(env, 'admin_users', 'last_login_at', 'TEXT');
     await ensureColumn(env, 'admin_users', 'created_at', 'TEXT');
     await ensureColumn(env, 'students', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
+    await ensureColumn(env, 'students', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'");
     await ensureColumn(env, 'students', 'created_at', 'TEXT');
     await ensureColumn(env, 'students', 'updated_at', 'TEXT');
     await ensureColumn(env, 'orders', 'review_note', 'TEXT');
@@ -3910,14 +3929,16 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensurePlatformSchema(env);
     const token = bearer(request);
     if (!token) return null;
+    const hasApprovalColumn = await hasDatabaseColumn(env, "parents", "approval_status");
+    const approvalField = hasApprovalColumn ? "p.approval_status" : "'approved' AS approval_status";
     const tokenHash = await sha256(token);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
       return null;
     }
-    if (Number(row.is_active) === 0) return null;
+    if (Number(row.is_active) === 0 || row.approval_status !== "approved") return null;
     // Sliding session: extend an active parent session after successful authentication.
     await env.DB.prepare("UPDATE parent_sessions SET expires_at=datetime('now', ?) WHERE id=?")
       .bind(`+${SESSION_DAYS} days`, row.session_id).run();
@@ -3985,9 +4006,10 @@ if (method === "POST" && rejectPasswordMatch) {
     if (!regAllowed) return reply(request, env, {success:false,error:'محاولات كثيرة. حاول لاحقًا.'}, 429);
     const exists = await env.DB.prepare(`SELECT id FROM parents WHERE username=?`).bind(username).first();
     if (exists) return reply(request, env, {success:false,error:'اسم المستخدم مستخدم'}, 409);
+    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const hash = await passwordHash(password);
-    await env.DB.prepare(`INSERT INTO parents(name,email,phone,username,password_hash) VALUES(?,?,?,?,?)`).bind(name,email,phone,username,hash).run();
-    return reply(request, env, {success:true});
+    await env.DB.prepare(`INSERT INTO parents(name,email,phone,username,password_hash,approval_status) VALUES(?,?,?,?,?,'pending')`).bind(name,email,phone,username,hash).run();
+    return reply(request, env, {success:true,status:"pending",message:"تم استلام طلبك. لن تتمكن من الدخول قبل موافقة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},201);
   }
   if (method === 'POST' && path === '/api/parent/login') {
     await ensurePlatformSchema(env);
@@ -3997,8 +4019,10 @@ if (method === "POST" && rejectPasswordMatch) {
     const ipAllowed = await consumeApiRateLimit(env, request, "parent-login-ip", "*", 60, 900);
     const userAllowed = await consumeApiRateLimit(env, request, "parent-login-user", username, 8, 900);
     if (!ipAllowed || !userAllowed) return reply(request, env, {success:false,error:'محاولات كثيرة. انتظر 15 دقيقة ثم حاول مرة أخرى.'}, 429);
+    await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const parent = await env.DB.prepare(`SELECT * FROM parents WHERE username=?`).bind(username).first();
     if (!parent || !(await verifyPassword(password, parent.password_hash))) return reply(request, env, {success:false,error:'بيانات الدخول غير صحيحة'}, 401);
+    if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
     if (Number(parent.is_active)===0) return reply(request, env, {success:false,error:'الحساب موقوف'}, 403);
     const token = randomToken(); const tokenHash = await sha256(token);
     await env.DB.prepare(`INSERT INTO parent_sessions(parent_id,token_hash,expires_at) VALUES(?,?,datetime('now', ?))`).bind(parent.id, tokenHash, `+${SESSION_DAYS} days`).run();
@@ -4250,7 +4274,8 @@ if (method === "POST" && rejectPasswordMatch) {
           if(!grade||!subject)return reply(request,env,{success:false,error:'اختر الصف والمادة المسندين.'},400);
           const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?').bind(admin.id,grade,subject).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
-          const rows=await env.DB.prepare('SELECT id,name,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500').bind(grade).all();
+          await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+          const rows=await env.DB.prepare("SELECT id,name,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 AND COALESCE(approval_status,'approved')='approved' ORDER BY name COLLATE NOCASE LIMIT 500").bind(grade).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
       }
@@ -4693,11 +4718,20 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
+    if (path==='/api/admin/platform/parent-applications') {
+      if (!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'");
+      if(method==='GET') { const status=clean(new URL(request.url).searchParams.get("status")||"pending",20); const rows=await env.DB.prepare("SELECT id,name,username,phone,email,created_at,approval_status FROM parents WHERE (?='' OR approval_status=?) ORDER BY id DESC LIMIT 300").bind(status,status).all(); return reply(request,env,{success:true,applications:rows.results||[]}); }
+    }
+    const parentReviewMatch=path.match(/^\/api\/admin\/platform\/parent-applications\/(\d+)\/review$/);
+    if(method==='POST' && parentReviewMatch) { if(!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403); await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'"); const id=Number(parentReviewMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20); if(!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400); const result=await env.DB.prepare("UPDATE parents SET approval_status=? WHERE id=?").bind(decision,id).run(); if(!result.meta?.changes) return reply(request,env,{success:false,error:"ولي الأمر غير موجود"},404); if(decision==='rejected') await env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=?").bind(id).run(); return reply(request,env,{success:true,status:decision}); }
+
     // Parents management
     if (path==='/api/admin/platform/parents') {
       if (!hasPerm(admin.role,'parents')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') {
-        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
+        await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.approval_status,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
         return reply(request, env, {success:true, parents: rows.results||[]});
       }
     }
@@ -5339,7 +5373,7 @@ export default {
         env,
         {
           success: false,
-          error: "Internal server error.",
+          error: env.DEBUG_ERRORS === "1" ? (error?.message || String(error)) : "Internal server error.",
           request_id: requestId
         },
         500

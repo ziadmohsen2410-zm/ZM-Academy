@@ -32,7 +32,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     <div style="display:flex;align-items:center;gap:12px"><img src="./assets/academy-logo.jpg" alt="ZM Academy" style="width:64px;height:64px;object-fit:contain;border-radius:12px"><div><h1 data-i18n="title">بوابة ولي الأمر</h1><p class="muted" data-i18n="sub">متابعة الملف الدراسي والمشتريات والتقدم والاختبارات لكل ابن.</p></div></div>
     <div><a href="./index.html"><button class="ghost">الرئيسية</button></a> <button class="ghost hidden" id="logoutBtn">تسجيل الخروج</button></div>
   </div>
-  <div id="msg" class="msg"></div>
+  <div id="msg" class="msg"></div><div class="card" style="border:1px solid #4d8de8"><strong>تنبيه قبل التسجيل والدخول</strong><p>إنشاء حساب ولي الأمر يرسل طلب انضمام فقط. لن يُسمح بالدخول أو متابعة الأبناء إلا بعد مراجعة وموافقة صاحب المنصة <strong>مستر زياد محسن</strong>. يُرجى التواصل معه لتأكيد الطلب.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع مستر زياد محسن عبر واتساب</a></div>
 
   <section id="authSec" class="row">
     <div class="card"><h2 data-i18n="login">تسجيل الدخول</h2>
@@ -128,7 +128,7 @@ window.__viewChild=async(id)=>{
  }catch(e){msg(e.message);}
 };
 $('#loginBtn').onclick=async()=>{ try{ const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username:$('#lUser').value.trim(),password:$('#lPass').value})}); token=d.token; localStorage.setItem('zm_parent_token',token); saveParentProfile(d.parent); msg('تم تسجيل الدخول'); boot(); }catch(e){ msg(e.message); } };
-$('#regBtn').onclick=async()=>{ try{ await api('/api/parent/register',{method:'POST',body:JSON.stringify({name:$('#rName').value.trim(),username:$('#rUser').value.trim(),phone:$('#rPhone').value.trim(),email:$('#rEmail').value.trim(),password:$('#rPass').value})}); msg('تم إنشاء الحساب، يمكنك تسجيل الدخول'); }catch(e){ msg(e.message); } };
+$('#regBtn').onclick=async()=>{ try{ const d=await api('/api/parent/register',{method:'POST',body:JSON.stringify({name:$('#rName').value.trim(),username:$('#rUser').value.trim(),phone:$('#rPhone').value.trim(),email:$('#rEmail').value.trim(),password:$('#rPass').value})}); msg(d.message||'تم استلام طلبك. انتظر موافقة مستر زياد محسن قبل تسجيل الدخول.'); }catch(e){ msg(e.message); } };
 $('#linkBtn').onclick=async()=>{ try{ await api('/api/parent/link-request',{method:'POST',body:JSON.stringify({student_username:$('#linkUser').value.trim(),student_phone:$('#linkPhone').value.trim()})}); msg('تم إرسال طلب الربط'); loadChildren(); }catch(e){ msg(e.message); } };
 $('#logoutBtn').onclick=async()=>{ try{ await api('/api/parent/logout',{method:'POST'}); }catch{} token=''; localStorage.removeItem('zm_parent_token'); localStorage.removeItem(parentProfileKey); boot(); };
 boot();

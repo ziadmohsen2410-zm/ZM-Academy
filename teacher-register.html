@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px;background:radial-gradient(circle at 10% 0%,#173c72,transparent 35%),radial-gradient(circle at 90% 15%,#39265e,transparent 32%),#071226;color:#f7f9ff;font-family:Tahoma,Arial,sans-serif}.wrap{max-width:760px;margin:auto}.card{background:#0d1b35;border:1px solid #29466f;border-radius:20px;padding:22px;margin:14px 0;box-shadow:0 16px 45px #0005}h1{margin:0;color:#9bc5ff}p,.muted{color:#aebed8}input,select,button{font:inherit;border-radius:11px;padding:12px;border:1px solid #34527b;background:#09172d;color:#fff;width:100%;margin:6px 0}button{background:linear-gradient(110deg,#2678ff,#8657ed);border:0;font-weight:bold;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.assignment{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;padding:10px;border:1px solid #24436e;border-radius:12px;margin:8px 0}.assignment button{width:auto;padding-inline:14px;background:#733c60}.muted{font-size:13px}.error{color:#ff9cac}.ok{color:#70e0ba}a{color:#9bc5ff}@media(max-width:520px){.assignment{grid-template-columns:1fr 1fr}.assignment button{grid-column:1/-1}}
 </style></head><body><main class="wrap">
-<div class="card"><h1>ZM Academy | طلب انضمام مدرس</h1><p>قدّم بياناتك والصفوف والمواد التي تدرّسها. لن يتم إنشاء حساب المدرس أو تفعيل الدخول إلا بعد مراجعة الإدارة والموافقة.</p><a href="./teacher.html">لديك حساب بالفعل؟ ادخل بوابة المدرس</a></div>
+<div class="card"><h1>ZM Academy | طلب انضمام مدرس</h1><p>قدّم بياناتك والصفوف والمواد التي تدرّسها. لن يتم إنشاء حساب المدرس أو تفعيل الدخول إلا بعد مراجعة الإدارة والموافقة.</p><div class="card" style="margin-top:16px;border-color:#477fca"><strong>موافقة الإدارة إلزامية</strong><p>إرسال الطلب لا يمنحك صلاحية الدخول. يراجع صاحب المنصة <strong>مستر زياد محسن</strong> بياناتك، ولن يتم إنشاء حساب نشط إلا بعد موافقته. تواصل معه لتأكيد طلبك.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">التواصل مع مستر زياد محسن عبر واتساب</a></div><a href="./teacher.html">لديك حساب بالفعل؟ ادخل بوابة المدرس</a></div>
 <form class="card" id="applicationForm">
 <h2>البيانات الأساسية</h2><div class="grid">
 <div><label>الاسم بالكامل</label><input id="displayName" required maxlength="120"></div>
@@ -34,7 +34,7 @@ $('applicationForm').onsubmit=async e=>{
  try{
   const r=await fetch(API+'/api/teacher/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name:$('displayName').value.trim(),username:$('username').value.trim(),password:$('password').value,email:$('email').value.trim(),phone:$('phone').value.trim(),assignments})});
   const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'تعذر إرسال الطلب');
-  msg.textContent='تم استلام طلبك بنجاح. انتظر مراجعة الإدارة قبل تسجيل الدخول.';msg.className='ok';$('applicationForm').reset();$('assignments').innerHTML='';addRow();
+  msg.textContent='تم استلام طلبك بنجاح. حسابك غير مفعل حتى يوافق مستر زياد محسن. تواصل معه عبر واتساب 01115336341 وانتظر الموافقة قبل تسجيل الدخول.';msg.className='ok';$('applicationForm').reset();$('assignments').innerHTML='';addRow();
  }catch(err){msg.textContent=err.message;msg.className='error';}
  finally{btn.disabled=false;}
 };
