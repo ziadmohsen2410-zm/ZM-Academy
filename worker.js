@@ -5371,7 +5371,7 @@ export default {
         env,
         {
           success: false,
-          error: "Internal server error.",
+          error: env.DEBUG_ERRORS === "1" ? (error?.message || String(error)) : "Internal server error.",
           request_id: requestId
         },
         500
