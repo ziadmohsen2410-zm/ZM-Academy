@@ -1245,9 +1245,12 @@ test("teacher attendance portal has UI and teacher-scoped server authorization",
 
 test("teacher attendance assignment scope matches normalized grade and subject names", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade))"));
-  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
-  assert.ok(worker.includes("LOWER(TRIM(sub.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("arabicNormSql('ta.grade')"));
+  assert.ok(worker.includes("arabicNormSql('ta.subject')"));
+  assert.ok(worker.includes("arabicNormSql('sub.grade')"));
   assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(?))"));
   assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
 });
+
+
+test("Arabic teacher assignment labels normalize hamza, ta marbuta, and spacing across portal and attendance",()=>{const worker=read("worker.js"),teacher=read("teacher.html");assert.ok(worker.includes("function normalizeArabicText(value)"));assert.ok(worker.includes("function arabicNormSql(expression)"));assert.ok(worker.includes("const sessionGrade=teacherAttendance?(attendanceGrade||grade):grade"));assert.ok(teacher.includes("normAr=s=>"));assert.ok(teacher.includes("normAr(x.grade)===normAr(grade)"));assert.ok(teacher.includes("normAr(s.grade)===normAr(grade)"));});
