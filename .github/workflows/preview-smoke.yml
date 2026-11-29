@@ -193,6 +193,37 @@ jobs:
           test -n "$TEACHER_TOKEN"
           echo "::add-mask::$TEACHER_TOKEN"
 
+          DEVICE_TOKEN="preview-device-token-00000000000000000000000000000000"
+          DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
+            -o /tmp/zm-device-pending.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-pending.json')); assert sys.argv[1] == '403' and d.get('code') == 'DEVICE_APPROVAL_REQUIRED', d" "$DEVICE_STATUS"
+
+          DEVICE_REQUESTS_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/admin/device-requests" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json -w '%{http_code}')"
+          echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
+          cat /tmp/zm-device-requests.json
+          test "$DEVICE_REQUESTS_HTTP" = "200"
+          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
+          DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
+          echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
+          cat /tmp/zm-device-approved.json
+          test "$DEVICE_APPROVE_HTTP" = "200"
+
+          STUDENT_LOGIN_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
+            -o /tmp/zm-student-login.json -w '%{http_code}')"
+          echo "Approved student login HTTP status: $STUDENT_LOGIN_HTTP"
+          cat /tmp/zm-student-login.json
+          test "$STUDENT_LOGIN_HTTP" = "200"
+          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
+          test -n "$STUDENT_TOKEN"
+          echo "::add-mask::$STUDENT_TOKEN"
+
+
           # The teacher directory must include the newly created teacher profile.
           TEACHER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-create.json'))['id'])")"
           # Simulate an older teacher account created before public profiles were synchronized.
@@ -304,36 +335,6 @@ jobs:
 
           echo "Teacher attendance assigned-scope create/list/detail/save/report/lock flow passed; out-of-scope create and locked edits were denied."
           echo "Teacher account login, assigned roster, cross-scope denial, and global student denial passed."
-
-          DEVICE_TOKEN="preview-device-token-00000000000000000000000000000000"
-          DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
-            -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
-            -o /tmp/zm-device-pending.json -w '%{http_code}')"
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-pending.json')); assert sys.argv[1] == '403' and d.get('code') == 'DEVICE_APPROVAL_REQUIRED', d" "$DEVICE_STATUS"
-
-          DEVICE_REQUESTS_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/admin/device-requests" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json -w '%{http_code}')"
-          echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
-          cat /tmp/zm-device-requests.json
-          test "$DEVICE_REQUESTS_HTTP" = "200"
-          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
-          DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
-          echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
-          cat /tmp/zm-device-approved.json
-          test "$DEVICE_APPROVE_HTTP" = "200"
-
-          STUDENT_LOGIN_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
-            -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
-            -o /tmp/zm-student-login.json -w '%{http_code}')"
-          echo "Approved student login HTTP status: $STUDENT_LOGIN_HTTP"
-          cat /tmp/zm-student-login.json
-          test "$STUDENT_LOGIN_HTTP" = "200"
-          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
-          test -n "$STUDENT_TOKEN"
-          echo "::add-mask::$STUDENT_TOKEN"
 
           # Create a second teacher and exercise real multi-teacher requests plus admin review.
           SECOND_TEACHER_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')"
@@ -684,13 +685,12 @@ jobs:
           npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="PRAGMA foreign_key_check;" || true
           python3 - <<'PY'
           import pathlib, subprocess, sys
+          import re
           source = pathlib.Path("tests/preview-smoke-reset.sql").read_text(encoding="utf-8")
-          statements = []
-          for raw in source.split(";"):
-              lines = [line for line in raw.splitlines() if not line.lstrip().startswith("--")]
-              statement = "\n".join(lines).strip()
-              if statement:
-                  statements.append(statement)
+          # Strip SQL line comments before splitting on semicolons so a comment
+          # tail can never be sent to D1 as if it were executable SQL.
+          source = re.sub(r"(?m)^\\s*--.*$", "", source)
+          statements = [part.strip() for part in source.split(";") if part.strip()]
           for index, statement in enumerate(statements, 1):
               print(f"RESET_SQL_{index}: {statement[:180]}", flush=True)
               subprocess.run([
