@@ -7,6 +7,7 @@
     "check": "node --check worker.js && node --check sw.js && node --check admin-extensions.js && npm run check:html",
     "check:html": "node tests/check-html.mjs",
     "check:migrations": "python3 tests/validate-migrations.py",
-    "check:all": "npm test && npm run check && npm run check:migrations"
+    "check:all": "npm test && npm run check && npm run check:migrations",
+    "capacity:smoke": "node scripts/capacity-smoke.mjs"
   }
 }
