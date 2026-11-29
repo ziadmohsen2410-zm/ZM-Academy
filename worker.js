@@ -5197,7 +5197,7 @@ if (method === "POST" && rejectPasswordMatch) {
         }
       }
       // Inventory external storage files without downloading or exposing their contents.
-      // The manifest is an index only; the actual files remain in the separate private storage repository.
+      // The manifest is an index only; the actual files remain in the separate GitHub Storage repository.
       const storageManifest={
         status:env.GITHUB_STORAGE_TOKEN?'complete':'not_configured',
         generated_at:nowIso(),
