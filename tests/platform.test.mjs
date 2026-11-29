@@ -1441,3 +1441,71 @@ test("teacher content submissions are rate limited and size checked before multi
   assert.ok(route.includes("consumeApiRateLimit(env,request,'teacher-content-upload',admin.id,10,3600)"));
   assert.ok(route.indexOf("declaredLength > MAX_FILE_SIZE + 1024 * 1024") < route.indexOf("request.formData()"));
 });
+
+
+test("public media delivery streams GitHub raw files and supports content larger than 1 MB", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf('if (method === "GET" && path.startsWith("/api/media/"))');
+  const end = worker.indexOf("// إعدادات الصفحة الرئيسية", start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('githubHeaders(env, "application/vnd.github.raw")'));
+  assert.ok(route.includes("new Response(stored.body"));
+  assert.doesNotMatch(route, /stored\.json\(\)|item\.content|encoding !== "base64"/);
+});
+
+test("teacher submission previews stream raw GitHub content for files larger than 1 MB", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("const fileMatch=path.match(/^\\/api\\/admin\\/platform\\/teacher-content");
+  const end = worker.indexOf("const reviewMatch=", start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("githubHeaders(env,'application/vnd.github.raw')"));
+  assert.ok(route.includes("new Response(stored.body"));
+  assert.doesNotMatch(route, /stored\.json\(\)|data\.content|encoding!=='base64'/);
+});
+
+test("student photo uploads are rate limited and size checked before multipart parsing", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf('if (method === "POST" && path === "/api/student/photo")');
+  const end = worker.indexOf("// عرض ملف PDF", start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('consumeApiRateLimit(env, request, "student-photo-upload", session.student_id, 5, 3600)'));
+  assert.ok(route.indexOf("declaredLength > 6 * 1024 * 1024") < route.indexOf("request.formData()"));
+});
+
+test("teacher attendance rosters and writes are scoped to the assigned subject and enrolled students", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (path.startsWith('/api/admin/platform/attendance'))");
+  const end = worker.indexOf("// Settings", start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("if(!Number.isInteger(subjectId)||subjectId<1)"));
+  assert.ok(route.includes("JOIN student_subjects ss ON ss.student_id=s.id AND ss.subject_id=?"));
+  assert.ok(route.includes("ss.subject_id=s.subject_id"));
+  assert.ok(route.includes("SELECT s.id,s.grade,s.subject_id,s.status FROM attendance_sessions s"));
+  assert.ok(route.includes("COALESCE(st.approval_status,'approved')='approved'"));
+  assert.ok(route.includes("COALESCE(approval_status,'approved')='approved'"));
+});
+
+test("student progress CSV neutralizes spreadsheet formula cells", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (method==='GET' && path==='/api/admin/platform/progress/export.csv')");
+  const end = worker.indexOf("// Student progress (admin view)", start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("/^[\\u0000-\\u0020]*[=+\\-@]/.test(value)"));
+  assert.ok(route.includes("value=\"'\"+value"));
+});
+
+test("50 MB content upload limit is consistent in the material editor and deployment documentation", () => {
+  const admin = read("admin.html");
+  const deploy = read("docs/DEPLOYMENT.md");
+  const readiness = read("docs/RELEASE-READINESS.md");
+  assert.ok(admin.includes("file.size>50*1024*1024)return showMsg('حجم الملف يجب ألا يتجاوز 50 ميجابايت')"));
+  assert.ok(deploy.includes("ملفات المحتوى حتى 50 MB"));
+  assert.ok(readiness.includes("حد رفع للمحتوى يصل إلى 50 MB"));
+  assert.doesNotMatch(deploy, /ملفات المحتوى حتى 25 MB/);
+  assert.doesNotMatch(readiness, /حد رفع للمحتوى يصل إلى 25 MB/);
+});
