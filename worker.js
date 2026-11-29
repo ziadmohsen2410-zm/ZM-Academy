@@ -4255,7 +4255,7 @@ if (method === "POST" && rejectPasswordMatch) {
         created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(teacher_admin_id,grade,subject)
       )`).run();
       if(method==='GET'){
-        const status=clean(url.searchParams.get('status')||'pending',20);
+        const status=clean(url.searchParams.get('status')??'pending',20);
         const valid=['pending','approved','rejected'];
         const rows=valid.includes(status)
           ? await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
