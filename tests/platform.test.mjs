@@ -1241,3 +1241,13 @@ test("shared theme enforces a unified full-width mobile app layout without deskt
 });
 
 test("teacher attendance portal has UI and teacher-scoped server authorization",()=>{const teacher=read("teacher.html"),worker=read("worker.js");for(const id of ["attendanceBox","attGrade","attSubject","attCreate","attSessions","attStudents","attSave","attLock","attReportBtn"])assert.ok(teacher.includes('id="'+id+'"'),"Missing "+id);assert.ok(worker.includes("const teacherAttendance=admin.role==='teacher'"));assert.ok(worker.includes("teacherSessionScope"));assert.ok(worker.includes("لا يمكنك إنشاء جلسة لهذه المادة أو الصف."));assert.ok(worker.includes("جلسة الحضور غير موجودة أو غير مسندة إليك."));});
+
+
+test("teacher attendance assignment scope matches normalized grade and subject names", () => {
+  const worker = read("worker.js");
+  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
+  assert.ok(worker.includes("LOWER(TRIM(sub.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(?))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(?))"));
+});
