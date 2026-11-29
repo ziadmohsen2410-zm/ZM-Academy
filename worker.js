@@ -805,6 +805,32 @@ async function route(request, env) {
       ORDER BY grade, name`).all();
     return reply(request, env, { success: true, subjects: rows.results || [] });
   }
+  if (method === "POST" && path === "/api/teacher/applications/photo") {
+    const ip = request.headers.get("CF-Connecting-IP") || "*";
+    if (!(await consumeApiRateLimit(env, request, "teacher-application-photo", ip, 8, 3600)))
+      return reply(request, env, {success:false,error:"محاولات رفع كثيرة. حاول لاحقًا."}, 429);
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 6 * 1024 * 1024) return reply(request, env, {success:false,error:"حجم الصورة يجب ألا يتجاوز 5 ميجابايت."}, 413);
+    try {
+      const form = await request.formData();
+      const file = form.get("photo");
+      if (!file || typeof file.arrayBuffer !== "function" || file.size < 1 || file.size > 5 * 1024 * 1024)
+        return reply(request, env, {success:false,error:"اختر صورة شخصية لا يتجاوز حجمها 5 ميجابايت."}, 400);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const jpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+      const png = bytes.length >= 8 && bytes[0]===0x89 && new TextDecoder().decode(bytes.slice(1,4))==="PNG";
+      const webp = bytes.length >= 12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
+      const type = jpeg ? "image/jpeg" : png ? "image/png" : webp ? "image/webp" : "";
+      if (!type) return reply(request, env, {success:false,error:"الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة."}, 415);
+      const key = await uploadToGitHub(env, bytes, file.name || "teacher-photo", type);
+      const photoUrl = new URL(request.url).origin + "/api/media/" + encodeURIComponent(key);
+      return reply(request, env, {success:true,photo_url:photoUrl}, 201);
+    } catch (error) {
+      console.error("TEACHER_APPLICATION_PHOTO_ERROR:", error?.message || error);
+      return reply(request, env, {success:false,error:"تعذر رفع الصورة الشخصية. حاول مرة أخرى."}, 500);
+    }
+  }
+
   if (method === "POST" && path === "/api/teacher/applications") {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
