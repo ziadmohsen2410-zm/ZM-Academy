@@ -18,7 +18,8 @@ function json(data, status = 200, headers = {}) {
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = (env.ALLOWED_ORIGINS || "*")
+  // Fail closed: a missing allowlist must never silently enable wildcard CORS.
+  const allowed = String(env.ALLOWED_ORIGINS || "")
     .split(",")
     .map((x) => x.trim())
     .filter(Boolean);
@@ -892,6 +893,9 @@ async function route(request, env) {
 
   // إنشاء حساب الإدارة لأول مرة
   if (method === "POST" && path === "/api/admin/setup") {
+    if (!(await consumeApiRateLimit(env, request, "admin-setup", "initial-setup", 5, 900))) {
+      return reply(request, env, { success: false, error: "محاولات كثيرة لإعداد الإدارة. حاول بعد 15 دقيقة." }, 429);
+    }
     const setupKey = String(env.ADMIN_SETUP_KEY || "").trim();
     if (!setupKey) {
       return reply(
@@ -5227,6 +5231,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const id=Number(path.split('/')[5]);
       const post=await env.DB.prepare(`SELECT id FROM academy_posts WHERE id=? AND status='published' AND (audience_type='all' OR (audience_type='grade' AND audience_value=(SELECT grade FROM students WHERE id=?)) OR (audience_type='student' AND audience_value=CAST(? AS TEXT)))`).bind(id,session.student_id,session.student_id).first();
       if(!post)return reply(request,env,{success:false,error:'المنشور غير متاح.'},404);
+      if (!(await consumeApiRateLimit(env, request, 'student-post-like', session.student_id, 30, 60))) return reply(request, env, {success:false,error:'طلبات إعجاب كثيرة جدًا. حاول بعد دقيقة.'},429);
       const existing=await env.DB.prepare('SELECT 1 AS ok FROM academy_post_likes WHERE post_id=? AND student_id=?').bind(id,session.student_id).first();
       if(existing)await env.DB.prepare('DELETE FROM academy_post_likes WHERE post_id=? AND student_id=?').bind(id,session.student_id).run();
       else await env.DB.prepare('INSERT OR IGNORE INTO academy_post_likes(post_id,student_id) VALUES(?,?)').bind(id,session.student_id).run();
@@ -5244,6 +5249,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if(!comment)return reply(request,env,{success:false,error:'اكتب تعليقًا أولًا.'},400);
       const post=await env.DB.prepare(`SELECT id FROM academy_posts WHERE id=? AND status='published' AND (audience_type='all' OR (audience_type='grade' AND audience_value=(SELECT grade FROM students WHERE id=?)) OR (audience_type='student' AND audience_value=CAST(? AS TEXT)))`).bind(id,session.student_id,session.student_id).first();
       if(!post)return reply(request,env,{success:false,error:'المنشور غير متاح.'},404);
+      if (!(await consumeApiRateLimit(env, request, 'student-post-comment', session.student_id, 5, 60))) return reply(request, env, {success:false,error:'وصلت للحد المؤقت للتعليقات. حاول بعد دقيقة.'},429);
       await env.DB.prepare('INSERT INTO academy_post_comments(post_id,student_id,body) VALUES(?,?,?)').bind(id,session.student_id,comment).run();
       return reply(request,env,{success:true});
     }
