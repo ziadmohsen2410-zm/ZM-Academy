@@ -650,13 +650,20 @@ test("material creation form uploads supported files and stores the returned fil
   assert.ok(worker.includes("Maximum file size is 50 MB."));
 });
 
-test("backup export includes core academy data and filters credentials", () => {
+test("backup export covers core account and teacher data while clearly declaring exclusions and truncation", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("'students','subjects','materials','orders'"));
-  assert.ok(worker.includes("sensitiveColumn=/password|token|secret|credential|api[_-]?key/i"));
-  assert.ok(worker.includes("version:2"));
-  assert.ok(!worker.includes("'admin_sessions'"));
-  assert.ok(!worker.includes("'student_sessions'"));
+  assert.ok(worker.includes("'students','student_accounts','student_devices','student_subjects','subjects','materials','orders'"));
+  assert.ok(worker.includes("'teacher_assignments','teacher_content_submissions'"));
+  assert.ok(worker.includes("sensitiveColumn=/password|token|secret|credential|api[_-]?key|private[_-]?key/i"));
+  assert.ok(worker.includes("version:3"));
+  assert.ok(worker.includes("maxRowsPerTable+1"));
+  assert.ok(worker.includes("truncated_tables"));
+  assert.ok(worker.includes("not a complete restorable backup"));
+  assert.ok(worker.includes("'admin_sessions','student_sessions','parent_sessions'"));
+  assert.ok(!worker.includes("'admin_sessions',\n        'student_sessions'"));
+  const admin = read("admin.html");
+  assert.ok(admin.includes("تنزيل نسخة بيانات JSON"));
+  assert.ok(admin.includes("لا يُعد نسخة كاملة قابلة للاستعادة"));
 });
 
 test("worker internal errors receive a request id and structured server-side context", () => {

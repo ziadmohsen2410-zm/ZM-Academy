@@ -5146,34 +5146,61 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
-    // Backup export (JSON)
+    // Backup export (JSON). This is a data export, not yet a full restorable system backup.
     if (method==='GET' && path==='/api/admin/platform/backup/export') {
       if (!hasPerm(admin.role,'backups')) return reply(request, env,{success:false,error:'Forbidden'},403);
       const tables=[
-        'students','subjects','materials','orders',
+        'students','student_accounts','student_devices','student_subjects','subjects','materials','orders',
         'student_preferences','student_material_progress','student_favorites',
-        'student_activity_days','student_hidden_purchases','student_photos',
+        'student_activity_days','student_hidden_purchases','student_photos','student_subject_orders','student_public_profiles',
         'archived_subjects','archived_materials',
-        'platform_settings','roles','role_permissions','page_drafts',
-        'page_published','page_versions','parents','parent_student_links',
+        'platform_settings','roles','role_permissions','admin_user_roles','admin_users','page_drafts',
+        'page_published','page_versions','homepage_settings','parents','parent_student_links',
         'notifications','notification_reads','ads','ad_events','attendance_sessions','attendance_records','exams',
-        'exam_questions','exam_attempts','audit_logs','ai_logs'
+        'exam_questions','exam_attempts','teacher_assignments','teacher_content_submissions',
+        'academy_posts','academy_post_likes','academy_post_comments','academy_teacher_profiles','academy_teacher_messages',
+        'audit_logs','ai_logs'
       ];
-      const out={version:2,exported_at:nowIso(),tables:{},warnings:[]};
-      const sensitiveColumn=/password|token|secret|credential|api[_-]?key/i;
+      const maxRowsPerTable=5000;
+      const out={
+        format:'zm-academy-database-export',
+        version:3,
+        exported_at:nowIso(),
+        database_export_status:'partial',
+        max_rows_per_table:maxRowsPerTable,
+        tables:{},
+        row_counts:{},
+        truncated_tables:[],
+        unavailable_tables:[],
+        excluded_tables:['admin_sessions','student_sessions','parent_sessions','api_rate_limits','password_reset_requests','backup_runs'],
+        warnings:[
+          'This file is a database data export, not a complete restorable backup.',
+          'Live sessions, password-reset tokens, rate-limit state, and backup history are intentionally excluded.',
+          'External PDFs, videos, uploaded media, and GitHub Storage objects are not included.'
+        ]
+      };
+      const sensitiveColumn=/password|token|secret|credential|api[_-]?key|private[_-]?key/i;
       for (const t of tables) {
         try {
-          const r=await env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1 DESC LIMIT 5000`).all();
-          out.tables[t]=(r.results||[]).map(row=>Object.fromEntries(
+          const r=await env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1 DESC LIMIT ?`).bind(maxRowsPerTable+1).all();
+          const rows=r.results||[];
+          if(rows.length>maxRowsPerTable) out.truncated_tables.push(t);
+          const safeRows=rows.slice(0,maxRowsPerTable).map(row=>Object.fromEntries(
             Object.entries(row).filter(([key])=>!sensitiveColumn.test(key))
           ));
+          out.tables[t]=safeRows;
+          out.row_counts[t]=safeRows.length;
         } catch {
           out.tables[t]=[];
-          out.warnings.push(`Table unavailable in this installation: ${t}`);
+          out.row_counts[t]=0;
+          out.unavailable_tables.push(t);
         }
       }
-      await env.DB.prepare(`INSERT INTO backup_runs(type,status,details_json,created_by) VALUES('export','success',?,?)`)
-        .bind(JSON.stringify({version:out.version,tables:Object.keys(out.tables),warnings:out.warnings.length}),admin.username).run();
+      if(out.truncated_tables.length) out.warnings.push('One or more tables exceeded the per-table row limit; this export is truncated.');
+      if(out.unavailable_tables.length) out.warnings.push('Some tables were unavailable in this installation and were exported as empty arrays.');
+      const details={version:out.version,tables:Object.keys(out.tables),truncated_tables:out.truncated_tables,unavailable_tables:out.unavailable_tables,media_included:false,restorable:false};
+      await env.DB.prepare(`INSERT INTO backup_runs(type,status,details_json,created_by) VALUES('export',?,?,?)`)
+        .bind(out.truncated_tables.length||out.unavailable_tables.length?'partial':'success',JSON.stringify(details),admin.username).run();
       return reply(request, env,{success:true,backup:out});
     }
 
