@@ -5389,9 +5389,26 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         await env.DB.prepare(`UPDATE exam_attempts SET status='expired', submitted_at=datetime('now') WHERE id=? AND student_id=? AND status='in_progress'`).bind(attemptId, session.student_id).run();
         return reply(request, env, {success:false,error:'انتهى الوقت المحدد للاختبار. تم إغلاق المحاولة.'}, 400);
       }
+      if (!(await consumeApiRateLimit(env,request,'exam-submit',attemptId,5,60))) {
+        return reply(request,env,{success:false,error:'محاولات تسليم كثيرة جدًا. انتظر دقيقة ثم حاول مرة أخرى.'},429);
+      }
       const b = await readBody(request);
-      const answers = b?.answers && typeof b.answers==='object' ? b.answers : {};
+      const incoming = b?.answers;
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+        return reply(request,env,{success:false,error:'الإجابات غير صالحة.'},400);
+      }
       const qs = await env.DB.prepare(`SELECT * FROM exam_questions WHERE exam_id=?`).bind(attempt.exam_id).all();
+      const allowed = new Set((qs.results||[]).map(q=>String(q.id)));
+      const answers = {};
+      for (const [key,value] of Object.entries(incoming)) {
+        if (!allowed.has(String(key))) continue;
+        if (typeof value === 'string') answers[key] = value.slice(0,5000);
+        else if (typeof value === 'boolean' || typeof value === 'number') answers[key] = value;
+        else if (value && typeof value === 'object') answers[key] = value;
+      }
+      if (JSON.stringify(answers).length > 30000) {
+        return reply(request,env,{success:false,error:'حجم الإجابات أكبر من المسموح.'},413);
+      }
       let score=0, max=0, needsManual=false;
       for (const q of (qs.results||[])) {
         max += Number(q.points||1);
@@ -5401,8 +5418,9 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         if (JSON.stringify(ans) === JSON.stringify(correct)) score += Number(q.points||1);
       }
       const status = needsManual ? 'submitted' : 'graded';
-      await env.DB.prepare(`UPDATE exam_attempts SET submitted_at=datetime('now'), answers_json=?, score=?, max_score=?, status=?, graded_at=CASE WHEN ?='graded' THEN datetime('now') ELSE NULL END WHERE id=?`)
-        .bind(JSON.stringify(answers), score, max, status, status, attemptId).run();
+      const saved = await env.DB.prepare(`UPDATE exam_attempts SET submitted_at=datetime('now'), answers_json=?, score=?, max_score=?, status=?, graded_at=CASE WHEN ?='graded' THEN datetime('now') ELSE NULL END WHERE id=? AND student_id=? AND status='in_progress'`)
+        .bind(JSON.stringify(answers), score, max, status, status, attemptId, session.student_id).run();
+      if (!(saved.meta?.changes||0)) return reply(request,env,{success:false,error:'تم تسليم المحاولة بالفعل أو لم تعد متاحة.'},409);
       const showResults = Number(attempt.show_results) !== 0;
       return reply(request, env, {success:true, score:showResults&&!needsManual?score:null, max_score:showResults?max:null, status, results_hidden:!showResults, results_pending_manual:needsManual});
     }
