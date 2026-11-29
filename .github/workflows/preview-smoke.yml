@@ -280,7 +280,7 @@ jobs:
           echo "::add-mask::$SECOND_TEACHER_PASSWORD"
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-accounts" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-            --data "{\\"username\\":\\"preview_teacher_two\\",\\"password\\":\\"$SECOND_TEACHER_PASSWORD\\",\\"display_name\\":\\"Preview Teacher Two\\",\\"assignments\\":[{\\"grade\\":\\"Preview\\",\\"subject\\":\\"Logic\\"}]}" \
+            --data "{\"username\":\"preview_teacher_two\",\"password\":\"$SECOND_TEACHER_PASSWORD\",\"display_name\":\"Preview Teacher Two\",\"assignments\":[{\"grade\":\"Preview\",\"subject\":\"Logic\"}]}" \
             -o /tmp/zm-teacher-two-create.json
           TEACHER_TWO_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-two-create.json'))['id'])")"
           curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
@@ -291,7 +291,7 @@ jobs:
           TEACHER_PROFILE_TWO="$(printf '%s' "$TEACHER_PROFILE_IDS" | cut -d, -f2)"
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/student/platform/teacher-requests" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data "{\\"teacher_ids\\":[$TEACHER_PROFILE_ONE,$TEACHER_PROFILE_TWO]}" -o /tmp/zm-student-teacher-requests-create.json
+            --data "{\"teacher_ids\":[$TEACHER_PROFILE_ONE,$TEACHER_PROFILE_TWO]}" -o /tmp/zm-student-teacher-requests-create.json
           curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-join-requests?status=pending" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-join-requests.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-join-requests.json')); rows=[x for x in d.get('requests',[]) if int(x.get('student_id',0))==int(sys.argv[1])]; assert len(rows)==2 and all(x.get('status')=='pending' for x in rows),d" "$STUDENT_ID"
