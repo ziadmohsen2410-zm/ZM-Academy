@@ -1248,8 +1248,8 @@ test("teacher attendance assignment scope matches normalized grade and subject n
   assert.ok(worker.includes("arabicNormSql('ta.grade')"));
   assert.ok(worker.includes("arabicNormSql('ta.subject')"));
   assert.ok(worker.includes("arabicNormSql('sub.grade')"));
-  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(?))"));
-  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
+  assert.ok(worker.includes("arabicNormSql('grade')"));
+  assert.ok(worker.includes("arabicNormSql('subject')"));
 });
 
 
