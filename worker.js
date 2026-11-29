@@ -4352,6 +4352,12 @@ if (method === "POST" && rejectPasswordMatch) {
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
           )`).run();
           await ensureColumn(env,'academy_teacher_profiles','teacher_admin_id','INTEGER');
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+            requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,
+            review_note TEXT,UNIQUE(student_id,teacher_profile_id)
+          )`).run();
           const profileSubjects=[...new Set(cleanAssignments.map(x=>x.subject))];
           const profileGrades=[...new Set(cleanAssignments.map(x=>x.grade))];
           await env.DB.prepare(`INSERT INTO academy_teacher_profiles
