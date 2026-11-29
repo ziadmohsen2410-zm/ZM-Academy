@@ -659,11 +659,18 @@ test("backup export covers core account and teacher data while clearly declaring
   assert.ok(worker.includes("maxRowsPerTable+1"));
   assert.ok(worker.includes("truncated_tables"));
   assert.ok(worker.includes("not a complete restorable backup"));
+  assert.ok(worker.includes("out.storage_manifest=storageManifest"));
+  assert.ok(worker.includes("githubContentsUrl(folder)"));
+  assert.ok(worker.includes("Storage manifest lists file metadata only"));
+  assert.ok(worker.includes("may_be_truncated"));
+  assert.ok(worker.includes("separate GitHub Storage repository"));
   assert.ok(worker.includes("'admin_sessions','student_sessions','parent_sessions'"));
   assert.ok(!worker.includes("'admin_sessions',\n        'student_sessions'"));
   const admin = read("admin.html");
   assert.ok(admin.includes("تنزيل نسخة بيانات JSON"));
   assert.ok(admin.includes("لا يُعد نسخة كاملة قابلة للاستعادة"));
+  assert.ok(admin.includes("backup.storage_manifest?.file_count"));
+  assert.ok(admin.includes("حالة فهرس الملفات"));
 });
 
 test("worker internal errors receive a request id and structured server-side context", () => {

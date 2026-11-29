@@ -5196,6 +5196,53 @@ if (method === "POST" && rejectPasswordMatch) {
           out.unavailable_tables.push(t);
         }
       }
+      // Inventory external storage files without downloading or exposing their contents.
+      // The manifest is an index only; the actual files remain in the separate GitHub Storage repository.
+      const storageManifest={
+        status:env.GITHUB_STORAGE_TOKEN?'complete':'not_configured',
+        generated_at:nowIso(),
+        directories:{},
+        files:[],
+        file_count:0,
+        warnings:[]
+      };
+      if(env.GITHUB_STORAGE_TOKEN){
+        for(const folder of ['materials','media']){
+          try{
+            const response=await fetch(githubContentsUrl(folder),{headers:githubHeaders(env)});
+            if(response.status===404){
+              storageManifest.directories[folder]={status:'not_found_or_empty',file_count:0};
+              storageManifest.warnings.push('Storage directory missing or inaccessible: '+folder);
+              continue;
+            }
+            if(!response.ok){
+              storageManifest.directories[folder]={status:'unavailable',http_status:response.status};
+              storageManifest.warnings.push('Storage directory could not be listed: '+folder);
+              continue;
+            }
+            const entries=await response.json();
+            if(!Array.isArray(entries)){
+              storageManifest.directories[folder]={status:'unexpected_response',file_count:0};
+              storageManifest.warnings.push('Unexpected storage listing response: '+folder);
+              continue;
+            }
+            const files=entries.filter(item=>item&&item.type==='file'&&typeof item.path==='string'&&typeof item.sha==='string')
+              .map(item=>({name:String(item.name||''),path:item.path,sha:item.sha,size:Number(item.size)||0}));
+            storageManifest.files.push(...files);
+            const mayBeTruncated=entries.length>=1000;
+            storageManifest.directories[folder]={status:mayBeTruncated?'may_be_truncated':'listed',file_count:files.length,may_be_truncated:mayBeTruncated};
+            if(mayBeTruncated) storageManifest.warnings.push('Storage directory may exceed the GitHub Contents API listing limit: '+folder);
+          }catch(error){
+            storageManifest.directories[folder]={status:'error',file_count:0};
+            storageManifest.warnings.push('Storage directory listing failed: '+folder);
+          }
+        }
+        if(storageManifest.warnings.length) storageManifest.status='partial';
+      }
+      storageManifest.file_count=storageManifest.files.length;
+      out.storage_manifest=storageManifest;
+      out.warnings.push('Storage manifest lists file metadata only; actual file contents remain in the separate storage repository.');
+      if(storageManifest.status!=='complete') out.warnings.push('External storage inventory is incomplete or not configured; inspect storage_manifest.warnings.');
       if(out.truncated_tables.length) out.warnings.push('One or more tables exceeded the per-table row limit; this export is truncated.');
       if(out.unavailable_tables.length) out.warnings.push('Some tables were unavailable in this installation and were exported as empty arrays.');
       const details={version:out.version,tables:Object.keys(out.tables),truncated_tables:out.truncated_tables,unavailable_tables:out.unavailable_tables,media_included:false,restorable:false};
