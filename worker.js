@@ -86,6 +86,7 @@ const hasPerm = (role, perm) => {
 };
 
 async function ensureApiRateLimitTable(env) {
+  // Keep lazy table creation for existing deployments that have not applied a schema migration.
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS api_rate_limits (
       rate_key TEXT PRIMARY KEY,
@@ -93,11 +94,15 @@ async function ensureApiRateLimitTable(env) {
       attempts INTEGER NOT NULL DEFAULT 0
     )
   `).run();
+}
 
-  const cleanupBefore = Math.floor(Date.now() / 1000) - 86400;
+async function maybeCleanupApiRateLimitTable(env, now) {
+  // Opportunistic cleanup avoids a full-table DELETE on every API request.
+  // With normal traffic, stale buckets are periodically collected without a new cron dependency.
+  if (Math.random() >= 1 / 1024) return;
   await env.DB.prepare(
     "DELETE FROM api_rate_limits WHERE window_start < ?"
-  ).bind(cleanupBefore).run();
+  ).bind(now - 86400).run();
 }
 
 async function consumeApiRateLimit(env, request, scope, identity, maxAttempts, windowSeconds) {
@@ -106,6 +111,7 @@ async function consumeApiRateLimit(env, request, scope, identity, maxAttempts, w
   const ip = clean(request.headers.get("CF-Connecting-IP"), 80) || "unknown";
   const key = await sha256(`${scope}|${ip}|${String(identity || "*").toLowerCase()}`);
   const now = Math.floor(Date.now() / 1000);
+  await maybeCleanupApiRateLimitTable(env, now);
 
   await env.DB.prepare(`
     INSERT INTO api_rate_limits (rate_key, window_start, attempts)
