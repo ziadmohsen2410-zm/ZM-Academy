@@ -10,6 +10,7 @@ DELETE FROM parent_student_links
 WHERE parent_id IN (SELECT id FROM parents WHERE username = 'preview_parent');
 
 DELETE FROM parents WHERE username = 'preview_parent';
+SELECT 'RESET_MARKER_parent_cleanup' AS marker;
 
 DELETE FROM student_sessions
 WHERE student_id IN (
@@ -20,6 +21,7 @@ DELETE FROM student_devices
 WHERE student_id IN (
   SELECT id FROM students WHERE id = 990001 OR phone = '01000000002'
 );
+SELECT 'RESET_MARKER_student_sessions_devices' AS marker;
 
 DELETE FROM student_hidden_purchases
 WHERE order_id IN (
@@ -45,6 +47,7 @@ DELETE FROM archived_subjects WHERE subject_id = 990001;
 DELETE FROM orders
 WHERE material_id IN (990001, 990002)
    OR student_id IN (SELECT id FROM students WHERE phone = '01000000002');
+SELECT 'RESET_MARKER_orders' AS marker;
 
 DELETE FROM student_subjects
 WHERE subject_id = 990001
@@ -84,6 +87,7 @@ WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('previe
 DELETE FROM academy_teacher_profiles
 WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'))
    OR display_name IN ('Preview Teacher','Preview Teacher Two','أ. زياد محسن');
+SELECT 'RESET_MARKER_teacher_profiles' AS marker;
 
 DELETE FROM student_accounts
 WHERE username = 'preview_student'
@@ -91,12 +95,15 @@ WHERE username = 'preview_student'
 
 DELETE FROM students
 WHERE id = 990001 OR phone = '01000000002';
+SELECT 'RESET_MARKER_students' AS marker;
 
 DELETE FROM materials WHERE id IN (990001, 990002);
 DELETE FROM subjects WHERE id = 990001;
+SELECT 'RESET_MARKER_materials_subjects' AS marker;
 
 -- These tables may reference administrator identities; remove them only after all
 -- teacher-owned rows have been removed. The Preview database is disposable.
 DELETE FROM admin_user_roles;
 DELETE FROM admin_sessions;
 DELETE FROM admin_users;
+SELECT 'RESET_MARKER_admin_users' AS marker;
