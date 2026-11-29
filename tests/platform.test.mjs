@@ -1410,3 +1410,13 @@ test("admin uploads are rate limited and multipart size is checked before parsin
   assert.ok(route.includes('consumeApiRateLimit(env, request, "admin-upload", session.admin_id, 10, 3600)'));
   assert.ok(route.indexOf("declaredLength > MAX_FILE_SIZE + 1024 * 1024") < route.indexOf("request.formData()"));
 });
+
+test("teacher content submissions are rate limited and size checked before multipart parsing", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (path === '/api/admin/platform/teacher-portal/content')");
+  const end = worker.indexOf("if (path === '/api/admin/platform/teacher-content/submissions')", start);
+  assert.ok(start >= 0 && end > start, "Teacher content route must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("consumeApiRateLimit(env,request,'teacher-content-upload',admin.id,10,3600)"));
+  assert.ok(route.indexOf("declaredLength > MAX_FILE_SIZE + 1024 * 1024") < route.indexOf("request.formData()"));
+});
