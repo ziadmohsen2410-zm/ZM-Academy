@@ -1156,6 +1156,16 @@ test("teacher registration is approval-gated and supports multiple grades includ
   assert.ok(admin.includes("قبول وإنشاء الحساب"));
 });
 
+test("teacher assigned subjects match grades and names without case or whitespace sensitivity", () => {
+  const teacher = read("teacher.html");
+  const worker = read("worker.js");
+  assert.ok(teacher.includes("norm=s=>String(s??'').trim().toLowerCase()"));
+  assert.ok(teacher.includes("norm(s.grade)===norm(grade)"));
+  assert.ok(teacher.includes("لا توجد مادة مسندة لهذا الصف"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(s.name))"));
+});
+
 test("teacher content selection is explicitly grade-scoped in UI and Worker", () => {
   const teacher = read("teacher.html");
   const worker = read("worker.js");
