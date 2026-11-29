@@ -5489,6 +5489,7 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request,env,{success:true,teachers:rows.results||[]});
     }
     if (path==='/api/student/platform/teacher-requests') {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
       if(method==='GET'){
         const rows=await env.DB.prepare(`SELECT r.id,r.teacher_profile_id,r.status,r.requested_at,r.reviewed_at,r.review_note,t.display_name,t.photo_url,t.subject,t.grade FROM student_teacher_requests r JOIN academy_teacher_profiles t ON t.id=r.teacher_profile_id WHERE r.student_id=? ORDER BY r.id DESC`).bind(session.student_id).all();
