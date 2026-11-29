@@ -311,6 +311,38 @@ jobs:
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-roster.json')); assert d.get('success') is True and any(int(x['id'])==int(sys.argv[1]) for x in d.get('students',[])), d" "$STUDENT_ID"
           echo "Student multi-teacher requests, administrator approvals, and teacher roster passed."
 
+          # Teacher-submitted content stays private until the administrator approves it.
+          TEACHER_SUBMISSION_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/content" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" \
+            -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
+            -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
+            -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-submit.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$TEACHER_SUBMISSION_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json
+          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json
+          TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved","price":25,"is_free":0,"note":"Preview approval"}' \
+            -o /tmp/zm-admin-teacher-content-approved.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-after-approval.json
+          TEACHER_MATERIAL_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-after-approval.json')); rows=[x for x in d.get('materials',[]) if x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
+            --data "{\\"material_id\\":$TEACHER_MATERIAL_ID}" -o /tmp/zm-teacher-material-order.json
+          TEACHER_ORDER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-material-order.json'))['order_id'])")"
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$TEACHER_ORDER_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"status":"approved"}' -o /tmp/zm-teacher-material-order-approved.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/purchases" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-material-purchase.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-material-purchase.json')); assert any(int(x.get('order_id',0))==int(sys.argv[1]) and x.get('status')=='approved' for x in d.get('purchases',[])),d" "$TEACHER_ORDER_ID"
+          echo "Teacher content submission, admin publication, student visibility, and purchase approval passed."
+
           STUDENT_ME_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-me.json -w '%{http_code}')"
           echo "Approved student me HTTP status: $STUDENT_ME_HTTP"
