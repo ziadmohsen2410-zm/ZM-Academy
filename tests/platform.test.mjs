@@ -1572,5 +1572,10 @@ test("teacher-owned materials require an approved student-teacher link on every 
   assert.ok(materialView.includes("tr.status='approved'"), "direct material viewing must be enrollment-gated");
   assert.ok(purchases.includes("tr.status='approved'"), "purchase history must hide unapproved teacher content");
   assert.ok(orders.includes("tr.status='approved'"), "new purchase requests must require approved enrollment");
+  const adminOrderStart = worker.indexOf('const orderStatus = path.match(/^\\/api\\/admin\\/orders');
+  const adminOrderEnd = worker.indexOf('const studentApprovalMatch', adminOrderStart);
+  const adminOrderRoute = worker.slice(adminOrderStart, adminOrderEnd);
+  assert.ok(adminOrderRoute.includes("approvedLink"), "admin approval must recheck the teacher link");
+  assert.ok(adminOrderRoute.includes("tr.status='approved'"), "admin cannot approve teacher content after enrollment is revoked");
 });
 
