@@ -4460,11 +4460,50 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true});
         }
       }
-      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster') {
+      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo') {
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه البوابة مخصصة لحسابات المدرسين.'},403);
+        if(path.endsWith('/profile/photo') && method==='POST'){
+          if(!await consumeApiRateLimit(env,request,'teacher-profile-photo',admin.id,8,3600))return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
+          const declaredLength=Number(request.headers.get('Content-Length')||0);
+          if(declaredLength>6*1024*1024)return reply(request,env,{success:false,error:'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.'},413);
+          try{
+            const form=await request.formData(),file=form.get('photo');
+            if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>5*1024*1024)return reply(request,env,{success:false,error:'اختر صورة شخصية لا يتجاوز حجمها 5 ميجابايت.'},400);
+            const bytes=new Uint8Array(await file.arrayBuffer());
+            const jpeg=bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+            const png=bytes.length>=8&&bytes[0]===0x89&&new TextDecoder().decode(bytes.slice(1,4))==='PNG';
+            const webp=bytes.length>=12&&new TextDecoder().decode(bytes.slice(0,4))==='RIFF'&&new TextDecoder().decode(bytes.slice(8,12))==='WEBP';
+            const type=jpeg?'image/jpeg':png?'image/png':webp?'image/webp':'';
+            if(!type)return reply(request,env,{success:false,error:'الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة.'},415);
+            const key=await uploadToGitHub(env,bytes,file.name||'teacher-profile-photo',type);
+            const photoUrl=new URL(request.url).origin+'/api/media/'+encodeURIComponent(key);
+            await ensureTeacherDirectoryProfiles(env);
+            const saved=await env.DB.prepare('UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?').bind(photoUrl,admin.id).run();
+            if(!(saved.meta?.changes||0))return reply(request,env,{success:false,error:'ملف المدرس غير موجود. راجع إسنادات حسابك.'},404);
+            await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.photo.update',entity_type:'teacher_profile',ip,user_agent:ua});
+            return reply(request,env,{success:true,photo_url:photoUrl});
+          }catch(error){
+            console.error('TEACHER_PROFILE_PHOTO_ERROR:',error?.message||error);
+            return reply(request,env,{success:false,error:'تعذر رفع الصورة الشخصية. تحقق من إعدادات التخزين وحاول مرة أخرى.'},500);
+          }
+        }
+        if(path.endsWith('/profile') && method==='PUT'){
+          const b=await readBody(request),name=clean(b?.display_name,120),bio=clean(b?.bio,1000),contact=clean(b?.contact_url,1000);
+          if(name.length<2)return reply(request,env,{success:false,error:'اكتب اسمًا ظاهرًا صحيحًا.'},400);
+          if(contact&&!/^https:\/\//i.test(contact))return reply(request,env,{success:false,error:'رابط التواصل يجب أن يبدأ بـ https://'},400);
+          await ensureTeacherDirectoryProfiles(env);
+          await env.DB.batch([
+            env.DB.prepare("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'").bind(name,admin.id),
+            env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,bio=?,contact_url=? WHERE teacher_admin_id=?').bind(name,bio,contact||null,admin.id)
+          ]);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.update',entity_type:'teacher_profile',ip,user_agent:ua});
+          return reply(request,env,{success:true,message:'تم تحديث ملفك الشخصي.'});
+        }
         if(path.endsWith('/me')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
-          return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},assignments:rows.results||[]});
+          await ensureTeacherDirectoryProfiles(env);
+          const profile=await env.DB.prepare('SELECT display_name,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
+          return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},profile:profile||null,assignments:rows.results||[]});
         }
         if(path.endsWith('/assignments')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
