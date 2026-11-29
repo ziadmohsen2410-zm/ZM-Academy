@@ -1060,7 +1060,7 @@ test("teacher accounts are separate from public teacher profiles and scoped by e
   const management = read("teacher-management.html");
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS teacher_assignments"));
   assert.ok(worker.includes("INSERT INTO admin_users(username,password_hash,display_name,email,role,is_active,created_at)"));
-  assert.ok(worker.includes("WHERE teacher_admin_id=? AND grade=? AND subject=?"));
+  assert.ok(worker.includes("arabicNormSql('grade')") && worker.includes("arabicNormSql('subject')"));
   assert.ok(worker.includes("غير مصرح بعرض هذا الصف أو المادة"));
   assert.ok(worker.includes("admin.role!=='teacher'"));
   assert.ok(teacher.includes("/api/admin/platform/teacher-portal/me"));
@@ -1102,7 +1102,7 @@ test("teacher content submissions require assigned subjects and explicit admin a
   const login = read("login.html");
   const migration = read("migrations/005_teacher_content_approval.sql");
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS teacher_content_submissions"));
-  assert.ok(worker.includes("WHERE teacher_admin_id=? AND grade=? AND subject=?"));
+  assert.ok(worker.includes("arabicNormSql('grade')") && worker.includes("arabicNormSql('subject')"));
   assert.ok(worker.includes("status:'pending'") || worker.includes("status:'pending'"));
   assert.ok(worker.includes("if(submission.status!=='pending')"));
   assert.ok(worker.includes("teacher-content/submissions"));
@@ -1160,10 +1160,10 @@ test("teacher assigned subjects match grades and names without case or whitespac
   const teacher = read("teacher.html");
   const worker = read("worker.js");
   assert.ok(teacher.includes("norm=s=>String(s??'').trim().toLowerCase()"));
-  assert.ok(teacher.includes("norm(s.grade)===norm(grade)"));
+  assert.ok(teacher.includes("normAr(s.grade)===normAr(grade)"));
   assert.ok(teacher.includes("لا توجد مادة مسندة لهذا الصف"));
-  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade))"));
-  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(s.name))"));
+  assert.ok(worker.includes("arabicNormSql('ta.grade')"));
+  assert.ok(worker.includes("arabicNormSql('ta.subject')"));
 });
 
 test("teacher content selection is explicitly grade-scoped in UI and Worker", () => {
@@ -1173,7 +1173,7 @@ test("teacher content selection is explicitly grade-scoped in UI and Worker", ()
   assert.ok(teacher.includes("/api/admin/platform/teacher-portal/subjects"));
   assert.ok(teacher.includes("form.append('grade'"));
   assert.ok(worker.includes("/api/admin/platform/teacher-portal/subjects"));
-  assert.ok(worker.includes("requestedGrade!==subject.grade"));
+  assert.ok(worker.includes("normalizeArabicText(requestedGrade)!==normalizeArabicText(subject.grade)"));
   assert.ok(worker.includes("هذه المادة ليست ضمن إسنادات حسابك"));
 });
 
@@ -1207,10 +1207,10 @@ test("teacher roster only exposes approved active students enrolled in the teach
   const rosterStart = worker.indexOf("if(method==='GET'&&path.endsWith('/roster'))");
   const rosterEnd = worker.indexOf("\n        }", rosterStart);
   const route = worker.slice(rosterStart, rosterEnd);
-  assert.ok(route.includes("teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) AND LOWER(TRIM(subject))=LOWER(TRIM(?))"));
+  assert.ok(route.includes("arabicNormSql('grade')") && route.includes("arabicNormSql('subject')"));
   assert.ok(route.includes("JOIN student_subjects ss ON ss.student_id=s.id"));
   assert.ok(route.includes("JOIN subjects sub ON sub.id=ss.subject_id"));
-  assert.ok(route.includes("LOWER(TRIM(sub.name))=LOWER(TRIM(?))"));
+  assert.ok(route.includes("arabicNormSql('sub.name')"));
   assert.ok(route.includes("COALESCE(s.is_active,1)=1"));
   assert.ok(route.includes("COALESCE(s.approval_status,'approved')='approved'"));
 });
