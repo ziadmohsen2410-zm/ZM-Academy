@@ -1127,6 +1127,19 @@ test("teacher assignment migration is additive and repeat-safe", () => {
   assert.match(sql, /UNIQUE\s*\(teacher_admin_id,\s*grade,\s*subject\)/i);
   assert.doesNotMatch(sql, /\bDROP\s+(?:TABLE|COLUMN|INDEX)\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i);
 });
+test("preview smoke exercises real multi-teacher requests and administrator approvals", () => {
+  const workflow = read(".github/workflows/preview-smoke.yml");
+  for (const text of [
+    "/api/student/platform/teachers",
+    "/api/student/platform/teacher-requests",
+    "/api/admin/platform/teacher-join-requests?status=pending",
+    "/api/admin/platform/teacher-join-requests/$REQUEST_ID/review",
+    "Preview Teacher Two",
+    "Student multi-teacher requests, administrator approvals, and teacher roster passed."
+  ]) assert.ok(workflow.includes(text), "Preview multi-teacher flow missing: " + text);
+  assert.ok(!workflow.includes("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status,reviewed_by,reviewed_at)"), "Do not bypass the real student/admin request flow.");
+});
+
 test("preview smoke verifies teacher login, allowed roster, and denied cross-scope/global access", () => {
   const workflow = read(".github/workflows/preview-smoke.yml");
   for (const text of [
