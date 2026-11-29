@@ -794,7 +794,7 @@ async function route(request, env) {
 
   // Public teacher application: candidates request access; accounts are created only after admin approval.
   if (method === "GET" && path === "/api/public/teachers") {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await ensureTeacherDirectoryProfiles(env);
     const rows=await env.DB.prepare("SELECT id,display_name,subject,grade,photo_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order,id LIMIT 100").all();
     return reply(request,env,{success:true,teachers:rows.results||[]});
   }
@@ -1562,7 +1562,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const orderId = Number(orderStatus[1]);
       if (status === "approved" || status === "completed") {
         await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
-        await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        await ensureTeacherDirectoryProfiles(env);
         await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
         await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
         const pendingOrder = await env.DB.prepare("SELECT o.student_id,m.teacher_admin_id FROM orders o JOIN materials m ON m.id=o.material_id WHERE o.id=? AND o.status='pending'").bind(orderId).first();
@@ -5802,6 +5802,49 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
     },
     404
   );
+}
+
+
+async function ensureTeacherDirectoryProfiles(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+    grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`).run();
+  const columns=await env.DB.prepare('PRAGMA table_info(academy_teacher_profiles)').all();
+  if(!(columns.results||[]).some(x=>x.name==='teacher_admin_id')) {
+    await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
+  }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,teacher_admin_id INTEGER NOT NULL,
+    grade TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(teacher_admin_id,grade,subject)
+  )`).run();
+  const teachers=await env.DB.prepare(`SELECT a.id AS teacher_id,
+    COALESCE(NULLIF(TRIM(a.display_name),''),a.username) AS display_name,
+    GROUP_CONCAT(DISTINCT ta.subject) AS subjects,
+    GROUP_CONCAT(DISTINCT ta.grade) AS grades
+    FROM admin_users a JOIN teacher_assignments ta ON ta.teacher_admin_id=a.id
+    WHERE a.role='teacher' AND COALESCE(a.is_active,1)=1
+    GROUP BY a.id ORDER BY a.id`).all();
+  for(const teacher of teachers.results||[]) {
+    const subject=String(teacher.subjects||'').split(',').map(x=>x.trim()).filter(Boolean).join('، ');
+    const grade=String(teacher.grades||'').split(',').map(x=>x.trim()).filter(Boolean).join('، ');
+    if(!subject||!grade)continue;
+    const existing=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(teacher.teacher_id).first();
+    if(existing) {
+      await env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=? WHERE id=?')
+        .bind(teacher.display_name,subject,grade,existing.id).run();
+    } else {
+      await env.DB.prepare(`INSERT INTO academy_teacher_profiles
+        (teacher_admin_id,display_name,subject,grade,is_active)
+        SELECT ?,?,?,?,1 WHERE NOT EXISTS
+        (SELECT 1 FROM academy_teacher_profiles WHERE teacher_admin_id=?)`)
+        .bind(teacher.teacher_id,teacher.display_name,subject,grade,teacher.teacher_id).run();
+    }
+  }
 }
 
 export default {
