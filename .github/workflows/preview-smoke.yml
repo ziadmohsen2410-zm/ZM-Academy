@@ -482,10 +482,6 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/zm-parent-overview.json')); assert d.get('success') is True and d.get('student',{}).get('id') == int('$STUDENT_ID') and any(x.get('status')=='approved' for x in d.get('orders',[])), d"
           echo "Parent registration, link approval, and child overview passed."
 
-          # Archive the material only after the student and parent flows have verified access.
-          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
-            --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
-
           # AI must fail safely and explicitly when no provider key is configured.
           AI_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/student/platform/ai" \
             -H "Authorization: Bearer $STUDENT_TOKEN" \
@@ -495,10 +491,42 @@ jobs:
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-unconfigured.json')); assert sys.argv[1]=='503' and d.get('code')=='AI_NOT_CONFIGURED', d" "$AI_STATUS"
           echo "AI missing-key safe failure passed."
 
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/parent/logout" \
-            -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-logout.json
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/student/logout" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-logout.json
+          # Rejection must revoke an existing parent token permanently, even after re-approval.
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"rejected"}' -o /tmp/zm-parent-account-rejected.json
+          PARENT_REJECTED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \
+            -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-old-token-rejected.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-old-token-rejected.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$PARENT_REJECTED_STATUS"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved"}' -o /tmp/zm-parent-account-reapproved.json
+          PARENT_REAPPROVED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \
+            -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-old-token-after-reapproval.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-old-token-after-reapproval.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$PARENT_REAPPROVED_OLD_TOKEN_STATUS"
+          echo "Parent rejection and re-approval cannot revive an old session."
+
+          # Deactivating a student must revoke sessions; reactivation must not revive the old token.
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"is_active":false}' -o /tmp/zm-student-disabled.json
+          STUDENT_DISABLED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-disabled.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-disabled.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_DISABLED_STATUS"
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"is_active":true}' -o /tmp/zm-student-enabled.json
+          STUDENT_REENABLED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-after-reactivation.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-after-reactivation.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_REENABLED_OLD_TOKEN_STATUS"
+          echo "Student deactivation and reactivation cannot revive an old session."
+
+
+          # Archive the material only after the student and parent flows have verified access.
+          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
+            --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
+
+          # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
           DELETE_STATUS="$(curl --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \

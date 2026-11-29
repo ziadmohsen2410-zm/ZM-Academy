@@ -1304,3 +1304,28 @@ test("dynamic homepage and student-feed URLs reject unsafe schemes", () => {
   assert.ok(feed.includes("p.link_url&&/^https:"));
   assert.ok(feed.includes("noopener noreferrer"));
 });
+
+
+test("student and parent account revocation cannot revive old sessions after reactivation", () => {
+  const worker = read("worker.js");
+  const studentApprovalStart = worker.indexOf('const studentApprovalMatch = path.match');
+  const studentApprovalEnd = worker.indexOf('// قائمة الطلاب بالتفاصيل الصحيحة', studentApprovalStart);
+  const studentApproval = worker.slice(studentApprovalStart, studentApprovalEnd);
+  assert.ok(studentApproval.includes('if (decision==="rejected")'));
+  assert.ok(studentApproval.includes('DELETE FROM student_sessions WHERE student_id=?'));
+  const studentDisableStart = worker.indexOf('if (method === "PATCH" && studentDetailsMatch)');
+  const studentDisableEnd = worker.indexOf('// حذف طالب مع الحفاظ على سجل الطلبات', studentDisableStart);
+  const studentDisable = worker.slice(studentDisableStart, studentDisableEnd);
+  assert.ok(studentDisable.includes('if (!body.is_active)'));
+  assert.ok(studentDisable.includes('DELETE FROM student_sessions WHERE student_id = ?'));
+  const parentReviewStart = worker.indexOf("const parentReviewMatch=path.match");
+  const parentReviewEnd = worker.indexOf("// Parents management", parentReviewStart);
+  const parentReview = worker.slice(parentReviewStart, parentReviewEnd);
+  assert.ok(parentReview.includes("if(decision==='rejected')"));
+  assert.ok(parentReview.includes("DELETE FROM parent_sessions WHERE parent_id=?"));
+  const parentSessionStart = worker.indexOf("async function parentSession");
+  const parentSessionEnd = worker.indexOf("function settingDefault", parentSessionStart);
+  const parentSession = worker.slice(parentSessionStart, parentSessionEnd);
+  assert.ok(parentSession.includes("Number(row.is_active) === 0"));
+  assert.ok(parentSession.includes('row.approval_status !== "approved"'));
+});
