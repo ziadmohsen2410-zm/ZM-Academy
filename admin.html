@@ -755,7 +755,7 @@ async function loadTeacherJoinRequests(){
  tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr>';
  try{
   const status=$('#teacherJoinStatus')?.value??'pending';
-  const d=await api('/api/admin/platform/teacher-join-requests'+(status?'?status='+encodeURIComponent(status):''));
+  const d=await api('/api/admin/platform/teacher-join-requests?status='+(status?encodeURIComponent(status):'all'));
   const labels={pending:'بانتظار المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'};
   tb.innerHTML=(d.requests||[]).map(x=>{
    const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherJoinRequest('+Number(x.id)+',\'approved\')">موافقة</button> <button class="danger small" onclick="window.reviewTeacherJoinRequest('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
