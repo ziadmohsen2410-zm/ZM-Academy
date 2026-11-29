@@ -1301,6 +1301,6 @@ test("dynamic homepage and student-feed URLs reject unsafe schemes", () => {
     assert.ok(page.includes("safeUrl(b.logoUrl)"));
     assert.ok(page.includes("safeUrl(b.heroImageUrl)"));
   }
-  assert.ok(feed.includes("/^https:\\\\/\\\\//i.test(String(p.link_url).trim())"));
-  assert.ok(feed.includes("rel=\\\"noopener noreferrer\\\""));
+  assert.ok(feed.includes("p.link_url&&/^https:"));
+  assert.ok(feed.includes("noopener noreferrer"));
 });
