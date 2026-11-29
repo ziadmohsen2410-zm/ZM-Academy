@@ -4718,6 +4718,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const id=Number(sessionMatch[1]);
         const session=await env.DB.prepare('SELECT * FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
         if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة أو غير مسندة إليك.'},404);
+        const teacherStudentFilter=teacherAttendance?" AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tp.teacher_admin_id=? AND tr.student_id=st.id AND tr.status='approved')":"";
         const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at
           FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=?
           WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('?')}
@@ -4726,8 +4727,8 @@ if (method === "POST" && rejectPasswordMatch) {
             AND (? IS NULL OR EXISTS (
               SELECT 1 FROM student_subjects ss
               WHERE ss.student_id=st.id AND ss.subject_id=?
-            ))
-          ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade,session.subject_id,session.subject_id).all();
+            )) ${teacherStudentFilter}
+          ORDER BY st.name COLLATE NOCASE`).bind(...(teacherAttendance?[id,session.grade,session.subject_id,session.subject_id,admin.id]:[id,session.grade,session.subject_id,session.subject_id])).all();
         return reply(request,env,{success:true,session,records:rows.results||[]});
       }
       const recordsMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)\/records$/);
@@ -4742,6 +4743,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const studentId=Number(item?.student_id),status=clean(item?.status,20),note=clean(item?.note,300);
           if(!Number.isInteger(studentId)||studentId<1||!allowed.has(status)||seen.has(studentId))return reply(request,env,{success:false,error:'يوجد سجل حضور غير صالح أو مكرر.'},400);
           seen.add(studentId);
+          const teacherStudentFilter=teacherAttendance?" AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tp.teacher_admin_id=? AND tr.student_id=students.id AND tr.status='approved')":"";
           const student=await env.DB.prepare(`SELECT id FROM students
             WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}
               AND COALESCE(is_active,1)=1
@@ -4749,7 +4751,7 @@ if (method === "POST" && rejectPasswordMatch) {
               AND (? IS NULL OR EXISTS (
                 SELECT 1 FROM student_subjects ss
                 WHERE ss.student_id=students.id AND ss.subject_id=?
-              ))`).bind(studentId,session.grade,session.subject_id,session.subject_id).first();
+              )) ${teacherStudentFilter}`).bind(...(teacherAttendance?[studentId,session.grade,session.subject_id,session.subject_id,admin.id]:[studentId,session.grade,session.subject_id,session.subject_id])).first();
           if(!student)return reply(request,env,{success:false,error:'أحد الطلاب لا ينتمي إلى الصف المحدد.'},400);
           batch.push(env.DB.prepare(`INSERT INTO attendance_records(session_id,student_id,status,note,marked_by,marked_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=excluded.marked_by,marked_at=datetime('now')`).bind(id,studentId,status,note,admin.display_name||admin.username));
         }
