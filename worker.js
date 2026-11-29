@@ -4643,7 +4643,7 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       const recordsMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)\/records$/);
       if(method==='PUT'&&recordsMatch){
-        const id=Number(recordsMatch[1]),session=await env.DB.prepare('SELECT s.id,s.grade,s.status FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
+        const id=Number(recordsMatch[1]),session=await env.DB.prepare('SELECT s.id,s.grade,s.subject_id,s.status FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
         if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة.'},404);
         if(session.status!=='open')return reply(request,env,{success:false,error:'الجلسة مغلقة ولا يمكن تعديلها.'},409);
         const b=await readBody(request),records=Array.isArray(b?.records)?b.records:[];
