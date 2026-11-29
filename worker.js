@@ -4233,7 +4233,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const valid=['pending','approved','rejected'];
         const rows=valid.includes(status)
           ? await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
-          : await env.DB.prepare('SELECT id,display_name,username,email,phone,assignments_json,status,review_note,created_at FROM teacher_applications ORDER BY id DESC LIMIT 200').all();
+          : await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications ORDER BY id DESC LIMIT 200').all();
         return reply(request,env,{success:true,applications:(rows.results||[]).map(x=>({...x,assignments:safeJsonParse(x.assignments_json,[])}))});
       }
     }
