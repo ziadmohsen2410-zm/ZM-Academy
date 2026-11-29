@@ -45,7 +45,7 @@ jobs:
         run: npm run check:all
 
       - name: Install Wrangler
-        run: npm install --global wrangler@4
+        run: npm install --global wrangler@4.169.1
 
       - name: Validate Cloudflare credentials
         env:
@@ -552,4 +552,4 @@ jobs:
 
       - name: Clean up isolated Preview fixtures
         if: always()
-        run: npx --yes wrangler@4 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
+        run: npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
