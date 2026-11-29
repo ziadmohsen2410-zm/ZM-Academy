@@ -1418,7 +1418,7 @@ test("exam final submission is rate limited, size bounded, question-scoped, and 
 test("preview Worker fails closed for CORS and does not expose detailed errors", () => {
   const preview = read("wrangler.preview.toml");
   assert.match(preview, /ALLOWED_ORIGINS = ""/);
-  assert.match(preview, /DEBUG_ERRORS = "1"/);
+  assert.match(preview, /DEBUG_ERRORS = "0"/);
   assert.doesNotMatch(preview, /ALLOWED_ORIGINS = "\*"/);
 });
 
