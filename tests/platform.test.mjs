@@ -1288,3 +1288,19 @@ test("public sponsored-ad analytics events are rate-limited server-side", () => 
   assert.ok(route.includes("30, 60"));
   assert.ok(route.includes("429"));
 });
+
+
+test("dynamic homepage and student-feed URLs reject unsafe schemes", () => {
+  const homepage = read("index.html");
+  const student = read("student.html");
+  const feed = read("feed.html");
+  for (const page of [homepage, student]) {
+    assert.ok(page.includes("u.protocol==='https:'"));
+    assert.ok(page.includes("safeUrl(h.primaryUrl)"));
+    assert.ok(page.includes("safeUrl(an.url)"));
+    assert.ok(page.includes("safeUrl(b.logoUrl)"));
+    assert.ok(page.includes("safeUrl(b.heroImageUrl)"));
+  }
+  assert.ok(feed.includes("/^https:\\\\/\\\\//i.test(String(p.link_url).trim())"));
+  assert.ok(feed.includes("rel=\\\"noopener noreferrer\\\""));
+});
