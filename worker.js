@@ -4654,6 +4654,11 @@ if (method === "POST" && rejectPasswordMatch) {
       const teacherAttendance=admin.role==='teacher';
       if (!teacherAttendance&&!hasPerm(admin.role,'attendance')) return reply(request,env,{success:false,error:'Forbidden'},403);
       const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('s.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('s.grade')})`;
+      if(teacherAttendance){
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        await ensureColumn(env,'academy_teacher_profiles','teacher_admin_id','INTEGER');
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+      }
       if (method==='GET' && path==='/api/admin/platform/attendance/roster') {
         const grade=clean(url.searchParams.get('grade')||'',80);
         const subjectId=Number(url.searchParams.get('subject_id')||0);
