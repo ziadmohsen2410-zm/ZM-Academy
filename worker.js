@@ -2105,7 +2105,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const foreignKeyTables = catalogRows
           .filter((item) =>
             /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(item.name || "")) &&
-            /\\bREFERENCES\\b/i.test(String(item.sql || ""))
+            /\bREFERENCES\b/i.test(String(item.sql || ""))
           );
         const foreignKeysByTable = new Map();
         const foreignKeyRows = await Promise.all(foreignKeyTables.map(async (item) => ({
