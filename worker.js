@@ -4015,6 +4015,10 @@ if (method === "POST" && rejectPasswordMatch) {
   }
   if (method === 'POST' && /^\/api\/public\/ads\/\d+\/(view|click)$/.test(path)) {
     await ensurePlatformSchema(env);
+    // Public ad events are unauthenticated; cap each client to limit forged analytics and event spam.
+    if (!(await consumeApiRateLimit(env, request, 'public-ad-event', '*', 30, 60))) {
+      return reply(request, env, {success:false,error:'طلبات كثيرة جدًا. حاول بعد دقيقة.'}, 429);
+    }
     const m = path.match(/\/(\d+)\/(view|click)$/);
     await env.DB.prepare(`INSERT INTO ad_events(ad_id,event_type,user_type,user_id,created_at) VALUES(?,?,?,?,datetime('now'))`).bind(Number(m[1]), m[2], null, null).run();
     return reply(request, env, {success:true});

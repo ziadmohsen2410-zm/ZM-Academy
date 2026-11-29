@@ -1276,3 +1276,15 @@ test("sensitive and high-volume platform actions have server-side rate limits", 
   assert.ok(worker.includes("consumeApiRateLimit(env, request, 'student-post-like'"));
   assert.ok(worker.includes("consumeApiRateLimit(env, request, 'student-post-comment'"));
 });
+
+
+test("public sponsored-ad analytics events are rate-limited server-side", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (method === 'POST' && /^\\/api\\/public\\/ads");
+  const end = worker.indexOf("\n  if (method === 'GET' && path.startsWith('/api/public/pages/')", start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("consumeApiRateLimit"));
+  assert.ok(route.includes("'public-ad-event'"));
+  assert.ok(route.includes("30, 60"));
+  assert.ok(route.includes("429"));
+});
