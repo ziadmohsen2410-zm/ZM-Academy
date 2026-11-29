@@ -2680,6 +2680,7 @@ if (method === "POST" && rejectPasswordMatch) {
              VALUES (?, ?)`
           ).bind(studentId, subjectId)
         ),
+        ...teacherIds.map((teacherId) => env.DB.prepare("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES(?,?, 'pending')").bind(studentId,teacherId)),
       ];
 
       await env.DB.batch(statements);
@@ -2704,6 +2705,7 @@ if (method === "POST" && rejectPasswordMatch) {
             env.DB.prepare(
               "DELETE FROM student_subjects WHERE student_id = ?"
             ).bind(studentId),
+            env.DB.prepare("DELETE FROM student_teacher_requests WHERE student_id = ?").bind(studentId),
             env.DB.prepare(
               "DELETE FROM student_accounts WHERE student_id = ?"
             ).bind(studentId),
