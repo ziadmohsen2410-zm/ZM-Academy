@@ -2050,28 +2050,45 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
-      const existing = await env.DB.prepare(
-        "SELECT file_key FROM materials WHERE id = ?"
-      )
-        .bind(id)
-        .first();
+      let existing = null;
+      let deletionPlan = new Map();
+      let deletionStage = "read-material-record";
+      try {
+        existing = await env.DB.prepare(
+          "SELECT file_key FROM materials WHERE id = ?"
+        )
+          .bind(id)
+          .first();
 
-      if (!existing) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "Material not found.",
-          },
-          404
-        );
+        if (!existing) {
+          return reply(
+            request,
+            env,
+            {
+              success: false,
+              error: "Material not found.",
+            },
+            404
+          );
+        }
+      } catch (error) {
+        console.error("MATERIAL_DELETE_PREFLIGHT_ERROR:", {
+          materialId: id,
+          stage: deletionStage,
+          message: error?.message || String(error),
+        });
+        return reply(request, env, {
+          success: false,
+          error: "تعذر قراءة سجل المحتوى قبل الحذف.",
+          code: "MATERIAL_DELETE_PREFLIGHT_FAILED",
+          diagnostic_stage: deletionStage,
+          diagnostic: String(error?.message || error || "Unknown database error").slice(0, 500),
+        }, 409);
       }
 
       // Permanently remove the material and every dependent row, including
       // records that reference its purchase orders. Delete descendants first.
-      let deletionPlan = new Map();
-      let deletionStage = "read-table-catalog";
+      deletionStage = "read-table-catalog";
       try {
         deletionStage = "read-table-catalog";
         const tableResult = await env.DB.prepare("PRAGMA table_list").all();
