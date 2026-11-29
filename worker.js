@@ -4202,6 +4202,7 @@ if (method === "POST" && rejectPasswordMatch) {
         review_note TEXT, reviewed_by INTEGER, reviewed_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`).run();
+      await ensureColumn(env, "teacher_applications", "photo_url", "TEXT");
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         teacher_admin_id INTEGER NOT NULL, grade TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
@@ -4211,7 +4212,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const status=clean(url.searchParams.get('status')||'pending',20);
         const valid=['pending','approved','rejected'];
         const rows=valid.includes(status)
-          ? await env.DB.prepare('SELECT id,display_name,username,email,phone,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
+          ? await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
           : await env.DB.prepare('SELECT id,display_name,username,email,phone,assignments_json,status,review_note,created_at FROM teacher_applications ORDER BY id DESC LIMIT 200').all();
         return reply(request,env,{success:true,applications:(rows.results||[]).map(x=>({...x,assignments:safeJsonParse(x.assignments_json,[])}))});
       }
@@ -4232,6 +4233,11 @@ if (method === "POST" && rejectPasswordMatch) {
           VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(app.username,app.password_hash,app.display_name,app.email).run();
         const teacherId=Number(created.meta?.last_row_id||0);
         const assignments=safeJsonParse(app.assignments_json,[]);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))` ).run();
+        await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+        const profileSubjects=[...new Set(assignments.map(x=>clean(x?.subject,120)).filter(Boolean))];
+        const profileGrades=[...new Set(assignments.map(x=>clean(x?.grade,80)).filter(Boolean))];
+        await env.DB.prepare('INSERT INTO academy_teacher_profiles(teacher_admin_id,display_name,subject,grade,photo_url,is_active) VALUES(?,?,?,?,?,1)').bind(teacherId,app.display_name,profileSubjects.join('، '),profileGrades.join('، '),app.photo_url||null).run();
         for(const item of assignments){
           const grade=clean(item?.grade,80),subjectName=clean(item?.subject,120);
           if(!grade||!subjectName)continue;
