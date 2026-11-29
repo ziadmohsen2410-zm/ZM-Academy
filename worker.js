@@ -4305,7 +4305,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const assignment=await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')} AND teacher_admin_id=?`).bind(grade,subject,admin.id).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
           await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
-          const rows=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.name')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500").bind(grade,grade,subject).all();
+          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.name')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(grade,grade,subject).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
       }
@@ -4601,7 +4601,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const studentId=Number(item?.student_id),status=clean(item?.status,20),note=clean(item?.note,300);
           if(!Number.isInteger(studentId)||studentId<1||!allowed.has(status)||seen.has(studentId))return reply(request,env,{success:false,error:'يوجد سجل حضور غير صالح أو مكرر.'},400);
           seen.add(studentId);
-          const student=await env.DB.prepare('SELECT id FROM students WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1').bind(studentId,session.grade).first();
+          const student=await env.DB.prepare(`SELECT id FROM students WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1`).bind(studentId,session.grade).first();
           if(!student)return reply(request,env,{success:false,error:'أحد الطلاب لا ينتمي إلى الصف المحدد.'},400);
           batch.push(env.DB.prepare(`INSERT INTO attendance_records(session_id,student_id,status,note,marked_by,marked_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=excluded.marked_by,marked_at=datetime('now')`).bind(id,studentId,status,note,admin.display_name||admin.username));
         }
