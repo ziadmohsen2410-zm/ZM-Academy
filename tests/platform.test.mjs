@@ -663,7 +663,7 @@ test("backup export covers core account and teacher data while clearly declaring
   assert.ok(worker.includes("githubContentsUrl(folder)"));
   assert.ok(worker.includes("Storage manifest lists file metadata only"));
   assert.ok(worker.includes("may_be_truncated"));
-  assert.ok(worker.includes("separate private storage repository"));
+  assert.ok(worker.includes("separate GitHub Storage repository"));
   assert.ok(worker.includes("'admin_sessions','student_sessions','parent_sessions'"));
   assert.ok(!worker.includes("'admin_sessions',\n        'student_sessions'"));
   const admin = read("admin.html");
