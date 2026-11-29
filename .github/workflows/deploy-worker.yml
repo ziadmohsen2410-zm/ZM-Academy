@@ -8,7 +8,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 jobs:
   deploy:
@@ -32,7 +31,7 @@ jobs:
         run: npm run check:all
 
       - name: Install Wrangler
-        run: npm install --global wrangler@4
+        run: npm install --global wrangler@4.169.1
 
       - name: Validate Cloudflare credentials
         env:
@@ -55,15 +54,24 @@ jobs:
             -o /tmp/zm-academy-health.json
           python3 -c "import json; d=json.load(open('/tmp/zm-academy-health.json')); assert d.get('success') is True and d.get('database') == 'connected', d"
 
+
+  report-deployment:
+    name: Report deployment result
+    needs: deploy
+    if: always() && needs.deploy.result != 'cancelled'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
       - name: Record successful production deployment
-        if: success()
+        if: needs.deploy.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh issue comment 36 --body "Production Worker deployment verified for commit ${GITHUB_SHA}. Health check confirmed success=true and database=connected. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
       - name: Record failed production deployment
-        if: failure()
+        if: needs.deploy.result == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
