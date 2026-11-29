@@ -734,7 +734,7 @@ async function loadTeacherApplications(){
  tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr>';
  try{
   const status=$('#teacherApplicationStatus')?.value??'pending';
-  const d=await api('/api/admin/platform/teacher-applications'+(status?'?status='+encodeURIComponent(status):''));
+  const d=await api('/api/admin/platform/teacher-applications?status='+(status?encodeURIComponent(status):'all'));
   const labels={pending:'بانتظار المراجعة',approved:'تم القبول',rejected:'مرفوض'};
   tb.innerHTML=(d.applications||[]).map(x=>{
    const assignments=(x.assignments||[]).map(a=>esc(a.grade)+' · '+esc(a.subject)).join('<br>');
