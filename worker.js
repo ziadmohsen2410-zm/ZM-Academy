@@ -1560,6 +1560,19 @@ if (method === "POST" && rejectPasswordMatch) {
       }
 
       const orderId = Number(orderStatus[1]);
+      if (status === "approved" || status === "completed") {
+        await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+        await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+        const pendingOrder = await env.DB.prepare("SELECT o.student_id,m.teacher_admin_id FROM orders o JOIN materials m ON m.id=o.material_id WHERE o.id=? AND o.status='pending'").bind(orderId).first();
+        if (!pendingOrder) return reply(request,env,{success:false,error:"Order not found."},404);
+        if (pendingOrder.teacher_admin_id !== null && pendingOrder.teacher_admin_id !== undefined) {
+          const approvedLink = await env.DB.prepare(`SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+            WHERE tp.teacher_admin_id=? AND tp.is_active=1 AND tr.student_id=? AND tr.status='approved' LIMIT 1`).bind(pendingOrder.teacher_admin_id,pendingOrder.student_id).first();
+          if (!approvedLink) return reply(request,env,{success:false,error:"لا يمكن اعتماد الشراء قبل وجود ارتباط معتمد بين الطالب والمدرس."},409);
+        }
+      }
       let result;
       if (status === "rejected") {
         // Keep the rejection visible to the student, but remove it from the admin pending queue.
