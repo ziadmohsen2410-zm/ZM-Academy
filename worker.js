@@ -2104,15 +2104,24 @@ if (method === "POST" && rejectPasswordMatch) {
         const edgesByParent = new Map();
 
         const foreignKeysByTable = new Map();
-        for (const tableName of tableNames) {
-          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)) continue;
-          deletionStage = `read-table-info:${tableName}`;
-          const columns = await env.DB.prepare(`PRAGMA table_info("${tableName}")`).all();
-          deletionStage = `read-foreign-keys:${tableName}`;
-          const foreignKeys = await env.DB.prepare(`PRAGMA foreign_key_list("${tableName}")`).all();
-          const primaryKey = (columns.results || []).find((column) => Number(column.pk) > 0);
-          if (primaryKey) primaryKeys.set(tableName, String(primaryKey.name));
-          foreignKeysByTable.set(tableName, foreignKeys.results || []);
+        // Read the schema catalog concurrently. Serial PRAGMA calls across every
+        // table can exceed the Worker request budget on larger production-shaped D1 schemas.
+        const schemaRows = await Promise.all([...tableNames]
+          .filter((tableName) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName))
+          .map(async (tableName) => {
+            const [columns, foreignKeys] = await Promise.all([
+              env.DB.prepare(`PRAGMA table_info("${tableName}")`).all(),
+              env.DB.prepare(`PRAGMA foreign_key_list("${tableName}")`).all(),
+            ]);
+            return {
+              tableName,
+              primaryKey: (columns.results || []).find((column) => Number(column.pk) > 0),
+              foreignKeys: foreignKeys.results || [],
+            };
+          }));
+        for (const row of schemaRows) {
+          if (row.primaryKey) primaryKeys.set(row.tableName, String(row.primaryKey.name));
+          foreignKeysByTable.set(row.tableName, row.foreignKeys);
         }
         for (const [tableName, foreignKeys] of foreignKeysByTable) {
           for (const fk of foreignKeys) {
