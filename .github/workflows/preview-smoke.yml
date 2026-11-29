@@ -147,8 +147,7 @@ jobs:
           curl --max-time 30 --fail --silent --show-error -X PUT "$API/api/admin/platform/admin-users/$SECONDARY_ADMIN_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"is_active":true}' -o /tmp/zm-phase4-admin-enabled.json
-          OLD_ADMIN_SESSION_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/me" \
-            -H "Authorization: Bearer $SECONDARY_ADMIN_TOKEN" -o /tmp/zm-phase4-old-session.json -w '%{http_code}')"
+          OLD_ADMIN_SESSION_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/me" \            -H "Authorization: Bearer $SECONDARY_ADMIN_TOKEN" -o /tmp/zm-phase4-old-session.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-phase4-old-session.json')); assert sys.argv[1]=='401' and d.get('success') is False,d" "$OLD_ADMIN_SESSION_STATUS"
           echo "Admin disable/re-enable revokes old sessions permanently."
 
@@ -245,15 +244,15 @@ jobs:
 
           if [ -n "$GITHUB_STORAGE_TOKEN" ]; then
             python3 - <<'PY'
-            import struct, zlib
-            def chunk(kind, data):
-                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
-            png = b"\x89PNG\r\n\x1a\n"
-            png += chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 6, 0, 0, 0))
-            png += chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff\xff"))
-            png += chunk(b"IEND", b"")
-            open("/tmp/preview-teacher-photo.png", "wb").write(png)
-            PY
+          import struct, zlib
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n"
+          png += chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 6, 0, 0, 0))
+          png += chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff\xff"))
+          png += chunk(b"IEND", b"")
+          open("/tmp/preview-teacher-photo.png", "wb").write(png)
+          PY
             curl --max-time 60 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/profile/photo" \
               -H "Authorization: Bearer $TEACHER_TOKEN" \
               -F "photo=@/tmp/preview-teacher-photo.png;type=image/png" \
@@ -297,7 +296,6 @@ jobs:
             -o /tmp/zm-teacher-attendance-create.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-create.json')); assert sys.argv[1]=='200' and d.get('success') is True and int(d.get('id',0))>0, d" "$ATTENDANCE_CREATE_STATUS"
           ATTENDANCE_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-attendance-create.json'))['id'])")"
-
           WRONG_ATTENDANCE_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/attendance/sessions" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
             --data '{"title":"Out of scope session","grade":"Other","subject_id":990001,"session_date":"2026-11-29"}' \
@@ -447,7 +445,6 @@ jobs:
           curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/profile" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-profile-read.json
           python3 -c "import json; p=json.load(open('/tmp/zm-profile-read.json')).get('profile',{}); assert p.get('display_name')=='Preview Student Alias' and p.get('bio')=='Preview profile bio', p"
-
           curl --max-time 30 --fail --silent --show-error -X PUT "$API/api/student/platform/subjects/order" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
             --data '{"subject_ids":[990001]}' -o /tmp/zm-subject-order-save.json
@@ -698,5 +695,4 @@ jobs:
                   "zm-academy-preview-db", "--remote", "--config",
                   "wrangler.preview.toml", "--command", statement
               ], check=True)
-          print(f"PREVIEW_RESET_STATEMENTS_PASSED={len(statements)}", flush=True)
           PY
