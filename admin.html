@@ -733,7 +733,7 @@ async function loadTeacherApplications(){
   tb.innerHTML=(d.applications||[]).map(x=>{
    const assignments=(x.assignments||[]).map(a=>esc(a.grade)+' · '+esc(a.subject)).join('<br>');
    const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherApplication('+Number(x.id)+',\'approved\')">قبول وإنشاء الحساب</button> <button class="danger small" onclick="window.reviewTeacherApplication('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
-   return '<tr><td>'+esc(x.display_name)+'</td><td>'+esc(x.username)+'</td><td>'+esc(x.email||'—')+'<br>'+esc(x.phone||'')+'</td><td>'+assignments+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'<br>'+(x.review_note?esc(x.review_note)+'<br>':'')+action+'</td></tr>';
+   return '<tr><td>'+(x.photo_url?'<img src="'+esc(x.photo_url)+'" alt="" style="width:54px;height:54px;object-fit:cover;border-radius:50%;display:block;margin-bottom:6px">':'')+esc(x.display_name)+'</td><td>'+esc(x.username)+'</td><td>'+esc(x.email||'—')+'<br>'+esc(x.phone||'')+'</td><td>'+assignments+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'<br>'+(x.review_note?esc(x.review_note)+'<br>':'')+action+'</td></tr>';
   }).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
  }catch(e){tb.innerHTML='<tr><td colspan="6">تعذر تحميل طلبات المدرسين: '+esc(e.message)+'</td></tr>';}
 }
