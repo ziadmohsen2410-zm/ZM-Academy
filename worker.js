@@ -2152,6 +2152,15 @@ if (method === "POST" && rejectPasswordMatch) {
     }
         // رفع ملف PDF إلى التخزين الخاص
     if (method === "POST" && path === "/api/admin/upload") {
+      // Bound upload frequency and reject oversized multipart requests before parsing.
+      const uploadAllowed = await consumeApiRateLimit(env, request, "admin-upload", session.admin_id, 10, 3600);
+      if (!uploadAllowed) {
+        return reply(request, env, { success: false, error: "وصلت للحد المسموح لرفع الملفات. حاول مرة أخرى لاحقًا." }, 429);
+      }
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > MAX_FILE_SIZE + 1024 * 1024) {
+        return reply(request, env, { success: false, error: "حجم الطلب أكبر من الحد المسموح." }, 413);
+      }
       try {
         const form = await request.formData();
         const file = form.get("file");
@@ -4350,6 +4359,10 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true,submissions:rows.results||[]});
         }
         if (method === 'POST') {
+          const teacherUploadAllowed = await consumeApiRateLimit(env,request,'teacher-content-upload',admin.id,10,3600);
+          if (!teacherUploadAllowed) return reply(request,env,{success:false,error:'وصلت للحد المسموح لإرسال المحتوى. حاول لاحقًا.'},429);
+          const declaredLength = Number(request.headers.get('Content-Length') || 0);
+          if (declaredLength > MAX_FILE_SIZE + 1024 * 1024) return reply(request,env,{success:false,error:'حجم الطلب أكبر من الحد المسموح.'},413);
           try {
             const form=await request.formData();
             const subjectId=Number(form.get('subject_id')||0);
