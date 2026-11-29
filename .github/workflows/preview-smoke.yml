@@ -526,10 +526,7 @@ jobs:
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
 
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/parent/logout" \
-            -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-logout.json
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/student/logout" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-logout.json
+          # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
           DELETE_STATUS="$(curl --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
