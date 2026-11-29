@@ -936,6 +936,8 @@ async function route(request, env) {
     const username = clean(body?.username, 60);
     const password = typeof body?.password === "string" ? body.password : "";
 
+    const teacherIds = Array.isArray(body?.teacher_ids) ? [...new Set(body.teacher_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))].slice(0, 100) : [];
+
     if (
       !/^[A-Za-z0-9_.-]{3,60}$/.test(username) ||
       password.length < 12 ||
@@ -2640,6 +2642,13 @@ if (method === "POST" && rejectPasswordMatch) {
         400
       );
     }
+    if (teacherIds.length) {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const activeTeachers=await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE is_active=1 AND id IN ("+teacherIds.map(()=>"?").join(",")+")").bind(...teacherIds).all();
+      if((activeTeachers.results||[]).length!==teacherIds.length)return reply(request,env,{success:false,error:"أحد المدرسين المختارين لم يعد متاحًا. حدّث الصفحة."},400);
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+    }
+
 
     let studentId = null;
 
