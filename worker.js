@@ -2129,17 +2129,17 @@ if (method === "POST" && rejectPasswordMatch) {
             walkDependents(edge.child, childCondition, depth + 1, new Set([...visited, edge.child]));
           }
         };
-        walkDependents("materials", '"id" = ?', 1, new Set(["materials"]));
+        walkDependents("materials", `"id" = ${id}`, 1, new Set(["materials"]));
 
         // Tables created by older versions without declared foreign keys.
-        addDelete("student_material_progress", 1, '"material_id" = ?');
-        addDelete("student_favorites", 1, '"material_id" = ?');
-        addDelete("archived_materials", 1, '"material_id" = ?');
-        addDelete("orders", 1, '"material_id" = ?');
+        addDelete("student_material_progress", 1, `"material_id" = ${id}`);
+        addDelete("student_favorites", 1, `"material_id" = ${id}`);
+        addDelete("archived_materials", 1, `"material_id" = ${id}`);
+        addDelete("orders", 1, `"material_id" = ${id}`);
         addDelete(
           "student_hidden_purchases",
           2,
-          '"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ?)'
+          `"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ${id})`
         );
 
         const orderedDeletes = [...deletionPlan.entries()]
@@ -2147,7 +2147,7 @@ if (method === "POST" && rejectPasswordMatch) {
             (a[0] === "student_hidden_purchases" ? -1 : b[0] === "student_hidden_purchases" ? 1 : 0))
           .map(([tableName, entry]) => env.DB.prepare(
             `DELETE FROM "${tableName}" WHERE ${entry.conditions.map((condition) => `(${condition})`).join(" OR ")}`
-          ).bind(...entry.conditions.map(() => id)));
+          ));
 
         // Keep the final row deletion in the same D1 batch so a constraint
         // failure rolls back the dependent cleanup instead of leaving partial data.
