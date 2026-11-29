@@ -4599,11 +4599,13 @@ if (method === "POST" && rejectPasswordMatch) {
     if(joinReview&&method==='POST'){
       if(!hasPerm(admin.role,'roles'))return reply(request,env,{success:false,error:'Forbidden'},403);
       const id=Number(joinReview[1]),b=await readBody(request),decision=clean(b?.decision,20),note=clean(b?.note,1000);
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
       if(!['approved','rejected'].includes(decision))return reply(request,env,{success:false,error:'قرار المراجعة غير صالح.'},400);
       const requestRow=await env.DB.prepare('SELECT * FROM student_teacher_requests WHERE id=?').bind(id).first();
       if(!requestRow)return reply(request,env,{success:false,error:'طلب الانضمام غير موجود.'},404);
       if(requestRow.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة الطلب من قبل.'},409);
-      await env.DB.prepare("UPDATE student_teacher_requests SET status=?,reviewed_by=?,reviewed_at=datetime('now'),review_note=? WHERE id=? AND status='pending'").bind(decision,admin.id,note||null,id).run();
+      const reviewed=await env.DB.prepare("UPDATE student_teacher_requests SET status=?,reviewed_by=?,reviewed_at=datetime('now'),review_note=? WHERE id=? AND status='pending'").bind(decision,admin.id,note||null,id).run();
+      if(!(reviewed.meta?.changes||0))return reply(request,env,{success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.join_request.'+decision,entity_type:'student_teacher_request',entity_id:id,ip,user_agent:ua});
       return reply(request,env,{success:true,status:decision});
     }
