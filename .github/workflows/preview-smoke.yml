@@ -244,7 +244,11 @@ jobs:
           else
             echo "::warning::Teacher photo upload was not exercised because the GitHub Actions storage secret is missing."
           fi
-          echo "Legacy teacher profile synchronization, public display name, photo upload, and photo delivery passed."
+          if [ -n "$GITHUB_STORAGE_TOKEN" ]; then
+            echo "Legacy teacher profile synchronization, public display name, photo upload, and photo delivery passed."
+          else
+            echo "Legacy teacher profile synchronization and public display name passed; photo upload awaits the storage secret."
+          fi
           WRONG_SCOPE_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Other&subject=Logic" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-wrong-scope.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-wrong-scope.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$WRONG_SCOPE_STATUS"
@@ -645,7 +649,9 @@ jobs:
 
           # Archive the material only after the student and parent flows have verified access.
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
-            --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
+            --command="SELECT id,subject_id,title FROM materials WHERE id=990001;" 
+          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
+            --command="INSERT OR IGNORE INTO archived_materials (material_id) SELECT id FROM materials WHERE id=990001;"
 
           # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
