@@ -147,7 +147,8 @@ jobs:
           curl --max-time 30 --fail --silent --show-error -X PUT "$API/api/admin/platform/admin-users/$SECONDARY_ADMIN_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"is_active":true}' -o /tmp/zm-phase4-admin-enabled.json
-          OLD_ADMIN_SESSION_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/me" \            -H "Authorization: Bearer $SECONDARY_ADMIN_TOKEN" -o /tmp/zm-phase4-old-session.json -w '%{http_code}')"
+          OLD_ADMIN_SESSION_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/me" \
+            -H "Authorization: Bearer $SECONDARY_ADMIN_TOKEN" -o /tmp/zm-phase4-old-session.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-phase4-old-session.json')); assert sys.argv[1]=='401' and d.get('success') is False,d" "$OLD_ADMIN_SESSION_STATUS"
           echo "Admin disable/re-enable revokes old sessions permanently."
 
