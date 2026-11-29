@@ -5051,7 +5051,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!targetAdmin) return reply(request,env,{success:false,error:'المستخدم الإداري غير موجود'},404);
         if(targetAdmin.role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن تعديل حساب مدير أعلى إلا بواسطة مدير أعلى'},403);
         const b=await readBody(request);
-        if (b.role!==undefined) { const role=clean(b.role,40); if(!ADMIN_PERMS[role]) return reply(request, env,{success:false,error:'Invalid role'},400); const target=await env.DB.prepare(`SELECT role FROM admin_users WHERE id=?`).bind(uid).first(); if(target?.role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن تعديل دور مدير أعلى إلا بواسطة مدير أعلى'},403); if(role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن منح صلاحية المدير الأعلى إلا للمدير الأعلى'},403); if(uid===admin.id && role!==admin.role) return reply(request,env,{success:false,error:'لا يمكنك تغيير دور حسابك الحالي'},403); await env.DB.prepare(`UPDATE admin_users SET role=? WHERE id=?`).bind(role,uid).run(); }
+        if (b.role!==undefined) { const role=clean(b.role,40); if(!ADMIN_PERMS[role]) return reply(request, env,{success:false,error:'Invalid role'},400); const target=await env.DB.prepare(`SELECT role FROM admin_users WHERE id=?`).bind(uid).first(); if(target?.role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن تعديل دور مدير أعلى إلا بواسطة مدير أعلى'},403); if(role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن منح صلاحية المدير الأعلى إلا للمدير الأعلى'},403); if(uid===admin.id && role!==admin.role) return reply(request,env,{success:false,error:'لا يمكنك تغيير دور حسابك الحالي'},403); await env.DB.batch([env.DB.prepare(`UPDATE admin_users SET role=? WHERE id=?`).bind(role,uid),env.DB.prepare(`DELETE FROM admin_sessions WHERE admin_id=?`).bind(uid)]); }
         if (b.is_active!==undefined) {
           if (!b.is_active && uid===admin.id) return reply(request,env,{success:false,error:'لا يمكنك إيقاف حسابك الحالي'},403);
           if (!b.is_active) {
@@ -5062,7 +5062,7 @@ if (method === "POST" && rejectPasswordMatch) {
               if (Number(count?.c||0)<=1) return reply(request,env,{success:false,error:'يجب أن يظل هناك مدير أعلى نشط واحد على الأقل'},409);
             }
           }
-          await env.DB.prepare(`UPDATE admin_users SET is_active=? WHERE id=?`).bind(b.is_active?1:0,uid).run();
+          if (b.is_active) { await env.DB.prepare(`UPDATE admin_users SET is_active=1 WHERE id=?`).bind(uid).run(); } else { await env.DB.batch([env.DB.prepare(`UPDATE admin_users SET is_active=0 WHERE id=?`).bind(uid),env.DB.prepare(`DELETE FROM admin_sessions WHERE admin_id=?`).bind(uid)]); }
         }
         if (b.display_name!==undefined) { await env.DB.prepare(`UPDATE admin_users SET display_name=? WHERE id=?`).bind(clean(b.display_name,120),uid).run(); }
         if (b.email!==undefined) { await env.DB.prepare(`UPDATE admin_users SET email=? WHERE id=?`).bind(clean(b.email,120).toLowerCase(),uid).run(); }
@@ -5089,7 +5089,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(target?.role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن تعديل دور مدير أعلى إلا بواسطة مدير أعلى'},403);
         if(role==='super_admin' && admin.role!=='super_admin') return reply(request,env,{success:false,error:'لا يمكن منح صلاحية المدير الأعلى إلا للمدير الأعلى'},403);
         if(uid===admin.id && role!==admin.role) return reply(request,env,{success:false,error:'لا يمكنك تغيير دور حسابك الحالي'},403);
-        await env.DB.prepare(`UPDATE admin_users SET role=? WHERE id=?`).bind(role,uid).run();
+        await env.DB.batch([env.DB.prepare(`UPDATE admin_users SET role=? WHERE id=?`).bind(role,uid),env.DB.prepare(`DELETE FROM admin_sessions WHERE admin_id=?`).bind(uid)]);
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'admin.role.update',entity_type:'admin_user',entity_id:uid,details_json:{role},ip,user_agent:ua});
         return reply(request, env,{success:true});
       }
