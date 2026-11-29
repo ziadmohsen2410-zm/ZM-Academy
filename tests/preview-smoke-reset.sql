@@ -51,6 +51,16 @@ DELETE FROM student_subjects
 WHERE subject_id = 990001
    OR student_id IN (SELECT id FROM students WHERE id = 990001 OR phone = '01000000002');
 
+-- Remove teacher-link rows before deleting their student/profile parents.
+DELETE FROM student_teacher_requests
+WHERE student_id IN (
+  SELECT id FROM students WHERE id = 990001 OR phone = '01000000002'
+)
+OR teacher_profile_id IN (
+  SELECT id FROM academy_teacher_profiles
+  WHERE display_name IN ('Preview Teacher', 'Preview Teacher Two')
+);
+
 DELETE FROM student_accounts
 WHERE username = 'preview_student'
    OR student_id = 990001;
