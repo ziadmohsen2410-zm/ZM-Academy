@@ -962,8 +962,6 @@ async function route(request, env) {
     const username = clean(body?.username, 60);
     const password = typeof body?.password === "string" ? body.password : "";
 
-    const teacherIds = Array.isArray(body?.teacher_ids) ? [...new Set(body.teacher_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))].slice(0, 100) : [];
-
     if (
       !/^[A-Za-z0-9_.-]{3,60}$/.test(username) ||
       password.length < 12 ||
@@ -2572,6 +2570,8 @@ if (method === "POST" && rejectPasswordMatch) {
           ),
         ]
       : [];
+
+    const teacherIds = Array.isArray(body?.teacher_ids) ? [...new Set(body.teacher_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))].slice(0, 100) : [];
 
     if (
       name.length < 2 ||
