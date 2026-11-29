@@ -682,4 +682,21 @@ jobs:
         run: |
           npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND sql LIKE '%REFERENCES%';"
           npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="PRAGMA foreign_key_check;" || true
-          npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          source = pathlib.Path("tests/preview-smoke-reset.sql").read_text(encoding="utf-8")
+          statements = []
+          for raw in source.split(";"):
+              lines = [line for line in raw.splitlines() if not line.lstrip().startswith("--")]
+              statement = "\n".join(lines).strip()
+              if statement:
+                  statements.append(statement)
+          for index, statement in enumerate(statements, 1):
+              print(f"RESET_SQL_{index}: {statement[:180]}", flush=True)
+              subprocess.run([
+                  "npx", "--yes", "wrangler@4.169.1", "d1", "execute",
+                  "zm-academy-preview-db", "--remote", "--config",
+                  "wrangler.preview.toml", "--command", statement
+              ], check=True)
+          print(f"PREVIEW_RESET_STATEMENTS_PASSED={len(statements)}", flush=True)
+          PY
