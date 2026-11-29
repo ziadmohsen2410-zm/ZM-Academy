@@ -1366,3 +1366,16 @@ test("social feed and admin community media previews reject unsafe URL schemes",
   assert.ok(socialAdmin.includes("const mediaUrl=safeMediaUrl(p.image_url)"));
   assert.ok(socialAdmin.includes("safeMediaUrl(URL.createObjectURL(f))"));
 });
+
+test("admin dynamic data is not interpolated into inline JavaScript handlers", () => {
+  const source = read("admin.html");
+  assert.ok(source.includes('data-edit-ad="'));
+  assert.ok(source.includes("JSON.parse(btn.dataset.editAd)"));
+  assert.ok(source.includes('data-delete-media="'));
+  assert.ok(source.includes("btn.dataset.deleteMedia"));
+  assert.ok(source.includes('data-rollback-key="'));
+  assert.ok(source.includes("btn.dataset.rollbackKey"));
+  assert.doesNotMatch(source, /onclick=['"]window\.__editAd\(/);
+  assert.doesNotMatch(source, /onclick="window\.__rollbackPage\(/);
+  assert.doesNotMatch(source, /onclick="window\.__delMedia\(/);
+});
