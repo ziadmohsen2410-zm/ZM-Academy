@@ -4533,10 +4533,16 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // Attendance management: admin and assigned teacher role permission.
     if (path.startsWith('/api/admin/platform/attendance')) {
-      if (!hasPerm(admin.role,'attendance')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      const teacherAttendance=admin.role==='teacher';
+      if (!teacherAttendance&&!hasPerm(admin.role,'attendance')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND ta.grade=s.grade AND ta.subject=sub.name)`;
       if (method==='GET' && path==='/api/admin/platform/attendance/roster') {
         const grade=clean(url.searchParams.get('grade')||'',80);
         if(!grade)return reply(request,env,{success:false,error:'اختر الصف الدراسي أولًا.'},400);
+        if(teacherAttendance){
+          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? LIMIT 1').bind(admin.id,grade).first();
+          if(!assigned)return reply(request,env,{success:false,error:'هذا الصف غير مسند إليك.'},403);
+        }
         const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
         return reply(request,env,{success:true,students:rows.results||[]});
       }
@@ -4546,6 +4552,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const where=[],args=[];
         if(grade){where.push('s.grade=?');args.push(grade);}
         if(date){where.push('s.session_date=?');args.push(date);}
+        if(teacherAttendance){where.push(teacherSessionScope);args.push(admin.id);}
         const rows=await env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id=s.id) AS marked_count, (SELECT COUNT(*) FROM students st WHERE st.grade=s.grade AND COALESCE(st.is_active,1)=1) AS roster_count FROM attendance_sessions s ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(...args).all();
         return reply(request,env,{success:true,sessions:rows.results||[]});
       }
@@ -4553,6 +4560,14 @@ if (method === "POST" && rejectPasswordMatch) {
         const b=await readBody(request),title=clean(b?.title,120),grade=clean(b?.grade,80),date=clean(b?.session_date,10),subjectId=Number(b?.subject_id||0);
         if(!title||!grade||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z')))return reply(request,env,{success:false,error:'العنوان والصف والتاريخ مطلوبة بصورة صحيحة.'},400);
         if(subjectId<0||!Number.isInteger(subjectId))return reply(request,env,{success:false,error:'المادة غير صحيحة.'},400);
+        if(teacherAttendance){
+          if(!subjectId)return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
+          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND ta.grade=sub.grade AND ta.subject=sub.name WHERE ta.teacher_admin_id=? AND ta.grade=?').bind(subjectId,admin.id,grade).first();
+          if(!assigned)return reply(request,env,{success:false,error:'لا يمكنك إنشاء جلسة لهذه المادة أو الصف.'},403);
+        } else if(subjectId){
+          const subject=await env.DB.prepare('SELECT id FROM subjects WHERE id=? AND grade=?').bind(subjectId,grade).first();
+          if(!subject)return reply(request,env,{success:false,error:'المادة لا تتبع الصف المحدد.'},400);
+        }
         const result=await env.DB.prepare(`INSERT INTO attendance_sessions(title,grade,subject_id,session_date,created_by) VALUES(?,?,?,?,?)`).bind(title,grade,subjectId||null,date,admin.display_name||admin.username).run();
         const id=Number(result.meta?.last_row_id||0);
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'attendance.session.create',entity_type:'attendance_session',entity_id:id,details_json:{grade,date,subject_id:subjectId||null},ip,user_agent:ua});
@@ -4561,14 +4576,14 @@ if (method === "POST" && rejectPasswordMatch) {
       const sessionMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)$/);
       if(method==='GET'&&sessionMatch){
         const id=Number(sessionMatch[1]);
-        const session=await env.DB.prepare('SELECT * FROM attendance_sessions WHERE id=?').bind(id).first();
-        if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة.'},404);
+        const session=await env.DB.prepare('SELECT * FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
+        if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة أو غير مسندة إليك.'},404);
         const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=? WHERE st.grade=? AND COALESCE(st.is_active,1)=1 ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade).all();
         return reply(request,env,{success:true,session,records:rows.results||[]});
       }
       const recordsMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)\/records$/);
       if(method==='PUT'&&recordsMatch){
-        const id=Number(recordsMatch[1]),session=await env.DB.prepare('SELECT id,grade,status FROM attendance_sessions WHERE id=?').bind(id).first();
+        const id=Number(recordsMatch[1]),session=await env.DB.prepare('SELECT s.id,s.grade,s.status FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
         if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة.'},404);
         if(session.status!=='open')return reply(request,env,{success:false,error:'الجلسة مغلقة ولا يمكن تعديلها.'},409);
         const b=await readBody(request),records=Array.isArray(b?.records)?b.records:[];
@@ -4589,6 +4604,8 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       if(method==='POST'&&/^\/api\/admin\/platform\/attendance\/sessions\/\d+\/lock$/.test(path)){
         const id=Number(path.split('/')[6]);
+        const owned=teacherAttendance?await env.DB.prepare('SELECT s.id FROM attendance_sessions s WHERE s.id=? AND '+teacherSessionScope).bind(id,admin.id).first():{id};
+        if(!owned)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة أو غير مسندة إليك.'},404);
         const result=await env.DB.prepare("UPDATE attendance_sessions SET status='locked',updated_at=datetime('now') WHERE id=? AND status='open'").bind(id).run();
         if(!result.meta?.changes)return reply(request,env,{success:false,error:'الجلسة غير موجودة أو مغلقة بالفعل.'},409);
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'attendance.session.lock',entity_type:'attendance_session',entity_id:id,ip,user_agent:ua});
@@ -4598,6 +4615,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const grade=clean(url.searchParams.get('grade')||'',80),from=clean(url.searchParams.get('from')||'',10),to=clean(url.searchParams.get('to')||'',10);
         const conditions=[],args=[];
         if(grade){conditions.push('s.grade=?');args.push(grade);}
+        if(teacherAttendance){conditions.push(teacherSessionScope);args.push(admin.id);}
         if(from&&/^\d{4}-\d{2}-\d{2}$/.test(from)){conditions.push('s.session_date>=?');args.push(from);}
         if(to&&/^\d{4}-\d{2}-\d{2}$/.test(to)){conditions.push('s.session_date<=?');args.push(to);}
         const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.grade,COUNT(r.id) AS marked_sessions,SUM(CASE WHEN r.status='present' THEN 1 ELSE 0 END) AS present,SUM(CASE WHEN r.status='absent' THEN 1 ELSE 0 END) AS absent,SUM(CASE WHEN r.status='late' THEN 1 ELSE 0 END) AS late,SUM(CASE WHEN r.status='excused' THEN 1 ELSE 0 END) AS excused FROM attendance_records r JOIN attendance_sessions s ON s.id=r.session_id JOIN students st ON st.id=r.student_id ${conditions.length?'WHERE '+conditions.join(' AND '):''} GROUP BY st.id ORDER BY st.name COLLATE NOCASE LIMIT 1000`).bind(...args).all();

@@ -1229,3 +1229,5 @@ test("shared theme enforces a unified full-width mobile app layout without deskt
     assert.ok(read(page).includes("zm-future-theme.css"), "Shared responsive theme missing from " + page);
   }
 });
+
+test("teacher attendance portal has UI and teacher-scoped server authorization",()=>{const teacher=read("teacher.html"),worker=read("worker.js");for(const id of ["attendanceBox","attGrade","attSubject","attCreate","attSessions","attStudents","attSave","attLock","attReportBtn"])assert.ok(teacher.includes('id="'+id+'"'),"Missing "+id);assert.ok(worker.includes("const teacherAttendance=admin.role==='teacher'"));assert.ok(worker.includes("teacherSessionScope"));assert.ok(worker.includes("لا يمكنك إنشاء جلسة لهذه المادة أو الصف."));assert.ok(worker.includes("جلسة الحضور غير موجودة أو غير مسندة إليك."));});

@@ -166,10 +166,55 @@ jobs:
           GLOBAL_STUDENTS_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/students" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-global-students.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-global-students.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$GLOBAL_STUDENTS_STATUS"
-          TEACHER_ATTENDANCE_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/attendance/sessions" \
+          # Teacher attendance is allowed only for assigned subject/grade sessions.
+          TEACHER_ATTENDANCE_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/attendance/sessions?grade=Preview" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-attendance.json -w '%{http_code}')"
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$TEACHER_ATTENDANCE_STATUS"
-          echo "Teacher account login, assigned roster, cross-scope denial, and global student/attendance denial passed."
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance.json')); assert sys.argv[1]=='200' and d.get('success') is True and isinstance(d.get('sessions'),list), d" "$TEACHER_ATTENDANCE_STATUS"
+
+          ATTENDANCE_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/attendance/sessions" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"title":"Preview teacher attendance session","grade":"Preview","subject_id":990001,"session_date":"2026-11-29"}' \
+            -o /tmp/zm-teacher-attendance-create.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-create.json')); assert sys.argv[1]=='200' and d.get('success') is True and int(d.get('id',0))>0, d" "$ATTENDANCE_CREATE_STATUS"
+          ATTENDANCE_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-attendance-create.json'))['id'])")"
+
+          WRONG_ATTENDANCE_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/attendance/sessions" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"title":"Out of scope session","grade":"Other","subject_id":990001,"session_date":"2026-11-29"}' \
+            -o /tmp/zm-teacher-attendance-wrong-create.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-wrong-create.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$WRONG_ATTENDANCE_CREATE_STATUS"
+
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/attendance/sessions?grade=Preview" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-attendance-list.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-list.json')); assert any(int(x.get('id',0))==int(sys.argv[1]) for x in d.get('sessions',[])), d" "$ATTENDANCE_ID"
+
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/attendance/sessions/$ATTENDANCE_ID" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-attendance-detail.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-detail.json')); assert d.get('success') is True and any(int(x.get('student_id',0))==int(sys.argv[1]) for x in d.get('records',[])), d" "$STUDENT_ID"
+
+          ATTENDANCE_SAVE_STATUS="$(curl --max-time 30 --silent --show-error -X PUT "$API/api/admin/platform/attendance/sessions/$ATTENDANCE_ID/records" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"records\":[{\"student_id\":$STUDENT_ID,\"status\":\"present\",\"note\":\"Preview smoke test\"}]}" \
+            -o /tmp/zm-teacher-attendance-save.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-save.json')); assert sys.argv[1]=='200' and d.get('success') is True and d.get('saved')==1, d" "$ATTENDANCE_SAVE_STATUS"
+
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/attendance/report?grade=Preview" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-attendance-report.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-report.json')); assert d.get('success') is True and any(int(x.get('student_id',0))==int(sys.argv[1]) and int(x.get('present',0))>=1 for x in d.get('rows',[])), d" "$STUDENT_ID"
+
+          LOCK_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/attendance/sessions/$ATTENDANCE_ID/lock" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{}' -o /tmp/zm-teacher-attendance-lock.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-lock.json')); assert sys.argv[1]=='200' and d.get('success') is True, d" "$LOCK_STATUS"
+
+          LOCKED_SAVE_STATUS="$(curl --max-time 30 --silent --show-error -X PUT "$API/api/admin/platform/attendance/sessions/$ATTENDANCE_ID/records" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"records\":[{\"student_id\":$STUDENT_ID,\"status\":\"absent\",\"note\":\"Must be rejected\"}]}" \
+            -o /tmp/zm-teacher-attendance-locked-save.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-locked-save.json')); assert sys.argv[1]=='409' and d.get('success') is False, d" "$LOCKED_SAVE_STATUS"
+
+          echo "Teacher attendance assigned-scope create/list/detail/save/report/lock flow passed; out-of-scope create and locked edits were denied."
+          echo "Teacher account login, assigned roster, cross-scope denial, and global student denial passed."
 
           DEVICE_TOKEN="preview-device-token-00000000000000000000000000000000"
           DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
