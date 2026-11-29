@@ -4324,6 +4324,14 @@ if (method === "POST" && rejectPasswordMatch) {
         if(duplicate)return reply(request,env,{success:false,error:'اسم المستخدم أصبح مستخدمًا بالفعل. ارفض الطلب واطلب اسمًا آخر.'},409);
         let teacherId=0;
         try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          teacher_admin_id INTEGER NOT NULL,
+          grade TEXT NOT NULL,
+          subject TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(teacher_admin_id,grade,subject)
+        )`).run();
         const created=await env.DB.prepare(`INSERT INTO admin_users(username,password_hash,display_name,email,role,is_active,created_at)
           VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(app.username,app.password_hash,app.display_name,app.email).run();
         teacherId=Number(created.meta?.last_row_id||0);
