@@ -3014,6 +3014,14 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
+    const teacherMaterialRoute = path === "/api/student/progress" || path === "/api/student/favorites" || /^\/api\/student\/favorites\/\d+$/.test(path) || path === "/api/student/purchases" || /^\/api\/student\/materials\/\d+\/view$/.test(path);
+    if (teacherMaterialRoute) {
+      await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+    }
+
     // متابعة تقدم الطالب والمفضلة وأيام النشاط
     if (
       path === "/api/student/progress" ||
@@ -3045,6 +3053,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=p.student_id AND tr.status='approved'
+            ))
           ORDER BY p.updated_at DESC
           LIMIT 100
         `).bind(session.student_id).all();
@@ -3073,6 +3085,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=f.student_id AND tr.status='approved'
+            ))
           ORDER BY f.rowid DESC
           LIMIT 200
         `).bind(session.student_id).all();
@@ -3102,6 +3118,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+            ))
           LIMIT 1
         `).bind(materialId, session.student_id).first();
 
@@ -3180,6 +3200,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+            ))
           LIMIT 1
         `).bind(materialId, session.student_id).first();
 
@@ -3443,7 +3467,11 @@ if (method === "POST" && rejectPasswordMatch) {
            )
            AND m.id NOT IN (
              SELECT material_id FROM archived_materials
-           )`
+           )
+           AND (m.teacher_admin_id IS NULL OR EXISTS (
+             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+           ))`
       )
         .bind(materialId, session.student_id)
         .first();
@@ -3619,6 +3647,10 @@ if (method === "POST" && rejectPasswordMatch) {
            ON h.order_id = o.id
           AND h.student_id = o.student_id
          WHERE o.student_id = ?
+           AND (m.teacher_admin_id IS NULL OR EXISTS (
+             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=o.student_id AND tr.status='approved'
+           ))
          ORDER BY o.id DESC`
       )
         .bind(session.student_id)
