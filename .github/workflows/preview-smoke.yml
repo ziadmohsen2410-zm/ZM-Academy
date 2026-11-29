@@ -186,6 +186,9 @@ jobs:
 
           # The teacher directory must include the newly created teacher profile.
           TEACHER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-create.json'))['id'])")"
+          # Simulate an older teacher account created before public profiles were synchronized.
+          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
+            --command="DELETE FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID;"
           curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json
           python3 -c "import json; d=json.load(open('/tmp/zm-teacher-me.json')); assert d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d"
