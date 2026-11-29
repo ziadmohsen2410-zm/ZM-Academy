@@ -4348,7 +4348,7 @@ if (method === "POST" && rejectPasswordMatch) {
             }
           }
           try {
-            await env.DB.prepare("UPDATE teacher_applications SET status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL WHERE id=? AND status='pending'").bind(app.password_hash,id).run();
+            await env.DB.prepare("UPDATE teacher_applications SET status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL WHERE id=?").bind(app.password_hash,id).run();
           } catch(resetError) {
             console.error('Teacher application reset failed:',resetError?.message||resetError);
           }
