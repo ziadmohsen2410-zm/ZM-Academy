@@ -1523,3 +1523,25 @@ test("50 MB content upload limit is consistent in the material editor and deploy
   assert.doesNotMatch(deploy, /ملفات المحتوى حتى 25 MB/);
   assert.doesNotMatch(readiness, /حد رفع للمحتوى يصل إلى 25 MB/);
 });
+
+test("multi-teacher enrollment requires administrator approval and preserves teacher ownership", () => {
+  const worker = read("worker.js");
+  const signup = read("register.html");
+  const application = read("teacher-register.html");
+  const directory = read("teachers.html");
+  const admin = read("admin.html");
+  assert.ok(worker.includes("/api/teacher/applications/photo"));
+  assert.ok(worker.includes("ensureColumn(env, \"teacher_applications\", \"photo_url\", \"TEXT\")"));
+  assert.ok(worker.includes("INSERT INTO academy_teacher_profiles(teacher_admin_id,display_name,subject,grade,photo_url,is_active)"));
+  assert.ok(worker.includes("/api/student/platform/teacher-requests"));
+  assert.ok(worker.includes("/api/admin/platform/teacher-join-requests"));
+  assert.ok(worker.includes("hasPerm(admin.role,'roles')"));
+  assert.ok(worker.includes("tr.status='approved'"));
+  assert.ok(worker.includes("teacher_admin_id"));
+  assert.ok(signup.includes("/api/public/teachers"));
+  assert.ok(signup.includes("teacher_ids:"));
+  assert.ok(application.includes("/api/teacher/applications/photo"));
+  assert.ok(directory.includes("/api/student/platform/teacher-requests"));
+  assert.ok(admin.includes("teacherJoinRequestsTbody"));
+  assert.ok(admin.includes("reviewTeacherJoinRequest"));
+});
