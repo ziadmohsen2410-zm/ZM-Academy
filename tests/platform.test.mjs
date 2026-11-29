@@ -1114,6 +1114,21 @@ test("teacher accounts are separate from public teacher profiles and scoped by e
   assert.ok(!worker.includes("hasPerm('teacher','attendance')"));
 });
 
+test("teachers can update only their own public profile and upload a validated profile photo", () => {
+  const worker = read("worker.js");
+  const teacher = read("teacher.html");
+  assert.ok(worker.includes("/api/admin/platform/teacher-portal/profile/photo"));
+  assert.ok(worker.includes("/api/admin/platform/teacher-portal/profile'"));
+  assert.ok(worker.includes("UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?"));
+  assert.ok(worker.includes("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'"));
+  assert.ok(worker.includes("file.size>5*1024*1024"));
+  assert.ok(worker.includes("const jpeg=") && worker.includes("const png=") && worker.includes("const webp="));
+  assert.ok(teacher.includes("id=\"profileBox\""));
+  assert.ok(teacher.includes("id=\"teacherPhotoFile\""));
+  assert.ok(teacher.includes("id=\"saveTeacherProfile\""));
+  assert.ok(teacher.includes("/api/admin/platform/teacher-portal/profile/photo"));
+});
+
 test("teacher role has no global content, exam, analytics, notification, or student-directory permissions", () => {
   const worker = read("worker.js");
   assert.match(worker, /teacher:\s*\['dashboard'\]/);
