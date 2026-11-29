@@ -4343,6 +4343,20 @@ if (method === "POST" && rejectPasswordMatch) {
             VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(username,hash,displayName,email).run();
           const teacherId=Number(result.meta?.last_row_id||0);
           for(const item of cleanAssignments) await env.DB.prepare('INSERT OR IGNORE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES(?,?,?)').bind(teacherId,item.grade,item.subject).run();
+          // Every active teacher account must have a public directory profile linked to its
+          // immutable admin user ID; student approvals and teacher-owned materials depend on it.
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+            grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`).run();
+          await ensureColumn(env,'academy_teacher_profiles','teacher_admin_id','INTEGER');
+          const profileSubjects=[...new Set(cleanAssignments.map(x=>x.subject))];
+          const profileGrades=[...new Set(cleanAssignments.map(x=>x.grade))];
+          await env.DB.prepare(`INSERT INTO academy_teacher_profiles
+            (teacher_admin_id,display_name,subject,grade,is_active)
+            VALUES(?,?,?,?,1)`).bind(teacherId,displayName,profileSubjects.join('، '),profileGrades.join('، ')).run();
           await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.account.create',entity_type:'admin_user',entity_id:teacherId,details_json:{assignments:cleanAssignments},ip,user_agent:ua});
           return reply(request,env,{success:true,id:teacherId});
         }
