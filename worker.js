@@ -4296,7 +4296,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(method==='GET'&&path.endsWith('/roster')){
           const grade=clean(url.searchParams.get('grade')||'',80),subject=clean(url.searchParams.get('subject')||'',120);
           if(!grade||!subject)return reply(request,env,{success:false,error:'اختر الصف والمادة المسندين.'},400);
-          const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?').bind(admin.id,grade,subject).first();
+          const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) AND LOWER(TRIM(subject))=LOWER(TRIM(?))').bind(admin.id,grade,subject).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
           await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
           const rows=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE s.grade=? AND sub.grade=? AND LOWER(TRIM(sub.name))=LOWER(TRIM(?)) AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500").bind(grade,grade,subject).all();
@@ -4535,12 +4535,12 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path.startsWith('/api/admin/platform/attendance')) {
       const teacherAttendance=admin.role==='teacher';
       if (!teacherAttendance&&!hasPerm(admin.role,'attendance')) return reply(request,env,{success:false,error:'Forbidden'},403);
-      const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND ta.grade=s.grade AND ta.subject=sub.name)`;
+      const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name)) AND LOWER(TRIM(sub.grade))=LOWER(TRIM(s.grade)))`;
       if (method==='GET' && path==='/api/admin/platform/attendance/roster') {
         const grade=clean(url.searchParams.get('grade')||'',80);
         if(!grade)return reply(request,env,{success:false,error:'اختر الصف الدراسي أولًا.'},400);
         if(teacherAttendance){
-          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? LIMIT 1').bind(admin.id,grade).first();
+          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) LIMIT 1').bind(admin.id,grade).first();
           if(!assigned)return reply(request,env,{success:false,error:'هذا الصف غير مسند إليك.'},403);
         }
         const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
@@ -4562,7 +4562,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(subjectId<0||!Number.isInteger(subjectId))return reply(request,env,{success:false,error:'المادة غير صحيحة.'},400);
         if(teacherAttendance){
           if(!subjectId)return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
-          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND ta.grade=sub.grade AND ta.subject=sub.name WHERE ta.teacher_admin_id=? AND ta.grade=?').bind(subjectId,admin.id,grade).first();
+          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(sub.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name)) WHERE ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(?))').bind(subjectId,admin.id,grade).first();
           if(!assigned)return reply(request,env,{success:false,error:'لا يمكنك إنشاء جلسة لهذه المادة أو الصف.'},403);
         } else if(subjectId){
           const subject=await env.DB.prepare('SELECT id FROM subjects WHERE id=? AND grade=?').bind(subjectId,grade).first();

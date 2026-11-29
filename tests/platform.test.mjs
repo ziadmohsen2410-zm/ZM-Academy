@@ -1207,7 +1207,7 @@ test("teacher roster only exposes approved active students enrolled in the teach
   const rosterStart = worker.indexOf("if(method==='GET'&&path.endsWith('/roster'))");
   const rosterEnd = worker.indexOf("\n        }", rosterStart);
   const route = worker.slice(rosterStart, rosterEnd);
-  assert.ok(route.includes("teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?"));
+  assert.ok(route.includes("teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) AND LOWER(TRIM(subject))=LOWER(TRIM(?))"));
   assert.ok(route.includes("JOIN student_subjects ss ON ss.student_id=s.id"));
   assert.ok(route.includes("JOIN subjects sub ON sub.id=ss.subject_id"));
   assert.ok(route.includes("LOWER(TRIM(sub.name))=LOWER(TRIM(?))"));
@@ -1241,3 +1241,13 @@ test("shared theme enforces a unified full-width mobile app layout without deskt
 });
 
 test("teacher attendance portal has UI and teacher-scoped server authorization",()=>{const teacher=read("teacher.html"),worker=read("worker.js");for(const id of ["attendanceBox","attGrade","attSubject","attCreate","attSessions","attStudents","attSave","attLock","attReportBtn"])assert.ok(teacher.includes('id="'+id+'"'),"Missing "+id);assert.ok(worker.includes("const teacherAttendance=admin.role==='teacher'"));assert.ok(worker.includes("teacherSessionScope"));assert.ok(worker.includes("لا يمكنك إنشاء جلسة لهذه المادة أو الصف."));assert.ok(worker.includes("جلسة الحضور غير موجودة أو غير مسندة إليك."));});
+
+
+test("teacher attendance assignment scope matches normalized grade and subject names", () => {
+  const worker = read("worker.js");
+  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
+  assert.ok(worker.includes("LOWER(TRIM(sub.grade))=LOWER(TRIM(s.grade))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.grade))=LOWER(TRIM(?))"));
+  assert.ok(worker.includes("LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name))"));
+});
