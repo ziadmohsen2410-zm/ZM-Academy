@@ -1353,3 +1353,16 @@ test("admin ad media previews reject unsafe URL schemes and allow HTTPS plus sam
   assert.ok(admin.includes("const u=safeAdMediaUrl(src)"));
   assert.ok(admin.includes("if(!u){box.textContent='';return;}"));
 });
+
+test("social feed and admin community media previews reject unsafe URL schemes", () => {
+  const feed = read("feed.html");
+  const socialAdmin = read("social-admin.html");
+  assert.ok(feed.includes("const safeMediaUrl=value=>"));
+  assert.ok(feed.includes("u.protocol==='https:'"));
+  assert.ok(feed.includes("const mediaUrl=safeMediaUrl(p.image_url)"));
+  assert.ok(feed.includes("esc(mediaUrl)"));
+  assert.ok(socialAdmin.includes("const safeMediaUrl=value=>"));
+  assert.ok(socialAdmin.includes("u.protocol==='blob:'&&u.origin===location.origin"));
+  assert.ok(socialAdmin.includes("const mediaUrl=safeMediaUrl(p.image_url)"));
+  assert.ok(socialAdmin.includes("safeMediaUrl(URL.createObjectURL(f))"));
+});
