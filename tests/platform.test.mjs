@@ -848,7 +848,7 @@ test("admin material list exposes archive, restore, and separately confirmed per
   assert.ok(worker.includes('DELETE FROM materials WHERE id = ?'));
   assert.ok(worker.includes('DELETE FROM archived_materials WHERE material_id = ?'));
   assert.ok(worker.includes('"SELECT name, sql FROM sqlite_master WHERE type = \'table\' AND name NOT LIKE \'sqlite_%\' AND name NOT LIKE \'_cf_%\'"'));
-  assert.ok(worker.includes('/\bREFERENCES\b/i.test(String(item.sql || ""))'));
+  assert.ok(worker.includes('/\\bREFERENCES\\b/i.test(String(item.sql || ""))'));
   assert.ok(worker.includes('PRAGMA foreign_key_list'));
   assert.ok(worker.includes('let deletionStage = "read-material-record"'));
   assert.ok(worker.includes('deletionStage = "read-table-catalog"'));
