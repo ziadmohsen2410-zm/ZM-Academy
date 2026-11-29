@@ -2091,37 +2091,50 @@ if (method === "POST" && rejectPasswordMatch) {
       deletionStage = "read-table-catalog";
       try {
         deletionStage = "read-table-catalog";
-        const tableResult = await env.DB.prepare("PRAGMA table_list").all();
-        const tableNames = new Set(
-          (tableResult.results || [])
-            .filter((item) => {
-              const name = String(item.name || "").toLowerCase();
-              return item.type === "table" && !name.startsWith("sqlite_") && !name.startsWith("_cf_");
-            })
-            .map((item) => String(item.name || ""))
-        );
+        // Read SQLite's catalog once, then inspect only tables whose CREATE
+        // statement declares a foreign key. Scanning table_info + foreign_key_list
+        // for every table made a single delete fan out into 100+ D1 metadata calls.
+        const catalogResult = await env.DB.prepare(
+          "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'"
+        ).all();
+        const catalogRows = catalogResult.results || [];
+        const tableNames = new Set(catalogRows.map((item) => String(item.name || "")));
         const primaryKeys = new Map();
         const edgesByParent = new Map();
 
+        const foreignKeyTables = catalogRows
+          .filter((item) =>
+            /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(item.name || "")) &&
+            /\\bREFERENCES\\b/i.test(String(item.sql || ""))
+          );
         const foreignKeysByTable = new Map();
-        // Read the schema catalog concurrently. Serial PRAGMA calls across every
-        // table can exceed the Worker request budget on larger production-shaped D1 schemas.
-        const schemaRows = await Promise.all([...tableNames]
-          .filter((tableName) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName))
-          .map(async (tableName) => {
-            const [columns, foreignKeys] = await Promise.all([
-              env.DB.prepare(`PRAGMA table_info("${tableName}")`).all(),
-              env.DB.prepare(`PRAGMA foreign_key_list("${tableName}")`).all(),
-            ]);
-            return {
-              tableName,
-              primaryKey: (columns.results || []).find((column) => Number(column.pk) > 0),
-              foreignKeys: foreignKeys.results || [],
-            };
-          }));
-        for (const row of schemaRows) {
-          if (row.primaryKey) primaryKeys.set(row.tableName, String(row.primaryKey.name));
+        const foreignKeyRows = await Promise.all(foreignKeyTables.map(async (item) => ({
+          tableName: String(item.name),
+          foreignKeys: (await env.DB.prepare(
+            `PRAGMA foreign_key_list("${String(item.name)}")`
+          ).all()).results || [],
+        })));
+        const parentsNeedingPrimaryKey = new Set();
+        for (const row of foreignKeyRows) {
           foreignKeysByTable.set(row.tableName, row.foreignKeys);
+          for (const fk of row.foreignKeys) {
+            if (!String(fk.to || "")) {
+              const parent = String(fk.table || "");
+              if (tableNames.has(parent) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(parent)) {
+                parentsNeedingPrimaryKey.add(parent);
+              }
+            }
+          }
+        }
+        const parentPrimaryKeys = await Promise.all([...parentsNeedingPrimaryKey].map(async (tableName) => {
+          const columns = await env.DB.prepare(`PRAGMA table_info("${tableName}")`).all();
+          return {
+            tableName,
+            primaryKey: (columns.results || []).find((column) => Number(column.pk) > 0),
+          };
+        }));
+        for (const row of parentPrimaryKeys) {
+          if (row.primaryKey) primaryKeys.set(row.tableName, String(row.primaryKey.name));
         }
         for (const [tableName, foreignKeys] of foreignKeysByTable) {
           for (const fk of foreignKeys) {
