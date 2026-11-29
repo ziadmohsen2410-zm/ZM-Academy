@@ -482,6 +482,15 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/zm-parent-overview.json')); assert d.get('success') is True and d.get('student',{}).get('id') == int('$STUDENT_ID') and any(x.get('status')=='approved' for x in d.get('orders',[])), d"
           echo "Parent registration, link approval, and child overview passed."
 
+          # AI must fail safely and explicitly when no provider key is configured.
+          AI_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/student/platform/ai" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data '{"prompt":"اشرح مفهوم الفرضية في المنطق باختصار"}' \
+            -o /tmp/zm-ai-unconfigured.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-unconfigured.json')); assert sys.argv[1]=='503' and d.get('code')=='AI_NOT_CONFIGURED', d" "$AI_STATUS"
+          echo "AI missing-key safe failure passed."
+
           # Rejection must revoke an existing parent token permanently, even after re-approval.
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -516,15 +525,6 @@ jobs:
           # Archive the material only after the student and parent flows have verified access.
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
-
-          # AI must fail safely and explicitly when no provider key is configured.
-          AI_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/student/platform/ai" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data '{"prompt":"اشرح مفهوم الفرضية في المنطق باختصار"}' \
-            -o /tmp/zm-ai-unconfigured.json -w '%{http_code}')"
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-unconfigured.json')); assert sys.argv[1]=='503' and d.get('code')=='AI_NOT_CONFIGURED', d" "$AI_STATUS"
-          echo "AI missing-key safe failure passed."
 
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/parent/logout" \
             -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-logout.json
