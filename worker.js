@@ -4381,7 +4381,7 @@ if (method === "POST" && rejectPasswordMatch) {
             if(contentType==='pdf'||contentType==='image'){
               const file=form.get('file');
               if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>MAX_FILE_SIZE)
-                return reply(request,env,{success:false,error:'اختر ملفًا صالحًا لا يتجاوز 25 ميجابايت.'},400);
+                return reply(request,env,{success:false,error:'اختر ملفًا صالحًا لا يتجاوز 50 ميجابايت.'},400);
               const bytes=new Uint8Array(await file.arrayBuffer());
               const sig=bytes.slice(0,12),head=new TextDecoder().decode(sig);
               const isPDF=contentType==='pdf'&&head.startsWith('%PDF-');
