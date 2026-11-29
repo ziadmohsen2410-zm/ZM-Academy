@@ -5416,6 +5416,31 @@ if (method === "POST" && rejectPasswordMatch) {
       const rows=await env.DB.prepare(`SELECT id,display_name,subject,grade,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order ASC,id ASC LIMIT 100`).all();
       return reply(request,env,{success:true,teachers:rows.results||[]});
     }
+    if (path==='/api/student/platform/teacher-requests') {
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+      if(method==='GET'){
+        const rows=await env.DB.prepare(`SELECT r.id,r.teacher_profile_id,r.status,r.requested_at,r.reviewed_at,r.review_note,t.display_name,t.photo_url,t.subject,t.grade FROM student_teacher_requests r JOIN academy_teacher_profiles t ON t.id=r.teacher_profile_id WHERE r.student_id=? ORDER BY r.id DESC`).bind(session.student_id).all();
+        return reply(request,env,{success:true,requests:rows.results||[]});
+      }
+      if(method==='POST'){
+        const b=await readBody(request),ids=Array.isArray(b?.teacher_ids)?[...new Set(b.teacher_ids.map(Number).filter(x=>Number.isInteger(x)&&x>0))].slice(0,100):[];
+        if(!ids.length)return reply(request,env,{success:false,error:'اختر مدرسًا واحدًا على الأقل.'},400);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+        const valid=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE is_active=1 AND id IN ('+ids.map(()=>'?').join(',')+')').bind(...ids).all();
+        const validIds=(valid.results||[]).map(x=>Number(x.id));
+        if(validIds.length!==ids.length)return reply(request,env,{success:false,error:'بعض المدرسين لم يعودوا متاحين. حدّث الصفحة.'},400);
+        for(const id of ids){
+          const prior=await env.DB.prepare('SELECT id,status FROM student_teacher_requests WHERE student_id=? AND teacher_profile_id=?').bind(session.student_id,id).first();
+          if(prior){
+            if(prior.status==='pending'||prior.status==='approved')continue;
+            await env.DB.prepare("UPDATE student_teacher_requests SET status='pending',requested_at=datetime('now'),reviewed_by=NULL,reviewed_at=NULL,review_note=NULL WHERE id=?").bind(prior.id).run();
+          }else{
+            await env.DB.prepare("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES(?,?,'pending')").bind(session.student_id,id).run();
+          }
+        }
+        return reply(request,env,{success:true,message:'تم إرسال طلبات الانضمام للمدرسين المختارين، وهي الآن بانتظار مراجعة الإدارة.'},201);
+      }
+    }
   }
   // ---- Student exams/notifications/AI ----
   if (path.startsWith('/api/student/platform/')) {
