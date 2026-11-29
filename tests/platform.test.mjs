@@ -1089,6 +1089,16 @@ test("attendance module is isolated behind the attendance permission and support
 });
 
 
+test("legacy active teacher accounts are synchronized into the public directory from their assignments", () => {
+  const worker = read("worker.js");
+  assert.ok(worker.includes("async function ensureTeacherDirectoryProfiles(env)"));
+  assert.ok(worker.includes("FROM admin_users a JOIN teacher_assignments ta ON ta.teacher_admin_id=a.id"));
+  assert.ok(worker.includes("WHERE a.role='teacher' AND COALESCE(a.is_active,1)=1"));
+  assert.ok(worker.includes("UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=?"));
+  assert.ok(worker.includes("INSERT INTO academy_teacher_profiles"));
+  assert.ok(worker.includes("await ensureTeacherDirectoryProfiles(env)"));
+});
+
 test("teacher accounts are separate from public teacher profiles and scoped by explicit grade-subject assignments", () => {
   const worker = read("worker.js");
   const teacher = read("teacher.html");
