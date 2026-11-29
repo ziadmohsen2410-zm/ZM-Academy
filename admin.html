@@ -184,6 +184,12 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>الصفوف والمواد المطلوبة</th><th>التاريخ</th><th>الحالة / الإجراء</th></tr></thead><tbody id="teacherApplicationsTbody"><tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
       <div class="card">
+        <h3>طلبات انضمام الطلاب للمدرسين</h3>
+        <p class="muted small">كل طلبات الارتباط بالمدرسين تمر بموافقة الإدارة فقط. يمكن للطالب اختيار أكثر من مدرس.</p>
+        <div class="toolbar"><select id="teacherJoinStatus"><option value="pending">طلبات معلقة</option><option value="approved">مقبولة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherJoinRequests">تحديث الطلبات</button></div>
+        <div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الصف</th><th>المدرس</th><th>مواد المدرس</th><th>تاريخ الطلب</th><th>الحالة / الإجراء</th></tr></thead><tbody id="teacherJoinRequestsTbody"><tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
+      </div>
+      <div class="card">
         <h3>طلبات المحتوى المضافة بواسطة المدرسين</h3>
         <p class="muted small">لا يظهر أي محتوى للطلاب قبل موافقة الإدارة. راجع الملف أو الرابط ثم وافق أو ارفض مع توضيح السبب.</p>
         <div class="toolbar"><select id="teacherContentStatus"><option value="pending">طلبات معلقة</option><option value="approved">تمت الموافقة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherContent">تحديث الطلبات</button></div>
@@ -744,6 +750,25 @@ window.reviewTeacherApplication=async function(id,decision){
  try{await api('/api/admin/platform/teacher-applications/'+Number(id)+'/review',{method:'POST',body:JSON.stringify({decision,note})});showMsg(decision==='approved'?'تم قبول المدرس وإنشاء حسابه.':'تم رفض طلب المدرس.',true);await loadTeacherApplications();}
  catch(e){showMsg(e.message);}
 };
+async function loadTeacherJoinRequests(){
+ const tb=$('#teacherJoinRequestsTbody');if(!tb)return;
+ tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr>';
+ try{
+  const status=$('#teacherJoinStatus')?.value??'pending';
+  const d=await api('/api/admin/platform/teacher-join-requests'+(status?'?status='+encodeURIComponent(status):''));
+  const labels={pending:'بانتظار المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'};
+  tb.innerHTML=(d.requests||[]).map(x=>{
+   const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherJoinRequest('+Number(x.id)+',\'approved\')">موافقة</button> <button class="danger small" onclick="window.reviewTeacherJoinRequest('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
+   return '<tr><td>'+esc(x.student_name)+'</td><td>'+esc(x.student_grade)+'</td><td>'+(x.teacher_photo?'<img src="'+esc(x.teacher_photo)+'" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-left:6px">':'')+esc(x.teacher_name)+'</td><td>'+esc(x.subject)+' · '+esc(x.teacher_grade)+'</td><td>'+esc(x.requested_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'<br>'+(x.review_note?esc(x.review_note)+'<br>':'')+action+'</td></tr>';
+  }).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
+ }catch(e){tb.innerHTML='<tr><td colspan="6">تعذر تحميل طلبات الانضمام: '+esc(e.message)+'</td></tr>';}
+}
+window.reviewTeacherJoinRequest=async function(id,decision){
+ const note=window.prompt(decision==='approved'?'ملاحظة اختيارية:':'سبب الرفض:','');if(note===null)return;
+ if(decision==='rejected'&&!note.trim()){showMsg('اكتب سبب الرفض.');return;}
+ try{await api('/api/admin/platform/teacher-join-requests/'+Number(id)+'/review',{method:'POST',body:JSON.stringify({decision,note})});showMsg(decision==='approved'?'تمت الموافقة على طلب انضمام الطالب.':'تم رفض طلب الانضمام.',true);await loadTeacherJoinRequests();}
+ catch(e){showMsg(e.message);}
+};
 async function loadTeacherSubmissions(){
  const tb=$('#teacherContentTbody');if(!tb)return;
  tb.innerHTML='<tr><td colspan="7" class="muted">جارٍ تحميل الطلبات...</td></tr>';
@@ -1004,7 +1029,7 @@ async function loadSection(key){
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
-  if(key==='teacher-content') { await Promise.all([loadTeacherApplications(),loadTeacherSubmissions()]); return; }
+  if(key==='teacher-content') { await Promise.all([loadTeacherApplications(),loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
   if(key==='orders') return loadOrders();
   if(key==='devices') return loadDevices();
   if(key==='parents') return loadParents();
@@ -1069,6 +1094,8 @@ $('#addMaterialBtn').onclick=async()=>{const btn=$('#addMaterialBtn');const edit
 $('#reloadOrders').onclick=loadOrders;
 $('#reloadTeacherApplications')?.addEventListener('click',loadTeacherApplications);
 $('#teacherApplicationStatus')?.addEventListener('change',loadTeacherApplications);
+$('#reloadTeacherJoinRequests')?.addEventListener('click',loadTeacherJoinRequests);
+$('#teacherJoinStatus')?.addEventListener('change',loadTeacherJoinRequests);
 $('#reloadTeacherContent').onclick=loadTeacherSubmissions;
 $('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
