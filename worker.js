@@ -4309,9 +4309,12 @@ if (method === "POST" && rejectPasswordMatch) {
       if(decision==='approved'){
         const duplicate=await env.DB.prepare('SELECT id FROM admin_users WHERE LOWER(username)=LOWER(?)').bind(app.username).first();
         if(duplicate)return reply(request,env,{success:false,error:'اسم المستخدم أصبح مستخدمًا بالفعل. ارفض الطلب واطلب اسمًا آخر.'},409);
+        let teacherId=0;
+        try {
         const created=await env.DB.prepare(`INSERT INTO admin_users(username,password_hash,display_name,email,role,is_active,created_at)
           VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(app.username,app.password_hash,app.display_name,app.email).run();
-        const teacherId=Number(created.meta?.last_row_id||0);
+        teacherId=Number(created.meta?.last_row_id||0);
+        if(!teacherId)throw new Error('Teacher account insert did not return an id.');
         const assignments=safeJsonParse(app.assignments_json,[]);
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))` ).run();
         await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
@@ -4331,6 +4334,26 @@ if (method === "POST" && rejectPasswordMatch) {
         await env.DB.prepare("UPDATE teacher_applications SET status='approved',password_hash='',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(note||null,admin.id,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.application.approve',entity_type:'teacher_application',entity_id:id,details_json:{teacher_id:teacherId},ip,user_agent:ua});
         return reply(request,env,{success:true,status:'approved',teacher_id:teacherId,message:'تم قبول الطلب وإنشاء حساب المدرس وإسناد الصفوف والمواد.'});
+        } catch(error) {
+          console.error('Teacher application approval failed:',error?.message||error);
+          if(teacherId) {
+            try {
+              await env.DB.batch([
+                env.DB.prepare('DELETE FROM teacher_assignments WHERE teacher_admin_id=?').bind(teacherId),
+                env.DB.prepare('DELETE FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(teacherId),
+                env.DB.prepare("DELETE FROM admin_users WHERE id=? AND role='teacher'").bind(teacherId)
+              ]);
+            } catch(cleanupError) {
+              console.error('Teacher application rollback failed:',cleanupError?.message||cleanupError);
+            }
+          }
+          try {
+            await env.DB.prepare("UPDATE teacher_applications SET status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL WHERE id=? AND status='pending'").bind(app.password_hash,id).run();
+          } catch(resetError) {
+            console.error('Teacher application reset failed:',resetError?.message||resetError);
+          }
+          return reply(request,env,{success:false,error:'تعذر إكمال اعتماد المدرس. تم إيقاف العملية لإعادة المحاولة بأمان.'},500);
+        }
       }
       await env.DB.prepare("UPDATE teacher_applications SET status='rejected',password_hash='',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(note||'لم يتم توضيح سبب الرفض.',admin.id,id).run();
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.application.reject',entity_type:'teacher_application',entity_id:id,ip,user_agent:ua});
