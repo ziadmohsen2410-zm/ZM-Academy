@@ -837,8 +837,8 @@ test("admin material list exposes archive, restore, and separately confirmed per
   assert.ok(worker.includes('if (method === "DELETE" && path === "/api/admin/materials")'));
   assert.ok(worker.includes("const edgesByParent = new Map()"));
   assert.ok(worker.includes("const walkDependents = (parent, parentCondition, depth, visited)"));
-  assert.ok(worker.includes('addDelete("orders", 1, \'"material_id" = ?\')'));
-  assert.ok(worker.includes('"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ?)'));
+  assert.ok(worker.includes('addDelete("orders", 1, `"material_id" = ${id}`)'));
+  assert.ok(worker.includes('"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ${id})'));
   assert.ok(worker.includes("const results = await env.DB.batch(["));
   assert.ok(worker.includes('env.DB.prepare("PRAGMA defer_foreign_keys = ON")'));
   assert.ok(worker.includes("dependentTables: [...(deletionPlan?.keys?.() || [])]"));
