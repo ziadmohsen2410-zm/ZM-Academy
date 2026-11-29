@@ -1,2 +1,39 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d1b"><title>دليل المدرسين | ZM Academy</title><link rel="icon" href="./assets/academy-logo.jpg"><link rel="stylesheet" href="./social-pages.css"></head><body><div class="app"><header class="top"><a class="brand" href="./student.html">✦ ZM Academy</a><a class="ghost" href="./student.html" style="padding:8px 12px;border-radius:10px">لوحة الطالب ↗</a></header><div class="layout"><nav class="side"><a href="./feed.html" class="">📰 الأخبار والمنشورات</a><a href="./subjects.html" class="">📚 موادي</a><a href="./teachers.html" class="active">👩‍🏫 المدرسون</a><a href="./settings.html" class="">⚙️ إعداداتي</a></nav><main class="panel"><h1>دليل المدرسين</h1><div class="muted">مساحتك التعليمية والاجتماعية في ZM Academy</div><div id="status" class="status">اكتشف المدرسين والمواد التي يقدمونها.</div><div id="teachers"></div></main></div></div><script src="./social-pages.js"></script><script>const {api,$,esc,status}=window.ZM;async function load(){try{const d=await api('/api/student/platform/teachers');const rows=d.teachers||[];$('#teachers').innerHTML=rows.length?rows.map(t=>'<article class="teacher">'+(t.photo_url?'<img src="'+esc(t.photo_url)+'" alt="">':'')+'<div><h3>'+esc(t.display_name)+'</h3><div class="muted">'+esc(t.subject)+' · '+esc(t.grade||'كل الصفوف')+'</div><p>'+esc(t.bio||'')+'</p>'+'<a class="ghost" style="display:inline-block;padding:8px 12px;border-radius:10px;margin:4px" href="./messages.html?teacher='+t.id+'">راسل المدرس داخل المنصة ✉️</a>'+(t.contact_url?'<a class="ghost" style="display:inline-block;padding:8px 12px;border-radius:10px;margin:4px" target="_blank" rel="noopener" href="'+esc(t.contact_url)+'">تواصل خارجي ↗</a>':'')+'</div></article>').join(''):'<div class="empty">لم تتم إضافة ملفات المدرسين بعد. ستظهر هنا عند نشرها من الإدارة.</div>'}catch(e){status(e.message)}}load();</script></body></html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d1b"><title>دليل المدرسين | ZM Academy</title><link rel="icon" href="./assets/academy-logo.jpg"><link rel="stylesheet" href="./social-pages.css"></head><body><div class="app"><header class="top"><a class="brand" href="./student.html">✦ ZM Academy</a><a class="ghost" href="./student.html" style="padding:8px 12px;border-radius:10px">لوحة الطالب ↗</a></header><div class="layout"><nav class="side"><a href="./feed.html" class="">📰 الأخبار والمنشورات</a><a href="./subjects.html" class="">📚 موادي</a><a href="./teachers.html" class="active">👩‍🏫 المدرسون</a><a href="./settings.html" class="">⚙️ إعداداتي</a></nav><main class="panel"><h1>دليل المدرسين</h1><div class="muted">مساحتك التعليمية والاجتماعية في ZM Academy</div><div id="status" class="status">اكتشف المدرسين واختر أي عدد منهم. طلبات الانضمام لا تُفعّل إلا بعد موافقة الإدارة.</div><div id="requestStatus" class="status" style="margin-top:8px"></div><div id="teachers"></div><button id="sendTeacherRequests" class="ghost" style="display:block;margin:16px 0;padding:12px 18px;border-radius:12px" disabled>إرسال طلبات الانضمام للمدرسين المختارين</button><div id="myTeacherRequests" class="muted"></div></main></div></div><script src="./social-pages.js"></script><script>
+const {api,$,esc,status}=window.ZM;
+let teacherRows=[],requestRows=[];
+const states={pending:'طلبك قيد مراجعة الإدارة',approved:'تمت الموافقة على انضمامك',rejected:'تم رفض الطلب ويمكنك إعادة الإرسال'};
+async function loadRequests(){
+ const d=await api('/api/student/platform/teacher-requests');requestRows=d.requests||[];
+ $('#myTeacherRequests').innerHTML=requestRows.length?'<h3>طلباتك السابقة</h3>'+requestRows.map(r=>'<div style="padding:8px 0;border-bottom:1px solid #334155">'+esc(r.display_name)+' — '+esc(states[r.status]||r.status)+(r.review_note?' · '+esc(r.review_note):'')+'</div>').join(''):'';
+}
+function renderTeachers(){
+ const requested=new Map(requestRows.map(r=>[Number(r.teacher_profile_id),r.status]));
+ $('#teachers').innerHTML=teacherRows.length?teacherRows.map(t=>{
+  const state=requested.get(Number(t.id));
+  const locked=state==='pending'||state==='approved';
+  const statusText=state?'<div class="muted" style="margin-top:6px">'+esc(states[state]||state)+'</div>':'';
+  return '<article class="teacher">'+(t.photo_url?'<img src="'+esc(t.photo_url)+'" alt="">':'')+'<div><h3>'+esc(t.display_name)+'</h3><div class="muted">'+esc(t.subject)+' · '+esc(t.grade||'كل الصفوف')+'</div><p>'+esc(t.bio||'')+'</p>'+statusText+(locked?'':'<label style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" class="teacher-choice" value="'+Number(t.id)+'"> اختر هذا المدرس</label>')+'<a class="ghost" style="display:inline-block;padding:8px 12px;border-radius:10px;margin:4px" href="./messages.html?teacher='+Number(t.id)+'">راسل المدرس داخل المنصة ✉️</a>'+(t.contact_url?'<a class="ghost" style="display:inline-block;padding:8px 12px;border-radius:10px;margin:4px" target="_blank" rel="noopener" href="'+esc(t.contact_url)+'">تواصل خارجي ↗</a>':'')+'</div></article>';
+ }).join(''):'<div class="empty">لا يوجد مدرسون معتمدون حاليًا. ستظهر الملفات بعد موافقة الإدارة على طلبات المدرسين.</div>';
+ $('#sendTeacherRequests').disabled=!teacherRows.some(t=>!['pending','approved'].includes(requested.get(Number(t.id))));
+}
+async function load(){
+ try{
+  const results=await Promise.all([api('/api/student/platform/teachers'),loadRequests()]);
+  teacherRows=results[0].teachers||[];renderTeachers();
+ }catch(e){status(e.message)}
+}
+$('#teachers').addEventListener('change',()=>{$('#sendTeacherRequests').disabled=!document.querySelector('.teacher-choice:checked')});
+$('#sendTeacherRequests').addEventListener('click',async()=>{
+ const ids=[...document.querySelectorAll('.teacher-choice:checked')].map(x=>Number(x.value));
+ if(!ids.length)return;
+ const btn=$('#sendTeacherRequests');btn.disabled=true;btn.textContent='جارٍ إرسال الطلبات...';
+ try{
+  const d=await api('/api/student/platform/teacher-requests',{method:'POST',body:JSON.stringify({teacher_ids:ids})});
+  $('#requestStatus').textContent=d.message||'تم إرسال الطلبات، وهي بانتظار موافقة الإدارة.';
+  await load();
+ }catch(e){$('#requestStatus').textContent=e.message;btn.disabled=false;}
+ finally{btn.textContent='إرسال طلبات الانضمام للمدرسين المختارين';}
+});
+load();
+</script></body></html>
