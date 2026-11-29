@@ -64,6 +64,12 @@ async function readBody(request) {
 function clean(value, max = 200) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
+function normalizeArabicText(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/[أإآٱ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/ال/g,"").replace(/[\sـ\u064B-\u065F]/g,"");
+}
+function arabicNormSql(expression) {
+  return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(${expression})), 'أ','ا'), 'إ','ا'), 'آ','ا'), 'ٱ','ا'), 'ة','ه'), 'ى','ي'), 'ال',''), ' ','')`;
+}
 
 const isAdminRole = (role) => ['super_admin','admin','content_manager','teacher','support'].includes(role);
 const ADMIN_PERMS = {
@@ -4288,7 +4294,7 @@ if (method === "POST" && rejectPasswordMatch) {
           await ensureArchivedSubjectsTable(env);
           const rows=await env.DB.prepare(`SELECT s.id,s.name,s.grade
             FROM subjects s JOIN teacher_assignments ta
-              ON ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(s.name))
+              ON ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('s.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('s.name')}
             WHERE s.id NOT IN (SELECT subject_id FROM archived_subjects)
             ORDER BY s.grade,s.name`).bind(admin.id).all();
           return reply(request,env,{success:true,subjects:rows.results||[]});
@@ -4296,10 +4302,10 @@ if (method === "POST" && rejectPasswordMatch) {
         if(method==='GET'&&path.endsWith('/roster')){
           const grade=clean(url.searchParams.get('grade')||'',80),subject=clean(url.searchParams.get('subject')||'',120);
           if(!grade||!subject)return reply(request,env,{success:false,error:'اختر الصف والمادة المسندين.'},400);
-          const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) AND LOWER(TRIM(subject))=LOWER(TRIM(?))').bind(admin.id,grade,subject).first();
+          const assignment=await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')} AND teacher_admin_id=?`).bind(grade,subject,admin.id).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
           await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
-          const rows=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE s.grade=? AND sub.grade=? AND LOWER(TRIM(sub.name))=LOWER(TRIM(?)) AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500").bind(grade,grade,subject).all();
+          const rows=await env.DB.prepare("SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.name')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500").bind(grade,grade,subject).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
       }
@@ -4345,9 +4351,9 @@ if (method === "POST" && rejectPasswordMatch) {
             if(!subject||!title||!['pdf','image','video','link'].includes(contentType))
               return reply(request,env,{success:false,error:'حدد المادة والعنوان ونوع المحتوى بشكل صحيح.'},400);
             const requestedGrade=clean(String(form.get('grade')||''),80);
-            if(!requestedGrade || requestedGrade!==subject.grade)
+            if(!requestedGrade || normalizeArabicText(requestedGrade)!==normalizeArabicText(subject.grade))
               return reply(request,env,{success:false,error:'الصف المختار لا يطابق صف المادة. اختر الصف والمادة من الإسنادات.'},400);
-            const assignment=await env.DB.prepare('SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND grade=? AND subject=?')
+            const assignment=await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`)
               .bind(admin.id,subject.grade,subject.name).first();
             if(!assignment)return reply(request,env,{success:false,error:'هذه المادة ليست ضمن إسنادات حسابك.'},403);
             let fileKey=null,externalUrl=null;
@@ -4535,25 +4541,25 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path.startsWith('/api/admin/platform/attendance')) {
       const teacherAttendance=admin.role==='teacher';
       if (!teacherAttendance&&!hasPerm(admin.role,'attendance')) return reply(request,env,{success:false,error:'Forbidden'},403);
-      const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name)) AND LOWER(TRIM(sub.grade))=LOWER(TRIM(s.grade)))`;
+      const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('s.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('s.grade')})`;
       if (method==='GET' && path==='/api/admin/platform/attendance/roster') {
         const grade=clean(url.searchParams.get('grade')||'',80);
         if(!grade)return reply(request,env,{success:false,error:'اختر الصف الدراسي أولًا.'},400);
         if(teacherAttendance){
-          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND LOWER(TRIM(grade))=LOWER(TRIM(?)) LIMIT 1').bind(admin.id,grade).first();
+          const assigned=await env.DB.prepare(`SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} LIMIT 1`).bind(admin.id,grade).first();
           if(!assigned)return reply(request,env,{success:false,error:'هذا الصف غير مسند إليك.'},403);
         }
-        const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE grade=? AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
+        const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
         return reply(request,env,{success:true,students:rows.results||[]});
       }
       if (method==='GET' && path==='/api/admin/platform/attendance/sessions') {
         const grade=clean(url.searchParams.get('grade')||'',80);
         const date=clean(url.searchParams.get('date')||'',10);
         const where=[],args=[];
-        if(grade){where.push('s.grade=?');args.push(grade);}
+        if(grade){where.push(`${arabicNormSql('s.grade')}=${arabicNormSql('?')}`);args.push(grade);}
         if(date){where.push('s.session_date=?');args.push(date);}
         if(teacherAttendance){where.push(teacherSessionScope);args.push(admin.id);}
-        const rows=await env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id=s.id) AS marked_count, (SELECT COUNT(*) FROM students st WHERE st.grade=s.grade AND COALESCE(st.is_active,1)=1) AS roster_count FROM attendance_sessions s ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(...args).all();
+        const rows=await env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id=s.id) AS marked_count, (SELECT COUNT(*) FROM students st WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('s.grade')} AND COALESCE(st.is_active,1)=1) AS roster_count FROM attendance_sessions s ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(...args).all();
         return reply(request,env,{success:true,sessions:rows.results||[]});
       }
       if (method==='POST' && path==='/api/admin/platform/attendance/sessions') {
@@ -4562,15 +4568,17 @@ if (method === "POST" && rejectPasswordMatch) {
         if(subjectId<0||!Number.isInteger(subjectId))return reply(request,env,{success:false,error:'المادة غير صحيحة.'},400);
         if(teacherAttendance){
           if(!subjectId)return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
-          const assigned=await env.DB.prepare('SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(sub.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(sub.name)) WHERE ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(?))').bind(subjectId,admin.id,grade).first();
+          const assigned=await env.DB.prepare(`SELECT sub.grade AS canonical_grade FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('sub.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('?')}`).bind(subjectId,admin.id,grade).first();
           if(!assigned)return reply(request,env,{success:false,error:'لا يمكنك إنشاء جلسة لهذه المادة أو الصف.'},403);
+          var attendanceGrade=assigned.canonical_grade;
         } else if(subjectId){
           const subject=await env.DB.prepare('SELECT id FROM subjects WHERE id=? AND grade=?').bind(subjectId,grade).first();
           if(!subject)return reply(request,env,{success:false,error:'المادة لا تتبع الصف المحدد.'},400);
         }
-        const result=await env.DB.prepare(`INSERT INTO attendance_sessions(title,grade,subject_id,session_date,created_by) VALUES(?,?,?,?,?)`).bind(title,grade,subjectId||null,date,admin.display_name||admin.username).run();
+        const sessionGrade=teacherAttendance?(attendanceGrade||grade):grade;
+        const result=await env.DB.prepare(`INSERT INTO attendance_sessions(title,grade,subject_id,session_date,created_by) VALUES(?,?,?,?,?)`).bind(title,sessionGrade,subjectId||null,date,admin.display_name||admin.username).run();
         const id=Number(result.meta?.last_row_id||0);
-        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'attendance.session.create',entity_type:'attendance_session',entity_id:id,details_json:{grade,date,subject_id:subjectId||null},ip,user_agent:ua});
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'attendance.session.create',entity_type:'attendance_session',entity_id:id,details_json:{grade:sessionGrade,date,subject_id:subjectId||null},ip,user_agent:ua});
         return reply(request,env,{success:true,id});
       }
       const sessionMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)$/);
@@ -4578,7 +4586,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const id=Number(sessionMatch[1]);
         const session=await env.DB.prepare('SELECT * FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
         if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة أو غير مسندة إليك.'},404);
-        const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=? WHERE st.grade=? AND COALESCE(st.is_active,1)=1 ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade).all();
+        const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=? WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('?')} AND COALESCE(st.is_active,1)=1 ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade).all();
         return reply(request,env,{success:true,session,records:rows.results||[]});
       }
       const recordsMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)\/records$/);
@@ -4593,7 +4601,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const studentId=Number(item?.student_id),status=clean(item?.status,20),note=clean(item?.note,300);
           if(!Number.isInteger(studentId)||studentId<1||!allowed.has(status)||seen.has(studentId))return reply(request,env,{success:false,error:'يوجد سجل حضور غير صالح أو مكرر.'},400);
           seen.add(studentId);
-          const student=await env.DB.prepare('SELECT id FROM students WHERE id=? AND grade=? AND COALESCE(is_active,1)=1').bind(studentId,session.grade).first();
+          const student=await env.DB.prepare('SELECT id FROM students WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1').bind(studentId,session.grade).first();
           if(!student)return reply(request,env,{success:false,error:'أحد الطلاب لا ينتمي إلى الصف المحدد.'},400);
           batch.push(env.DB.prepare(`INSERT INTO attendance_records(session_id,student_id,status,note,marked_by,marked_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=excluded.marked_by,marked_at=datetime('now')`).bind(id,studentId,status,note,admin.display_name||admin.username));
         }
@@ -4614,7 +4622,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if(method==='GET'&&path==='/api/admin/platform/attendance/report'){
         const grade=clean(url.searchParams.get('grade')||'',80),from=clean(url.searchParams.get('from')||'',10),to=clean(url.searchParams.get('to')||'',10);
         const conditions=[],args=[];
-        if(grade){conditions.push('s.grade=?');args.push(grade);}
+        if(grade){conditions.push(`${arabicNormSql('s.grade')}=${arabicNormSql('?')}`);args.push(grade);}
         if(teacherAttendance){conditions.push(teacherSessionScope);args.push(admin.id);}
         if(from&&/^\d{4}-\d{2}-\d{2}$/.test(from)){conditions.push('s.session_date>=?');args.push(from);}
         if(to&&/^\d{4}-\d{2}-\d{2}$/.test(to)){conditions.push('s.session_date<=?');args.push(to);}
