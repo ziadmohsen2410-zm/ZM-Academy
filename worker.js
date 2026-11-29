@@ -4288,7 +4288,7 @@ if (method === "POST" && rejectPasswordMatch) {
           await ensureArchivedSubjectsTable(env);
           const rows=await env.DB.prepare(`SELECT s.id,s.name,s.grade
             FROM subjects s JOIN teacher_assignments ta
-              ON ta.teacher_admin_id=? AND TRIM(ta.grade)=TRIM(s.grade) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(s.name))
+              ON ta.teacher_admin_id=? AND LOWER(TRIM(ta.grade))=LOWER(TRIM(s.grade)) AND LOWER(TRIM(ta.subject))=LOWER(TRIM(s.name))
             WHERE s.id NOT IN (SELECT subject_id FROM archived_subjects)
             ORDER BY s.grade,s.name`).bind(admin.id).all();
           return reply(request,env,{success:true,subjects:rows.results||[]});
