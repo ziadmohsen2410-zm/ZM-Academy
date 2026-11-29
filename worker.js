@@ -843,7 +843,7 @@ async function route(request, env) {
     await ensureColumn(env, "teacher_applications", "photo_url", "TEXT");
     const body = await readBody(request);
     const photoUrl = clean(body?.photo_url, 1000);
-    if (photoUrl && (!photoUrl.startsWith("https://") || !photoUrl.includes("/api/media/"))) return reply(request, env, {success:false,error:"رابط الصورة غير صالح."}, 400);
+    if (!photoUrl || !photoUrl.startsWith(new URL(request.url).origin + "/api/media/")) return reply(request, env, {success:false,error:"ارفع صورة شخصية صالحة من خلال النموذج."}, 400);
     const displayName = clean(body?.display_name, 120);
     const username = clean(body?.username, 60);
     const password = String(body?.password || '');
@@ -5484,6 +5484,7 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request,env,{success:true});
     }
     if (method==='GET' && path==='/api/student/platform/teachers') {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
       const rows=await env.DB.prepare(`SELECT id,display_name,subject,grade,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order ASC,id ASC LIMIT 100`).all();
       return reply(request,env,{success:true,teachers:rows.results||[]});
     }
