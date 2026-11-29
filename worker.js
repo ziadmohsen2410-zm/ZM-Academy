@@ -852,18 +852,14 @@ async function route(request, env) {
       if (!env.GITHUB_STORAGE_TOKEN) {
         return reply(request, env, { success: false, error: "Storage is not configured." }, 503);
       }
-      const stored = await fetch(githubContentsUrl(fileKey), { headers: githubHeaders(env) });
-      if (!stored.ok) return reply(request, env, { success: false, error: "Media not found." }, 404);
-      const item = await stored.json();
-      if (!item?.content || item.encoding !== "base64") {
-        return reply(request, env, { success: false, error: "Invalid stored media." }, 502);
-      }
-      const binary = atob(String(item.content).replace(/\s/g, ""));
-      const bytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
       const ext = fileKey.toLowerCase().split(".").pop();
       const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
       if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
-      return new Response(bytes, { status: 200, headers: {
+      // GitHub's JSON Contents response omits base64 content for files over 1 MB.
+      // Request the raw representation and stream it through the Worker instead.
+      const stored = await fetch(githubContentsUrl(fileKey), { headers: githubHeaders(env, "application/vnd.github.raw") });
+      if (!stored.ok) return reply(request, env, { success: false, error: "Media not found." }, 404);
+      return new Response(stored.body, { status: 200, headers: {
         ...corsHeaders(request, env), "Content-Type": type,
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
         "X-Content-Type-Options": "nosniff"
@@ -3243,6 +3239,14 @@ if (method === "POST" && rejectPasswordMatch) {
     // رفع صورة جديدة وحفظها على حساب الطالب
     if (method === "POST" && path === "/api/student/photo") {
       await ensureStudentPhotosTable(env);
+      const photoUploadAllowed = await consumeApiRateLimit(env, request, "student-photo-upload", session.student_id, 5, 3600);
+      if (!photoUploadAllowed) {
+        return reply(request, env, { success: false, error: "وصلت للحد المؤقت لتغيير الصورة. حاول مرة أخرى لاحقًا." }, 429);
+      }
+      const declaredLength = Number(request.headers.get("Content-Length") || 0);
+      if (declaredLength > 6 * 1024 * 1024) {
+        return reply(request, env, { success: false, error: "حجم طلب الصورة أكبر من الحد المسموح." }, 413);
+      }
 
       let form;
 
@@ -4435,15 +4439,12 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!item?.file_key||!/^(materials|media)\//.test(item.file_key)||item.file_key.includes('..'))
           return reply(request,env,{success:false,error:'الملف غير موجود.'},404);
         if(!env.GITHUB_STORAGE_TOKEN)return reply(request,env,{success:false,error:'التخزين غير مهيأ.'},503);
-        const stored=await fetch(githubContentsUrl(item.file_key),{headers:githubHeaders(env)});
-        if(!stored.ok)return reply(request,env,{success:false,error:'تعذر جلب الملف من التخزين.'},502);
-        const data=await stored.json();
-        if(!data?.content||data.encoding!=='base64')return reply(request,env,{success:false,error:'صيغة الملف المخزن غير صالحة.'},502);
-        const binary=atob(String(data.content).replace(/\s/g,''));
-        const bytes=Uint8Array.from(binary,ch=>ch.charCodeAt(0));
         const ext=item.file_key.toLowerCase().split('.').pop();
         const contentType=ext==='pdf'?'application/pdf':ext==='png'?'image/png':ext==='webp'?'image/webp':'image/jpeg';
-        return new Response(bytes,{status:200,headers:{...corsHeaders(request,env),'Content-Type':contentType,'Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+        // Use GitHub's raw representation so previews also work for files above 1 MB.
+        const stored=await fetch(githubContentsUrl(item.file_key),{headers:githubHeaders(env,'application/vnd.github.raw')});
+        if(!stored.ok)return reply(request,env,{success:false,error:'تعذر جلب الملف من التخزين.'},502);
+        return new Response(stored.body,{status:200,headers:{...corsHeaders(request,env),'Content-Type':contentType,'Content-Disposition':'inline','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
       }
       const reviewMatch=path.match(/^\/api\/admin\/platform\/teacher-content\/submissions\/(\d+)\/review$/);
       if(reviewMatch&&method==='POST'){
@@ -4571,10 +4572,14 @@ if (method === "POST" && rejectPasswordMatch) {
       const teacherSessionScope=`EXISTS (SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=s.subject_id WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('s.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('s.grade')})`;
       if (method==='GET' && path==='/api/admin/platform/attendance/roster') {
         const grade=clean(url.searchParams.get('grade')||'',80);
+        const subjectId=Number(url.searchParams.get('subject_id')||0);
         if(!grade)return reply(request,env,{success:false,error:'اختر الصف الدراسي أولًا.'},400);
         if(teacherAttendance){
-          const assigned=await env.DB.prepare(`SELECT 1 FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} LIMIT 1`).bind(admin.id,grade).first();
-          if(!assigned)return reply(request,env,{success:false,error:'هذا الصف غير مسند إليك.'},403);
+          if(!Number.isInteger(subjectId)||subjectId<1)return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
+          const assigned=await env.DB.prepare(`SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('sub.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('?')} LIMIT 1`).bind(subjectId,admin.id,grade).first();
+          if(!assigned)return reply(request,env,{success:false,error:'هذه المادة أو الصف غير مسند إليك.'},403);
+          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.phone,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id AND ss.subject_id=? WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(subjectId,grade).all();
+          return reply(request,env,{success:true,students:rows.results||[]});
         }
         const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
         return reply(request,env,{success:true,students:rows.results||[]});
@@ -4586,7 +4591,18 @@ if (method === "POST" && rejectPasswordMatch) {
         if(grade){where.push(`${arabicNormSql('s.grade')}=${arabicNormSql('?')}`);args.push(grade);}
         if(date){where.push('s.session_date=?');args.push(date);}
         if(teacherAttendance){where.push(teacherSessionScope);args.push(admin.id);}
-        const rows=await env.DB.prepare(`SELECT s.*, (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id=s.id) AS marked_count, (SELECT COUNT(*) FROM students st WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('s.grade')} AND COALESCE(st.is_active,1)=1) AS roster_count FROM attendance_sessions s ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(...args).all();
+        const rows=await env.DB.prepare(`SELECT s.*,
+          (SELECT COUNT(*) FROM attendance_records r WHERE r.session_id=s.id) AS marked_count,
+          (SELECT COUNT(*) FROM students st
+            WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('s.grade')}
+              AND COALESCE(st.is_active,1)=1
+              AND COALESCE(st.approval_status,'approved')='approved'
+              AND (s.subject_id IS NULL OR EXISTS (
+                SELECT 1 FROM student_subjects ss
+                WHERE ss.student_id=st.id AND ss.subject_id=s.subject_id
+              ))) AS roster_count
+          FROM attendance_sessions s ${where.length?'WHERE '+where.join(' AND '):''}
+          ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(...args).all();
         return reply(request,env,{success:true,sessions:rows.results||[]});
       }
       if (method==='POST' && path==='/api/admin/platform/attendance/sessions') {
@@ -4613,7 +4629,16 @@ if (method === "POST" && rejectPasswordMatch) {
         const id=Number(sessionMatch[1]);
         const session=await env.DB.prepare('SELECT * FROM attendance_sessions s WHERE s.id=?'+(teacherAttendance?' AND '+teacherSessionScope:'')).bind(...(teacherAttendance?[id,admin.id]:[id])).first();
         if(!session)return reply(request,env,{success:false,error:'جلسة الحضور غير موجودة أو غير مسندة إليك.'},404);
-        const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=? WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('?')} AND COALESCE(st.is_active,1)=1 ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade).all();
+        const rows=await env.DB.prepare(`SELECT st.id AS student_id,st.name,st.phone,st.grade,r.status,r.note,r.marked_by,r.marked_at
+          FROM students st LEFT JOIN attendance_records r ON r.student_id=st.id AND r.session_id=?
+          WHERE ${arabicNormSql('st.grade')}=${arabicNormSql('?')}
+            AND COALESCE(st.is_active,1)=1
+            AND COALESCE(st.approval_status,'approved')='approved'
+            AND (? IS NULL OR EXISTS (
+              SELECT 1 FROM student_subjects ss
+              WHERE ss.student_id=st.id AND ss.subject_id=?
+            ))
+          ORDER BY st.name COLLATE NOCASE`).bind(id,session.grade,session.subject_id,session.subject_id).all();
         return reply(request,env,{success:true,session,records:rows.results||[]});
       }
       const recordsMatch=path.match(/^\/api\/admin\/platform\/attendance\/sessions\/(\d+)\/records$/);
@@ -4628,7 +4653,14 @@ if (method === "POST" && rejectPasswordMatch) {
           const studentId=Number(item?.student_id),status=clean(item?.status,20),note=clean(item?.note,300);
           if(!Number.isInteger(studentId)||studentId<1||!allowed.has(status)||seen.has(studentId))return reply(request,env,{success:false,error:'يوجد سجل حضور غير صالح أو مكرر.'},400);
           seen.add(studentId);
-          const student=await env.DB.prepare(`SELECT id FROM students WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1`).bind(studentId,session.grade).first();
+          const student=await env.DB.prepare(`SELECT id FROM students
+            WHERE id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}
+              AND COALESCE(is_active,1)=1
+              AND COALESCE(approval_status,'approved')='approved'
+              AND (? IS NULL OR EXISTS (
+                SELECT 1 FROM student_subjects ss
+                WHERE ss.student_id=students.id AND ss.subject_id=?
+              ))`).bind(studentId,session.grade,session.subject_id,session.subject_id).first();
           if(!student)return reply(request,env,{success:false,error:'أحد الطلاب لا ينتمي إلى الصف المحدد.'},400);
           batch.push(env.DB.prepare(`INSERT INTO attendance_records(session_id,student_id,status,note,marked_by,marked_at) VALUES(?,?,?,?,?,datetime('now')) ON CONFLICT(session_id,student_id) DO UPDATE SET status=excluded.status,note=excluded.note,marked_by=excluded.marked_by,marked_at=datetime('now')`).bind(id,studentId,status,note,admin.display_name||admin.username));
         }
@@ -5164,7 +5196,12 @@ if (method === "POST" && rejectPasswordMatch) {
         JOIN materials m ON m.id=p.material_id
         ORDER BY p.updated_at DESC LIMIT 1000
       `).all().catch(()=>({results:[]}));
-      const esc=(v)=>'"'+String(v??'').replace(/"/g,'""')+'"';
+      const esc=(v)=>{
+        let value=String(v??'');
+        // Quoted CSV cells can still execute spreadsheet formulas. Prefix risky cells as text.
+        if(/^[\u0000-\u0020]*[=+\-@]/.test(value)) value="'"+value;
+        return '"'+value.replace(/"/g,'""')+'"';
+      };
       const header='student_id,student_name,grade,material_title,last_page,completed_at,updated_at\n';
       const body=(rows.results||[]).map(r=>[r.student_id,r.student_name,r.grade,r.material_title,r.last_page,r.completed_at,r.updated_at].map(esc).join(',')).join('\n');
       return new Response(header+body, {status:200, headers:{...corsHeaders(request,env),'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="student-progress.csv"'}});
