@@ -1543,7 +1543,7 @@ test("multi-teacher enrollment requires administrator approval and preserves tea
   const studentRegistration = worker.slice(worker.indexOf('if (method === "POST" && path === "/api/students/register")'), worker.indexOf("// تسجيل دخول الطالب"));
   assert.ok(studentRegistration.includes("const teacherIds"));
   assert.ok(studentRegistration.includes("student_teacher_requests"));
-  assert.ok(worker.includes("teacherStudentFilter"));
+  assert.ok(worker.includes("AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr"));
   assert.ok(application.includes("/api/teacher/applications/photo"));
   assert.ok(directory.includes("/api/student/platform/teacher-requests"));
   assert.ok(admin.includes("teacherJoinRequestsTbody"));
