@@ -4595,7 +4595,7 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request,env,{success:true,requests:rows.results||[]});
       }
     }
-    const joinReview=path.match(/^\\/api\\/admin\\/platform\\/teacher-join-requests\\/(\\d+)\\/review$/);
+    const joinReview=path.match(/^\/api\/admin\/platform\/teacher-join-requests\/(\d+)\/review$/);
     if(joinReview&&method==='POST'){
       if(!hasPerm(admin.role,'roles'))return reply(request,env,{success:false,error:'Forbidden'},403);
       const id=Number(joinReview[1]),b=await readBody(request),decision=clean(b?.decision,20),note=clean(b?.note,1000);
