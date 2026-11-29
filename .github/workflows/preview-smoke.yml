@@ -184,18 +184,11 @@ jobs:
           test -n "$TEACHER_TOKEN"
           echo "::add-mask::$TEACHER_TOKEN"
 
-          # Link the smoke-test student to this teacher with an approved request.
-          # The attendance roster intentionally excludes students without admin-approved links.
+          # The teacher directory must include the newly created teacher profile.
           TEACHER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-create.json'))['id'])")"
-          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command "INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status,reviewed_by,reviewed_at) SELECT $STUDENT_ID,id,'approved',1,datetime('now') FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID"
-          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="SELECT CASE WHEN (SELECT COUNT(*) FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID AND is_active=1)>0 AND (SELECT COUNT(*) FROM student_teacher_requests tr JOIN academy_teacher_profiles tp ON tp.id=tr.teacher_profile_id WHERE tr.student_id=$STUDENT_ID AND tp.teacher_admin_id=$TEACHER_ID AND tr.status='approved')>0 AND (SELECT COUNT(*) FROM student_subjects WHERE student_id=$STUDENT_ID AND subject_id=990001)>0 AND (SELECT COUNT(*) FROM students WHERE id=$STUDENT_ID AND COALESCE(approval_status,'approved')='approved' AND COALESCE(is_active,1)=1)>0 THEN 'PREVIEW_TEACHER_ATTENDANCE_FIXTURE_OK' ELSE 'PREVIEW_TEACHER_ATTENDANCE_FIXTURE_FAIL' END AS result;" | tee /tmp/zm-teacher-attendance-fixture.txt
-          grep -q "PREVIEW_TEACHER_ATTENDANCE_FIXTURE_OK" /tmp/zm-teacher-attendance-fixture.txt
           curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json
           python3 -c "import json; d=json.load(open('/tmp/zm-teacher-me.json')); assert d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d"
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Preview&subject=Logic" \
-            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-roster.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-roster.json')); assert d.get('success') is True and any(int(x['id'])==int(sys.argv[1]) for x in d.get('students',[])), d" "$STUDENT_ID"
           WRONG_SCOPE_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Other&subject=Logic" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-wrong-scope.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-wrong-scope.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$WRONG_SCOPE_STATUS"
@@ -281,6 +274,39 @@ jobs:
           STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
           test -n "$STUDENT_TOKEN"
           echo "::add-mask::$STUDENT_TOKEN"
+
+          # Create a second teacher and exercise real multi-teacher requests plus admin review.
+          SECOND_TEACHER_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')"
+          echo "::add-mask::$SECOND_TEACHER_PASSWORD"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-accounts" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data "{\\"username\\":\\"preview_teacher_two\\",\\"password\\":\\"$SECOND_TEACHER_PASSWORD\\",\\"display_name\\":\\"Preview Teacher Two\\",\\"assignments\\":[{\\"grade\\":\\"Preview\\",\\"subject\\":\\"Logic\\"}]}" \
+            -o /tmp/zm-teacher-two-create.json
+          TEACHER_TWO_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-two-create.json'))['id'])")"
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory.json
+          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory.json')); names={x.get('display_name') for x in d.get('teachers',[])}; assert {'Preview Teacher','Preview Teacher Two'} <= names,d"
+          TEACHER_PROFILE_IDS="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory.json')); names={x.get('display_name'):int(x['id']) for x in d.get('teachers',[])}; print(str(names['Preview Teacher'])+','+str(names['Preview Teacher Two']))")"
+          TEACHER_PROFILE_ONE="$(printf '%s' "$TEACHER_PROFILE_IDS" | cut -d, -f1)"
+          TEACHER_PROFILE_TWO="$(printf '%s' "$TEACHER_PROFILE_IDS" | cut -d, -f2)"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/student/platform/teacher-requests" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
+            --data "{\\"teacher_ids\\":[$TEACHER_PROFILE_ONE,$TEACHER_PROFILE_TWO]}" -o /tmp/zm-student-teacher-requests-create.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-join-requests?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-join-requests.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-join-requests.json')); rows=[x for x in d.get('requests',[]) if int(x.get('student_id',0))==int(sys.argv[1])]; assert len(rows)==2 and all(x.get('status')=='pending' for x in rows),d" "$STUDENT_ID"
+          for REQUEST_ID in $(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-join-requests.json')); print(' '.join(str(x['id']) for x in d.get('requests',[]) if int(x.get('student_id',0))==int(sys.argv[1])))" "$STUDENT_ID"); do
+            curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-join-requests/$REQUEST_ID/review" \
+              -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+              --data '{"decision":"approved","note":"Preview end-to-end approval"}' -o "/tmp/zm-teacher-join-review-$REQUEST_ID.json"
+          done
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teacher-requests" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-teacher-requests-approved.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-teacher-requests-approved.json')); rows=[x for x in d.get('requests',[]) if x.get('status')=='approved']; assert len(rows)>=2,d" "$STUDENT_ID"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Preview&subject=Logic" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-roster.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-roster.json')); assert d.get('success') is True and any(int(x['id'])==int(sys.argv[1]) for x in d.get('students',[])), d" "$STUDENT_ID"
+          echo "Student multi-teacher requests, administrator approvals, and teacher roster passed."
 
           STUDENT_ME_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-me.json -w '%{http_code}')"
