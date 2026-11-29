@@ -1329,3 +1329,18 @@ test("student and parent account revocation cannot revive old sessions after rea
   assert.ok(parentSession.includes("Number(row.is_active) === 0"));
   assert.ok(parentSession.includes('row.approval_status !== "approved"'));
 });
+
+
+test("public authentication and welcome pages reject unsafe dynamic homepage URLs", () => {
+  for (const file of ["login.html", "register.html", "welcome.html"]) {
+    const source = read(file);
+    assert.ok(source.includes("const safeUrl=value=>"), file + " must define the HTTPS URL validator");
+    assert.ok(source.includes("const u=safeUrl(h.primaryUrl)"), file + " must validate primary hero links");
+    assert.ok(source.includes("const u=safeUrl(h.secondaryUrl)"), file + " must validate secondary hero links");
+    assert.ok(source.includes("const announcementUrl=safeUrl(an.url)"), file + " must validate announcement links");
+    assert.ok(source.includes("const logoUrl=safeUrl(b.logoUrl),heroImageUrl=safeUrl(b.heroImageUrl)"), file + " must validate dynamic image URLs");
+    assert.doesNotMatch(source, /links\[0\]\.href=h\.primaryUrl|links\[1\]\.href=h\.secondaryUrl|link\.href=an\.url/);
+  }
+  const welcome = read("welcome.html");
+  assert.ok(welcome.includes("const safe=safeUrl(url);if(safe)"), "Welcome social links must be HTTPS-only");
+});
