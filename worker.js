@@ -793,6 +793,11 @@ async function route(request, env) {
   }
 
   // Public teacher application: candidates request access; accounts are created only after admin approval.
+  if (method === "GET" && path === "/api/public/teachers") {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    const rows=await env.DB.prepare("SELECT id,display_name,subject,grade,photo_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order,id LIMIT 100").all();
+    return reply(request,env,{success:true,teachers:rows.results||[]});
+  }
   if (method === "GET" && path === "/api/teacher/subjects") {
     await ensureArchivedSubjectsTable(env);
     const rows = await env.DB.prepare(`SELECT DISTINCT grade, name AS subject
