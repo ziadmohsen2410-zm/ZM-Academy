@@ -804,12 +804,15 @@ async function route(request, env) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       display_name TEXT NOT NULL, username TEXT NOT NULL, password_hash TEXT NOT NULL,
-      email TEXT, phone TEXT, assignments_json TEXT NOT NULL,
+      email TEXT, phone TEXT, assignments_json TEXT NOT NULL, photo_url TEXT,
       status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
       review_note TEXT, reviewed_by INTEGER, reviewed_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`).run();
+    await ensureColumn(env, "teacher_applications", "photo_url", "TEXT");
     const body = await readBody(request);
+    const photoUrl = clean(body?.photo_url, 1000);
+    if (photoUrl && (!photoUrl.startsWith("https://") || !photoUrl.includes("/api/media/"))) return reply(request, env, {success:false,error:"رابط الصورة غير صالح."}, 400);
     const displayName = clean(body?.display_name, 120);
     const username = clean(body?.username, 60);
     const password = String(body?.password || '');
@@ -837,8 +840,8 @@ async function route(request, env) {
     }
     const hash = await passwordHash(password);
     const saved = await env.DB.prepare(`INSERT INTO teacher_applications
-      (display_name,username,password_hash,email,phone,assignments_json,status)
-      VALUES(?,?,?,?,?,?,'pending')`).bind(displayName, username, hash, email || null, phone || null, JSON.stringify(assignments)).run();
+      (display_name,username,password_hash,email,phone,assignments_json,photo_url,status)
+      VALUES(?,?,?,?,?,?,?,'pending')`).bind(displayName, username, hash, email || null, phone || null, JSON.stringify(assignments), photoUrl || null).run();
     return reply(request, env, { success:true, id:saved.meta?.last_row_id, status:'pending', message:'تم استلام طلبك. سيتم تفعيل الحساب بعد مراجعة الإدارة.' }, 201);
   }
 
@@ -4194,7 +4197,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         display_name TEXT NOT NULL, username TEXT NOT NULL, password_hash TEXT NOT NULL,
-        email TEXT, phone TEXT, assignments_json TEXT NOT NULL,
+        email TEXT, phone TEXT, assignments_json TEXT NOT NULL, photo_url TEXT,
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
         review_note TEXT, reviewed_by INTEGER, reviewed_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
