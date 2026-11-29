@@ -61,6 +61,12 @@ OR teacher_profile_id IN (
      OR display_name IN ('Preview Teacher','Preview Teacher Two','أ. زياد محسن')
 );
 
+CREATE TABLE IF NOT EXISTS academy_teacher_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,teacher_id INTEGER NOT NULL,student_id INTEGER NOT NULL,
+  sender_type TEXT NOT NULL CHECK(sender_type IN ('student','teacher')),body TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),read_at TEXT
+);
+
 DELETE FROM academy_teacher_messages
 WHERE teacher_id IN (
   SELECT id FROM academy_teacher_profiles
