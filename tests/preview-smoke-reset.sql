@@ -97,7 +97,31 @@ DELETE FROM students
 WHERE id = 990001 OR phone = '01000000002';
 SELECT 'RESET_MARKER_students' AS marker;
 
-DELETE FROM materials WHERE id IN (990001, 990002);
+-- The teacher-content approval flow may create an auto-incremented material ID
+-- under the disposable Preview subject. Clean every material belonging to that
+-- fixture subject, not only the two fixed IDs, and remove all dependent rows first.
+DELETE FROM student_hidden_purchases
+WHERE order_id IN (
+  SELECT id FROM orders
+  WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001)
+);
+
+DELETE FROM orders
+WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001);
+
+DELETE FROM student_material_progress
+WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001);
+
+DELETE FROM student_favorites
+WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001);
+
+DELETE FROM archived_materials
+WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001);
+
+DELETE FROM preview_material_notes
+WHERE material_id IN (SELECT id FROM materials WHERE subject_id = 990001);
+
+DELETE FROM materials WHERE subject_id = 990001 OR id IN (990001, 990002);
 DELETE FROM subjects WHERE id = 990001;
 SELECT 'RESET_MARKER_materials_subjects' AS marker;
 
