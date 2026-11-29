@@ -68,11 +68,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue comment 36 --body "Production Worker deployment verified for commit ${GITHUB_SHA}. Health check confirmed success=true and database=connected. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/36/comments" -f body="Production Worker deployment verified for commit ${GITHUB_SHA}. Health check confirmed success=true and database=connected. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
       - name: Record failed production deployment
         if: needs.deploy.result == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue comment 36 --body "Production Worker deployment or health verification FAILED for commit ${GITHUB_SHA}. Inspect run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/36/comments" -f body="Production Worker deployment or health verification FAILED for commit ${GITHUB_SHA}. Inspect run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
