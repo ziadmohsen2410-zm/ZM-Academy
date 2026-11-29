@@ -1548,6 +1548,9 @@ test("multi-teacher enrollment requires administrator approval and preserves tea
   assert.ok(directory.includes("/api/student/platform/teacher-requests"));
   assert.ok(admin.includes("teacherJoinRequestsTbody"));
   assert.ok(admin.includes("reviewTeacherJoinRequest"));
+  assert.ok(worker.includes("Teacher application rollback failed"));
+  assert.ok(worker.includes("DELETE FROM teacher_assignments WHERE teacher_admin_id=?"));
+  assert.ok(worker.includes("status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL"));
 });
 
 test("teacher-owned materials require an approved student-teacher link on every student access path", () => {
