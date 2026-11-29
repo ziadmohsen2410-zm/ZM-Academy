@@ -483,31 +483,31 @@ jobs:
           echo "Parent registration, link approval, and child overview passed."
 
           # Rejection must revoke an existing parent token permanently, even after re-approval.
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \\
-            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \\
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"decision":"rejected"}' -o /tmp/zm-parent-account-rejected.json
-          PARENT_REJECTED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \\
+          PARENT_REJECTED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \
             -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-old-token-rejected.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-old-token-rejected.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$PARENT_REJECTED_STATUS"
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \\
-            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \\
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"decision":"approved"}' -o /tmp/zm-parent-account-reapproved.json
-          PARENT_REAPPROVED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \\
+          PARENT_REAPPROVED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/parent/children" \
             -H "Authorization: Bearer $PARENT_TOKEN" -o /tmp/zm-parent-old-token-after-reapproval.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-old-token-after-reapproval.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$PARENT_REAPPROVED_OLD_TOKEN_STATUS"
           echo "Parent rejection and re-approval cannot revive an old session."
 
           # Deactivating a student must revoke sessions; reactivation must not revive the old token.
-          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \\
-            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \\
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"is_active":false}' -o /tmp/zm-student-disabled.json
-          STUDENT_DISABLED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \\
+          STUDENT_DISABLED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-disabled.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-disabled.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_DISABLED_STATUS"
-          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \\
-            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \\
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"is_active":true}' -o /tmp/zm-student-enabled.json
-          STUDENT_REENABLED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \\
+          STUDENT_REENABLED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-after-reactivation.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-after-reactivation.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_REENABLED_OLD_TOKEN_STATUS"
           echo "Student deactivation and reactivation cannot revive an old session."
