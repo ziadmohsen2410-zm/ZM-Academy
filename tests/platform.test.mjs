@@ -3,6 +3,27 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+test("rate-limit cleanup is sampled instead of running a table scan on every request", () => {
+  const worker = read("worker.js");
+  const ensureStart = worker.indexOf("async function ensureApiRateLimitTable");
+  const ensureEnd = worker.indexOf("\nasync function maybeCleanupApiRateLimitTable", ensureStart);
+  const ensure = worker.slice(ensureStart, ensureEnd);
+  assert.notEqual(ensureStart, -1);
+  assert.doesNotMatch(ensure, /DELETE FROM api_rate_limits/);
+  assert.match(worker, /if \(Math\.random\(\) >= 1 \/ 1024\) return;/);
+  assert.match(worker, /await maybeCleanupApiRateLimitTable\(env, now\)/);
+});
+
+test("deployment workflows pin Wrangler and scope issue-write permission to reporting job", () => {
+  const deploy = read(".github/workflows/deploy-worker.yml");
+  const preview = read(".github/workflows/preview-smoke.yml");
+  assert.match(deploy, /npm install --global wrangler@4\.169\.1/);
+  assert.match(preview, /npm install --global wrangler@4\.169\.1/);
+  assert.match(preview, /npx --yes wrangler@4\.169\.1/);
+  assert.match(deploy, /report-deployment:[\s\S]*?permissions:\s*issues: write/);
+  assert.doesNotMatch(deploy.slice(0, deploy.indexOf("jobs:")), /issues: write/);
+});
+
 const read = (name) => fs.readFileSync(path.join(process.cwd(), name), "utf8");
 
 test("all primary platform files are present", () => {
