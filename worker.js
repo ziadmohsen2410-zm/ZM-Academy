@@ -5502,6 +5502,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if(method==='POST'){
         const b=await readBody(request),ids=Array.isArray(b?.teacher_ids)?[...new Set(b.teacher_ids.map(Number).filter(x=>Number.isInteger(x)&&x>0))].slice(0,100):[];
         if(!ids.length)return reply(request,env,{success:false,error:'اختر مدرسًا واحدًا على الأقل.'},400);
+        if(!await consumeApiRateLimit(env,request,'student-teacher-join',session.student_id,10,3600))return reply(request,env,{success:false,error:'وصلت للحد المسموح من طلبات الانضمام اليوم. حاول لاحقًا.'},429);
         await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
         const valid=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE is_active=1 AND id IN ('+ids.map(()=>'?').join(',')+')').bind(...ids).all();
         const validIds=(valid.results||[]).map(x=>Number(x.id));
