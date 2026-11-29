@@ -1127,6 +1127,21 @@ test("teacher assignment migration is additive and repeat-safe", () => {
   assert.match(sql, /UNIQUE\s*\(teacher_admin_id,\s*grade,\s*subject\)/i);
   assert.doesNotMatch(sql, /\bDROP\s+(?:TABLE|COLUMN|INDEX)\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i);
 });
+test("preview smoke verifies teacher content is private until admin approval and purchase", () => {
+  const workflow = read(".github/workflows/preview-smoke.yml");
+  for (const text of [
+    "/api/admin/platform/teacher-portal/content",
+    "Preview teacher-owned lesson",
+    "/api/admin/platform/teacher-content/submissions?status=pending",
+    "/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review",
+    "teacher-content-before-approval.json",
+    "teacher-content-after-approval.json",
+    "/api/orders",
+    "/api/admin/orders/$TEACHER_ORDER_ID",
+    "Teacher content submission, admin publication, student visibility, and purchase approval passed."
+  ]) assert.ok(workflow.includes(text), "Preview teacher content purchase flow missing: " + text);
+});
+
 test("preview smoke exercises real multi-teacher requests and administrator approvals", () => {
   const workflow = read(".github/workflows/preview-smoke.yml");
   for (const text of [
