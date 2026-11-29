@@ -1484,6 +1484,7 @@ test("teacher attendance rosters and writes are scoped to the assigned subject a
   assert.ok(route.includes("if(!Number.isInteger(subjectId)||subjectId<1)"));
   assert.ok(route.includes("JOIN student_subjects ss ON ss.student_id=s.id AND ss.subject_id=?"));
   assert.ok(route.includes("ss.subject_id=s.subject_id"));
+  assert.ok(route.includes("SELECT s.id,s.grade,s.subject_id,s.status FROM attendance_sessions s"));
   assert.ok(route.includes("COALESCE(st.approval_status,'approved')='approved'"));
   assert.ok(route.includes("COALESCE(approval_status,'approved')='approved'"));
 });
