@@ -1254,3 +1254,25 @@ test("teacher attendance assignment scope matches normalized grade and subject n
 
 
 test("Arabic teacher assignment labels normalize hamza, ta marbuta, and spacing across portal and attendance",()=>{const worker=read("worker.js"),teacher=read("teacher.html");assert.ok(worker.includes("function normalizeArabicText(value)"));assert.ok(worker.includes("function arabicNormSql(expression)"));assert.ok(worker.includes("const sessionGrade=teacherAttendance?(attendanceGrade||grade):grade"));assert.ok(teacher.includes("normAr=s=>"));assert.ok(teacher.includes("normAr(x.grade)===normAr(grade)"));assert.ok(teacher.includes("normAr(s.grade)===normAr(grade)"));});
+
+
+test("CORS fails closed when the allowed-origin setting is missing", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("function corsHeaders");
+  const end = worker.indexOf("\nfunction reply", start);
+  const helper = worker.slice(start, end);
+  assert.ok(helper.includes('String(env.ALLOWED_ORIGINS || "")'));
+  assert.ok(!helper.includes('env.ALLOWED_ORIGINS || "*"'));
+  assert.ok(helper.includes('allowed.includes("*")'), "Wildcard must remain an explicit opt-in only");
+});
+
+test("sensitive and high-volume platform actions have server-side rate limits", () => {
+  const worker = read("worker.js");
+  const setupStart = worker.indexOf('path === "/api/admin/setup"');
+  const setupEnd = worker.indexOf("// تسجيل دخول الإدارة", setupStart);
+  const setup = worker.slice(setupStart, setupEnd);
+  assert.ok(setup.includes("consumeApiRateLimit"));
+  assert.ok(setup.includes('"admin-setup"'));
+  assert.ok(worker.includes("consumeApiRateLimit(env, request, 'student-post-like'"));
+  assert.ok(worker.includes("consumeApiRateLimit(env, request, 'student-post-comment'"));
+});
