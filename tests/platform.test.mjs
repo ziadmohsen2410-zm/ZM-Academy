@@ -1344,3 +1344,12 @@ test("public authentication and welcome pages reject unsafe dynamic homepage URL
   const welcome = read("welcome.html");
   assert.ok(welcome.includes("const safe=safeUrl(url);if(safe)"), "Welcome social links must be HTTPS-only");
 });
+
+test("admin ad media previews reject unsafe URL schemes and allow HTTPS plus same-origin blob previews", () => {
+  const admin = read("admin.html");
+  assert.ok(admin.includes("function safeAdMediaUrl(value)"));
+  assert.ok(admin.includes("u.protocol==='https:'"));
+  assert.ok(admin.includes("u.protocol==='blob:'&&u.origin===location.origin"));
+  assert.ok(admin.includes("const u=safeAdMediaUrl(src)"));
+  assert.ok(admin.includes("if(!u){box.textContent='';return;}"));
+});
