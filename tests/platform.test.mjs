@@ -1549,3 +1549,25 @@ test("multi-teacher enrollment requires administrator approval and preserves tea
   assert.ok(admin.includes("teacherJoinRequestsTbody"));
   assert.ok(admin.includes("reviewTeacherJoinRequest"));
 });
+
+test("teacher-owned materials require an approved student-teacher link on every student access path", () => {
+  const worker = read("worker.js");
+  const studentRoutesStart = worker.indexOf('const teacherMaterialRoute =');
+  const studentRoutesEnd = worker.indexOf('// عرض صورة الطالب المحفوظة', studentRoutesStart);
+  const studentRoutes = worker.slice(studentRoutesStart, studentRoutesEnd);
+  const viewStart = worker.indexOf('const materialViewMatch = path.match');
+  const viewEnd = worker.indexOf('// بيانات الطالب ومواده', viewStart);
+  const materialView = worker.slice(viewStart, viewEnd);
+  const purchasesStart = worker.indexOf('if (method === "GET" && path === "/api/student/purchases")');
+  const purchasesEnd = worker.indexOf('// حذف الطلب المرفوض أو إخفاء عملية الشراء', purchasesStart);
+  const purchases = worker.slice(purchasesStart, purchasesEnd);
+  const ordersStart = worker.indexOf('if (method === "POST" && path === "/api/orders")');
+  const ordersEnd = worker.indexOf('// ==================== PLATFORM EXTENSIONS', ordersStart);
+  const orders = worker.slice(ordersStart, ordersEnd);
+  assert.ok(studentRoutes.includes('tr.status=\'approved\''), "progress and favorites must be enrollment-gated");
+  assert.ok((studentRoutes.match(/tr.status=\'approved\'/g) || []).length >= 5, "all progress/favorites reads and writes must be gated");
+  assert.ok(materialView.includes("tr.status='approved'"), "direct material viewing must be enrollment-gated");
+  assert.ok(purchases.includes("tr.status='approved'"), "purchase history must hide unapproved teacher content");
+  assert.ok(orders.includes("tr.status='approved'"), "new purchase requests must require approved enrollment");
+});
+
