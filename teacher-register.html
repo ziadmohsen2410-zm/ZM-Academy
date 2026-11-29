@@ -11,6 +11,7 @@
 <div><label>كلمة المرور (12 حرفًا على الأقل) *</label><input id="password" type="password" required minlength="12" maxlength="200" autocomplete="new-password"></div>
 <div><label>البريد الإلكتروني *</label><input id="email" type="email" required maxlength="120" autocomplete="email"></div>
 <div><label>رقم الهاتف *</label><input id="phone" type="tel" required inputmode="tel" maxlength="30" pattern="[+0-9()\-]{8,20}" autocomplete="tel"></div>
+<div><label>الصورة الشخصية *</label><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" required><small class="muted">JPG أو PNG أو WEBP، بحد أقصى 5 ميجابايت.</small><img id="photoPreview" alt="معاينة الصورة الشخصية" style="display:none;width:104px;height:104px;object-fit:cover;border-radius:50%;border:2px solid #477fca;margin-top:8px"></div>
 </div>
 <h2>الصفوف والمواد</h2><p class="muted">يمكنك إضافة أكثر من صف ومادة. يمكنك اختيار الصف الثالث الثانوي أيضًا، وإضافة مادة غير موجودة حاليًا ليتم مراجعتها مع الطلب.</p>
 <div id="assignments"></div><button type="button" id="addAssignment">+ إضافة صف ومادة</button>
@@ -27,12 +28,17 @@ function addRow(grade='الصف الأول الثانوي',subject=''){
  $('assignments').append(row);
 }
 $('addAssignment').onclick=()=>addRow();
+$('photo').addEventListener('change',()=>{const f=$('photo').files[0],img=$('photoPreview');if(!f){img.style.display='none';return;}if(f.size>5*1024*1024){$('photo').value='';img.style.display='none';$('message').textContent='حجم الصورة أكبر من 5 ميجابايت.';return;}img.src=URL.createObjectURL(f);img.style.display='block';});
 addRow();
 $('applicationForm').onsubmit=async e=>{
  e.preventDefault();const msg=$('message'),btn=$('submit');if(!$('applicationForm').reportValidity())return;const email=$('email').value.trim();const phone=$('phone').value.trim();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||! /^[+0-9()\-]{8,20}$/.test(phone)){msg.textContent='أدخل بريدًا إلكترونيًا صحيحًا ورقم هاتف من 8 إلى 20 خانة.';msg.className='error';return;}msg.textContent='جارٍ إرسال الطلب...';msg.className='';btn.disabled=true;
  const assignments=[...$('assignments').querySelectorAll('.assignment')].map(row=>({grade:row.querySelector('.grade').value,subject:row.querySelector('.subject').value.trim()})).filter(x=>x.subject);
  try{
-  const r=await fetch(API+'/api/teacher/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name:$('displayName').value.trim(),username:$('username').value.trim(),password:$('password').value,email:$('email').value.trim(),phone:$('phone').value.trim(),assignments})});
+  const photo=$('photo').files[0];if(!photo)throw Error('ارفع صورتك الشخصية أولًا.');
+  const photoForm=new FormData();photoForm.append('photo',photo);
+  const upload=await fetch(API+'/api/teacher/applications/photo',{method:'POST',body:photoForm});
+  const uploaded=await upload.json().catch(()=>({}));if(!upload.ok||!uploaded.success||!uploaded.photo_url)throw Error(uploaded.error||'تعذر رفع الصورة الشخصية.');
+  const r=await fetch(API+'/api/teacher/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name:$('displayName').value.trim(),username:$('username').value.trim(),password:$('password').value,email:$('email').value.trim(),phone:$('phone').value.trim(),assignments,photo_url:uploaded.photo_url})});
   const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'تعذر إرسال الطلب');
   msg.textContent='تم استلام طلبك بنجاح. حسابك غير مفعل حتى يوافق مستر زياد محسن. تواصل معه عبر واتساب 01115336341 وانتظر الموافقة قبل تسجيل الدخول.';msg.className='ok';$('applicationForm').reset();$('assignments').innerHTML='';addRow();
  }catch(err){msg.textContent=err.message;msg.className='error';}
