@@ -1,7 +1,6 @@
 -- This database is the dedicated disposable Preview D1 database (wrangler.preview.toml), never production.
--- Clear Preview-only admin identities so the setup smoke test always starts from a known state.
+-- Clear Preview-only fixtures in child-before-parent order. Admin identities are removed last.
 DELETE FROM admin_sessions;
-DELETE FROM admin_users;
 
 -- Remove only records owned by this smoke test from the remaining Preview fixtures.
 DELETE FROM parent_sessions
@@ -51,15 +50,34 @@ DELETE FROM student_subjects
 WHERE subject_id = 990001
    OR student_id IN (SELECT id FROM students WHERE id = 990001 OR phone = '01000000002');
 
--- Remove teacher-link rows before deleting their student/profile parents.
+-- Remove teacher-linked records before deleting their teacher profiles/accounts.
 DELETE FROM student_teacher_requests
 WHERE student_id IN (
   SELECT id FROM students WHERE id = 990001 OR phone = '01000000002'
 )
 OR teacher_profile_id IN (
   SELECT id FROM academy_teacher_profiles
-  WHERE display_name IN ('Preview Teacher', 'Preview Teacher Two')
+  WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'))
+     OR display_name IN ('Preview Teacher','Preview Teacher Two','أ. زياد محسن')
 );
+
+DELETE FROM academy_teacher_messages
+WHERE teacher_id IN (
+  SELECT id FROM academy_teacher_profiles
+  WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'))
+     OR display_name IN ('Preview Teacher','Preview Teacher Two','أ. زياد محسن')
+)
+OR student_id IN (SELECT id FROM students WHERE id = 990001 OR phone = '01000000002');
+
+DELETE FROM teacher_content_submissions
+WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'));
+
+DELETE FROM teacher_assignments
+WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'));
+
+DELETE FROM academy_teacher_profiles
+WHERE teacher_admin_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two'))
+   OR display_name IN ('Preview Teacher','Preview Teacher Two','أ. زياد محسن');
 
 DELETE FROM student_accounts
 WHERE username = 'preview_student'
@@ -71,7 +89,8 @@ WHERE id = 990001 OR phone = '01000000002';
 DELETE FROM materials WHERE id IN (990001, 990002);
 DELETE FROM subjects WHERE id = 990001;
 
-DELETE FROM admin_sessions
-WHERE admin_id IN (SELECT id FROM admin_users WHERE username = 'preview_smoke_admin');
-
-DELETE FROM admin_users WHERE username = 'preview_smoke_admin';
+-- These tables may reference administrator identities; remove them only after all
+-- teacher-owned rows have been removed. The Preview database is disposable.
+DELETE FROM admin_user_roles;
+DELETE FROM admin_sessions;
+DELETE FROM admin_users;
