@@ -1379,3 +1379,24 @@ test("admin dynamic data is not interpolated into inline JavaScript handlers", (
   assert.doesNotMatch(source, /onclick="window\.__rollbackPage\(/);
   assert.doesNotMatch(source, /onclick="window\.__delMedia\(/);
 });
+
+test("exam final submission is rate limited, size bounded, question-scoped, and owner-scoped", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (method==='POST' && /^\\/api\\/student\\/platform\\/exam-attempts\\/\\d+\\/submit$/.test(path))");
+  const end = worker.indexOf("if (method==='GET' && /^\\/api\\/student\\/platform\\/exam-attempts\\/\\d+\\/result$/.test(path)", start);
+  assert.ok(start >= 0 && end > start, "Exam submit route must exist");
+  const route = worker.slice(start, end);
+  assert.ok(route.includes("consumeApiRateLimit(env,request,'exam-submit',attemptId,5,60)"));
+  assert.ok(route.includes("Array.isArray(incoming)"));
+  assert.ok(route.includes("const allowed = new Set"));
+  assert.ok(route.includes("JSON.stringify(answers).length > 30000"));
+  assert.ok(route.includes("WHERE id=? AND student_id=? AND status='in_progress'"));
+  assert.ok(route.includes("saved.meta?.changes"));
+});
+
+test("preview Worker fails closed for CORS and does not expose detailed errors", () => {
+  const preview = read("wrangler.preview.toml");
+  assert.match(preview, /ALLOWED_ORIGINS = ""/);
+  assert.match(preview, /DEBUG_ERRORS = "0"/);
+  assert.doesNotMatch(preview, /ALLOWED_ORIGINS = "\*"/);
+});
