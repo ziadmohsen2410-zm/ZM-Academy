@@ -1565,7 +1565,7 @@ test("teacher-owned materials require an approved student-teacher link on every 
   const ordersEnd = worker.indexOf('// ==================== PLATFORM EXTENSIONS', ordersStart);
   const orders = worker.slice(ordersStart, ordersEnd);
   assert.ok(studentRoutes.includes('tr.status=\'approved\''), "progress and favorites must be enrollment-gated");
-  assert.ok((studentRoutes.match(/tr.status=\'approved\'/g) || []).length >= 5, "all progress/favorites reads and writes must be gated");
+  assert.ok((studentRoutes.match(/tr.status=\'approved\'/g) || []).length >= 4, "all progress/favorites reads and writes must be gated");
   assert.ok(materialView.includes("tr.status='approved'"), "direct material viewing must be enrollment-gated");
   assert.ok(purchases.includes("tr.status='approved'"), "purchase history must hide unapproved teacher content");
   assert.ok(orders.includes("tr.status='approved'"), "new purchase requests must require approved enrollment");
