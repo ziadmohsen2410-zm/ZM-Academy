@@ -3952,7 +3952,7 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensurePlatformSchema(env);
     const admin = await env.DB.prepare(`SELECT id, username, display_name, email, role, is_active FROM admin_users WHERE id=?`).bind(session.admin_id).first();
     if (!admin || Number(admin.is_active) === 0) return { error: reply(request, env, {success:false,error:'Account disabled'}, 403) };
-    const role = admin.role || 'super_admin';
+    const role = Object.prototype.hasOwnProperty.call(ADMIN_PERMS, admin.role) ? admin.role : 'invalid';
     if (perm && !hasPerm(role, perm)) return { error: reply(request, env, {success:false,error:'Forbidden'}, 403) };
     return { session, admin: {...admin, role} };
   }
@@ -4381,7 +4381,7 @@ if (method === "POST" && rejectPasswordMatch) {
             if(contentType==='pdf'||contentType==='image'){
               const file=form.get('file');
               if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>MAX_FILE_SIZE)
-                return reply(request,env,{success:false,error:'اختر ملفًا صالحًا لا يتجاوز 25 ميجابايت.'},400);
+                return reply(request,env,{success:false,error:'اختر ملفًا صالحًا لا يتجاوز 50 ميجابايت.'},400);
               const bytes=new Uint8Array(await file.arrayBuffer());
               const sig=bytes.slice(0,12),head=new TextDecoder().decode(sig);
               const isPDF=contentType==='pdf'&&head.startsWith('%PDF-');
