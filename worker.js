@@ -1972,7 +1972,10 @@ if (method === "POST" && rejectPasswordMatch) {
     // حذف مادة دراسية دون حذف سجلات الطلاب أو المحتوى المرتبط بها
     if (method === "DELETE" && path === "/api/subjects") {
       const body = await readBody(request);
-      const id = Number(body?.id);
+      // Accept the ID from the JSON body (normal admin UI) and as a query
+      // fallback for clients/proxies that strip DELETE request bodies.
+      const url = new URL(request.url);
+      const id = Number(body?.id ?? url.searchParams.get("id"));
 
       if (!Number.isInteger(id) || id < 1) {
         return reply(
