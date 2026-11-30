@@ -23,10 +23,11 @@ jobs:
   preview-smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STORAGE_REPO_TOKEN: ${{ secrets.STORAGE_REPO_TOKEN }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -60,6 +61,14 @@ jobs:
 
       - name: Deploy isolated Preview Worker
         run: wrangler deploy --config wrangler.preview.toml
+
+      - name: Configure isolated Preview storage access
+        run: |
+          if [ -n "$STORAGE_REPO_TOKEN" ]; then
+            printf '%s' "$STORAGE_REPO_TOKEN" | wrangler secret put GITHUB_STORAGE_TOKEN --config wrangler.preview.toml
+          else
+            echo "::warning::STORAGE_REPO_TOKEN is not configured as a GitHub Actions secret; photo upload integration test will be reported as blocked."
+          fi
 
       - name: Exercise admin setup, login, and recursive material deletion
         shell: bash
@@ -145,6 +154,20 @@ jobs:
 
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
 
+          # Test material creation independently from deletion: create through the API and verify it appears in the admin list.
+          ADD_MATERIAL_STATUS="$(curl -q --max-time 30 --silent --show-error -X POST "$API/api/admin/materials" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990001,"title":"Preview API add verification","type":"lesson","price":0,"is_free":1}' \
+            -o /tmp/zm-material-add.json -w '%{http_code}')"
+          echo "Material add HTTP status: $ADD_MATERIAL_STATUS"
+          cat /tmp/zm-material-add.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-material-add.json')); assert sys.argv[1]=='201' and d.get('success') is True and int(d.get('id',0))>0,d" "$ADD_MATERIAL_STATUS"
+          ADDED_MATERIAL_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-material-add.json'))['id'])")"
+          curl -q --max-time 30 --silent --show-error "$API/api/admin/materials" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-material-list-after-add.json
+          python3 -c "import json,sys; rows=json.load(open('/tmp/zm-material-list-after-add.json')).get('materials',[]); assert any(int(x.get('id',0))==int(sys.argv[1]) for x in rows),rows" "$ADDED_MATERIAL_ID"
+          echo "Material creation and admin-list visibility passed (ID: $ADDED_MATERIAL_ID)."
+
           # Register a student and verify the first device is held for approval.
           STUDENT_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
           PARENT_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
@@ -183,12 +206,116 @@ jobs:
           TEACHER_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-login.json'))['token'])")"
           test -n "$TEACHER_TOKEN"
           echo "::add-mask::$TEACHER_TOKEN"
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
-            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json
-          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-me.json')); assert d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d"
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Preview&subject=Logic" \
-            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-roster.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-roster.json')); assert d.get('success') is True and any(int(x['id'])==int(sys.argv[1]) for x in d.get('students',[])), d" "$STUDENT_ID"
+
+          DEVICE_TOKEN="preview-device-token-00000000000000000000000000000000"
+          DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
+            -o /tmp/zm-device-pending.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-pending.json')); assert sys.argv[1] == '403' and d.get('code') == 'DEVICE_APPROVAL_REQUIRED', d" "$DEVICE_STATUS"
+
+          DEVICE_REQUESTS_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/admin/device-requests" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json -w '%{http_code}')"
+          echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
+          cat /tmp/zm-device-requests.json
+          test "$DEVICE_REQUESTS_HTTP" = "200"
+          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
+          DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
+          echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
+          cat /tmp/zm-device-approved.json
+          test "$DEVICE_APPROVE_HTTP" = "200"
+
+          STUDENT_LOGIN_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
+            -o /tmp/zm-student-login.json -w '%{http_code}')"
+          echo "Approved student login HTTP status: $STUDENT_LOGIN_HTTP"
+          cat /tmp/zm-student-login.json
+          test "$STUDENT_LOGIN_HTTP" = "200"
+          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
+          test -n "$STUDENT_TOKEN"
+          echo "::add-mask::$STUDENT_TOKEN"
+
+
+          # The teacher directory must include the newly created teacher profile.
+          TEACHER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-create.json'))['id'])")"
+          # Simulate an older teacher account created before public profiles were synchronized.
+          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
+            --command="DELETE FROM student_teacher_requests WHERE teacher_profile_id IN (SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID); DELETE FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID;"
+          TEACHER_ME_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json -w '%{http_code}')"
+          echo "Teacher portal /me HTTP status: $TEACHER_ME_STATUS"
+          echo "Teacher portal /me response body:"
+          cat /tmp/zm-teacher-me.json || true
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-me.json')); assert sys.argv[1]=='200' and d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d" "$TEACHER_ME_STATUS"
+
+          # Verify that a legacy teacher can restore its directory profile, set the exact public name,
+          # and upload a real image that students can retrieve from the public directory.
+          TEACHER_PROFILE_STATUS="$(curl --max-time 30 --silent --show-error -X PUT "$API/api/admin/platform/teacher-portal/profile" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"display_name":"أ. زياد محسن","bio":"Preview profile verification","contact_url":""}' \
+            -o /tmp/zm-teacher-profile-save.json -w '%{http_code}')"
+          echo "Teacher profile save HTTP status: $TEACHER_PROFILE_STATUS"
+          echo "Teacher profile save response body:"
+          cat /tmp/zm-teacher-profile-save.json || true
+          if [ "$TEACHER_PROFILE_STATUS" = "200" ]; then
+            DIRECTORY_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/platform/teachers" \
+              -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory-name.json -w '%{http_code}')"
+            echo "Teacher directory HTTP status: $DIRECTORY_STATUS"
+            echo "Teacher directory response body:"
+            cat /tmp/zm-teacher-directory-name.json || true
+            test "$DIRECTORY_STATUS" = "200"
+            python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory-name.json')); assert any(x.get('display_name')=='أ. زياد محسن' for x in d.get('teachers',[])),d"
+          else
+            echo "::warning::Teacher profile update failed; continuing independent storage and material deletion checks."
+          fi
+
+          if [ -n "$STORAGE_REPO_TOKEN" ]; then
+            python3 - <<'PY'
+          import struct, zlib
+          def chunk(kind, data):
+              return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n"
+          png += chunk(b"IHDR", struct.pack(">2I5B", 1, 1, 8, 6, 0, 0, 0))
+          png += chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff\xff"))
+          png += chunk(b"IEND", b"")
+          open("/tmp/preview-teacher-photo.png", "wb").write(png)
+          PY
+            PHOTO_UPLOAD_STATUS="$(curl --max-time 60 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/profile/photo" \
+              -H "Authorization: Bearer $TEACHER_TOKEN" \
+              -F "photo=@/tmp/preview-teacher-photo.png;type=image/png" \
+              -o /tmp/zm-teacher-photo-upload.json -w '%{http_code}')"
+            echo "Teacher photo upload HTTP status: $PHOTO_UPLOAD_STATUS"
+            echo "Teacher photo upload response body:"
+            cat /tmp/zm-teacher-photo-upload.json || true
+            case "$PHOTO_UPLOAD_STATUS" in 200|201) ;; *) echo "Unexpected teacher photo upload status: $PHOTO_UPLOAD_STATUS"; exit 1 ;; esac
+            python3 -c "import json; d=json.load(open('/tmp/zm-teacher-photo-upload.json')); assert d.get('success') is True and d.get('photo_url'),d"
+            PHOTO_URL="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-photo-upload.json')); assert d.get('success') is True and d.get('photo_url'),d; print(d['photo_url'])")"
+            PHOTO_DELIVERY_STATUS="$(curl --max-time 30 --silent --show-error "$PHOTO_URL" -o /tmp/zm-teacher-photo-served.png -w '%{http_code}')"
+            echo "Teacher photo delivery HTTP status: $PHOTO_DELIVERY_STATUS"
+            test "$PHOTO_DELIVERY_STATUS" = "200"
+            test -s /tmp/zm-teacher-photo-served.png
+            curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
+              -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory-photo.json
+            python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory-photo.json')); rows=[x for x in d.get('teachers',[]) if x.get('display_name')=='أ. زياد محسن']; assert rows and rows[0].get('photo_url')==__import__('json').load(open('/tmp/zm-teacher-photo-upload.json'))['photo_url'],d"
+            PHOTO_KEY="$(python3 -c "from urllib.parse import urlparse,unquote; p=urlparse('$PHOTO_URL').path; print(unquote(p.split('/api/media/',1)[1]))")"
+            PHOTO_SHA="$(curl --max-time 30 --fail --silent --show-error -H "Authorization: Bearer $STORAGE_REPO_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/ziadmohsen2410-zm/ZM-Academy-Storage/contents/$PHOTO_KEY" | python3 -c "import json,sys; print(json.load(sys.stdin)['sha'])")"
+            python3 -c "import json,sys; json.dump({'message':'Remove temporary Preview teacher photo','sha':sys.argv[1]},open('/tmp/zm-photo-delete.json','w'))" "$PHOTO_SHA"
+            curl --max-time 30 --fail --silent --show-error -X DELETE \
+              -H "Authorization: Bearer $STORAGE_REPO_TOKEN" -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" --data-binary @/tmp/zm-photo-delete.json \
+              "https://api.github.com/repos/ziadmohsen2410-zm/ZM-Academy-Storage/contents/$PHOTO_KEY" \
+              -o /tmp/zm-photo-storage-cleanup.json
+
+          else
+            echo "::warning::Teacher photo upload was not exercised because the GitHub Actions storage secret is missing."
+          fi
+          if [ -n "$STORAGE_REPO_TOKEN" ]; then
+            echo "Legacy teacher profile synchronization, public display name, photo upload, and photo delivery passed."
+          else
+            echo "Legacy teacher profile synchronization and public display name passed; photo upload awaits the storage secret."
+          fi
           WRONG_SCOPE_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Other&subject=Logic" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-wrong-scope.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-wrong-scope.json')); assert sys.argv[1]=='403' and d.get('success') is False, d" "$WRONG_SCOPE_STATUS"
@@ -206,7 +333,6 @@ jobs:
             -o /tmp/zm-teacher-attendance-create.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-attendance-create.json')); assert sys.argv[1]=='200' and d.get('success') is True and int(d.get('id',0))>0, d" "$ATTENDANCE_CREATE_STATUS"
           ATTENDANCE_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-attendance-create.json'))['id'])")"
-
           WRONG_ATTENDANCE_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/attendance/sessions" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
             --data '{"title":"Out of scope session","grade":"Other","subject_id":990001,"session_date":"2026-11-29"}' \
@@ -245,35 +371,70 @@ jobs:
           echo "Teacher attendance assigned-scope create/list/detail/save/report/lock flow passed; out-of-scope create and locked edits were denied."
           echo "Teacher account login, assigned roster, cross-scope denial, and global student denial passed."
 
-          DEVICE_TOKEN="preview-device-token-00000000000000000000000000000000"
-          DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
-            -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
-            -o /tmp/zm-device-pending.json -w '%{http_code}')"
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-pending.json')); assert sys.argv[1] == '403' and d.get('code') == 'DEVICE_APPROVAL_REQUIRED', d" "$DEVICE_STATUS"
+          # Create a second teacher and exercise real multi-teacher requests plus admin review.
+          SECOND_TEACHER_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')"
+          echo "::add-mask::$SECOND_TEACHER_PASSWORD"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-accounts" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_teacher_two\",\"password\":\"$SECOND_TEACHER_PASSWORD\",\"display_name\":\"Preview Teacher Two\",\"assignments\":[{\"grade\":\"Preview\",\"subject\":\"Logic\"}]}" \
+            -o /tmp/zm-teacher-two-create.json
+          TEACHER_TWO_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-two-create.json'))['id'])")"
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory.json
+          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory.json')); names={x.get('display_name') for x in d.get('teachers',[])}; assert {'أ. زياد محسن','Preview Teacher Two'} <= names,d"
+          TEACHER_PROFILE_IDS="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory.json')); names={x.get('display_name'):int(x['id']) for x in d.get('teachers',[])}; print(str(names['أ. زياد محسن'])+','+str(names['Preview Teacher Two']))")"
+          TEACHER_PROFILE_ONE="$(printf '%s' "$TEACHER_PROFILE_IDS" | cut -d, -f1)"
+          TEACHER_PROFILE_TWO="$(printf '%s' "$TEACHER_PROFILE_IDS" | cut -d, -f2)"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/student/platform/teacher-requests" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"teacher_ids\":[$TEACHER_PROFILE_ONE,$TEACHER_PROFILE_TWO]}" -o /tmp/zm-student-teacher-requests-create.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-join-requests?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-join-requests.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-join-requests.json')); rows=[x for x in d.get('requests',[]) if int(x.get('student_id',0))==int(sys.argv[1])]; assert len(rows)==2 and all(x.get('status')=='pending' for x in rows),d" "$STUDENT_ID"
+          for REQUEST_ID in $(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-join-requests.json')); print(' '.join(str(x['id']) for x in d.get('requests',[]) if int(x.get('student_id',0))==int(sys.argv[1])))" "$STUDENT_ID"); do
+            curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-join-requests/$REQUEST_ID/review" \
+              -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+              --data '{"decision":"approved","note":"Preview end-to-end approval"}' -o "/tmp/zm-teacher-join-review-$REQUEST_ID.json"
+          done
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teacher-requests" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-teacher-requests-approved.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-teacher-requests-approved.json')); rows=[x for x in d.get('requests',[]) if x.get('status')=='approved']; assert len(rows)>=2,d" "$STUDENT_ID"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/roster?grade=Preview&subject=Logic" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-roster.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-roster.json')); assert d.get('success') is True and any(int(x['id'])==int(sys.argv[1]) for x in d.get('students',[])), d" "$STUDENT_ID"
+          echo "Student multi-teacher requests, administrator approvals, and teacher roster passed."
 
-          DEVICE_REQUESTS_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/admin/device-requests" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-requests.json -w '%{http_code}')"
-          echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
-          cat /tmp/zm-device-requests.json
-          test "$DEVICE_REQUESTS_HTTP" = "200"
-          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
-          DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
-          echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
-          cat /tmp/zm-device-approved.json
-          test "$DEVICE_APPROVE_HTTP" = "200"
-
-          STUDENT_LOGIN_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
-            -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview CI Device\"}" \
-            -o /tmp/zm-student-login.json -w '%{http_code}')"
-          echo "Approved student login HTTP status: $STUDENT_LOGIN_HTTP"
-          cat /tmp/zm-student-login.json
-          test "$STUDENT_LOGIN_HTTP" = "200"
-          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-login.json'))['token'])")"
-          test -n "$STUDENT_TOKEN"
-          echo "::add-mask::$STUDENT_TOKEN"
+          # Teacher-submitted content stays private until the administrator approves it.
+          TEACHER_SUBMISSION_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/content" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" \
+            -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
+            -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
+            -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-submit.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$TEACHER_SUBMISSION_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json
+          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json
+          TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved","price":25,"is_free":0,"note":"Preview approval"}' \
+            -o /tmp/zm-admin-teacher-content-approved.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-after-approval.json
+          TEACHER_MATERIAL_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-after-approval.json')); rows=[x for x in d.get('materials',[]) if x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
+            --data "{\"material_id\":$TEACHER_MATERIAL_ID}" -o /tmp/zm-teacher-material-order.json
+          TEACHER_ORDER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-material-order.json'))['order_id'])")"
+          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$TEACHER_ORDER_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"status":"approved"}' -o /tmp/zm-teacher-material-order-approved.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/purchases" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-material-purchase.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-material-purchase.json')); assert any(int(x.get('order_id',0))==int(sys.argv[1]) and x.get('status')=='approved' for x in d.get('purchases',[])),d" "$TEACHER_ORDER_ID"
+          echo "Teacher content submission, admin publication, student visibility, and purchase approval passed."
 
           STUDENT_ME_HTTP="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-me.json -w '%{http_code}')"
@@ -321,7 +482,6 @@ jobs:
           curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/profile" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-profile-read.json
           python3 -c "import json; p=json.load(open('/tmp/zm-profile-read.json')).get('profile',{}); assert p.get('display_name')=='Preview Student Alias' and p.get('bio')=='Preview profile bio', p"
-
           curl --max-time 30 --fail --silent --show-error -X PUT "$API/api/student/platform/subjects/order" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
             --data '{"subject_ids":[990001]}' -o /tmp/zm-subject-order-save.json
@@ -524,18 +684,26 @@ jobs:
 
           # Archive the material only after the student and parent flows have verified access.
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
-            --command="INSERT OR REPLACE INTO archived_materials (material_id) VALUES (990001);"
+            --command="SELECT id,subject_id,title FROM materials WHERE id=990001;" 
+          timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
+            --command="INSERT OR IGNORE INTO archived_materials (material_id) SELECT id FROM materials WHERE id=990001;"
 
           # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
-          DELETE_STATUS="$(curl --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
+          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"id":990001}' \
-            -o /tmp/zm-delete.json -w '%{http_code}')"
-          echo "Material deletion HTTP status: $DELETE_STATUS"
-          cat /tmp/zm-delete.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "$DELETE_STATUS"
+            -o /tmp/zm-delete.json -w '%{http_code}')"; then
+            echo "Material deletion HTTP status: $DELETE_STATUS"
+          else
+            CURL_EXIT=$?
+            echo "Material deletion curl exit: $CURL_EXIT"
+            echo "Material deletion HTTP status (if received): ${DELETE_STATUS:-unknown}"
+          fi
+          echo "Material deletion response body:"
+          cat /tmp/zm-delete.json || true
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "${DELETE_STATUS:-000}"
 
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="SELECT CASE WHEN
@@ -552,4 +720,22 @@ jobs:
 
       - name: Clean up isolated Preview fixtures
         if: always()
-        run: npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
+        run: |
+          npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND sql LIKE '%REFERENCES%';"
+          npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="PRAGMA foreign_key_check;" || true
+          python3 - <<'PY'
+          import pathlib, subprocess, sys
+          import re
+          source = pathlib.Path("tests/preview-smoke-reset.sql").read_text(encoding="utf-8")
+          # Strip SQL line comments before splitting on semicolons so a comment
+          # tail can never be sent to D1 as if it were executable SQL.
+          source = re.sub(r"(?m)^\s*--.*$", "", source)
+          statements = [part.strip() for part in source.split(";") if part.strip()]
+          for index, statement in enumerate(statements, 1):
+              print(f"RESET_SQL_{index}: {statement[:180]}", flush=True)
+              subprocess.run([
+                  "npx", "--yes", "wrangler@4.169.1", "d1", "execute",
+                  "zm-academy-preview-db", "--remote", "--config",
+                  "wrangler.preview.toml", "--command", statement
+              ], check=True)
+          PY

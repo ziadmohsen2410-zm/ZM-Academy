@@ -793,6 +793,11 @@ async function route(request, env) {
   }
 
   // Public teacher application: candidates request access; accounts are created only after admin approval.
+  if (method === "GET" && path === "/api/public/teachers") {
+    await ensureTeacherDirectoryProfiles(env);
+    const rows=await env.DB.prepare("SELECT id,display_name,subject,grade,photo_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order,id LIMIT 100").all();
+    return reply(request,env,{success:true,teachers:rows.results||[]});
+  }
   if (method === "GET" && path === "/api/teacher/subjects") {
     await ensureArchivedSubjectsTable(env);
     const rows = await env.DB.prepare(`SELECT DISTINCT grade, name AS subject
@@ -800,16 +805,45 @@ async function route(request, env) {
       ORDER BY grade, name`).all();
     return reply(request, env, { success: true, subjects: rows.results || [] });
   }
+  if (method === "POST" && path === "/api/teacher/applications/photo") {
+    const ip = request.headers.get("CF-Connecting-IP") || "*";
+    if (!(await consumeApiRateLimit(env, request, "teacher-application-photo", ip, 8, 3600)))
+      return reply(request, env, {success:false,error:"محاولات رفع كثيرة. حاول لاحقًا."}, 429);
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 6 * 1024 * 1024) return reply(request, env, {success:false,error:"حجم الصورة يجب ألا يتجاوز 5 ميجابايت."}, 413);
+    try {
+      const form = await request.formData();
+      const file = form.get("photo");
+      if (!file || typeof file.arrayBuffer !== "function" || file.size < 1 || file.size > 5 * 1024 * 1024)
+        return reply(request, env, {success:false,error:"اختر صورة شخصية لا يتجاوز حجمها 5 ميجابايت."}, 400);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const jpeg = bytes.length >= 3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+      const png = bytes.length >= 8 && bytes[0]===0x89 && new TextDecoder().decode(bytes.slice(1,4))==="PNG";
+      const webp = bytes.length >= 12 && new TextDecoder().decode(bytes.slice(0,4))==="RIFF" && new TextDecoder().decode(bytes.slice(8,12))==="WEBP";
+      const type = jpeg ? "image/jpeg" : png ? "image/png" : webp ? "image/webp" : "";
+      if (!type) return reply(request, env, {success:false,error:"الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة."}, 415);
+      const key = await uploadToGitHub(env, bytes, file.name || "teacher-photo", type);
+      const photoUrl = new URL(request.url).origin + "/api/media/" + encodeURIComponent(key);
+      return reply(request, env, {success:true,photo_url:photoUrl}, 201);
+    } catch (error) {
+      console.error("TEACHER_APPLICATION_PHOTO_ERROR:", error?.message || error);
+      return reply(request, env, {success:false,error:"تعذر رفع الصورة الشخصية. حاول مرة أخرى."}, 500);
+    }
+  }
+
   if (method === "POST" && path === "/api/teacher/applications") {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       display_name TEXT NOT NULL, username TEXT NOT NULL, password_hash TEXT NOT NULL,
-      email TEXT, phone TEXT, assignments_json TEXT NOT NULL,
+      email TEXT, phone TEXT, assignments_json TEXT NOT NULL, photo_url TEXT,
       status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
       review_note TEXT, reviewed_by INTEGER, reviewed_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`).run();
+    await ensureColumn(env, "teacher_applications", "photo_url", "TEXT");
     const body = await readBody(request);
+    const photoUrl = clean(body?.photo_url, 1000);
+    if (!photoUrl || !photoUrl.startsWith(new URL(request.url).origin + "/api/media/")) return reply(request, env, {success:false,error:"ارفع صورة شخصية صالحة من خلال النموذج."}, 400);
     const displayName = clean(body?.display_name, 120);
     const username = clean(body?.username, 60);
     const password = String(body?.password || '');
@@ -837,8 +871,8 @@ async function route(request, env) {
     }
     const hash = await passwordHash(password);
     const saved = await env.DB.prepare(`INSERT INTO teacher_applications
-      (display_name,username,password_hash,email,phone,assignments_json,status)
-      VALUES(?,?,?,?,?,?,'pending')`).bind(displayName, username, hash, email || null, phone || null, JSON.stringify(assignments)).run();
+      (display_name,username,password_hash,email,phone,assignments_json,photo_url,status)
+      VALUES(?,?,?,?,?,?,?,'pending')`).bind(displayName, username, hash, email || null, phone || null, JSON.stringify(assignments), photoUrl || null).run();
     return reply(request, env, { success:true, id:saved.meta?.last_row_id, status:'pending', message:'تم استلام طلبك. سيتم تفعيل الحساب بعد مراجعة الإدارة.' }, 201);
   }
 
@@ -1526,6 +1560,19 @@ if (method === "POST" && rejectPasswordMatch) {
       }
 
       const orderId = Number(orderStatus[1]);
+      if (status === "approved" || status === "completed") {
+        await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+        await ensureTeacherDirectoryProfiles(env);
+        await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+        const pendingOrder = await env.DB.prepare("SELECT o.student_id,m.teacher_admin_id FROM orders o JOIN materials m ON m.id=o.material_id WHERE o.id=? AND o.status='pending'").bind(orderId).first();
+        if (!pendingOrder) return reply(request,env,{success:false,error:"Order not found."},404);
+        if (pendingOrder.teacher_admin_id !== null && pendingOrder.teacher_admin_id !== undefined) {
+          const approvedLink = await env.DB.prepare(`SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+            WHERE tp.teacher_admin_id=? AND tp.is_active=1 AND tr.student_id=? AND tr.status='approved' LIMIT 1`).bind(pendingOrder.teacher_admin_id,pendingOrder.student_id).first();
+          if (!approvedLink) return reply(request,env,{success:false,error:"لا يمكن اعتماد الشراء قبل وجود ارتباط معتمد بين الطالب والمدرس."},409);
+        }
+      }
       let result;
       if (status === "rejected") {
         // Keep the rejection visible to the student, but remove it from the admin pending queue.
@@ -2003,52 +2050,91 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
-      const existing = await env.DB.prepare(
-        "SELECT file_key FROM materials WHERE id = ?"
-      )
-        .bind(id)
-        .first();
+      let existing = null;
+      let deletionPlan = new Map();
+      let deletionStage = "read-material-record";
+      try {
+        existing = await env.DB.prepare(
+          "SELECT file_key FROM materials WHERE id = ?"
+        )
+          .bind(id)
+          .first();
 
-      if (!existing) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "Material not found.",
-          },
-          404
-        );
+        if (!existing) {
+          return reply(
+            request,
+            env,
+            {
+              success: false,
+              error: "Material not found.",
+            },
+            404
+          );
+        }
+      } catch (error) {
+        console.error("MATERIAL_DELETE_PREFLIGHT_ERROR:", {
+          materialId: id,
+          stage: deletionStage,
+          message: error?.message || String(error),
+        });
+        return reply(request, env, {
+          success: false,
+          error: "تعذر قراءة سجل المحتوى قبل الحذف.",
+          code: "MATERIAL_DELETE_PREFLIGHT_FAILED",
+          diagnostic_stage: deletionStage,
+          diagnostic: String(error?.message || error || "Unknown database error").slice(0, 500),
+        }, 409);
       }
 
       // Permanently remove the material and every dependent row, including
       // records that reference its purchase orders. Delete descendants first.
-      let deletionPlan = new Map();
-      let deletionStage = "read-table-catalog";
+      deletionStage = "read-table-catalog";
       try {
         deletionStage = "read-table-catalog";
-        const tableResult = await env.DB.prepare("PRAGMA table_list").all();
-        const tableNames = new Set(
-          (tableResult.results || [])
-            .filter((item) => {
-              const name = String(item.name || "").toLowerCase();
-              return item.type === "table" && !name.startsWith("sqlite_") && !name.startsWith("_cf_");
-            })
-            .map((item) => String(item.name || ""))
-        );
+        // Read SQLite's catalog once, then inspect only tables whose CREATE
+        // statement declares a foreign key. Scanning table_info + foreign_key_list
+        // for every table made a single delete fan out into 100+ D1 metadata calls.
+        const catalogResult = await env.DB.prepare(
+          "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'"
+        ).all();
+        const catalogRows = catalogResult.results || [];
+        const tableNames = new Set(catalogRows.map((item) => String(item.name || "")));
         const primaryKeys = new Map();
         const edgesByParent = new Map();
 
+        const foreignKeyTables = catalogRows
+          .filter((item) =>
+            /^[A-Za-z_][A-Za-z0-9_]*$/.test(String(item.name || "")) &&
+            /\bREFERENCES\b/i.test(String(item.sql || ""))
+          );
         const foreignKeysByTable = new Map();
-        for (const tableName of tableNames) {
-          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(tableName)) continue;
-          deletionStage = `read-table-info:${tableName}`;
+        const foreignKeyRows = await Promise.all(foreignKeyTables.map(async (item) => ({
+          tableName: String(item.name),
+          foreignKeys: (await env.DB.prepare(
+            `PRAGMA foreign_key_list("${String(item.name)}")`
+          ).all()).results || [],
+        })));
+        const parentsNeedingPrimaryKey = new Set();
+        for (const row of foreignKeyRows) {
+          foreignKeysByTable.set(row.tableName, row.foreignKeys);
+          for (const fk of row.foreignKeys) {
+            if (!String(fk.to || "")) {
+              const parent = String(fk.table || "");
+              if (tableNames.has(parent) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(parent)) {
+                parentsNeedingPrimaryKey.add(parent);
+              }
+            }
+          }
+        }
+        const parentPrimaryKeys = await Promise.all([...parentsNeedingPrimaryKey].map(async (tableName) => {
           const columns = await env.DB.prepare(`PRAGMA table_info("${tableName}")`).all();
-          deletionStage = `read-foreign-keys:${tableName}`;
-          const foreignKeys = await env.DB.prepare(`PRAGMA foreign_key_list("${tableName}")`).all();
-          const primaryKey = (columns.results || []).find((column) => Number(column.pk) > 0);
-          if (primaryKey) primaryKeys.set(tableName, String(primaryKey.name));
-          foreignKeysByTable.set(tableName, foreignKeys.results || []);
+          return {
+            tableName,
+            primaryKey: (columns.results || []).find((column) => Number(column.pk) > 0),
+          };
+        }));
+        for (const row of parentPrimaryKeys) {
+          if (row.primaryKey) primaryKeys.set(row.tableName, String(row.primaryKey.name));
         }
         for (const [tableName, foreignKeys] of foreignKeysByTable) {
           for (const fk of foreignKeys) {
@@ -2082,17 +2168,17 @@ if (method === "POST" && rejectPasswordMatch) {
             walkDependents(edge.child, childCondition, depth + 1, new Set([...visited, edge.child]));
           }
         };
-        walkDependents("materials", '"id" = ?', 1, new Set(["materials"]));
+        walkDependents("materials", `"id" = ${id}`, 1, new Set(["materials"]));
 
         // Tables created by older versions without declared foreign keys.
-        addDelete("student_material_progress", 1, '"material_id" = ?');
-        addDelete("student_favorites", 1, '"material_id" = ?');
-        addDelete("archived_materials", 1, '"material_id" = ?');
-        addDelete("orders", 1, '"material_id" = ?');
+        addDelete("student_material_progress", 1, `"material_id" = ${id}`);
+        addDelete("student_favorites", 1, `"material_id" = ${id}`);
+        addDelete("archived_materials", 1, `"material_id" = ${id}`);
+        addDelete("orders", 1, `"material_id" = ${id}`);
         addDelete(
           "student_hidden_purchases",
           2,
-          '"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ?)'
+          `"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ${id})`
         );
 
         const orderedDeletes = [...deletionPlan.entries()]
@@ -2100,7 +2186,7 @@ if (method === "POST" && rejectPasswordMatch) {
             (a[0] === "student_hidden_purchases" ? -1 : b[0] === "student_hidden_purchases" ? 1 : 0))
           .map(([tableName, entry]) => env.DB.prepare(
             `DELETE FROM "${tableName}" WHERE ${entry.conditions.map((condition) => `(${condition})`).join(" OR ")}`
-          ).bind(...entry.conditions.map(() => id)));
+          ));
 
         // Keep the final row deletion in the same D1 batch so a constraint
         // failure rolls back the dependent cleanup instead of leaving partial data.
@@ -2443,6 +2529,10 @@ if (method === "POST" && rejectPasswordMatch) {
   // المحتوى الدراسي المتاح للطالب المسجل
   if (method === "GET" && path === "/api/materials") {
     await ensureColumn(env, "materials", "external_url", "TEXT");
+    await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
     const session = await studentSession(request, env);
 
     if (!session) {
@@ -2475,6 +2565,10 @@ if (method === "POST" && rejectPasswordMatch) {
              AND m.id NOT IN (
                SELECT material_id FROM archived_materials
              )
+             AND (m.teacher_admin_id IS NULL OR EXISTS (
+               SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+               WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+             ))
            ORDER BY m.id DESC`
         )
           .bind(session.student_id, subjectId)
@@ -2490,6 +2584,10 @@ if (method === "POST" && rejectPasswordMatch) {
              AND m.id NOT IN (
                SELECT material_id FROM archived_materials
              )
+             AND (m.teacher_admin_id IS NULL OR EXISTS (
+               SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+               WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+             ))
            ORDER BY m.id DESC`
         )
           .bind(session.student_id)
@@ -2524,6 +2622,8 @@ if (method === "POST" && rejectPasswordMatch) {
           ),
         ]
       : [];
+
+    const teacherIds = Array.isArray(body?.teacher_ids) ? [...new Set(body.teacher_ids.map(Number).filter(x => Number.isInteger(x) && x > 0))].slice(0, 100) : [];
 
     if (
       name.length < 2 ||
@@ -2621,6 +2721,13 @@ if (method === "POST" && rejectPasswordMatch) {
         400
       );
     }
+    if (teacherIds.length) {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const activeTeachers=await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE is_active=1 AND id IN ("+teacherIds.map(()=>"?").join(",")+")").bind(...teacherIds).all();
+      if((activeTeachers.results||[]).length!==teacherIds.length)return reply(request,env,{success:false,error:"أحد المدرسين المختارين لم يعد متاحًا. حدّث الصفحة."},400);
+    }
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+
 
     let studentId = null;
 
@@ -2652,6 +2759,7 @@ if (method === "POST" && rejectPasswordMatch) {
              VALUES (?, ?)`
           ).bind(studentId, subjectId)
         ),
+        ...teacherIds.map((teacherId) => env.DB.prepare("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES(?,?, 'pending')").bind(studentId,teacherId)),
       ];
 
       await env.DB.batch(statements);
@@ -2676,6 +2784,7 @@ if (method === "POST" && rejectPasswordMatch) {
             env.DB.prepare(
               "DELETE FROM student_subjects WHERE student_id = ?"
             ).bind(studentId),
+            env.DB.prepare("DELETE FROM student_teacher_requests WHERE student_id = ?").bind(studentId),
             env.DB.prepare(
               "DELETE FROM student_accounts WHERE student_id = ?"
             ).bind(studentId),
@@ -2957,6 +3066,14 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
+    const teacherMaterialRoute = path === "/api/student/progress" || path === "/api/student/favorites" || /^\/api\/student\/favorites\/\d+$/.test(path) || path === "/api/student/purchases" || /^\/api\/student\/materials\/\d+\/view$/.test(path);
+    if (teacherMaterialRoute) {
+      await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+    }
+
     // متابعة تقدم الطالب والمفضلة وأيام النشاط
     if (
       path === "/api/student/progress" ||
@@ -2988,6 +3105,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=p.student_id AND tr.status='approved'
+            ))
           ORDER BY p.updated_at DESC
           LIMIT 100
         `).bind(session.student_id).all();
@@ -3016,6 +3137,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=f.student_id AND tr.status='approved'
+            ))
           ORDER BY f.rowid DESC
           LIMIT 200
         `).bind(session.student_id).all();
@@ -3045,6 +3170,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+            ))
           LIMIT 1
         `).bind(materialId, session.student_id).first();
 
@@ -3123,6 +3252,10 @@ if (method === "POST" && rejectPasswordMatch) {
             AND m.id NOT IN (
               SELECT material_id FROM archived_materials
             )
+            AND (m.teacher_admin_id IS NULL OR EXISTS (
+              SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+              WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+            ))
           LIMIT 1
         `).bind(materialId, session.student_id).first();
 
@@ -3386,7 +3519,11 @@ if (method === "POST" && rejectPasswordMatch) {
            )
            AND m.id NOT IN (
              SELECT material_id FROM archived_materials
-           )`
+           )
+           AND (m.teacher_admin_id IS NULL OR EXISTS (
+             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+           ))`
       )
         .bind(materialId, session.student_id)
         .first();
@@ -3562,6 +3699,10 @@ if (method === "POST" && rejectPasswordMatch) {
            ON h.order_id = o.id
           AND h.student_id = o.student_id
          WHERE o.student_id = ?
+           AND (m.teacher_admin_id IS NULL OR EXISTS (
+             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=o.student_id AND tr.status='approved'
+           ))
          ORDER BY o.id DESC`
       )
         .bind(session.student_id)
@@ -3691,21 +3832,15 @@ if (method === "POST" && rejectPasswordMatch) {
 
     await ensureArchivedSubjectsTable(env);
     await ensureArchivedMaterialsTable(env);
+    await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
 
     const material = await env.DB.prepare(
-      `SELECT m.id, m.is_free
-       FROM materials m
-       JOIN student_subjects ss ON ss.subject_id = m.subject_id
-       WHERE m.id = ?
-         AND ss.student_id = ?
-         AND m.subject_id NOT IN (
-           SELECT subject_id FROM archived_subjects
-         )
-         AND m.id NOT IN (
-           SELECT material_id FROM archived_materials
-         )`
+      "SELECT m.id, m.is_free, m.teacher_admin_id FROM materials m JOIN student_subjects ss ON ss.subject_id = m.subject_id WHERE m.id = ? AND ss.student_id = ? AND m.subject_id NOT IN (SELECT subject_id FROM archived_subjects) AND m.id NOT IN (SELECT material_id FROM archived_materials) AND (m.teacher_admin_id IS NULL OR EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=? AND tr.status='approved'))"
     )
-      .bind(materialId, session.student_id)
+      .bind(materialId, session.student_id, session.student_id)
       .first();
 
     if (!material) {
@@ -3842,7 +3977,7 @@ if (method === "POST" && rejectPasswordMatch) {
   async function ensureColumn(env, table, column, ddl) {
     // Verify live D1 schema before altering it. Swallowing every ALTER error
     // allowed later SELECT statements to fail with an opaque internal 500.
-    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress']);
+    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
     const inspect = async () => {
       const result = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
@@ -4194,22 +4329,23 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         display_name TEXT NOT NULL, username TEXT NOT NULL, password_hash TEXT NOT NULL,
-        email TEXT, phone TEXT, assignments_json TEXT NOT NULL,
+        email TEXT, phone TEXT, assignments_json TEXT NOT NULL, photo_url TEXT,
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
         review_note TEXT, reviewed_by INTEGER, reviewed_at TEXT,
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`).run();
+      await ensureColumn(env, "teacher_applications", "photo_url", "TEXT");
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         teacher_admin_id INTEGER NOT NULL, grade TEXT NOT NULL, subject TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(teacher_admin_id,grade,subject)
       )`).run();
       if(method==='GET'){
-        const status=clean(url.searchParams.get('status')||'pending',20);
+        const status=clean(url.searchParams.get('status')??'pending',20);
         const valid=['pending','approved','rejected'];
         const rows=valid.includes(status)
-          ? await env.DB.prepare('SELECT id,display_name,username,email,phone,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
-          : await env.DB.prepare('SELECT id,display_name,username,email,phone,assignments_json,status,review_note,created_at FROM teacher_applications ORDER BY id DESC LIMIT 200').all();
+          ? await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications WHERE status=? ORDER BY id DESC LIMIT 200').bind(status).all()
+          : await env.DB.prepare('SELECT id,display_name,username,email,phone,photo_url,assignments_json,status,review_note,created_at FROM teacher_applications ORDER BY id DESC LIMIT 200').all();
         return reply(request,env,{success:true,applications:(rows.results||[]).map(x=>({...x,assignments:safeJsonParse(x.assignments_json,[])}))});
       }
     }
@@ -4225,10 +4361,26 @@ if (method === "POST" && rejectPasswordMatch) {
       if(decision==='approved'){
         const duplicate=await env.DB.prepare('SELECT id FROM admin_users WHERE LOWER(username)=LOWER(?)').bind(app.username).first();
         if(duplicate)return reply(request,env,{success:false,error:'اسم المستخدم أصبح مستخدمًا بالفعل. ارفض الطلب واطلب اسمًا آخر.'},409);
+        let teacherId=0;
+        try {
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          teacher_admin_id INTEGER NOT NULL,
+          grade TEXT NOT NULL,
+          subject TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          UNIQUE(teacher_admin_id,grade,subject)
+        )`).run();
         const created=await env.DB.prepare(`INSERT INTO admin_users(username,password_hash,display_name,email,role,is_active,created_at)
           VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(app.username,app.password_hash,app.display_name,app.email).run();
-        const teacherId=Number(created.meta?.last_row_id||0);
+        teacherId=Number(created.meta?.last_row_id||0);
+        if(!teacherId)throw new Error('Teacher account insert did not return an id.');
         const assignments=safeJsonParse(app.assignments_json,[]);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))` ).run();
+        await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+        const profileSubjects=[...new Set(assignments.map(x=>clean(x?.subject,120)).filter(Boolean))];
+        const profileGrades=[...new Set(assignments.map(x=>clean(x?.grade,80)).filter(Boolean))];
+        await env.DB.prepare('INSERT INTO academy_teacher_profiles(teacher_admin_id,display_name,subject,grade,photo_url,is_active) VALUES(?,?,?,?,?,1)').bind(teacherId,app.display_name,profileSubjects.join('، '),profileGrades.join('، '),app.photo_url||null).run();
         for(const item of assignments){
           const grade=clean(item?.grade,80),subjectName=clean(item?.subject,120);
           if(!grade||!subjectName)continue;
@@ -4242,6 +4394,26 @@ if (method === "POST" && rejectPasswordMatch) {
         await env.DB.prepare("UPDATE teacher_applications SET status='approved',password_hash='',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(note||null,admin.id,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.application.approve',entity_type:'teacher_application',entity_id:id,details_json:{teacher_id:teacherId},ip,user_agent:ua});
         return reply(request,env,{success:true,status:'approved',teacher_id:teacherId,message:'تم قبول الطلب وإنشاء حساب المدرس وإسناد الصفوف والمواد.'});
+        } catch(error) {
+          console.error('Teacher application approval failed:',error?.message||error);
+          if(teacherId) {
+            try {
+              await env.DB.batch([
+                env.DB.prepare('DELETE FROM teacher_assignments WHERE teacher_admin_id=?').bind(teacherId),
+                env.DB.prepare('DELETE FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(teacherId),
+                env.DB.prepare("DELETE FROM admin_users WHERE id=? AND role='teacher'").bind(teacherId)
+              ]);
+            } catch(cleanupError) {
+              console.error('Teacher application rollback failed:',cleanupError?.message||cleanupError);
+            }
+          }
+          try {
+            await env.DB.prepare("UPDATE teacher_applications SET status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL WHERE id=?").bind(app.password_hash,id).run();
+          } catch(resetError) {
+            console.error('Teacher application reset failed:',resetError?.message||resetError);
+          }
+          return reply(request,env,{success:false,error:'تعذر إكمال اعتماد المدرس. تم إيقاف العملية لإعادة المحاولة بأمان.'},500);
+        }
       }
       await env.DB.prepare("UPDATE teacher_applications SET status='rejected',password_hash='',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(note||'لم يتم توضيح سبب الرفض.',admin.id,id).run();
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.application.reject',entity_type:'teacher_application',entity_id:id,ip,user_agent:ua});
@@ -4286,6 +4458,26 @@ if (method === "POST" && rejectPasswordMatch) {
             VALUES(?,?,?,?, 'teacher',1,datetime('now'))`).bind(username,hash,displayName,email).run();
           const teacherId=Number(result.meta?.last_row_id||0);
           for(const item of cleanAssignments) await env.DB.prepare('INSERT OR IGNORE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES(?,?,?)').bind(teacherId,item.grade,item.subject).run();
+          // Every active teacher account must have a public directory profile linked to its
+          // immutable admin user ID; student approvals and teacher-owned materials depend on it.
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+            grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+          )`).run();
+          await ensureColumn(env,'academy_teacher_profiles','teacher_admin_id','INTEGER');
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+            requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,
+            review_note TEXT,UNIQUE(student_id,teacher_profile_id)
+          )`).run();
+          const profileSubjects=[...new Set(cleanAssignments.map(x=>x.subject))];
+          const profileGrades=[...new Set(cleanAssignments.map(x=>x.grade))];
+          await env.DB.prepare(`INSERT INTO academy_teacher_profiles
+            (teacher_admin_id,display_name,subject,grade,is_active)
+            VALUES(?,?,?,?,1)`).bind(teacherId,displayName,profileSubjects.join('، '),profileGrades.join('، ')).run();
           await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.account.create',entity_type:'admin_user',entity_id:teacherId,details_json:{assignments:cleanAssignments},ip,user_agent:ua});
           return reply(request,env,{success:true,id:teacherId});
         }
@@ -4307,11 +4499,50 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true});
         }
       }
-      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster') {
+      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo') {
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه البوابة مخصصة لحسابات المدرسين.'},403);
+        if(path.endsWith('/profile/photo') && method==='POST'){
+          if(!await consumeApiRateLimit(env,request,'teacher-profile-photo',admin.id,8,3600))return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
+          const declaredLength=Number(request.headers.get('Content-Length')||0);
+          if(declaredLength>6*1024*1024)return reply(request,env,{success:false,error:'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.'},413);
+          try{
+            const form=await request.formData(),file=form.get('photo');
+            if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>5*1024*1024)return reply(request,env,{success:false,error:'اختر صورة شخصية لا يتجاوز حجمها 5 ميجابايت.'},400);
+            const bytes=new Uint8Array(await file.arrayBuffer());
+            const jpeg=bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+            const png=bytes.length>=8&&bytes[0]===0x89&&new TextDecoder().decode(bytes.slice(1,4))==='PNG';
+            const webp=bytes.length>=12&&new TextDecoder().decode(bytes.slice(0,4))==='RIFF'&&new TextDecoder().decode(bytes.slice(8,12))==='WEBP';
+            const type=jpeg?'image/jpeg':png?'image/png':webp?'image/webp':'';
+            if(!type)return reply(request,env,{success:false,error:'الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة.'},415);
+            const key=await uploadToGitHub(env,bytes,file.name||'teacher-profile-photo',type);
+            const photoUrl=new URL(request.url).origin+'/api/media/'+encodeURIComponent(key);
+            await ensureTeacherDirectoryProfiles(env);
+            const saved=await env.DB.prepare('UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?').bind(photoUrl,admin.id).run();
+            if(!(saved.meta?.changes||0))return reply(request,env,{success:false,error:'ملف المدرس غير موجود. راجع إسنادات حسابك.'},404);
+            await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.photo.update',entity_type:'teacher_profile',ip,user_agent:ua});
+            return reply(request,env,{success:true,photo_url:photoUrl});
+          }catch(error){
+            console.error('TEACHER_PROFILE_PHOTO_ERROR:',error?.message||error);
+            return reply(request,env,{success:false,error:'تعذر رفع الصورة الشخصية. تحقق من إعدادات التخزين وحاول مرة أخرى.'},500);
+          }
+        }
+        if(path.endsWith('/profile') && method==='PUT'){
+          const b=await readBody(request),name=clean(b?.display_name,120),bio=clean(b?.bio,1000),contact=clean(b?.contact_url,1000);
+          if(name.length<2)return reply(request,env,{success:false,error:'اكتب اسمًا ظاهرًا صحيحًا.'},400);
+          if(contact&&!/^https:\/\//i.test(contact))return reply(request,env,{success:false,error:'رابط التواصل يجب أن يبدأ بـ https://'},400);
+          await ensureTeacherDirectoryProfiles(env);
+          await env.DB.batch([
+            env.DB.prepare("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'").bind(name,admin.id),
+            env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,bio=?,contact_url=? WHERE teacher_admin_id=?').bind(name,bio,contact||null,admin.id)
+          ]);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.update',entity_type:'teacher_profile',ip,user_agent:ua});
+          return reply(request,env,{success:true,message:'تم تحديث ملفك الشخصي.'});
+        }
         if(path.endsWith('/me')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
-          return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},assignments:rows.results||[]});
+          await ensureTeacherDirectoryProfiles(env);
+          const profile=await env.DB.prepare('SELECT display_name,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
+          return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},profile:profile||null,assignments:rows.results||[]});
         }
         if(path.endsWith('/assignments')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
@@ -4456,11 +4687,12 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!submission)return reply(request,env,{success:false,error:'طلب المحتوى غير موجود.'},404);
         if(submission.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة هذا الطلب من قبل.'},409);
         if(decision==='approved'){
+          await ensureColumn(env, 'materials', 'teacher_admin_id', 'INTEGER');
           const price=Number(body?.price??0),isFree=body?.is_free===false||Number(body?.is_free)===0?0:1;
           if(!Number.isFinite(price)||price<0||price>MAX_PRICE)return reply(request,env,{success:false,error:'السعر غير صالح.'},400);
           const materialType=submission.content_type==='pdf'?'pdf':submission.content_type==='image'?'lesson':submission.content_type==='video'?'video':'link';
-          const created=await env.DB.prepare(`INSERT INTO materials(subject_id,title,type,price,is_free,file_key,external_url)
-            VALUES(?,?,?,?,?,?,?)`).bind(submission.subject_id,submission.title,materialType,price,isFree,submission.file_key,submission.external_url).run();
+          const created=await env.DB.prepare(`INSERT INTO materials(subject_id,title,type,price,is_free,file_key,external_url,teacher_admin_id)
+            VALUES(?,?,?,?,?,?,?,?)`).bind(submission.subject_id,submission.title,materialType,price,isFree,submission.file_key,submission.external_url,submission.teacher_admin_id).run();
           await env.DB.prepare(`UPDATE teacher_content_submissions SET status='approved',review_note=?,reviewed_by=?,reviewed_at=datetime('now'),material_id=? WHERE id=?`)
             .bind(note||null,admin.id,Number(created.meta?.last_row_id||0),id).run();
         } else {
@@ -4528,6 +4760,32 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request,env,{success:true});
       }
     }
+    if (path==='/api/admin/platform/teacher-join-requests') {
+      if(!hasPerm(admin.role,'roles'))return reply(request,env,{success:false,error:'Forbidden'},403);
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+      if(method==='GET'){
+        const status=clean(url.searchParams.get('status')??'pending',20),valid=['pending','approved','rejected'];
+        const sql=`SELECT r.id,r.student_id,r.teacher_profile_id,r.status,r.requested_at,r.reviewed_at,r.review_note,s.name AS student_name,s.grade AS student_grade,t.display_name AS teacher_name,t.photo_url AS teacher_photo,t.subject,t.grade AS teacher_grade FROM student_teacher_requests r JOIN students s ON s.id=r.student_id JOIN academy_teacher_profiles t ON t.id=r.teacher_profile_id `+(valid.includes(status)?'WHERE r.status=? ':'')+'ORDER BY r.id DESC LIMIT 300';
+        const rows=valid.includes(status)?await env.DB.prepare(sql).bind(status).all():await env.DB.prepare(sql).all();
+        return reply(request,env,{success:true,requests:rows.results||[]});
+      }
+    }
+    const joinReview=path.match(/^\/api\/admin\/platform\/teacher-join-requests\/(\d+)\/review$/);
+    if(joinReview&&method==='POST'){
+      if(!hasPerm(admin.role,'roles'))return reply(request,env,{success:false,error:'Forbidden'},403);
+      const id=Number(joinReview[1]),b=await readBody(request),decision=clean(b?.decision,20),note=clean(b?.note,1000);
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+      if(!['approved','rejected'].includes(decision))return reply(request,env,{success:false,error:'قرار المراجعة غير صالح.'},400);
+      const requestRow=await env.DB.prepare('SELECT * FROM student_teacher_requests WHERE id=?').bind(id).first();
+      if(!requestRow)return reply(request,env,{success:false,error:'طلب الانضمام غير موجود.'},404);
+      if(requestRow.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة الطلب من قبل.'},409);
+      const reviewed=await env.DB.prepare("UPDATE student_teacher_requests SET status=?,reviewed_by=?,reviewed_at=datetime('now'),review_note=? WHERE id=? AND status='pending'").bind(decision,admin.id,note||null,id).run();
+      if(!(reviewed.meta?.changes||0))return reply(request,env,{success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.join_request.'+decision,entity_type:'student_teacher_request',entity_id:id,ip,user_agent:ua});
+      return reply(request,env,{success:true,status:decision});
+    }
+
     if (path==='/api/admin/platform/teachers') {
       if (!hasPerm(admin.role,'content')) return reply(request,env,{success:false,error:'Forbidden'},403);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
@@ -4578,7 +4836,7 @@ if (method === "POST" && rejectPasswordMatch) {
           if(!Number.isInteger(subjectId)||subjectId<1)return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
           const assigned=await env.DB.prepare(`SELECT 1 FROM teacher_assignments ta JOIN subjects sub ON sub.id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('sub.grade')} AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')} WHERE ta.teacher_admin_id=? AND ${arabicNormSql('ta.grade')}=${arabicNormSql('?')} LIMIT 1`).bind(subjectId,admin.id,grade).first();
           if(!assigned)return reply(request,env,{success:false,error:'هذه المادة أو الصف غير مسند إليك.'},403);
-          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.phone,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id AND ss.subject_id=? WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(subjectId,grade).all();
+          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.phone,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id AND ss.subject_id=? WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tp.teacher_admin_id=? AND tr.student_id=s.id AND tr.status='approved') ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(subjectId,grade,admin.id).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
         const rows=await env.DB.prepare(`SELECT id,name,phone,grade,school FROM students WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND COALESCE(is_active,1)=1 ORDER BY name COLLATE NOCASE LIMIT 500`).bind(grade).all();
@@ -5404,8 +5662,36 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request,env,{success:true});
     }
     if (method==='GET' && path==='/api/student/platform/teachers') {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
       const rows=await env.DB.prepare(`SELECT id,display_name,subject,grade,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order ASC,id ASC LIMIT 100`).all();
       return reply(request,env,{success:true,teachers:rows.results||[]});
+    }
+    if (path==='/api/student/platform/teacher-requests') {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+      if(method==='GET'){
+        const rows=await env.DB.prepare(`SELECT r.id,r.teacher_profile_id,r.status,r.requested_at,r.reviewed_at,r.review_note,t.display_name,t.photo_url,t.subject,t.grade FROM student_teacher_requests r JOIN academy_teacher_profiles t ON t.id=r.teacher_profile_id WHERE r.student_id=? ORDER BY r.id DESC`).bind(session.student_id).all();
+        return reply(request,env,{success:true,requests:rows.results||[]});
+      }
+      if(method==='POST'){
+        const b=await readBody(request),ids=Array.isArray(b?.teacher_ids)?[...new Set(b.teacher_ids.map(Number).filter(x=>Number.isInteger(x)&&x>0))].slice(0,100):[];
+        if(!ids.length)return reply(request,env,{success:false,error:'اختر مدرسًا واحدًا على الأقل.'},400);
+        if(!await consumeApiRateLimit(env,request,'student-teacher-join',session.student_id,10,3600))return reply(request,env,{success:false,error:'وصلت للحد المسموح من طلبات الانضمام اليوم. حاول لاحقًا.'},429);
+        await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))`).run();
+        const valid=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE is_active=1 AND id IN ('+ids.map(()=>'?').join(',')+')').bind(...ids).all();
+        const validIds=(valid.results||[]).map(x=>Number(x.id));
+        if(validIds.length!==ids.length)return reply(request,env,{success:false,error:'بعض المدرسين لم يعودوا متاحين. حدّث الصفحة.'},400);
+        for(const id of ids){
+          const prior=await env.DB.prepare('SELECT id,status FROM student_teacher_requests WHERE student_id=? AND teacher_profile_id=?').bind(session.student_id,id).first();
+          if(prior){
+            if(prior.status==='pending'||prior.status==='approved')continue;
+            await env.DB.prepare("UPDATE student_teacher_requests SET status='pending',requested_at=datetime('now'),reviewed_by=NULL,reviewed_at=NULL,review_note=NULL WHERE id=?").bind(prior.id).run();
+          }else{
+            await env.DB.prepare("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES(?,?,'pending')").bind(session.student_id,id).run();
+          }
+        }
+        return reply(request,env,{success:true,message:'تم إرسال طلبات الانضمام للمدرسين المختارين، وهي الآن بانتظار مراجعة الإدارة.'},201);
+      }
     }
   }
   // ---- Student exams/notifications/AI ----
@@ -5594,6 +5880,49 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
     },
     404
   );
+}
+
+
+async function ensureTeacherDirectoryProfiles(env) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+    grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,
+    is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  )`).run();
+  const columns=await env.DB.prepare('PRAGMA table_info(academy_teacher_profiles)').all();
+  if(!(columns.results||[]).some(x=>x.name==='teacher_admin_id')) {
+    await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
+  }
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,teacher_admin_id INTEGER NOT NULL,
+    grade TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(teacher_admin_id,grade,subject)
+  )`).run();
+  const teachers=await env.DB.prepare(`SELECT a.id AS teacher_id,
+    COALESCE(NULLIF(TRIM(a.display_name),''),a.username) AS display_name,
+    GROUP_CONCAT(DISTINCT ta.subject) AS subjects,
+    GROUP_CONCAT(DISTINCT ta.grade) AS grades
+    FROM admin_users a JOIN teacher_assignments ta ON ta.teacher_admin_id=a.id
+    WHERE a.role='teacher' AND COALESCE(a.is_active,1)=1
+    GROUP BY a.id ORDER BY a.id`).all();
+  for(const teacher of teachers.results||[]) {
+    const subject=String(teacher.subjects||'').split(',').map(x=>x.trim()).filter(Boolean).join('، ');
+    const grade=String(teacher.grades||'').split(',').map(x=>x.trim()).filter(Boolean).join('، ');
+    if(!subject||!grade)continue;
+    const existing=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(teacher.teacher_id).first();
+    if(existing) {
+      await env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=? WHERE id=?')
+        .bind(teacher.display_name,subject,grade,existing.id).run();
+    } else {
+      await env.DB.prepare(`INSERT INTO academy_teacher_profiles
+        (teacher_admin_id,display_name,subject,grade,is_active)
+        SELECT ?,?,?,?,1 WHERE NOT EXISTS
+        (SELECT 1 FROM academy_teacher_profiles WHERE teacher_admin_id=?)`)
+        .bind(teacher.teacher_id,teacher.display_name,subject,grade,teacher.teacher_id).run();
+    }
+  }
 }
 
 export default {

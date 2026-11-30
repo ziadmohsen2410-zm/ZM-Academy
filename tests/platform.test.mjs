@@ -837,8 +837,8 @@ test("admin material list exposes archive, restore, and separately confirmed per
   assert.ok(worker.includes('if (method === "DELETE" && path === "/api/admin/materials")'));
   assert.ok(worker.includes("const edgesByParent = new Map()"));
   assert.ok(worker.includes("const walkDependents = (parent, parentCondition, depth, visited)"));
-  assert.ok(worker.includes('addDelete("orders", 1, \'"material_id" = ?\')'));
-  assert.ok(worker.includes('"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ?)'));
+  assert.ok(worker.includes('addDelete("orders", 1, `"material_id" = ${id}`)'));
+  assert.ok(worker.includes('"order_id" IN (SELECT "id" FROM "orders" WHERE "material_id" = ${id})'));
   assert.ok(worker.includes("const results = await env.DB.batch(["));
   assert.ok(worker.includes('env.DB.prepare("PRAGMA defer_foreign_keys = ON")'));
   assert.ok(worker.includes("dependentTables: [...(deletionPlan?.keys?.() || [])]"));
@@ -847,9 +847,11 @@ test("admin material list exposes archive, restore, and separately confirmed per
   assert.ok(!worker.includes('MATERIAL_HAS_ORDERS'));
   assert.ok(worker.includes('DELETE FROM materials WHERE id = ?'));
   assert.ok(worker.includes('DELETE FROM archived_materials WHERE material_id = ?'));
-  assert.ok(worker.includes('env.DB.prepare("PRAGMA table_list").all()'));
-  assert.ok(worker.includes('!name.startsWith("sqlite_") && !name.startsWith("_cf_")'));
-  assert.ok(worker.includes('let deletionStage = "read-table-catalog"'));
+  assert.ok(worker.includes('"SELECT name, sql FROM sqlite_master WHERE type = \'table\' AND name NOT LIKE \'sqlite_%\' AND name NOT LIKE \'_cf_%\'"'));
+  assert.ok(worker.includes('/\\bREFERENCES\\b/i.test(String(item.sql || ""))'));
+  assert.ok(worker.includes('PRAGMA foreign_key_list'));
+  assert.ok(worker.includes('let deletionStage = "read-material-record"'));
+  assert.ok(worker.includes('deletionStage = "read-table-catalog"'));
   assert.ok(worker.includes('diagnostic_stage: deletionStage'));
   assert.ok(worker.includes('path.startsWith("/api/student/") && !path.startsWith("/api/student/platform/")'));
   assert.ok(worker.includes("const foreignKeysByTable = new Map()"));
@@ -1089,6 +1091,16 @@ test("attendance module is isolated behind the attendance permission and support
 });
 
 
+test("legacy active teacher accounts are synchronized into the public directory from their assignments", () => {
+  const worker = read("worker.js");
+  assert.ok(worker.includes("async function ensureTeacherDirectoryProfiles(env)"));
+  assert.ok(worker.includes("FROM admin_users a JOIN teacher_assignments ta ON ta.teacher_admin_id=a.id"));
+  assert.ok(worker.includes("WHERE a.role='teacher' AND COALESCE(a.is_active,1)=1"));
+  assert.ok(worker.includes("UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=?"));
+  assert.ok(worker.includes("INSERT INTO academy_teacher_profiles"));
+  assert.ok(worker.includes("await ensureTeacherDirectoryProfiles(env)"));
+});
+
 test("teacher accounts are separate from public teacher profiles and scoped by explicit grade-subject assignments", () => {
   const worker = read("worker.js");
   const teacher = read("teacher.html");
@@ -1104,6 +1116,21 @@ test("teacher accounts are separate from public teacher profiles and scoped by e
   assert.ok(!worker.includes("hasPerm('teacher','attendance')"));
 });
 
+test("teachers can update only their own public profile and upload a validated profile photo", () => {
+  const worker = read("worker.js");
+  const teacher = read("teacher.html");
+  assert.ok(worker.includes("/api/admin/platform/teacher-portal/profile/photo"));
+  assert.ok(worker.includes("/api/admin/platform/teacher-portal/profile'"));
+  assert.ok(worker.includes("UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?"));
+  assert.ok(worker.includes("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'"));
+  assert.ok(worker.includes("file.size>5*1024*1024"));
+  assert.ok(worker.includes("const jpeg=") && worker.includes("const png=") && worker.includes("const webp="));
+  assert.ok(teacher.includes("id=\"profileBox\""));
+  assert.ok(teacher.includes("id=\"teacherPhotoFile\""));
+  assert.ok(teacher.includes("id=\"saveTeacherProfile\""));
+  assert.ok(teacher.includes("/api/admin/platform/teacher-portal/profile/photo"));
+});
+
 test("teacher role has no global content, exam, analytics, notification, or student-directory permissions", () => {
   const worker = read("worker.js");
   assert.match(worker, /teacher:\s*\['dashboard'\]/);
@@ -1117,6 +1144,34 @@ test("teacher assignment migration is additive and repeat-safe", () => {
   assert.match(sql, /UNIQUE\s*\(teacher_admin_id,\s*grade,\s*subject\)/i);
   assert.doesNotMatch(sql, /\bDROP\s+(?:TABLE|COLUMN|INDEX)\b|\bDELETE\s+FROM\b|\bTRUNCATE\b/i);
 });
+test("preview smoke verifies teacher content is private until admin approval and purchase", () => {
+  const workflow = read(".github/workflows/preview-smoke.yml");
+  for (const text of [
+    "/api/admin/platform/teacher-portal/content",
+    "Preview teacher-owned lesson",
+    "/api/admin/platform/teacher-content/submissions?status=pending",
+    "/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review",
+    "teacher-content-before-approval.json",
+    "teacher-content-after-approval.json",
+    "/api/orders",
+    "/api/admin/orders/$TEACHER_ORDER_ID",
+    "Teacher content submission, admin publication, student visibility, and purchase approval passed."
+  ]) assert.ok(workflow.includes(text), "Preview teacher content purchase flow missing: " + text);
+});
+
+test("preview smoke exercises real multi-teacher requests and administrator approvals", () => {
+  const workflow = read(".github/workflows/preview-smoke.yml");
+  for (const text of [
+    "/api/student/platform/teachers",
+    "/api/student/platform/teacher-requests",
+    "/api/admin/platform/teacher-join-requests?status=pending",
+    "/api/admin/platform/teacher-join-requests/$REQUEST_ID/review",
+    "Preview Teacher Two",
+    "Student multi-teacher requests, administrator approvals, and teacher roster passed."
+  ]) assert.ok(workflow.includes(text), "Preview multi-teacher flow missing: " + text);
+  assert.ok(!workflow.includes("INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status,reviewed_by,reviewed_at)"), "Do not bypass the real student/admin request flow.");
+});
+
 test("preview smoke verifies teacher login, allowed roster, and denied cross-scope/global access", () => {
   const workflow = read(".github/workflows/preview-smoke.yml");
   for (const text of [
@@ -1523,3 +1578,59 @@ test("50 MB content upload limit is consistent in the material editor and deploy
   assert.doesNotMatch(deploy, /ملفات المحتوى حتى 25 MB/);
   assert.doesNotMatch(readiness, /حد رفع للمحتوى يصل إلى 25 MB/);
 });
+
+test("multi-teacher enrollment requires administrator approval and preserves teacher ownership", () => {
+  const worker = read("worker.js");
+  const signup = read("register.html");
+  const application = read("teacher-register.html");
+  const directory = read("teachers.html");
+  const admin = read("admin.html");
+  assert.ok(worker.includes("/api/teacher/applications/photo"));
+  assert.ok(worker.includes("ensureColumn(env, \"teacher_applications\", \"photo_url\", \"TEXT\")"));
+  assert.ok(worker.includes("INSERT INTO academy_teacher_profiles(teacher_admin_id,display_name,subject,grade,photo_url,is_active)"));
+  assert.ok(worker.includes("/api/student/platform/teacher-requests"));
+  assert.ok(worker.includes("/api/admin/platform/teacher-join-requests"));
+  assert.ok(worker.includes("hasPerm(admin.role,'roles')"));
+  assert.ok(worker.includes("tr.status='approved'"));
+  assert.ok(worker.includes("teacher_admin_id"));
+  assert.ok(signup.includes("/api/public/teachers"));
+  assert.ok(signup.includes("teacher_ids:"));
+  const studentRegistration = worker.slice(worker.indexOf('if (method === "POST" && path === "/api/students/register")'), worker.indexOf("// تسجيل دخول الطالب"));
+  assert.ok(studentRegistration.includes("const teacherIds"));
+  assert.ok(studentRegistration.includes("student_teacher_requests"));
+  assert.ok(worker.includes("AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr"));
+  assert.ok(application.includes("/api/teacher/applications/photo"));
+  assert.ok(directory.includes("/api/student/platform/teacher-requests"));
+  assert.ok(admin.includes("teacherJoinRequestsTbody"));
+  assert.ok(admin.includes("reviewTeacherJoinRequest"));
+  assert.ok(worker.includes("Teacher application rollback failed"));
+  assert.ok(worker.includes("DELETE FROM teacher_assignments WHERE teacher_admin_id=?"));
+  assert.ok(worker.includes("status='pending',password_hash=?,review_note=NULL,reviewed_by=NULL,reviewed_at=NULL"));
+});
+
+test("teacher-owned materials require an approved student-teacher link on every student access path", () => {
+  const worker = read("worker.js");
+  const studentRoutesStart = worker.indexOf('const teacherMaterialRoute =');
+  const studentRoutesEnd = worker.indexOf('// عرض صورة الطالب المحفوظة', studentRoutesStart);
+  const studentRoutes = worker.slice(studentRoutesStart, studentRoutesEnd);
+  const viewStart = worker.indexOf('const materialViewMatch = path.match');
+  const viewEnd = worker.indexOf('// بيانات الطالب ومواده', viewStart);
+  const materialView = worker.slice(viewStart, viewEnd);
+  const purchasesStart = worker.indexOf('if (method === "GET" && path === "/api/student/purchases")');
+  const purchasesEnd = worker.indexOf('// حذف الطلب المرفوض أو إخفاء عملية الشراء', purchasesStart);
+  const purchases = worker.slice(purchasesStart, purchasesEnd);
+  const ordersStart = worker.indexOf('if (method === "POST" && path === "/api/orders")');
+  const ordersEnd = worker.indexOf('// ==================== PLATFORM EXTENSIONS', ordersStart);
+  const orders = worker.slice(ordersStart, ordersEnd);
+  assert.ok(studentRoutes.includes('tr.status=\'approved\''), "progress and favorites must be enrollment-gated");
+  assert.ok((studentRoutes.match(/tr.status=\'approved\'/g) || []).length >= 4, "all progress/favorites reads and writes must be gated");
+  assert.ok(materialView.includes("tr.status='approved'"), "direct material viewing must be enrollment-gated");
+  assert.ok(purchases.includes("tr.status='approved'"), "purchase history must hide unapproved teacher content");
+  assert.ok(orders.includes("tr.status='approved'"), "new purchase requests must require approved enrollment");
+  const adminOrderStart = worker.indexOf('const orderStatus = path.match(/^\\/api\\/admin\\/orders');
+  const adminOrderEnd = worker.indexOf('const studentApprovalMatch', adminOrderStart);
+  const adminOrderRoute = worker.slice(adminOrderStart, adminOrderEnd);
+  assert.ok(adminOrderRoute.includes("approvedLink"), "admin approval must recheck the teacher link");
+  assert.ok(adminOrderRoute.includes("tr.status='approved'"), "admin cannot approve teacher content after enrollment is revoked");
+});
+
