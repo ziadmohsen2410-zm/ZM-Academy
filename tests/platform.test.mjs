@@ -1233,7 +1233,8 @@ test("public teacher applications are rate limited by IP and username", () => {
 
 test("teacher registration is approval-gated and supports multiple grades including third secondary", () => {
   const worker = read("worker.js");
-  const registration = read("teacher-register.html");
+  const registration = read("teacher.html");
+  const legacyRegistration = read("teacher-register.html");
   const admin = read("admin.html");
   assert.ok(worker.includes("/api/teacher/applications"));
   assert.ok(worker.includes("/api/admin/platform/teacher-applications"));
@@ -1241,7 +1242,9 @@ test("teacher registration is approval-gated and supports multiple grades includ
   assert.ok(registration.includes("الصف الأول الثانوي"));
   assert.ok(registration.includes("الصف الثاني الثانوي"));
   assert.ok(registration.includes("الصف الثالث الثانوي"));
+  assert.ok(registration.includes('id="teacherApplication"'));
   assert.ok(registration.includes("/api/teacher/applications"));
+  assert.ok(legacyRegistration.includes("teacher.html#teacherApplication"));
   assert.ok(admin.includes("teacherApplicationsTbody"));
   assert.ok(admin.includes("قبول وإنشاء الحساب"));
 });
@@ -1582,7 +1585,7 @@ test("50 MB content upload limit is consistent in the material editor and deploy
 test("multi-teacher enrollment requires administrator approval and preserves teacher ownership", () => {
   const worker = read("worker.js");
   const signup = read("register.html");
-  const application = read("teacher-register.html");
+  const application = read("teacher.html");
   const directory = read("teachers.html");
   const admin = read("admin.html");
   assert.ok(worker.includes("/api/teacher/applications/photo"));
