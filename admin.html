@@ -357,6 +357,25 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-curriculum" class="section">
+      <div class="card">
+        <h3>إدارة المناهج والمراجع الرسمية</h3>
+        <p class="muted small">أضف المراجع وعدّل بياناتها والوحدات والموضوعات، وارفع ملفات PDF من جهازك. الحفظ مسودة، والنشر يظهر التغييرات للزوار.</p>
+        <div class="row"><div><label>العنوان الرئيسي للقسم</label><input id="curriculumTitle"></div><div><label>العنوان الصغير</label><input id="curriculumEyebrow"></div></div>
+        <label>وصف القسم</label><textarea id="curriculumDescription"></textarea>
+        <div class="row" style="align-items:end"><div><label>اختيار مرجع للتعديل</label><select id="curriculumRefSelect"></select></div><button type="button" class="ghost" id="curriculumAddRef">+ إضافة مرجع جديد</button></div>
+        <div class="row"><div><label>اسم المرجع / الكتاب</label><input id="curriculumRefTitle"></div><div><label>التصنيف الظاهر أعلى المرجع</label><input id="curriculumRefLabel"></div></div>
+        <div class="row"><div><label>المرحلة</label><input id="curriculumStage" placeholder="الثانوي"></div><div><label>الصف الدراسي</label><input id="curriculumGrade" placeholder="الصف الأول الثانوي"></div><div><label>الفصل الدراسي</label><input id="curriculumTerm" placeholder="الفصل الدراسي الأول"></div></div>
+        <label>وصف إضافي (اختياري)</label><textarea id="curriculumRefDescription"></textarea>
+        <label>الوحدات والموضوعات — كل سطر وحدة بهذا الشكل: اسم الوحدة | موضوع 1 ؛ موضوع 2</label>
+        <textarea id="curriculumUnits" rows="8" placeholder="الوحدة الأولى | الموضوع الأول ؛ الموضوع الثاني&#10;الوحدة الثانية | الموضوع الثالث"></textarea>
+        <div class="row"><div><label>رابط PDF (اختياري)</label><input id="curriculumPdfUrl" placeholder="سيتم تعبئته تلقائيًا بعد رفع الملف"></div><div><label>رفع كتاب PDF من الجهاز (حد أقصى 8MB)</label><input id="curriculumPdfFile" type="file" accept="application/pdf,.pdf"></div></div>
+        <div class="row"><label><input id="curriculumVisible" type="checkbox" checked> إظهار هذا المرجع للزوار</label><button id="curriculumUploadPdf" type="button" class="ghost">رفع ملف PDF</button><button id="curriculumSaveRef" type="button">حفظ بيانات المرجع</button><button id="curriculumDeleteRef" type="button" class="danger">حذف المرجع</button></div>
+        <div id="curriculumStatus" class="item small muted">اختر مرجعًا أو أضف مرجعًا جديدًا.</div>
+        <div class="row homepage-actions"><button type="button" class="ghost" id="curriculumReload">إعادة تحميل</button><button type="button" id="curriculumSaveDraft">حفظ المسودة</button><button type="button" class="ok" id="curriculumPublish">نشر المراجع للزوار</button></div>
+      </div>
+    </section>
+
     <section id="sec-theme" class="section">
       <div class="split">
         <div class="card"><h3>Theme & Design Studio</h3>
@@ -542,7 +561,7 @@ const sectionGroups=[
   {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
   {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
+  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع الرسمية','إضافة وتعديل وحذف المراجع والكتب'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
   {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
 ];
 const sections=sectionGroups.flatMap(g=>g.items);
@@ -558,7 +577,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={dashboard:'dashboard',homepage:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -982,6 +1001,25 @@ async function publishHomepage(){
   if(!confirm('نشر إعدادات الصفحة الرئيسية الحالية للزوار؟'))return;
   try{homepageDraft=collectHomepageSettings();await api('/api/admin/homepage',{method:'PUT',body:JSON.stringify({settings:homepageDraft})});await api('/api/admin/homepage/publish',{method:'POST'});homepageDraftDirty=false;showMsg('تم نشر الصفحة الرئيسية',true);$('#homepageStatus').textContent='تم النشر للزوار بنجاح.';}catch(e){showMsg(e.message);}
 }
+let curriculumSelectedId=null;
+function curriculumParseUnits(raw){return String(raw||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).map((line,index)=>{const parts=line.split('|');return {title:(parts.shift()||('الوحدة '+(index+1))).trim(),topics:parts.join('|').split(/[؛;]/).map(x=>x.trim()).filter(Boolean)};});}
+function curriculumUnitsText(units){return (units||[]).map(u=>u.title+' | '+(u.topics||[]).join(' ؛ ')).join('\n');}
+function curriculumRefById(id){return (homepageDraft?.curriculum||[]).find(x=>x.id===id);}
+function renderCurriculumRefSelect(){const list=homepageDraft?.curriculum||[],sel=$('#curriculumRefSelect');sel.innerHTML=list.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.title)+' — '+esc(r.grade)+'</option>').join('');if(curriculumSelectedId&&list.some(x=>x.id===curriculumSelectedId))sel.value=curriculumSelectedId;else curriculumSelectedId=list[0]?.id||null;}
+function fillCurriculumRef(id){const r=curriculumRefById(id);curriculumSelectedId=r?.id||null;setHomeValue('curriculumRefTitle',r?.title||'');setHomeValue('curriculumRefLabel',r?.label||'');setHomeValue('curriculumStage',r?.stage||'');setHomeValue('curriculumGrade',r?.grade||'');setHomeValue('curriculumTerm',r?.term||'');setHomeValue('curriculumRefDescription',r?.description||'');setHomeValue('curriculumUnits',curriculumUnitsText(r?.units));setHomeValue('curriculumPdfUrl',r?.pdfUrl||'');$('#curriculumVisible').checked=r?.visible!==false;$('#curriculumStatus').textContent=r?'تعديل المرجع: '+r.title:'أدخل بيانات مرجع جديد.';}
+async function loadCurriculumEditor(){await loadHomepage();const x=homepageDraft||{};setHomeValue('curriculumTitle',x.curriculumTitle||'المناهج والمراجع الرسمية');setHomeValue('curriculumEyebrow',x.curriculumEyebrow||'OFFICIAL REFERENCES 2026–2027');setHomeValue('curriculumDescription',x.curriculumDescription||'');renderCurriculumRefSelect();fillCurriculumRef(curriculumSelectedId);}
+function collectCurriculumRef(){const title=$('#curriculumRefTitle').value.trim();if(!title)throw Error('اكتب اسم المرجع أولًا.');return {id:curriculumSelectedId||('ref-'+Date.now()),title,label:$('#curriculumRefLabel').value.trim(),stage:$('#curriculumStage').value.trim(),grade:$('#curriculumGrade').value.trim(),term:$('#curriculumTerm').value.trim(),description:$('#curriculumRefDescription').value.trim(),units:curriculumParseUnits($('#curriculumUnits').value),pdfUrl:$('#curriculumPdfUrl').value.trim(),visible:$('#curriculumVisible').checked};}
+function saveCurriculumRefLocal(){const ref=collectCurriculumRef();homepageDraft=homepageDraft||{};homepageDraft.curriculum=homepageDraft.curriculum||[];const at=homepageDraft.curriculum.findIndex(x=>x.id===ref.id);if(at<0)homepageDraft.curriculum.push(ref);else homepageDraft.curriculum[at]=ref;curriculumSelectedId=ref.id;homepageDraftDirty=true;renderCurriculumRefSelect();fillCurriculumRef(ref.id);$('#curriculumStatus').textContent='تم حفظ بيانات المرجع في المسودة المحلية. اضغط حفظ المسودة لحفظها على الخادم.';return ref;}
+async function uploadCurriculumPdf(){const file=$('#curriculumPdfFile').files[0];if(!file)return showMsg('اختر ملف PDF من جهازك أولًا.');if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))return showMsg('المسموح هو ملفات PDF فقط.');const btn=$('#curriculumUploadPdf');btn.disabled=true;try{const fd=new FormData();fd.append('file',file);const response=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await response.json();if(!response.ok||d.success===false)throw Error(d.error||'فشل رفع الملف');$('#curriculumPdfUrl').value=d.url||'';$('#curriculumPdfFile').value='';$('#curriculumStatus').textContent='تم رفع الملف بنجاح. احفظ بيانات المرجع ثم احفظ المسودة.';showMsg('تم رفع ملف PDF بنجاح.',true);}catch(e){showMsg(e.message);}finally{btn.disabled=false;}}
+$('#curriculumRefSelect').addEventListener('change',e=>fillCurriculumRef(e.target.value));
+$('#curriculumAddRef').onclick=()=>{curriculumSelectedId=null;$('#curriculumRefSelect').value='';fillCurriculumRef(null);};
+$('#curriculumSaveRef').onclick=()=>{try{saveCurriculumRefLocal();showMsg('تم تحديث بيانات المرجع في المسودة.',true);}catch(e){showMsg(e.message);}};
+$('#curriculumDeleteRef').onclick=()=>{if(!curriculumSelectedId)return showMsg('لا يوجد مرجع محدد للحذف.');if(!confirm('حذف هذا المرجع من قائمة المراجع؟'))return;homepageDraft.curriculum=(homepageDraft.curriculum||[]).filter(x=>x.id!==curriculumSelectedId);curriculumSelectedId=homepageDraft.curriculum[0]?.id||null;renderCurriculumRefSelect();fillCurriculumRef(curriculumSelectedId);homepageDraftDirty=true;showMsg('تم حذف المرجع من المسودة. احفظ المسودة لتثبيت التغيير.',true);};
+$('#curriculumUploadPdf').onclick=uploadCurriculumPdf;
+$('#curriculumReload').onclick=()=>{homepageDraftDirty=false;loadCurriculumEditor().catch(e=>showMsg(e.message));};
+$('#curriculumSaveDraft').onclick=async()=>{try{if($('#curriculumRefTitle').value.trim())saveCurriculumRefLocal();homepageDraft=homepageDraft||{};homepageDraft.curriculumTitle=$('#curriculumTitle').value.trim();homepageDraft.curriculumEyebrow=$('#curriculumEyebrow').value.trim();homepageDraft.curriculumDescription=$('#curriculumDescription').value.trim();await api('/api/admin/homepage',{method:'PUT',body:JSON.stringify({settings:homepageDraft})});homepageDraftDirty=false;$('#curriculumStatus').textContent='تم حفظ مسودة المراجع. لم يتم نشرها للزوار بعد.';showMsg('تم حفظ مسودة المراجع الرسمية.',true);}catch(e){showMsg(e.message);}};
+$('#curriculumPublish').onclick=async()=>{if(!confirm('نشر قائمة المراجع الحالية للزوار؟'))return;try{if($('#curriculumRefTitle').value.trim())saveCurriculumRefLocal();homepageDraft=homepageDraft||{};homepageDraft.curriculumTitle=$('#curriculumTitle').value.trim();homepageDraft.curriculumEyebrow=$('#curriculumEyebrow').value.trim();homepageDraft.curriculumDescription=$('#curriculumDescription').value.trim();await api('/api/admin/homepage',{method:'PUT',body:JSON.stringify({settings:homepageDraft})});await api('/api/admin/homepage/publish',{method:'POST'});homepageDraftDirty=false;$('#curriculumStatus').textContent='تم نشر المراجع الرسمية للزوار.';showMsg('تم نشر المراجع الرسمية.',true);}catch(e){showMsg(e.message);}};
+
 async function loadPage(){
   const key=$('#pageKey').value.trim()||'home';
   try{ const d=await api('/api/admin/platform/pages/'+encodeURIComponent(key)); const content=d.draft?.content || d.published?.content || {blocks:[]}; $('#pageTitle').value=d.draft?.title||d.published?.title||key; $('#pageJson').value=JSON.stringify(content,null,2); renderPagePreview(content); renderBlocksEditor(content);
@@ -1077,6 +1115,7 @@ async function loadSection(key){
   if(key==='ads') return loadAds();
   if(key==='notifications') return loadNotifications();
   if(key==='homepage') return loadHomepage();
+  if(key==='curriculum') return loadCurriculumEditor();
   if(key==='pages') return loadPage();
   if(key==='theme'||key==='settings') return loadSettings();
   if(key==='media') return loadMedia();
