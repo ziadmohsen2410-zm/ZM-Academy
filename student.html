@@ -818,7 +818,7 @@ let pdfOpenSequence=0;
 let dashboardLoading=null;
 let totalStudentMaterials=0;
 
-if(!token)location.replace("./login.html");
+if(!token)location.replace("./login.html"+(new URLSearchParams(location.search).get("api")==="preview"?"?api=preview":""));
 
 if(window.pdfjsLib){
  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -900,7 +900,7 @@ async function api(path,options={}){
 
  if(response.status===401){
   safeStorage.remove("zm_student_token");
-  location.replace("./login.html");
+  location.replace("./login.html"+(new URLSearchParams(location.search).get("api")==="preview"?"?api=preview":""));
   throw Error("انتهت جلسة الدخول.");
  }
 
@@ -1262,7 +1262,7 @@ async function openPdf(materialId,title,resumePage=1){
 
   if(response.status===401){
    safeStorage.remove("zm_student_token");
-   location.replace("./login.html");
+   location.replace("./login.html"+(new URLSearchParams(location.search).get("api")==="preview"?"?api=preview":""));
    return;
   }
 
@@ -1797,7 +1797,7 @@ $("logoutBtn").addEventListener("click",async()=>{
  }catch(e){}
 
  safeStorage.remove("zm_student_token");
- location.replace("./login.html");
+ location.replace("./login.html"+(new URLSearchParams(location.search).get("api")==="preview"?"?api=preview":""));
 });
 
 loadDashboard();
