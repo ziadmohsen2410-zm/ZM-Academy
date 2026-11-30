@@ -1791,6 +1791,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM student_sessions WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM student_devices WHERE student_id = ?").bind(studentId),
+        env.DB.prepare("DELETE FROM account_devices WHERE account_type='student' AND account_id=?").bind(studentId),
         env.DB.prepare("DELETE FROM student_subjects WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM student_accounts WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM password_reset_requests WHERE student_id = ?").bind(studentId),
