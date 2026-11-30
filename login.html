@@ -144,7 +144,7 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
 </script>
 <script>
 'use strict';
-const API='https://zm-academy-api.ziadmohsen4567.workers.dev';
+const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';
 const form=document.getElementById('loginForm');const message=document.getElementById('message');const button=document.getElementById('submitBtn');const resetForm=document.getElementById('resetForm');const resetSubmitBtn=document.getElementById('resetSubmitBtn');const resetToggle=document.getElementById('showResetForm');const deviceContact=document.getElementById('deviceContact');let loginBusy=false;let resetBusy=false;
 function showMessage(text,type='error'){message.style.color=type==='success'?'#23834a':'#d85a4d';message.textContent=text;}
 async function readJson(response){try{return await response.json()}catch{return {success:false,error:'استجابة غير مفهومة من الخادم.'}}}
