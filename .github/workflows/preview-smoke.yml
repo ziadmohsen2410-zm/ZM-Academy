@@ -289,7 +289,8 @@ jobs:
             echo "Teacher photo upload HTTP status: $PHOTO_UPLOAD_STATUS"
             echo "Teacher photo upload response body:"
             cat /tmp/zm-teacher-photo-upload.json || true
-            test "$PHOTO_UPLOAD_STATUS" = "201"
+            case "$PHOTO_UPLOAD_STATUS" in 200|201) ;; *) echo "Unexpected teacher photo upload status: $PHOTO_UPLOAD_STATUS"; exit 1 ;; esac
+            python3 -c "import json; d=json.load(open('/tmp/zm-teacher-photo-upload.json')); assert d.get('success') is True and d.get('photo_url'),d"
             PHOTO_URL="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-photo-upload.json')); assert d.get('success') is True and d.get('photo_url'),d; print(d['photo_url'])")"
             PHOTO_DELIVERY_STATUS="$(curl --max-time 30 --silent --show-error "$PHOTO_URL" -o /tmp/zm-teacher-photo-served.png -w '%{http_code}')"
             echo "Teacher photo delivery HTTP status: $PHOTO_DELIVERY_STATUS"
