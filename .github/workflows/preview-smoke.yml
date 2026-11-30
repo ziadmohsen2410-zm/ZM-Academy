@@ -444,9 +444,12 @@ jobs:
           echo "Teacher content submission response body:"
           cat /tmp/zm-teacher-content-submit.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-submit.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$TEACHER_SUBMISSION_STATUS"
-          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json
-          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d"
+          TEACHER_CONTENT_VISIBILITY_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json -w '%{http_code}')"
+          echo "Student materials before teacher-content approval HTTP status: $TEACHER_CONTENT_VISIBILITY_STATUS"
+          echo "Student materials before teacher-content approval response body:"
+          cat /tmp/zm-teacher-content-before-approval.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert sys.argv[1]=='200' and d.get('success') is True and not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d" "$TEACHER_CONTENT_VISIBILITY_STATUS"
           curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json
           TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
