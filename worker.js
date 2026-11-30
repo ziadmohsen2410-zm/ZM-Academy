@@ -4616,7 +4616,7 @@ if (method === "POST" && rejectPasswordMatch) {
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       )`).run();
 
-      const teacherDeleteRequestMatch=path.match(/^\\/api\\/admin\\/platform\\/teacher-portal\\/content\\/(\\d+)\\/delete-request$/);
+      const teacherDeleteRequestMatch=path.match(/^\/api\/admin\/platform\/teacher-portal\/content\/(\d+)\/delete-request$/);
       if(teacherDeleteRequestMatch&&method==='POST'){
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
         const submissionId=Number(teacherDeleteRequestMatch[1]);
@@ -4708,7 +4708,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const rows=valid.includes(status)?await env.DB.prepare(query).bind(status).all():await env.DB.prepare(query).all();
         return reply(request,env,{success:true,requests:rows.results||[]});
       }
-      const deletionReviewMatch=path.match(/^\\/api\\/admin\\/platform\\/teacher-content\\/deletion-requests\\/(\\d+)\\/review$/);
+      const deletionReviewMatch=path.match(/^\/api\/admin\/platform\/teacher-content\/deletion-requests\/(\d+)\/review$/);
       if(deletionReviewMatch&&method==='POST'){
         if(!hasPerm(admin.role,'content'))return reply(request,env,{success:false,error:'Forbidden'},403);
         const id=Number(deletionReviewMatch[1]),body=await readBody(request),decision=clean(body?.decision,20),note=clean(body?.note,1000);
