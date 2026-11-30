@@ -677,11 +677,11 @@ jobs:
           else
             CURL_EXIT=$?
             echo "Material deletion curl exit: $CURL_EXIT"
-            echo "Material deletion HTTP status (if received): \${DELETE_STATUS:-unknown}"
+            echo "Material deletion HTTP status (if received): ${DELETE_STATUS:-unknown}"
           fi
           echo "Material deletion response body:"
           cat /tmp/zm-delete.json || true
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "\${DELETE_STATUS:-000}"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "${DELETE_STATUS:-000}"
 
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="SELECT CASE WHEN
