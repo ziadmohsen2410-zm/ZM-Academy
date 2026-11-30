@@ -199,9 +199,18 @@ jobs:
             --data "{\"username\":\"preview_teacher\",\"password\":\"$TEACHER_PASSWORD\",\"display_name\":\"Preview Teacher\",\"assignments\":[{\"grade\":\"Preview\",\"subject\":\"Logic\"}]}" \
             -o /tmp/zm-teacher-create.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-create.json')); assert sys.argv[1]=='200' and d.get('success') is True, d" "$TEACHER_CREATE_STATUS"
+          TEACHER_DEVICE_TOKEN="preview-teacher-device-token-000000000000000000000000000000"
+          TEACHER_FIRST_LOGIN_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_teacher\",\"password\":\"$TEACHER_PASSWORD\",\"deviceToken\":\"$TEACHER_DEVICE_TOKEN\",\"deviceName\":\"Preview Teacher Device\"}" \
+            -o /tmp/zm-teacher-first-login.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-first-login.json')); assert sys.argv[1]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED',d" "$TEACHER_FIRST_LOGIN_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-teacher-device-requests.json
+          TEACHER_DEVICE_ID="$(python3 -c "import json; rows=json.load(open('/tmp/zm-teacher-device-requests.json')).get('requests',[]); m=[x for x in rows if x.get('account_type')=='teacher' and x.get('username')=='preview_teacher']; assert m,rows; print(m[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$TEACHER_DEVICE_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-teacher-device-approved.json
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" \
             -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_teacher\",\"password\":\"$TEACHER_PASSWORD\"}" \
+            --data "{\"username\":\"preview_teacher\",\"password\":\"$TEACHER_PASSWORD\",\"deviceToken\":\"$TEACHER_DEVICE_TOKEN\",\"deviceName\":\"Preview Teacher Device\"}" \
             -o /tmp/zm-teacher-login.json
           TEACHER_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-login.json'))['token'])")"
           test -n "$TEACHER_TOKEN"
@@ -219,7 +228,7 @@ jobs:
           echo "Device requests HTTP status: $DEVICE_REQUESTS_HTTP"
           cat /tmp/zm-device-requests.json
           test "$DEVICE_REQUESTS_HTTP" = "200"
-          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if int(x.get('student_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
+          DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-device-requests.json')).get('requests',[]); match=[x for x in rows if x.get('account_type')=='student' and int(x.get('account_id',0))==int(sys.argv[1])]; assert match, rows; print(match[0]['id'])" "$STUDENT_ID")"
           DEVICE_APPROVE_HTTP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-device-approved.json -w '%{http_code}')"
           echo "Device approval HTTP status: $DEVICE_APPROVE_HTTP"
@@ -541,17 +550,34 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/zm-favorites-empty.json')); assert d.get('success') is True and not any(int(x.get('material_id',0))==990001 for x in d.get('favorites',[])), d"
           echo "Student favorites add/list/remove flow passed."
 
-          # A new unapproved device must not invalidate the student's existing approved session.
+          # A new device suspends the old one; rejection restores the old session.
           SECOND_DEVICE_TOKEN="preview-device-token-second-000000000000000000000000"
           SECOND_DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
             -H "Content-Type: application/json" \
             --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$SECOND_DEVICE_TOKEN\",\"deviceName\":\"Preview Second Device\"}" \
             -o /tmp/zm-device-second-pending.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-second-pending.json')); assert sys.argv[1]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED', d" "$SECOND_DEVICE_STATUS"
-          curl --max-time 30 --fail --silent --show-error "$API/api/student/me" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-existing-device-still-active.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-existing-device-still-active.json')); assert d.get('success') is True and d.get('student',{}).get('id')==int(sys.argv[1]), d" "$STUDENT_ID"
-          echo "Pending second device does not block the previously approved device."
+          OLD_DURING_PENDING_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-suspended.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-suspended.json')); assert sys.argv[1]=='401' and d.get('success') is False,d" "$OLD_DURING_PENDING_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-student-second-device-requests.json
+          SECOND_DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-student-second-device-requests.json')).get('requests',[]); m=[x for x in rows if x.get('account_type')=='student' and int(x.get('account_id',0))==int(sys.argv[1])]; assert m,rows; print(m[0]['id'])" "$STUDENT_ID")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$SECOND_DEVICE_ID/reject" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-student-second-device-rejected.json
+          curl --max-time 30 --fail --silent --show-error "$API/api/student/me" -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-restored.json
+          python3 -c "import json; d=json.load(open('/tmp/zm-student-old-restored.json')); assert d.get('success') is True,d"
+          echo "Rejecting a new student device restores the previous approved session."
+          # Submit the same second device again, approve it, and ensure the old token is revoked.
+          SECOND_DEVICE_RETRY_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" -H "Content-Type: application/json" --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$SECOND_DEVICE_TOKEN\",\"deviceName\":\"Preview Second Device\"}" -o /tmp/zm-device-second-retry.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-device-second-retry.json')); assert sys.argv[1]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED',d" "$SECOND_DEVICE_RETRY_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-student-second-device-requests-2.json
+          SECOND_DEVICE_ID="$(python3 -c "import json,sys; rows=json.load(open('/tmp/zm-student-second-device-requests-2.json')).get('requests',[]); m=[x for x in rows if x.get('account_type')=='student' and int(x.get('account_id',0))==int(sys.argv[1])]; assert m,rows; print(m[0]['id'])" "$STUDENT_ID")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$SECOND_DEVICE_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-student-second-device-approved.json
+          OLD_AFTER_APPROVAL_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-revoked.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-revoked.json')); assert sys.argv[1]=='401' and d.get('success') is False,d" "$OLD_AFTER_APPROVAL_STATUS"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/students/login" -H "Content-Type: application/json" --data "{\"username\":\"preview_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$SECOND_DEVICE_TOKEN\",\"deviceName\":\"Preview Second Device\"}" -o /tmp/zm-student-second-device-login.json
+          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-student-second-device-login.json'))['token'])")"
+          test -n "$STUDENT_TOKEN"
+          echo "::add-mask::$STUDENT_TOKEN"
+          echo "Student device reject/restore and approve/revoke flows passed."
 
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" \
@@ -613,9 +639,18 @@ jobs:
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/parent-applications/$PARENT_APPLICATION_ID/review" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"decision":"approved"}' -o /tmp/zm-parent-account-approved.json
+          PARENT_DEVICE_TOKEN="preview-parent-device-token-000000000000000000000000000000"
+          PARENT_FIRST_LOGIN_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/parent/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\",\"deviceToken\":\"$PARENT_DEVICE_TOKEN\",\"deviceName\":\"Preview Parent Device\"}" \
+            -o /tmp/zm-parent-first-login.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-parent-first-login.json')); assert sys.argv[1]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED',d" "$PARENT_FIRST_LOGIN_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-parent-device-requests.json
+          PARENT_DEVICE_ID="$(python3 -c "import json; rows=json.load(open('/tmp/zm-parent-device-requests.json')).get('requests',[]); m=[x for x in rows if x.get('account_type')=='parent' and x.get('username')=='preview_parent']; assert m,rows; print(m[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$PARENT_DEVICE_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-parent-device-approved.json
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/parent/login" \
             -H "Content-Type: application/json" \
-            --data "{\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\"}" \
+            --data "{\"username\":\"preview_parent\",\"password\":\"$PARENT_PASSWORD\",\"deviceToken\":\"$PARENT_DEVICE_TOKEN\",\"deviceName\":\"Preview Parent Device\"}" \
             -o /tmp/zm-parent-login.json
           PARENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-parent-login.json'))['token'])")"
           test -n "$PARENT_TOKEN"
