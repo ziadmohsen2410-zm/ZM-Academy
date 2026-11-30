@@ -844,8 +844,11 @@ window.reviewTeacherSubmission=async function(id,decision){
   const row=[...document.querySelectorAll('#teacherContentTbody tr')].find(tr=>tr.querySelector('button[onclick*="reviewTeacherSubmission('+id+',"]'));
   const approveButton=row?.querySelector('button[onclick*="approved"]');
   const suggested=Number(approveButton?.dataset.price||0),suggestedFree=Number(approveButton?.dataset.free||0)===1;
-  is_free=window.confirm('السعر المقترح من المدرس: '+(suggestedFree?'مجاني':suggested+' جنيه')+'. اضغط موافق للنشر مجانًا، أو إلغاء للاحتفاظ بالسعر المقترح/تعديله.')?1:0;
-  if(!is_free){const raw=window.prompt('السعر النهائي بالجنيه:',String(suggested||10));if(raw===null)return;price=Number(raw);if(!Number.isFinite(price)||price<1||price>1000000){showMsg('السعر غير صالح.');return;}}
+  price=suggested;is_free=suggestedFree?1:0;
+  if(!window.confirm('السعر المقترح من المدرس: '+(suggestedFree?'مجاني':suggested+' جنيه')+'. اضغط موافق لاعتماده كما هو، أو إلغاء لتغييره.')){
+   is_free=window.confirm('هل تريد نشر المحتوى مجانًا؟')?1:0;
+   if(is_free){price=0;}else{const raw=window.prompt('السعر النهائي بالجنيه:',String(suggested||10));if(raw===null)return;price=Number(raw);if(!Number.isFinite(price)||price<1||price>1000000){showMsg('السعر غير صالح.');return;}}
+  }
  }
  try{await api('/api/admin/platform/teacher-content/submissions/'+id+'/review',{method:'POST',body:JSON.stringify({decision,note,price,is_free:is_free?1:0})});showMsg(decision==='approved'?'تمت الموافقة ونشر المحتوى.':'تم رفض المحتوى.',true);await loadTeacherSubmissions();}
  catch(e){showMsg(e.message);}
