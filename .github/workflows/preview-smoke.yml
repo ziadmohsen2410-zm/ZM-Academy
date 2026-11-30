@@ -767,7 +767,7 @@ jobs:
 
           # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
-          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
+          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials?id=990001" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"id":990001}' \
