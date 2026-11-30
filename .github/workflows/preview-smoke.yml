@@ -154,6 +154,20 @@ jobs:
 
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
 
+          # Test material creation independently from deletion: create through the API and verify it appears in the admin list.
+          ADD_MATERIAL_STATUS="$(curl -q --max-time 30 --silent --show-error -X POST "$API/api/admin/materials" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990001,"title":"Preview API add verification","type":"lesson","price":0,"is_free":1}' \
+            -o /tmp/zm-material-add.json -w '%{http_code}')"
+          echo "Material add HTTP status: $ADD_MATERIAL_STATUS"
+          cat /tmp/zm-material-add.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-material-add.json')); assert sys.argv[1]=='201' and d.get('success') is True and int(d.get('id',0))>0,d" "$ADD_MATERIAL_STATUS"
+          ADDED_MATERIAL_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-material-add.json'))['id'])")"
+          curl -q --max-time 30 --silent --show-error "$API/api/admin/materials" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-material-list-after-add.json
+          python3 -c "import json,sys; rows=json.load(open('/tmp/zm-material-list-after-add.json')).get('materials',[]); assert any(int(x.get('id',0))==int(sys.argv[1]) for x in rows),rows" "$ADDED_MATERIAL_ID"
+          echo "Material creation and admin-list visibility passed (ID: $ADDED_MATERIAL_ID)."
+
           # Register a student and verify the first device is held for approval.
           STUDENT_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
           PARENT_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
@@ -654,15 +668,20 @@ jobs:
 
           # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
-          DELETE_STATUS="$(curl --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
+          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"id":990001}' \
-            -o /tmp/zm-delete.json -w '%{http_code}' || true)"
-          echo "Material deletion HTTP status: $DELETE_STATUS"
+            -o /tmp/zm-delete.json -w '%{http_code}')"; then
+            echo "Material deletion HTTP status: $DELETE_STATUS"
+          else
+            CURL_EXIT=$?
+            echo "Material deletion curl exit: $CURL_EXIT"
+            echo "Material deletion HTTP status (if received): \${DELETE_STATUS:-unknown}"
+          fi
           echo "Material deletion response body:"
           cat /tmp/zm-delete.json || true
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "$DELETE_STATUS"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-delete.json')); assert sys.argv[1] == '200' and d.get('success') is True, d" "\${DELETE_STATUS:-000}"
 
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="SELECT CASE WHEN
