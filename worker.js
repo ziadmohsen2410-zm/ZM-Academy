@@ -4251,7 +4251,8 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureStudentHiddenPurchasesTable(env);
       await ensureArchivedSubjectsTable(env);
       await ensureArchivedMaterialsTable(env);
-      const [student, subjects, purchases, progress, favorites, attempts, activityDays] = await Promise.all([
+      await ensurePlatformSchema(env);
+      const [student, subjects, purchases, progress, favorites, attempts, activityDays, attendance] = await Promise.all([
         env.DB.prepare(`SELECT s.id,s.name,s.phone,s.parent_phone,s.grade,s.school,s.governorate,s.created_at,sa.username
           FROM students s LEFT JOIN student_accounts sa ON sa.student_id=s.id WHERE s.id=?`).bind(studentId).first(),
         env.DB.prepare(`SELECT sub.id,sub.name,sub.grade FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id
@@ -4270,7 +4271,14 @@ if (method === "POST" && rejectPasswordMatch) {
           CASE WHEN a.status='graded' AND e.show_results<>0 THEN a.max_score ELSE NULL END AS max_score,
           a.status,a.started_at,a.submitted_at,a.graded_at,e.title AS exam_title,e.show_results
           FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.student_id=? ORDER BY a.id DESC LIMIT 100`).bind(studentId).all(),
-        env.DB.prepare(`SELECT activity_date FROM student_activity_days WHERE student_id=? ORDER BY activity_date DESC LIMIT 60`).bind(studentId).all()
+        env.DB.prepare(`SELECT activity_date FROM student_activity_days WHERE student_id=? ORDER BY activity_date DESC LIMIT 60`).bind(studentId).all(),
+        env.DB.prepare(`SELECT s.id AS session_id,s.title AS session_title,s.session_date,ar.status,ar.note,
+          COALESCE(sub.name,'—') AS subject_name
+          FROM attendance_records ar
+          JOIN attendance_sessions s ON s.id=ar.session_id
+          LEFT JOIN subjects sub ON sub.id=s.subject_id
+          WHERE ar.student_id=?
+          ORDER BY s.session_date DESC,s.id DESC LIMIT 200`).bind(studentId).all()
       ]);
       const orderRows=purchases.results||[];
       const progressRows=progress.results||[];
@@ -4291,7 +4299,7 @@ if (method === "POST" && rejectPasswordMatch) {
         success:true, student, subjects:subjects.results||[], purchases:orderRows,
         orders:orderRows, progress:progressRows, favorites:favorites.results||[],
         attempts:attemptRows, activity_days:activityDays.results||[], stats,
-        attendance:{available:false,message:'سيتم تفعيل سجل الحضور والغياب في مرحلة لاحقة.'}
+        attendance:attendance.results||[]
       });
     }
     return reply(request, env, {success:false,error:'Not found'}, 404);
