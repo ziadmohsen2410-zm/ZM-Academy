@@ -260,8 +260,12 @@ jobs:
           echo "Teacher profile save response body:"
           cat /tmp/zm-teacher-profile-save.json || true
           if [ "$TEACHER_PROFILE_STATUS" = "200" ]; then
-            curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
-              -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory-name.json
+            DIRECTORY_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/platform/teachers" \
+              -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory-name.json -w '%{http_code}')"
+            echo "Teacher directory HTTP status: $DIRECTORY_STATUS"
+            echo "Teacher directory response body:"
+            cat /tmp/zm-teacher-directory-name.json || true
+            test "$DIRECTORY_STATUS" = "200"
             python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory-name.json')); assert any(x.get('display_name')=='أ. زياد محسن' for x in d.get('teachers',[])),d"
           else
             echo "::warning::Teacher profile update failed; continuing independent storage and material deletion checks."
