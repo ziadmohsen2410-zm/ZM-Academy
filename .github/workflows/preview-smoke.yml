@@ -243,9 +243,12 @@ jobs:
           # Simulate an older teacher account created before public profiles were synchronized.
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="DELETE FROM student_teacher_requests WHERE teacher_profile_id IN (SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID); DELETE FROM academy_teacher_profiles WHERE teacher_admin_id=$TEACHER_ID;"
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
-            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json
-          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-me.json')); assert d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d"
+          TEACHER_ME_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-me.json -w '%{http_code}')"
+          echo "Teacher portal /me HTTP status: $TEACHER_ME_STATUS"
+          echo "Teacher portal /me response body:"
+          cat /tmp/zm-teacher-me.json || true
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-me.json')); assert sys.argv[1]=='200' and d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d" "$TEACHER_ME_STATUS"
 
           # Verify that a legacy teacher can restore its directory profile, set the exact public name,
           # and upload a real image that students can retrieve from the public directory.
