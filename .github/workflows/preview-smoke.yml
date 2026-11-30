@@ -282,12 +282,19 @@ jobs:
           png += chunk(b"IEND", b"")
           open("/tmp/preview-teacher-photo.png", "wb").write(png)
           PY
-            curl --max-time 60 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/profile/photo" \
+            PHOTO_UPLOAD_STATUS="$(curl --max-time 60 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/profile/photo" \
               -H "Authorization: Bearer $TEACHER_TOKEN" \
               -F "photo=@/tmp/preview-teacher-photo.png;type=image/png" \
-              -o /tmp/zm-teacher-photo-upload.json
+              -o /tmp/zm-teacher-photo-upload.json -w '%{http_code}')"
+            echo "Teacher photo upload HTTP status: $PHOTO_UPLOAD_STATUS"
+            echo "Teacher photo upload response body:"
+            cat /tmp/zm-teacher-photo-upload.json || true
+            test "$PHOTO_UPLOAD_STATUS" = "201"
             PHOTO_URL="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-photo-upload.json')); assert d.get('success') is True and d.get('photo_url'),d; print(d['photo_url'])")"
-            curl --max-time 30 --fail --silent --show-error "$PHOTO_URL" -o /tmp/zm-teacher-photo-served.png
+            PHOTO_DELIVERY_STATUS="$(curl --max-time 30 --silent --show-error "$PHOTO_URL" -o /tmp/zm-teacher-photo-served.png -w '%{http_code}')"
+            echo "Teacher photo delivery HTTP status: $PHOTO_DELIVERY_STATUS"
+            test "$PHOTO_DELIVERY_STATUS" = "200"
+            test -s /tmp/zm-teacher-photo-served.png
             curl --max-time 30 --fail --silent --show-error "$API/api/student/platform/teachers" \
               -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-directory-photo.json
             python3 -c "import json; d=json.load(open('/tmp/zm-teacher-directory-photo.json')); rows=[x for x in d.get('teachers',[]) if x.get('display_name')=='أ. زياد محسن']; assert rows and rows[0].get('photo_url')==__import__('json').load(open('/tmp/zm-teacher-photo-upload.json'))['photo_url'],d"
