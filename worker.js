@@ -4619,6 +4619,10 @@ if (method === "POST" && rejectPasswordMatch) {
             const subjectId=Number(form.get('subject_id')||0);
             const title=clean(String(form.get('title')||''),180);
             const contentType=clean(String(form.get('content_type')||''),20);
+            const proposedIsFree=Number(form.get('is_free')||0)===1?1:0;
+            const proposedPrice=proposedIsFree?0:Number(form.get('price')||0);
+            if(!Number.isFinite(proposedPrice)||proposedPrice<0||proposedPrice>MAX_PRICE||(!proposedIsFree&&proposedPrice<1))
+              return reply(request,env,{success:false,error:'حدد سعرًا صحيحًا للمحتوى أو اختر أنه مجاني.'},400);
             const subject=await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first();
             if(!subject||!title||!['pdf','image','video','link'].includes(contentType))
               return reply(request,env,{success:false,error:'حدد المادة والعنوان ونوع المحتوى بشكل صحيح.'},400);
@@ -4647,7 +4651,7 @@ if (method === "POST" && rejectPasswordMatch) {
             }
             const result=await env.DB.prepare(`INSERT INTO teacher_content_submissions
               (teacher_admin_id,subject_id,title,content_type,file_key,external_url,price,is_free,status)
-              VALUES(?,?,?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,Number(form.get('price')||0),Number(form.get('is_free')||0)===1?1:0).run();
+              VALUES(?,?,?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,proposedPrice,proposedIsFree).run();
             await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.submit',entity_type:'teacher_content_submission',entity_id:result.meta?.last_row_id,details_json:{subject_id:subjectId,content_type:contentType},ip,user_agent:ua});
             return reply(request,env,{success:true,id:result.meta?.last_row_id,status:'pending',message:'تم إرسال المحتوى للمراجعة، ولن يظهر للطلاب قبل موافقة الإدارة.'},201);
           } catch(error) {
