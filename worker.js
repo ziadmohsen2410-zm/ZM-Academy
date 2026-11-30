@@ -4585,6 +4585,8 @@ if (method === "POST" && rejectPasswordMatch) {
         content_type TEXT NOT NULL CHECK(content_type IN ('pdf','image','video','link')),
         file_key TEXT,
         external_url TEXT,
+        price REAL NOT NULL DEFAULT 0,
+        is_free INTEGER NOT NULL DEFAULT 0,
         status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
         review_note TEXT,
         reviewed_by INTEGER,
@@ -4594,12 +4596,15 @@ if (method === "POST" && rejectPasswordMatch) {
       )`).run();
       await ensureColumn(env,'materials','external_url','TEXT');
       await ensureColumn(env,'materials','file_key','TEXT');
+      const teacherSubmissionColumns=await env.DB.prepare('PRAGMA table_info(teacher_content_submissions)').all();
+      if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='price')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN price REAL NOT NULL DEFAULT 0').run();
+      if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='is_free')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN is_free INTEGER NOT NULL DEFAULT 0').run();
 
       if (path === '/api/admin/platform/teacher-portal/content') {
         if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
         if (method === 'GET') {
           const rows = await env.DB.prepare(`SELECT s.id,s.title,s.content_type,s.status,s.review_note,s.created_at,s.reviewed_at,
-            sub.name AS subject_name,sub.grade,s.external_url,s.material_id
+            sub.name AS subject_name,sub.grade,s.external_url,s.material_id,s.price,s.is_free
             FROM teacher_content_submissions s JOIN subjects sub ON sub.id=s.subject_id
             WHERE s.teacher_admin_id=? ORDER BY s.id DESC LIMIT 200`).bind(admin.id).all();
           return reply(request,env,{success:true,submissions:rows.results||[]});
@@ -4614,6 +4619,10 @@ if (method === "POST" && rejectPasswordMatch) {
             const subjectId=Number(form.get('subject_id')||0);
             const title=clean(String(form.get('title')||''),180);
             const contentType=clean(String(form.get('content_type')||''),20);
+            const proposedIsFree=Number(form.get('is_free')||0)===1?1:0;
+            const proposedPrice=proposedIsFree?0:Number(form.get('price')||0);
+            if(!Number.isFinite(proposedPrice)||proposedPrice<0||proposedPrice>MAX_PRICE||(!proposedIsFree&&proposedPrice<1))
+              return reply(request,env,{success:false,error:'حدد سعرًا صحيحًا للمحتوى أو اختر أنه مجاني.'},400);
             const subject=await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first();
             if(!subject||!title||!['pdf','image','video','link'].includes(contentType))
               return reply(request,env,{success:false,error:'حدد المادة والعنوان ونوع المحتوى بشكل صحيح.'},400);
@@ -4641,8 +4650,8 @@ if (method === "POST" && rejectPasswordMatch) {
               if(!/^https:\/\//i.test(externalUrl))return reply(request,env,{success:false,error:'أدخل رابطًا آمنًا يبدأ بـ https://'},400);
             }
             const result=await env.DB.prepare(`INSERT INTO teacher_content_submissions
-              (teacher_admin_id,subject_id,title,content_type,file_key,external_url,status)
-              VALUES(?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl).run();
+              (teacher_admin_id,subject_id,title,content_type,file_key,external_url,price,is_free,status)
+              VALUES(?,?,?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,proposedPrice,proposedIsFree).run();
             await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.submit',entity_type:'teacher_content_submission',entity_id:result.meta?.last_row_id,details_json:{subject_id:subjectId,content_type:contentType},ip,user_agent:ua});
             return reply(request,env,{success:true,id:result.meta?.last_row_id,status:'pending',message:'تم إرسال المحتوى للمراجعة، ولن يظهر للطلاب قبل موافقة الإدارة.'},201);
           } catch(error) {
@@ -4659,7 +4668,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const valid=['pending','approved','rejected'];
           const filter=valid.includes(status)?' WHERE s.status=?':'';
           const query=`SELECT s.id,s.teacher_admin_id,s.subject_id,s.title,s.content_type,s.file_key,s.external_url,
-            s.status,s.review_note,s.created_at,s.reviewed_at,s.material_id,a.display_name AS teacher_name,a.username,
+            s.status,s.review_note,s.created_at,s.reviewed_at,s.material_id,s.price,s.is_free,a.display_name AS teacher_name,a.username,
             sub.name AS subject_name,sub.grade
             FROM teacher_content_submissions s
             JOIN admin_users a ON a.id=s.teacher_admin_id JOIN subjects sub ON sub.id=s.subject_id${filter}
@@ -4693,7 +4702,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(submission.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة هذا الطلب من قبل.'},409);
         if(decision==='approved'){
           await ensureColumn(env, 'materials', 'teacher_admin_id', 'INTEGER');
-          const price=Number(body?.price??0),isFree=body?.is_free===false||Number(body?.is_free)===0?0:1;
+          const price=body?.price==null?Number(submission.price||0):Number(body.price),isFree=body?.is_free==null?Number(submission.is_free||0):(body.is_free===false||Number(body.is_free)===0?0:1);
           if(!Number.isFinite(price)||price<0||price>MAX_PRICE)return reply(request,env,{success:false,error:'السعر غير صالح.'},400);
           const materialType=submission.content_type==='pdf'?'pdf':submission.content_type==='image'?'lesson':submission.content_type==='video'?'video':'link';
           const created=await env.DB.prepare(`INSERT INTO materials(subject_id,title,type,price,is_free,file_key,external_url,teacher_admin_id)

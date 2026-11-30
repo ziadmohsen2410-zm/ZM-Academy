@@ -107,12 +107,35 @@ jobs:
             -o /tmp/zm-teacher-required.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-required.json')); assert sys.argv[1]=='400' and d.get('success') is False, d" "$TEACHER_MISSING_STATUS"
 
-          SETUP_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
-            -H "Content-Type: application/json" \
-            --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_smoke_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
-            -o /tmp/zm-setup.json -w '%{http_code}')"
-          echo "Preview admin setup HTTP status: $SETUP_STATUS"
-          cat /tmp/zm-setup.json
+          # Cloudflare may briefly serve an older Worker deployment immediately after a secret update.
+          # Retry only transient setup-key propagation errors; never print the secret itself.
+          SETUP_STATUS=""
+          for attempt in 1 2 3 4 5; do
+            SETUP_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
+              -H "Content-Type: application/json" \
+              --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_smoke_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+              -o /tmp/zm-setup.json -w '%{http_code}')"
+            echo "Preview admin setup attempt $attempt HTTP status: $SETUP_STATUS"
+            cat /tmp/zm-setup.json
+            if [ "$SETUP_STATUS" = "201" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); assert d.get('success') is True"; then
+              break
+            fi
+            if [ "$SETUP_STATUS" = "403" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); raise SystemExit(0 if d.get('error') == 'Invalid setup key.' else 1)"; then
+              if [ "$attempt" -lt 5 ]; then
+                echo "Preview setup secret has not propagated yet; waiting before a safe retry."
+                sleep 10
+                continue
+              fi
+            fi
+            if [ "$SETUP_STATUS" = "503" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); raise SystemExit(0 if d.get('error') == 'Admin setup is not configured.' else 1)"; then
+              if [ "$attempt" -lt 5 ]; then
+                echo "Preview setup secret is not visible yet; waiting before a safe retry."
+                sleep 10
+                continue
+              fi
+            fi
+            break
+          done
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-setup.json')); assert sys.argv[1] == '201' and d.get('success') is True, d" "$SETUP_STATUS"
 
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" \
@@ -439,6 +462,7 @@ jobs:
             -H "Authorization: Bearer $TEACHER_TOKEN" \
             -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
             -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
+            -F "price=25" -F "is_free=0" \
             -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
           echo "Teacher content submission HTTP status: $TEACHER_SUBMISSION_STATUS"
           echo "Teacher content submission response body:"
@@ -457,9 +481,10 @@ jobs:
           cat /tmp/zm-admin-teacher-content-pending.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); assert sys.argv[1]=='200' and d.get('success') is True,d" "$ADMIN_TEACHER_CONTENT_STATUS"
           TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('id',0))==int(sys.argv[1])]; assert len(rows)==1 and float(rows[0].get('price',-1))==25 and int(rows[0].get('is_free',-1))==0,rows" "$TEACHER_SUBMISSION_ID"
           ADMIN_TEACHER_CONTENT_REVIEW_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-            --data '{"decision":"approved","price":25,"is_free":0,"note":"Preview approval"}' \
+            --data '{"decision":"approved","note":"Preview approval"}' \
             -o /tmp/zm-admin-teacher-content-approved.json -w '%{http_code}')"
           echo "Admin teacher-content review HTTP status: $ADMIN_TEACHER_CONTENT_REVIEW_STATUS"
           echo "Admin teacher-content review response body:"
@@ -468,6 +493,8 @@ jobs:
           curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-after-approval.json
           TEACHER_MATERIAL_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-after-approval.json')); rows=[x for x in d.get('materials',[]) if x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])")"
+          # The approved student-facing material must retain the teacher's proposed paid price.
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-after-approval.json')); rows=[x for x in d.get('materials',[]) if x.get('title')=='Preview teacher-owned lesson']; assert len(rows)==1 and float(rows[0].get('price',-1))==25 and int(rows[0].get('is_free',-1))==0,rows; assert int(rows[0].get('id',0))==int(sys.argv[1]),rows" "$TEACHER_MATERIAL_ID"
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
             --data "{\"material_id\":$TEACHER_MATERIAL_ID,\"payment_method\":\"wallet\",\"payment_reference\":\"PREVIEW-WALLET-001\"}" -o /tmp/zm-teacher-material-order.json
