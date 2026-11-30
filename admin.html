@@ -819,8 +819,8 @@ async function loadTeacherSubmissions(){
   const types={pdf:'PDF',image:'صورة',video:'فيديو',link:'رابط'};
   tb.innerHTML=(d.submissions||[]).map(x=>{
    const attachment=x.file_key?'<button class="ghost small" type="button" onclick="window.previewTeacherFile('+Number(x.id)+')">معاينة الملف ↗</button>':x.external_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.external_url)+'">فتح الرابط ↗</a>':'—';
-   const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'approved\')">موافقة ونشر</button> <button class="danger small" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
-   return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div></td><td>'+attachment+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'</td><td>'+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+action+'</td></tr>';
+   const action=x.status==='pending'?'<button class="small" data-price="'+Number(x.price||0)+'" data-free="'+Number(x.is_free||0)+'" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'approved\')">موافقة ونشر</button> <button class="danger small" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
+   return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div><div class="muted small">'+(Number(x.is_free)===1?'مجاني':'السعر المقترح: '+Number(x.price||0)+' جنيه')+'</div></td><td>'+attachment+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'</td><td>'+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+action+'</td></tr>';
   }).join('')||'<tr><td colspan="7" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
  }catch(e){tb.innerHTML='<tr><td colspan="7">تعذر تحميل الطلبات: '+esc(e.message)+'</td></tr>';}
 }
@@ -840,7 +840,13 @@ window.reviewTeacherSubmission=async function(id,decision){
  if(note===null)return;
  if(decision==='rejected'&&!note.trim()){showMsg('اكتب سبب الرفض حتى يعرف المدرس المطلوب تعديله.');return;}
  let price=0,is_free=1;
- if(decision==='approved'){is_free=window.confirm('هل تريد نشر المحتوى مجانًا؟ اضغط إلغاء لتحديد سعر.');if(!is_free){const raw=window.prompt('أدخل السعر بالجنيه:','0');if(raw===null)return;price=Number(raw);if(!Number.isFinite(price)||price<0||price>1000000){showMsg('السعر غير صالح.');return;}}}
+ if(decision==='approved'){
+  const row=[...document.querySelectorAll('#teacherContentTbody tr')].find(tr=>tr.querySelector('button[onclick*="reviewTeacherSubmission('+id+',"]'));
+  const approveButton=row?.querySelector('button[onclick*="approved"]');
+  const suggested=Number(approveButton?.dataset.price||0),suggestedFree=Number(approveButton?.dataset.free||0)===1;
+  is_free=window.confirm('السعر المقترح من المدرس: '+(suggestedFree?'مجاني':suggested+' جنيه')+'. اضغط موافق للنشر مجانًا، أو إلغاء للاحتفاظ بالسعر المقترح/تعديله.')?1:0;
+  if(!is_free){const raw=window.prompt('السعر النهائي بالجنيه:',String(suggested||10));if(raw===null)return;price=Number(raw);if(!Number.isFinite(price)||price<1||price>1000000){showMsg('السعر غير صالح.');return;}}
+ }
  try{await api('/api/admin/platform/teacher-content/submissions/'+id+'/review',{method:'POST',body:JSON.stringify({decision,note,price,is_free:is_free?1:0})});showMsg(decision==='approved'?'تمت الموافقة ونشر المحتوى.':'تم رفض المحتوى.',true);await loadTeacherSubmissions();}
  catch(e){showMsg(e.message);}
 };
