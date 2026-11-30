@@ -33,6 +33,20 @@ test("all primary platform files are present", () => {
   ]) assert.ok(fs.existsSync(path.join(process.cwd(), file)), "Missing " + file);
 });
 
+test("official curriculum references are editable, published, and rendered from homepage settings", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  const home = read("index.html");
+  assert.match(worker, /officialReferences/);
+  assert.match(worker, /const mediaUrl = `\$\{new URL\(request\.url\)\.origin\}\/api\/media\//);
+  assert.ok(admin.includes('id="sec-curriculum"'));
+  assert.ok(admin.includes("loadOfficialReferences"));
+  assert.ok(admin.includes("saveOfficialReferences"));
+  assert.ok(admin.includes("data-pdf-file"));
+  assert.ok(home.includes("s.officialReferences"));
+  assert.ok(home.includes("cards.replaceChildren()"));
+});
+
 test("admin dashboard sections exist for core platform tools", () => {
   const admin = read("admin.html");
   for (const id of [
@@ -1667,3 +1681,20 @@ test("teacher-owned materials require an approved student-teacher link on every 
   assert.ok(adminOrderRoute.includes("tr.status='approved'"), "admin cannot approve teacher content after enrollment is revoked");
 });
 
+
+
+test("teacher content deletion requires teacher ownership and administrator approval",()=>{
+  const worker=read("worker.js"),teacher=read("teacher.html"),admin=read("admin.html");
+  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS teacher_content_deletion_requests"));
+  assert.ok(worker.includes("WHERE id=? AND teacher_admin_id=?"),"Teacher deletion requests must be owner-scoped");
+  assert.ok(worker.includes("submission.status!=='approved'||!submission.material_id"),"Only published teacher content can be requested for deletion");
+  assert.ok(worker.includes("teacher-content/deletion-requests"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO archived_materials(material_id)"),"Approval must archive rather than destroy linked purchase history");
+  assert.ok(worker.includes("teacher.content.delete.request"));
+  assert.ok(teacher.includes("طلب حذف المحتوى"));
+  assert.ok(teacher.includes("سيظل المحتوى ظاهرًا للطلاب حتى توافق الإدارة"));
+  assert.ok(teacher.includes("deletion_request_status"));
+  assert.ok(admin.includes("teacherDeletionTbody"));
+  assert.ok(admin.includes("reviewTeacherDeletionRequest"));
+  assert.ok(admin.includes("موافقة على الحذف"));
+});

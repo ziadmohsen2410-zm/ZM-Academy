@@ -66,7 +66,20 @@ function fillContentSubjects(){
 async function loadMySubmissions(){
  const d=await req('/api/admin/platform/teacher-portal/content');
  const labels={pending:'بانتظار موافقة الأدمن',approved:'تمت الموافقة والنشر',rejected:'مرفوض'};
- $('mySubmissions').innerHTML=(d.submissions||[]).map(x=>'<div class="student"><b>'+esc(x.title)+'</b><div class="muted">'+esc(x.grade)+' · '+esc(x.subject_name)+' · '+esc(x.content_type)+'</div><div>'+(Number(x.is_free)===1?'مجاني':'السعر المقترح: '+Number(x.price||0)+' جنيه')+'</div><div>'+esc(labels[x.status]||x.status)+'</div>'+(x.review_note?'<div class="muted">ملاحظة الإدارة: '+esc(x.review_note)+'</div>':'')+'</div>').join('')||'<p class="muted">لم ترسل أي محتوى بعد.</p>';
+ $('mySubmissions').innerHTML=(d.submissions||[]).map(x=>{
+  const deletionStatus=x.deletion_request_status||'';
+  const deletionLabel=deletionStatus==='pending'?'طلب الحذف قيد مراجعة الإدارة':deletionStatus==='approved'?'وافقت الإدارة على الحذف وتم إخفاء المحتوى':deletionStatus==='rejected'?'رفضت الإدارة طلب الحذف':'';
+  const deleteAction=x.status==='approved'&&x.material_id&&deletionStatus!=='pending'&&deletionStatus!=='approved'?'<button type="button" class="ghost" data-delete-submission="'+Number(x.id)+'">طلب حذف المحتوى</button>':'';
+  return '<div class="student"><b>'+esc(x.title)+'</b><div class="muted">'+esc(x.grade)+' · '+esc(x.subject_name)+' · '+esc(x.content_type)+'</div><div>'+(Number(x.is_free)===1?'مجاني':'السعر المقترح: '+Number(x.price||0)+' جنيه')+'</div><div>'+esc(labels[x.status]||x.status)+'</div>'+(x.review_note?'<div class="muted">ملاحظة الإدارة: '+esc(x.review_note)+'</div>':'')+(deletionLabel?'<div class="muted">'+deletionLabel+'</div>':'')+(x.deletion_review_note?'<div class="muted">ملاحظة الإدارة على طلب الحذف: '+esc(x.deletion_review_note)+'</div>':'')+deleteAction+'</div>';
+ }).join('')||'<p class="muted">لم ترسل أي محتوى بعد.</p>';
+ $('mySubmissions').querySelectorAll('[data-delete-submission]').forEach(button=>button.addEventListener('click',()=>requestTeacherContentDeletion(Number(button.dataset.deleteSubmission))));
+}
+async function requestTeacherContentDeletion(id){
+ const note=window.prompt('اكتب سبب طلب حذف المحتوى (اختياري):','');
+ if(note===null)return;
+ if(!window.confirm('سيظل المحتوى ظاهرًا للطلاب حتى توافق الإدارة على طلب الحذف. إرسال الطلب؟'))return;
+ try{await req('/api/admin/platform/teacher-portal/content/'+Number(id)+'/delete-request',{method:'POST',body:JSON.stringify({note})});$('contentMsg').textContent='تم إرسال طلب الحذف إلى الإدارة، والمحتوى ما زال منشورًا لحين المراجعة.';$('contentMsg').className='ok';await loadMySubmissions();}
+ catch(e){$('contentMsg').textContent=e.message;$('contentMsg').className='error';}
 }
 async function submitTeacherContent(){
  const msg=$('contentMsg');msg.textContent='جارٍ إرسال المحتوى...';msg.className='';

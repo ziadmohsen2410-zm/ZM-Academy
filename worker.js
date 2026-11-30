@@ -708,6 +708,12 @@ function sanitizeHomepageSettings(value) {
   out.announcement={...announcement,enabled:!!announcement.enabled,text:text(announcement.text,300),buttonText:text(announcement.buttonText,80),url:safeLink(announcement.url)};
   const sections=source.sections&&typeof source.sections==='object'?source.sections:{};
   out.sections={...sections,subjects:sections.subjects!==false,curriculum:sections.curriculum!==false,library:sections.library!==false,about:sections.about!==false,join:sections.join!==false};
+  const refs=Array.isArray(source.officialReferences)?source.officialReferences:[
+    {id:'philosophy-1sec',tag:'مرجع رسمي من وزارة التربية والتعليم • الصف الأول الثانوي • الفصل الدراسي الأول',grade:'الصف الأول الثانوي',term:'الفصل الدراسي الأول',title:'كتاب الفلسفة والمنطق',pdfUrl:'https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf',units:[{title:'الوحدة الأولى: الفلسفة',topics:'التفكير الإنساني؛ الفلسفة وطبيعة الموقف الفلسفي'},{title:'الوحدة الثانية: المنطق',topics:'مبادئ المنطق (الحدود والقضايا)؛ الاستدلال (تعريفه وأنواعه)'}]},
+    {id:'psychology-2sec',tag:'ضمن المرجع الرسمي • الصف الثاني الثانوي • الفصل الدراسي الأول',grade:'الصف الثاني الثانوي',term:'الفصل الدراسي الأول',title:'موضوعات علم النفس',units:[{title:'الوحدة الأولى: أساسيات فهم علم النفس',topics:'النشأة والتطور، التعريف والأهداف، المجالات والفروع، مناهج البحث.'},{title:'الوحدة الثانية: الدوافع والانفعالات',topics:'دوافع السلوك، الانفعالات، أساليب التوافق، حل الصراعات ومواجهة الإحباطات.'},{title:'الوحدة الثالثة: العمليات المعرفية',topics:'الإحساس، الانتباه، الإدراك، الذاكرة، التفكير.'},{title:'الوحدة الرابعة: نظريات التعلم',topics:'النظريات وتطبيقاتها، مبادئ التعلم الجيد والاستذكار الفعال.'}]},
+    {id:'psychology-sociology-2sec',tag:'مرجع رسمي من وزارة التربية والتعليم • الصف الثاني الثانوي • الفصل الدراسي الأول',grade:'الصف الثاني الثانوي',term:'الفصل الدراسي الأول',title:'كتاب علم النفس والاجتماع',pdfUrl:'https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry2/Term1/StudentBook/Psychologyand_sociology_Sec2_Tr1.pdf',units:[{title:'الوحدة الأولى',topics:'تعريف علم الاجتماع ورواده ومنهجية دراسته وفروعه.'},{title:'الوحدة الثانية',topics:'البناء الاجتماعي، الجماعات والنظم، التغير، التنشئة والضبط الاجتماعي.'},{title:'الوحدة الثالثة',topics:'الثقافة، ثقافة العمل التطوعي، وثقافة العمل الحر.'},{title:'الوحدة الرابعة',topics:'العولمة والمشكلات الاجتماعية.'}]}
+  ];
+  out.officialReferences=refs.slice(0,50).map((item,i)=>{const r=item&&typeof item==='object'?item:{};const safePdf=(v)=>{const raw=text(v,1200);if(!raw||raw.startsWith('//'))return '';try{const u=new URL(raw);return u.protocol==='https:'?u.href:'';}catch{return '';}};const units=Array.isArray(r.units)?r.units.slice(0,30).map(unit=>({title:text(unit&&unit.title,180),topics:text(unit&&unit.topics,1600)})).filter(unit=>unit.title||unit.topics):[];return {id:text(r.id,60)||('reference-'+(i+1)),tag:text(r.tag,220),grade:text(r.grade,100),term:text(r.term,100),title:text(r.title,180),units:units,pdfUrl:safePdf(r.pdfUrl),pdfLabel:text(r.pdfLabel,80)||'فتح كتاب الوزارة PDF',visible:r.visible!==false};});
   return out;
 }
 
@@ -965,7 +971,7 @@ async function route(request, env) {
         return reply(request, env, { success: false, error: "Storage is not configured." }, 503);
       }
       const ext = fileKey.toLowerCase().split(".").pop();
-      const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
+      const type = ext === "pdf" ? "application/pdf" : ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
       if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
       // GitHub's JSON Contents response omits base64 content for files over 1 MB.
       // Request the raw representation and stream it through the Worker instead.
@@ -2364,9 +2370,7 @@ if (method === "POST" && rejectPasswordMatch) {
         }
 
         const fileKey = await uploadToGitHub(env, bytes, file.name, contentType);
-        const mediaUrl = (contentType.startsWith("image/") || contentType.startsWith("video/"))
-          ? `${new URL(request.url).origin}/api/media/${encodeURIComponent(fileKey)}`
-          : null;
+        const mediaUrl = `${new URL(request.url).origin}/api/media/${encodeURIComponent(fileKey)}`;
 
         return reply(
           request,
@@ -4599,12 +4603,41 @@ if (method === "POST" && rejectPasswordMatch) {
       const teacherSubmissionColumns=await env.DB.prepare('PRAGMA table_info(teacher_content_submissions)').all();
       if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='price')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN price REAL NOT NULL DEFAULT 0').run();
       if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='is_free')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN is_free INTEGER NOT NULL DEFAULT 0').run();
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_content_deletion_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        submission_id INTEGER NOT NULL,
+        material_id INTEGER NOT NULL,
+        teacher_admin_id INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
+        request_note TEXT,
+        review_note TEXT,
+        reviewed_by INTEGER,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`).run();
+
+      const teacherDeleteRequestMatch=path.match(/^\/api\/admin\/platform\/teacher-portal\/content\/(\d+)\/delete-request$/);
+      if(teacherDeleteRequestMatch&&method==='POST'){
+        if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+        const submissionId=Number(teacherDeleteRequestMatch[1]);
+        const submission=await env.DB.prepare(`SELECT id,material_id,status FROM teacher_content_submissions WHERE id=? AND teacher_admin_id=?`).bind(submissionId,admin.id).first();
+        if(!submission)return reply(request,env,{success:false,error:'المحتوى غير موجود ضمن محتويات حسابك.'},404);
+        if(submission.status!=='approved'||!submission.material_id)return reply(request,env,{success:false,error:'يمكن طلب حذف المحتوى المنشور بعد موافقة الإدارة فقط.'},409);
+        const pending=await env.DB.prepare("SELECT id FROM teacher_content_deletion_requests WHERE submission_id=? AND status='pending'").bind(submissionId).first();
+        if(pending)return reply(request,env,{success:false,error:'يوجد بالفعل طلب حذف قيد المراجعة لهذا المحتوى.'},409);
+        const body=await readBody(request),note=clean(body?.note,500);
+        const saved=await env.DB.prepare(`INSERT INTO teacher_content_deletion_requests(submission_id,material_id,teacher_admin_id,request_note,status) VALUES(?,?,?,?,'pending')`).bind(submissionId,submission.material_id,admin.id,note||null).run();
+        await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.delete.request',entity_type:'teacher_content_submission',entity_id:submissionId,details_json:{request_id:saved.meta?.last_row_id,material_id:submission.material_id},ip,user_agent:ua});
+        return reply(request,env,{success:true,id:saved.meta?.last_row_id,status:'pending',message:'تم إرسال طلب حذف المحتوى إلى الإدارة.'},201);
+      }
 
       if (path === '/api/admin/platform/teacher-portal/content') {
         if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
         if (method === 'GET') {
           const rows = await env.DB.prepare(`SELECT s.id,s.title,s.content_type,s.status,s.review_note,s.created_at,s.reviewed_at,
-            sub.name AS subject_name,sub.grade,s.external_url,s.material_id,s.price,s.is_free
+            sub.name AS subject_name,sub.grade,s.external_url,s.material_id,s.price,s.is_free,
+            (SELECT r.status FROM teacher_content_deletion_requests r WHERE r.submission_id=s.id ORDER BY r.id DESC LIMIT 1) AS deletion_request_status,
+            (SELECT r.review_note FROM teacher_content_deletion_requests r WHERE r.submission_id=s.id ORDER BY r.id DESC LIMIT 1) AS deletion_review_note
             FROM teacher_content_submissions s JOIN subjects sub ON sub.id=s.subject_id
             WHERE s.teacher_admin_id=? ORDER BY s.id DESC LIMIT 200`).bind(admin.id).all();
           return reply(request,env,{success:true,submissions:rows.results||[]});
@@ -4659,6 +4692,40 @@ if (method === "POST" && rejectPasswordMatch) {
             return reply(request,env,{success:false,error:'تعذر إرسال المحتوى. تحقق من إعدادات التخزين وحاول مرة أخرى.'},500);
           }
         }
+      }
+
+      if(path==='/api/admin/platform/teacher-content/deletion-requests'&&method==='GET'){
+        if(!hasPerm(admin.role,'content'))return reply(request,env,{success:false,error:'Forbidden'},403);
+        const status=clean(url.searchParams.get('status')||'',20),valid=['pending','approved','rejected'];
+        const filter=valid.includes(status)?' WHERE r.status=?':'';
+        const query=`SELECT r.id,r.submission_id,r.material_id,r.teacher_admin_id,r.status,r.request_note,r.review_note,r.created_at,r.reviewed_at,
+          s.title,s.content_type,s.status AS content_status,a.display_name AS teacher_name,a.username,sub.name AS subject_name,sub.grade
+          FROM teacher_content_deletion_requests r
+          JOIN teacher_content_submissions s ON s.id=r.submission_id
+          JOIN admin_users a ON a.id=r.teacher_admin_id
+          JOIN subjects sub ON sub.id=s.subject_id${filter}
+          ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END,r.id DESC LIMIT 300`;
+        const rows=valid.includes(status)?await env.DB.prepare(query).bind(status).all():await env.DB.prepare(query).all();
+        return reply(request,env,{success:true,requests:rows.results||[]});
+      }
+      const deletionReviewMatch=path.match(/^\/api\/admin\/platform\/teacher-content\/deletion-requests\/(\d+)\/review$/);
+      if(deletionReviewMatch&&method==='POST'){
+        if(!hasPerm(admin.role,'content'))return reply(request,env,{success:false,error:'Forbidden'},403);
+        const id=Number(deletionReviewMatch[1]),body=await readBody(request),decision=clean(body?.decision,20),note=clean(body?.note,1000);
+        if(!['approved','rejected'].includes(decision))return reply(request,env,{success:false,error:'قرار مراجعة طلب الحذف غير صالح.'},400);
+        const requestRow=await env.DB.prepare('SELECT * FROM teacher_content_deletion_requests WHERE id=?').bind(id).first();
+        if(!requestRow)return reply(request,env,{success:false,error:'طلب الحذف غير موجود.'},404);
+        if(requestRow.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة طلب الحذف من قبل.'},409);
+        if(decision==='approved'){
+          const material=await env.DB.prepare('SELECT id FROM materials WHERE id=? AND teacher_admin_id=?').bind(requestRow.material_id,requestRow.teacher_admin_id).first();
+          if(!material)return reply(request,env,{success:false,error:'المحتوى لم يعد موجودًا أو لم يعد تابعًا لهذا المدرس.'},409);
+          await ensureArchivedMaterialsTable(env);
+          const archived=await env.DB.prepare('INSERT OR IGNORE INTO archived_materials(material_id) VALUES(?)').bind(requestRow.material_id).run();
+          if(!archived.success&&archived.error)return reply(request,env,{success:false,error:'تعذر إخفاء المحتوى. لم يتم اعتماد طلب الحذف.'},500);
+        }
+        await env.DB.prepare(`UPDATE teacher_content_deletion_requests SET status=?,review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'`).bind(decision,note||null,admin.id,id).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.delete.'+decision,entity_type:'teacher_content_deletion_request',entity_id:id,details_json:{submission_id:requestRow.submission_id,material_id:requestRow.material_id},ip,user_agent:ua});
+        return reply(request,env,{success:true,status:decision,message:decision==='approved'?'تمت الموافقة على طلب الحذف وإخفاء المحتوى عن الطلاب.':'تم رفض طلب الحذف، وسيظل المحتوى منشورًا.'});
       }
 
       if (path === '/api/admin/platform/teacher-content/submissions') {

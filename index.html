@@ -229,6 +229,26 @@ let socialBox=contactBox;
 if(!socialBox){socialBox=document.createElement('nav');socialBox.id='zmContactLinks';socialBox.setAttribute('aria-label','التواصل مع الأكاديمية');socialBox.style.cssText='display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:14px 0;';const target=document.querySelector('.cta .container')||document.querySelector('.auth-links')?.parentElement||document.querySelector('#supportSection')||document.querySelector('.card')||document.body;target.append(socialBox);}
 socialBox.replaceChildren();
 for(const [k,url] of social){if(!url)continue;const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=k==='whatsapp'?'تواصل عبر واتساب':'تابعنا على فيسبوك';a.className='contact-pill contact-'+k;a.style.cssText='display:inline-flex;align-items:center;justify-content:center;min-width:170px;padding:11px 18px;border-radius:999px;border:1px solid rgba(198,169,107,.48);background:linear-gradient(120deg,#343A44,#20242C);color:#F5F3EF;text-decoration:none;font-size:14px;font-weight:800;';socialBox.append(a);}
+const refs=Array.isArray(s.officialReferences)?s.officialReferences.filter(r=>r&&r.visible!==false):null;
+if(refs){
+ const cards=document.querySelector('#curriculum .cards');
+ if(cards){
+  cards.replaceChildren();
+  refs.forEach(ref=>{
+   const card=document.createElement('article');card.className='card';
+   const tag=document.createElement('div');tag.className='tag';tag.textContent=ref.tag||[ref.grade,ref.term].filter(Boolean).join(' • ');card.append(tag);
+   const title=document.createElement('h3');title.textContent=ref.title||'مرجع دراسي';card.append(title);
+   (Array.isArray(ref.units)?ref.units:[]).forEach(unit=>{
+    const p=document.createElement('p');const strong=document.createElement('b');strong.textContent=unit.title||'';p.append(strong);
+    if(unit.topics){p.append(document.createElement('br'));String(unit.topics).split(/[؛\r\n]+/).map(x=>x.trim()).filter(Boolean).forEach((topic,i)=>{if(i)p.append(document.createElement('br'));p.append(document.createTextNode(topic));});}
+    card.append(p);
+   });
+   const url=safeUrl(ref.pdfUrl);
+   if(url){const link=document.createElement('a');link.className='btn outline';link.style.marginTop='16px';link.href=url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=ref.pdfLabel||'فتح كتاب الوزارة PDF';card.append(link);}
+   cards.append(card);
+  });
+ }
+}
 }
 fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success)apply(d.settings)}).catch(()=>{});
 })();

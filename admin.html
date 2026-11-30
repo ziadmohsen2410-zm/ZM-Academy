@@ -235,6 +235,12 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <div class="toolbar"><select id="teacherContentStatus"><option value="pending">طلبات معلقة</option><option value="approved">تمت الموافقة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherContent">تحديث الطلبات</button></div>
         <div class="table-wrap"><table><thead><tr><th>المدرس</th><th>الصف والمادة</th><th>العنوان والنوع</th><th>المرفق / الرابط</th><th>التاريخ</th><th>الحالة</th><th>ملاحظات / إجراء</th></tr></thead><tbody id="teacherContentTbody"><tr><td colspan="7" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
+      <div class="card">
+        <h3>طلبات حذف محتوى المدرسين</h3>
+        <p class="muted small">لن يُخفى أي محتوى منشور إلا بعد موافقتك. الموافقة تؤرشف المحتوى وتحافظ على سجلات الطلبات والمشتريات.</p>
+        <div class="toolbar"><select id="teacherDeletionStatus"><option value="pending">طلبات معلقة</option><option value="approved">تمت الموافقة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherDeletionRequests">تحديث الطلبات</button></div>
+        <div class="table-wrap"><table><thead><tr><th>المدرس</th><th>الصف والمادة</th><th>المحتوى</th><th>سبب الطلب</th><th>التاريخ</th><th>الحالة / القرار</th></tr></thead><tbody id="teacherDeletionTbody"><tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr></tbody></table></div>
+      </div>
     </section>
 
     <section id="sec-orders" class="section">
@@ -335,6 +341,8 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         </div>
       </div>
     </section>
+
+    <section id="sec-curriculum" class="section"><div class="card"><h3>إدارة المناهج والمراجع الرسمية</h3><p class="muted">عدّل بيانات كل مرجع ووحداته، وارفع PDF من جهازك أو استبدله برابط خارجي. التعديلات لا تظهر للزوار إلا بعد النشر.</p><div class="row" style="margin:12px 0"><button id="addOfficialReferenceBtn" type="button">+ إضافة مرجع</button><button class="ghost" id="reloadOfficialReferencesBtn" type="button">إعادة تحميل</button></div><div id="officialReferencesEditor" class="list">جارٍ تحميل المراجع...</div><div class="row" style="margin-top:16px"><button class="ghost" id="saveOfficialReferencesBtn" type="button">حفظ المسودة</button><button class="ok" id="publishOfficialReferencesBtn" type="button">نشر المراجع للزوار</button></div><div id="officialReferencesStatus" class="item small muted" aria-live="polite">لم يتم تحميل المراجع بعد.</div></div></section>
 
     <section id="sec-homepage" class="section">
       <div class="card homepage-editor-card"><div class="homepage-intro"><h3>محرر الصفحة الرئيسية للموقع</h3><p class="muted small">عدّل محتوى الصفحة الرئيسية وشعار الأكاديمية والألوان والروابط والأقسام، ثم احفظ كمسودة وراجعها قبل النشر.</p></div>
@@ -542,7 +550,7 @@ const sectionGroups=[
   {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
   {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
+  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
   {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
 ];
 const sections=sectionGroups.flatMap(g=>g.items);
@@ -558,7 +566,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={dashboard:'dashboard',homepage:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -853,6 +861,28 @@ window.reviewTeacherSubmission=async function(id,decision){
  try{await api('/api/admin/platform/teacher-content/submissions/'+id+'/review',{method:'POST',body:JSON.stringify({decision,note,price,is_free:is_free?1:0})});showMsg(decision==='approved'?'تمت الموافقة ونشر المحتوى.':'تم رفض المحتوى.',true);await loadTeacherSubmissions();}
  catch(e){showMsg(e.message);}
 };
+async function loadTeacherDeletionRequests(){
+ const tb=$('#teacherDeletionTbody');if(!tb)return;
+ tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr>';
+ try{
+  const status=$('#teacherDeletionStatus')?.value||'pending';
+  const d=await api('/api/admin/platform/teacher-content/deletion-requests'+(status?'?status='+encodeURIComponent(status):''));
+  const labels={pending:'بانتظار موافقة الإدارة',approved:'تمت الموافقة والإخفاء',rejected:'مرفوض'};
+  const types={pdf:'PDF',image:'صورة',video:'فيديو',link:'رابط'};
+  tb.innerHTML=(d.requests||[]).map(x=>{
+   const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherDeletionRequest('+Number(x.id)+',\'approved\')">موافقة على الحذف</button> <button class="danger small" onclick="window.reviewTeacherDeletionRequest('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
+   return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div></td><td>'+esc(x.request_note||'—')+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+'<div style="margin-top:6px">'+action+'</div></td></tr>';
+  }).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
+ }catch(e){tb.innerHTML='<tr><td colspan="6">تعذر تحميل طلبات الحذف: '+esc(e.message)+'</td></tr>';}
+}
+window.reviewTeacherDeletionRequest=async function(id,decision){
+ const promptText=decision==='approved'?'ملاحظة اختيارية للموافقة:':'سبب رفض طلب الحذف:';
+ const note=window.prompt(promptText,'');if(note===null)return;
+ if(decision==='rejected'&&!note.trim()){showMsg('اكتب سبب الرفض حتى يعرف المدرس القرار.');return;}
+ if(decision==='approved'&&!window.confirm('سيتم إخفاء المحتوى عن الطلاب مع الاحتفاظ بسجلاته. هل توافق؟'))return;
+ try{await api('/api/admin/platform/teacher-content/deletion-requests/'+Number(id)+'/review',{method:'POST',body:JSON.stringify({decision,note})});showMsg(decision==='approved'?'تمت الموافقة على طلب الحذف وإخفاء المحتوى.':'تم رفض طلب الحذف وسيظل المحتوى منشورًا.',true);await loadTeacherDeletionRequests();if(typeof loadTeacherSubmissions==='function')await loadTeacherSubmissions();}
+ catch(e){showMsg(e.message);}
+};
 async function loadMaterials(){
   const tb=$('#materialsTbody'); tb.innerHTML='<tr><td colspan="5" class="muted">جارٍ التحميل...</td></tr>';
   try{
@@ -1087,6 +1117,7 @@ async function loadSection(key){
   if(key==='ads') return loadAds();
   if(key==='notifications') return loadNotifications();
   if(key==='homepage') return loadHomepage();
+  if(key==='curriculum') return loadOfficialReferences();
   if(key==='pages') return loadPage();
   if(key==='theme'||key==='settings') return loadSettings();
   if(key==='media') return loadMedia();
@@ -1147,6 +1178,8 @@ $('#teacherApplicationStatus')?.addEventListener('change',loadTeacherApplication
 $('#reloadTeacherJoinRequests')?.addEventListener('click',loadTeacherJoinRequests);
 $('#teacherJoinStatus')?.addEventListener('change',loadTeacherJoinRequests);
 $('#reloadTeacherContent').onclick=loadTeacherSubmissions;
+$('#reloadTeacherDeletionRequests')?.addEventListener('click',loadTeacherDeletionRequests);
+$('#teacherDeletionStatus')?.addEventListener('change',loadTeacherDeletionRequests);
 $('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
 const resetExamForm=()=>{ ['examEditId','examTitle','examGrade','examSubject','examDuration','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).value=''); ['examGrade','examSubject','examDuration','examAttempts','examShuffle','examShowResults','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).disabled=false); $('#examStatus').disabled=false; $('#examStatus').value='draft'; $('#examAttempts').value='1'; $('#examShuffle').checked=false; $('#examShowResults').checked=true; $('#addExamBtn').textContent='إنشاء اختبار'; };
@@ -1157,6 +1190,25 @@ $('#addQuestionBtn').onclick=async()=>{ try{ const examId=Number($('#qExamId').v
 $('#saveAdBtn').onclick=async()=>{ const btn=$('#saveAdBtn');try{btn.disabled=true;const id=$('#adId').value;const mediaUrl=await uploadAdMedia();const body={title:$('#adTitle').value.trim(),body:$('#adBody').value.trim(),advertiser_name:$('#adAdvertiser').value.trim(),image_url:mediaUrl,link_url:$('#adLink').value.trim(),cta_text:$('#adCta').value.trim(),placement:$('#adPlacement').value,price_egp:Number($('#adPrice').value||0),payment_status:$('#adPayment').value,starts_at:$('#adStarts').value?new Date($('#adStarts').value).toISOString().slice(0,19).replace('T',' '):null,ends_at:$('#adEnds').value?new Date($('#adEnds').value).toISOString().slice(0,19).replace('T',' '):null,priority:Number($('#adPriority').value||0),is_active:$('#adActive').value==='1'};if(!body.title)return showMsg('عنوان الإعلان مطلوب');if(body.price_egp<0||!Number.isFinite(body.price_egp))return showMsg('السعر غير صحيح');if(body.starts_at&&body.ends_at&&body.ends_at<=body.starts_at)return showMsg('تاريخ نهاية الحملة يجب أن يكون بعد بدايتها');if(id)await api('/api/admin/platform/ads/'+id,{method:'PUT',body:JSON.stringify(body)});else await api('/api/admin/platform/ads',{method:'POST',body:JSON.stringify(body)});showMsg('تم حفظ الإعلان والحملة',true);$('#resetAdBtn').click();loadAds();}catch(e){showMsg(e.message);}finally{btn.disabled=false;}};
 $('#resetAdBtn').onclick=()=>{ ['adId','adTitle','adBody','adAdvertiser','adImage','adLink','adCta','adStarts','adEnds'].forEach(id=>$('#'+id).value='');$('#adMediaFile').value='';$('#adMediaUploadStatus').textContent='';renderAdMediaPreview('');$('#adPlacement').value='home';$('#adPrice').value=0;$('#adPayment').value='pending';$('#adPriority').value=0;$('#adActive').value='1';showMsg('تم تجهيز نموذج إعلان جديد',true); };
 $('#sendNotifBtn').onclick=async()=>{ try{ const schedule=$('#notifSchedule').value; const body={title:$('#notifTitle').value.trim(), body:$('#notifBody').value.trim(), type:$('#notifType').value, audience_type:$('#notifAudience').value, audience_value:$('#notifAudienceValue').value.trim(), scheduled_at:schedule?new Date(schedule).toISOString().slice(0,19).replace('T',' '):null, is_important:$('#notifType').value==='important'}; if(!body.title||!body.body) return showMsg('العنوان والنص مطلوبان'); await api('/api/admin/platform/notifications',{method:'POST',body:JSON.stringify(body)}); showMsg('تم الإرسال/الحفظ',true); $('#notifTitle').value=''; $('#notifBody').value=''; $('#notifSchedule').value=''; loadNotifications(); }catch(e){ showMsg(e.message); } };
+
+let officialReferencesDraft=[];
+function defaultOfficialReferences(){return [
+{id:'philosophy-1sec',tag:'مرجع رسمي من وزارة التربية والتعليم • الصف الأول الثانوي • الفصل الدراسي الأول',grade:'الصف الأول الثانوي',term:'الفصل الدراسي الأول',title:'كتاب الفلسفة والمنطق',pdfUrl:'https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf',pdfLabel:'فتح كتاب الوزارة PDF',visible:true,units:[{title:'الوحدة الأولى: الفلسفة',topics:'التفكير الإنساني؛ الفلسفة وطبيعة الموقف الفلسفي'},{title:'الوحدة الثانية: المنطق',topics:'مبادئ المنطق (الحدود والقضايا)؛ الاستدلال (تعريفه وأنواعه)'}]},
+{id:'psychology-2sec',tag:'ضمن المرجع الرسمي • الصف الثاني الثانوي • الفصل الدراسي الأول',grade:'الصف الثاني الثانوي',term:'الفصل الدراسي الأول',title:'موضوعات علم النفس',pdfUrl:'',pdfLabel:'فتح كتاب الوزارة PDF',visible:true,units:[{title:'الوحدة الأولى: أساسيات فهم علم النفس',topics:'النشأة والتطور، التعريف والأهداف، المجالات والفروع، مناهج البحث.'},{title:'الوحدة الثانية: الدوافع والانفعالات',topics:'دوافع السلوك، الانفعالات، أساليب التوافق، حل الصراعات ومواجهة الإحباطات.'},{title:'الوحدة الثالثة: العمليات المعرفية',topics:'الإحساس، الانتباه، الإدراك، الذاكرة، التفكير.'},{title:'الوحدة الرابعة: نظريات التعلم',topics:'النظريات وتطبيقاتها، مبادئ التعلم الجيد والاستذكار الفعال.'}]},
+{id:'psychology-sociology-2sec',tag:'مرجع رسمي من وزارة التربية والتعليم • الصف الثاني الثانوي • الفصل الدراسي الأول',grade:'الصف الثاني الثانوي',term:'الفصل الدراسي الأول',title:'كتاب علم النفس والاجتماع',pdfUrl:'https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry2/Term1/StudentBook/Psychologyand_sociology_Sec2_Tr1.pdf',pdfLabel:'فتح كتاب الوزارة PDF',visible:true,units:[{title:'الوحدة الأولى',topics:'تعريف علم الاجتماع ورواده ومنهجية دراسته وفروعه.'},{title:'الوحدة الثانية',topics:'البناء الاجتماعي، الجماعات والنظم، التغير، التنشئة والضبط الاجتماعي.'},{title:'الوحدة الثالثة',topics:'الثقافة، ثقافة العمل التطوعي، وثقافة العمل الحر.'},{title:'الوحدة الرابعة',topics:'العولمة والمشكلات الاجتماعية.'}]}
+];}
+function renderOfficialReferencesEditor(){
+const root=$('#officialReferencesEditor');if(!root)return;
+root.innerHTML=officialReferencesDraft.map(function(r,i){const unitText=(r.units||[]).map(function(u){return (u.title||'')+' | '+(u.topics||'');}).join('\n');return '<article class="item" data-ref-card="'+i+'" style="display:block;padding:14px;margin:12px 0"><div class="row"><label>اسم المرجع<input data-field="title" value="'+esc(r.title||'')+'"></label><label>الصف الدراسي<input data-field="grade" value="'+esc(r.grade||'')+'"></label><label>الفصل الدراسي<input data-field="term" value="'+esc(r.term||'')+'"></label></div><label>الوصف التعريفي<input data-field="tag" value="'+esc(r.tag||'')+'"></label><label>رابط PDF الحالي<input data-field="pdfUrl" type="url" value="'+esc(r.pdfUrl||'')+'" placeholder="https://..."></label><label>رفع PDF من الهاتف أو الكمبيوتر<input data-pdf-file type="file" accept="application/pdf,.pdf"></label><label>نص زر فتح الملف<input data-field="pdfLabel" value="'+esc(r.pdfLabel||'فتح كتاب الوزارة PDF')+'"></label><div class="small muted" data-upload-status>ارفع ملفًا جديدًا لاستبدال الرابط أو اترك الرابط الحالي.</div><label><input data-field="visible" type="checkbox" '+(r.visible!==false?'checked':'')+'> إظهار المرجع للزوار</label><label>الوحدات والموضوعات — كل وحدة في سطر بالصيغة: اسم الوحدة | موضوعاتها<textarea data-units rows="6">'+esc(unitText)+'</textarea></label><button type="button" class="danger" data-ref-remove>حذف المرجع</button></article>';}).join('')||'<div class="muted">لا توجد مراجع.</div>';
+root.querySelectorAll('[data-ref-card]').forEach(function(card){const i=Number(card.dataset.refCard);card.querySelectorAll('[data-field]').forEach(function(el){const update=function(){officialReferencesDraft[i][el.dataset.field]=el.type==='checkbox'?el.checked:el.value;};el.addEventListener('input',update);el.addEventListener('change',update);});card.querySelector('[data-units]').addEventListener('input',function(){officialReferencesDraft[i].units=this.value.split('\n').map(function(line){const p=line.split('|');return {title:(p.shift()||'').trim(),topics:p.join('|').trim()};}).filter(function(u){return u.title||u.topics;});});card.querySelector('[data-ref-remove]').onclick=function(){officialReferencesDraft.splice(i,1);renderOfficialReferencesEditor();};card.querySelector('[data-pdf-file]').onchange=async function(){const file=this.files&&this.files[0];if(!file)return;const status=card.querySelector('[data-upload-status]');if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showMsg('اختر ملف PDF فقط.');this.value='';return;}if(file.size<1||file.size>50*1024*1024){showMsg('حجم PDF يجب ألا يتجاوز 50 ميجابايت.');this.value='';return;}status.textContent='جارٍ رفع ملف PDF...';try{const fd=new FormData();fd.append('file',file);const response=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const data=await response.json().catch(function(){return {};});if(!response.ok||data.success!==true||!data.url)throw new Error(data.error||'فشل رفع الملف');officialReferencesDraft[i].pdfUrl=data.url;card.querySelector('[data-field="pdfUrl"]').value=data.url;status.textContent='تم رفع الملف. احفظ المسودة ثم انشرها.';showMsg('تم رفع ملف PDF بنجاح',true);}catch(error){status.textContent='فشل الرفع: '+error.message;showMsg(error.message);}this.value='';};});
+}
+async function loadOfficialReferences(){try{const d=await api('/api/admin/homepage');const x=d.draft&&Object.keys(d.draft).length?d.draft:(d.published||{});officialReferencesDraft=Array.isArray(x.officialReferences)&&x.officialReferences.length?JSON.parse(JSON.stringify(x.officialReferences)):defaultOfficialReferences();renderOfficialReferencesEditor();$('#officialReferencesStatus').textContent='تم تحميل '+officialReferencesDraft.length+' مراجع. الحالة: '+(d.status||'published');}catch(e){$('#officialReferencesStatus').textContent=e.message;showMsg(e.message);}}
+async function saveOfficialReferences(publish){try{if(officialReferencesDraft.some(function(r){return !String(r.title||'').trim()||!String(r.grade||'').trim()||!String(r.term||'').trim();}))throw new Error('اكتب اسم كل مرجع والصف والفصل الدراسي.');const d=await api('/api/admin/homepage');const settings=d.draft&&Object.keys(d.draft).length?d.draft:(d.published||{});settings.officialReferences=officialReferencesDraft;await api('/api/admin/homepage',{method:'PUT',body:JSON.stringify({settings:settings})});if(publish){await api('/api/admin/homepage/publish',{method:'POST'});$('#officialReferencesStatus').textContent='تم نشر المراجع للزوار.';showMsg('تم نشر المراجع الرسمية',true);}else{$('#officialReferencesStatus').textContent='تم حفظ المسودة فقط. لم تظهر للزوار بعد.';showMsg('تم حفظ مسودة المراجع',true);}}catch(e){$('#officialReferencesStatus').textContent=e.message;showMsg(e.message);}}
+$('#addOfficialReferenceBtn').onclick=function(){officialReferencesDraft.push({id:'reference-'+Date.now(),tag:'مرجع رسمي',grade:'',term:'الفصل الدراسي الأول',title:'مرجع جديد',pdfUrl:'',pdfLabel:'فتح كتاب الوزارة PDF',visible:true,units:[]});renderOfficialReferencesEditor();};
+$('#reloadOfficialReferencesBtn').onclick=function(){if(confirm('إعادة تحميل المراجع وتجاهل التعديلات غير المحفوظة؟'))loadOfficialReferences();};
+$('#saveOfficialReferencesBtn').onclick=function(){saveOfficialReferences(false);};
+$('#publishOfficialReferencesBtn').onclick=function(){if(confirm('نشر المراجع الحالية للزوار؟'))saveOfficialReferences(true);};
+
 $('#sec-homepage').addEventListener('input',()=>{homepageDraftDirty=true;});
 $('#loadHomepageBtn').onclick=()=>{if(confirm('إعادة تحميل الإعدادات من الخادم؟ سيتم تجاهل التعديلات غير المحفوظة.')){homepageDraftDirty=false;loadHomepage();}};
 async function uploadHomepageImage(file,targetId,previewId,label){
