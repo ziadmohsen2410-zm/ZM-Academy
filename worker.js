@@ -265,7 +265,11 @@ function bearer(request) {
   const value = request.headers.get("Authorization") || "";
   return value.startsWith("Bearer ") ? value.slice(7).trim() : "";
 }
+const accountDeviceSchemaPromises = new WeakMap();
 async function ensureAccountDevices(env) {
+  let ready = accountDeviceSchemaPromises.get(env.DB);
+  if (ready) return ready;
+  ready = (async () => {
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS account_devices (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -294,6 +298,14 @@ async function ensureAccountDevices(env) {
     SELECT 'student', student_id, device_token_hash, device_name, status, COALESCE(created_at, CURRENT_TIMESTAMP), reviewed_at, reviewed_by
     FROM student_devices
   `).run();
+  })();
+  accountDeviceSchemaPromises.set(env.DB, ready);
+  try {
+    await ready;
+  } catch (error) {
+    accountDeviceSchemaPromises.delete(env.DB);
+    throw error;
+  }
 }
 async function requestAccountDevice(env, accountType, accountId, tokenHash, deviceName) {
   await ensureAccountDevices(env);
