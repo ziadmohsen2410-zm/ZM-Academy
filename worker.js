@@ -1585,10 +1585,29 @@ if (method === "POST" && rejectPasswordMatch) {
       });
     }
 
-    // الطلبات
+    // إعدادات وسائل الدفع والطلبات
+    if (method === "GET" && path === "/api/admin/payment-settings") {
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_payment_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const rows = await env.DB.prepare("SELECT setting_key, setting_value FROM academy_payment_settings").all();
+      const settings = Object.fromEntries((rows.results || []).map(x => [x.setting_key, x.setting_value]));
+      return reply(request, env, {success:true, settings});
+    }
+    if (method === "PUT" && path === "/api/admin/payment-settings") {
+      const body = await readBody(request);
+      const fields = {wallet_number:clean(body?.wallet_number,40), bank_transfer_details:clean(body?.bank_transfer_details,120)};
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_payment_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      for (const [key,value] of Object.entries(fields)) {
+        await env.DB.prepare("INSERT INTO academy_payment_settings (setting_key,setting_value,updated_at) VALUES (?,?,datetime('now')) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=datetime('now')").bind(key,value).run();
+      }
+      return reply(request, env, {success:true});
+    }
+
+        // الطلبات
     if (method === "GET" && path === "/api/admin/orders") {
+      await ensureColumn(env, "orders", "payment_method", "TEXT");
+      await ensureColumn(env, "orders", "payment_reference", "TEXT");
       const rows = await env.DB.prepare(`
-        SELECT o.id, o.status, o.created_at,
+        SELECT o.id, o.status, o.created_at, o.payment_method, o.payment_reference,
                s.name AS student_name, s.phone,
                m.title AS material_title, m.price
         FROM orders o
@@ -3778,6 +3797,16 @@ if (method === "POST" && rejectPasswordMatch) {
     );
   }
 
+  // بيانات الدفع للطالب المسجل
+  if (method === "GET" && path === "/api/student/payment-settings") {
+    const session = await studentSession(request, env);
+    if (!session) return reply(request, env, {success:false,error:"يجب تسجيل الدخول."},401);
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_payment_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+    const rows = await env.DB.prepare("SELECT setting_key, setting_value FROM academy_payment_settings").all();
+    const settings = Object.fromEntries((rows.results || []).map(x => [x.setting_key, x.setting_value]));
+    return reply(request, env, {success:true, settings});
+  }
+
   // إنشاء طلب شراء - للطالب المسجل فقط
   if (method === "POST" && path === "/api/orders") {
     const session = await studentSession(request, env);
@@ -3795,6 +3824,14 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     const body = await readBody(request);
+    const paymentMethod = clean(body?.payment_method, 20);
+    const paymentReference = clean(body?.payment_reference, 100);
+    if (!["cash", "wallet", "bank"].includes(paymentMethod)) {
+      return reply(request, env, {success:false,error:"اختر طريقة دفع صحيحة."},400);
+    }
+    if (paymentMethod !== "cash" && !paymentReference) {
+      return reply(request, env, {success:false,error:"أدخل رقم أو مرجع التحويل بعد السداد."},400);
+    }
     const materialId = Number(body?.material_id);
 
     if (!Number.isInteger(materialId) || materialId < 1) {
@@ -3874,9 +3911,11 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
+    await ensureColumn(env, "orders", "payment_method", "TEXT");
+    await ensureColumn(env, "orders", "payment_reference", "TEXT");
     const result = await env.DB.prepare(
-      `INSERT INTO orders (student_id, material_id, status)
-       SELECT ?, ?, 'pending'
+      `INSERT INTO orders (student_id, material_id, status, payment_method, payment_reference)
+       SELECT ?, ?, 'pending', ?, ?
        WHERE NOT EXISTS (
          SELECT 1 FROM orders
          WHERE student_id = ?
@@ -3884,7 +3923,7 @@ if (method === "POST" && rejectPasswordMatch) {
            AND status IN ('pending', 'approved', 'completed')
        )`
     )
-      .bind(session.student_id, materialId, session.student_id, materialId)
+      .bind(session.student_id, materialId, paymentMethod, paymentReference || null, session.student_id, materialId)
       .run();
 
     if (!(result.meta?.changes || 0)) {
