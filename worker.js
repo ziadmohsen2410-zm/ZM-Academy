@@ -367,6 +367,7 @@ async function hasDatabaseColumn(env, table, column) {
 }
 
 async function studentSession(request, env) {
+  await ensureAccountDevices(env);
   const token = bearer(request);
   if (!token) return null;
 
