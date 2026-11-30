@@ -240,7 +240,7 @@ if(refs){
    const title=document.createElement('h3');title.textContent=ref.title||'مرجع دراسي';card.append(title);
    (Array.isArray(ref.units)?ref.units:[]).forEach(unit=>{
     const p=document.createElement('p');const strong=document.createElement('b');strong.textContent=unit.title||'';p.append(strong);
-    if(unit.topics){p.append(document.createElement('br'));String(unit.topics).split(/[؛\\n]+/).map(x=>x.trim()).filter(Boolean).forEach((topic,i)=>{if(i)p.append(document.createElement('br'));p.append(document.createTextNode(topic));});}
+    if(unit.topics){p.append(document.createElement('br'));String(unit.topics).split(/[؛\r\n]+/).map(x=>x.trim()).filter(Boolean).forEach((topic,i)=>{if(i)p.append(document.createElement('br'));p.append(document.createTextNode(topic));});}
     card.append(p);
    });
    const url=safeUrl(ref.pdfUrl);
