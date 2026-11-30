@@ -635,7 +635,7 @@ jobs:
           # Approved purchases must block another purchase request.
           APPROVED_DUPLICATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990001}' -o /tmp/zm-approved-duplicate.json -w '%{http_code}')"
+            --data '{"material_id":990001,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-DUPLICATE"}' -o /tmp/zm-approved-duplicate.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-approved-duplicate.json')); assert sys.argv[1]=='409' and d.get('code')=='ORDER_ALREADY_EXISTS', d" "$APPROVED_DUPLICATE_STATUS"
 
           # Rejected requests remain visible to students, leave the admin pending queue,
