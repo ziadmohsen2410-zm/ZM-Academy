@@ -1631,14 +1631,28 @@ async function loadDashboard(){
 
     const paymentBox=document.createElement("div");
     paymentBox.className="item";
+    paymentBox.hidden=true;
     const paymentLabel=document.createElement("strong");
     paymentLabel.textContent="اختار طريقة الدفع";
     paymentLabel.style.display="block";
     paymentLabel.style.marginBottom="10px";
     const paymentSelect=document.createElement("select");
     paymentSelect.setAttribute("aria-label","طريقة الدفع");
-    paymentSelect.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:6px 0";
-    paymentSelect.innerHTML='<option value="wallet">💳 محفظة إلكترونية</option><option value="cash">💵 كاش في اليد</option>';
+    paymentSelect.style.display="none";
+    paymentSelect.innerHTML='<option value="wallet">محفظة إلكترونية</option><option value="cash">كاش في اليد</option>';
+    const paymentChoices=document.createElement("div");
+    paymentChoices.style.cssText="display:grid;gap:8px;margin:8px 0";
+    const makePaymentChoice=(value,label)=>{
+     const row=document.createElement("label");
+     row.style.cssText="display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface);cursor:pointer;font-weight:800";
+     const radio=document.createElement("input");
+     radio.type="radio";radio.name="payment-method-"+id;radio.value=value;radio.checked=paymentSelect.value===value;
+     radio.style.cssText="width:20px;height:20px;accent-color:var(--blue)";
+     radio.addEventListener("change",()=>{paymentSelect.value=value;updatePaymentChoice();});
+     row.append(radio,document.createTextNode(label));
+     return row;
+    };
+    paymentChoices.append(makePaymentChoice("wallet","💳 محفظة إلكترونية"),makePaymentChoice("cash","💵 كاش في اليد"));
     const walletActions=document.createElement("div");
     walletActions.style.cssText="display:none;margin-top:10px";
     const revealWallet=document.createElement("button");
@@ -1688,12 +1702,19 @@ async function loadDashboard(){
     };
     paymentSelect.addEventListener("change",updatePaymentChoice);
     updatePaymentChoice();
-    paymentBox.append(paymentLabel,paymentSelect,walletActions,cashActions,paymentHint,referenceInput);
+    paymentBox.append(paymentLabel,paymentChoices,paymentSelect,walletActions,cashActions,paymentHint,referenceInput);
     div.appendChild(paymentBox);
 
     const buy=document.createElement("button");
     buy.textContent="إرسال طلب الشراء للمراجعة";
+    buy.textContent="طلب شراء";
     buy.addEventListener("click",async()=>{
+     if(paymentBox.hidden){
+      paymentBox.hidden=false;
+      buy.textContent="تأكيد وإرسال طلب الشراء";
+      paymentBox.scrollIntoView({behavior:"smooth",block:"center"});
+      return;
+     }
      buy.disabled=true;
      buy.textContent="جارٍ إرسال الطلب...";
      try{
