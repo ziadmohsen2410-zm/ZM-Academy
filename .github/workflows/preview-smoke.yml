@@ -107,12 +107,35 @@ jobs:
             -o /tmp/zm-teacher-required.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-required.json')); assert sys.argv[1]=='400' and d.get('success') is False, d" "$TEACHER_MISSING_STATUS"
 
-          SETUP_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
-            -H "Content-Type: application/json" \
-            --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_smoke_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
-            -o /tmp/zm-setup.json -w '%{http_code}')"
-          echo "Preview admin setup HTTP status: $SETUP_STATUS"
-          cat /tmp/zm-setup.json
+          # Cloudflare may briefly serve an older Worker deployment immediately after a secret update.
+          # Retry only transient setup-key propagation errors; never print the secret itself.
+          SETUP_STATUS=""
+          for attempt in 1 2 3 4 5; do
+            SETUP_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
+              -H "Content-Type: application/json" \
+              --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_smoke_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+              -o /tmp/zm-setup.json -w '%{http_code}')"
+            echo "Preview admin setup attempt $attempt HTTP status: $SETUP_STATUS"
+            cat /tmp/zm-setup.json
+            if [ "$SETUP_STATUS" = "201" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); assert d.get('success') is True"; then
+              break
+            fi
+            if [ "$SETUP_STATUS" = "403" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); raise SystemExit(0 if d.get('error') == 'Invalid setup key.' else 1)"; then
+              if [ "$attempt" -lt 5 ]; then
+                echo "Preview setup secret has not propagated yet; waiting before a safe retry."
+                sleep 10
+                continue
+              fi
+            fi
+            if [ "$SETUP_STATUS" = "503" ] && python3 -c "import json; d=json.load(open('/tmp/zm-setup.json')); raise SystemExit(0 if d.get('error') == 'Admin setup is not configured.' else 1)"; then
+              if [ "$attempt" -lt 5 ]; then
+                echo "Preview setup secret is not visible yet; waiting before a safe retry."
+                sleep 10
+                continue
+              fi
+            fi
+            break
+          done
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-setup.json')); assert sys.argv[1] == '201' and d.get('success') is True, d" "$SETUP_STATUS"
 
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" \
