@@ -440,23 +440,37 @@ jobs:
             -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
             -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
             -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
+          echo "Teacher content submission HTTP status: $TEACHER_SUBMISSION_STATUS"
+          echo "Teacher content submission response body:"
+          cat /tmp/zm-teacher-content-submit.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-submit.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$TEACHER_SUBMISSION_STATUS"
-          curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
-            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json
-          python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d"
-          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
-            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json
+          TEACHER_CONTENT_VISIBILITY_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/materials" \
+            -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json -w '%{http_code}')"
+          echo "Student materials before teacher-content approval HTTP status: $TEACHER_CONTENT_VISIBILITY_STATUS"
+          echo "Student materials before teacher-content approval response body:"
+          cat /tmp/zm-teacher-content-before-approval.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert sys.argv[1]=='200' and d.get('success') is True and not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d" "$TEACHER_CONTENT_VISIBILITY_STATUS"
+          ADMIN_TEACHER_CONTENT_STATUS="$(curl -q --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json -w '%{http_code}')"
+          echo "Admin pending teacher-content list HTTP status: $ADMIN_TEACHER_CONTENT_STATUS"
+          echo "Admin pending teacher-content list response body:"
+          cat /tmp/zm-admin-teacher-content-pending.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); assert sys.argv[1]=='200' and d.get('success') is True,d" "$ADMIN_TEACHER_CONTENT_STATUS"
           TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
+          ADMIN_TEACHER_CONTENT_REVIEW_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
             --data '{"decision":"approved","price":25,"is_free":0,"note":"Preview approval"}' \
-            -o /tmp/zm-admin-teacher-content-approved.json
+            -o /tmp/zm-admin-teacher-content-approved.json -w '%{http_code}')"
+          echo "Admin teacher-content review HTTP status: $ADMIN_TEACHER_CONTENT_REVIEW_STATUS"
+          echo "Admin teacher-content review response body:"
+          cat /tmp/zm-admin-teacher-content-approved.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-approved.json')); assert sys.argv[1]=='200' and d.get('success') is True,d" "$ADMIN_TEACHER_CONTENT_REVIEW_STATUS"
           curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-after-approval.json
           TEACHER_MATERIAL_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-teacher-content-after-approval.json')); rows=[x for x in d.get('materials',[]) if x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])")"
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data "{\"material_id\":$TEACHER_MATERIAL_ID}" -o /tmp/zm-teacher-material-order.json
+            --data "{\"material_id\":$TEACHER_MATERIAL_ID,\"payment_method\":\"wallet\",\"payment_reference\":\"PREVIEW-WALLET-001\"}" -o /tmp/zm-teacher-material-order.json
           TEACHER_ORDER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-material-order.json'))['order_id'])")"
           curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$TEACHER_ORDER_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -600,13 +614,16 @@ jobs:
           echo "::add-mask::$STUDENT_TOKEN"
           echo "Student device reject/restore and approve/revoke flows passed."
 
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
+          ORDER_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" \
             -H "Content-Type: application/json" \
-            --data '{"material_id":990001}' -o /tmp/zm-order-create.json
+            --data '{"material_id":990001,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-001"}' \
+            -o /tmp/zm-order-create.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-order-create.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$ORDER_CREATE_STATUS"
           curl --max-time 30 --fail --silent --show-error "$API/api/student/purchases" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-purchases.json
-          ORDER_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-student-purchases.json')); rows=[x for x in d.get('purchases',[]) if int(x.get('material_id',0))==990001]; assert rows, d; print(rows[0]['order_id'])")"
+          ORDER_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-student-purchases.json')); rows=[x for x in d.get('purchases',[]) if int(x.get('material_id',0))==990001]; assert rows and rows[0].get('status')=='pending', d; print(rows[0]['order_id'])")"
+          echo "Wallet purchase remains pending and unavailable until administrator approval."
           curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$ORDER_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
@@ -618,14 +635,14 @@ jobs:
           # Approved purchases must block another purchase request.
           APPROVED_DUPLICATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990001}' -o /tmp/zm-approved-duplicate.json -w '%{http_code}')"
+            --data '{"material_id":990001,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-DUPLICATE"}' -o /tmp/zm-approved-duplicate.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-approved-duplicate.json')); assert sys.argv[1]=='409' and d.get('code')=='ORDER_ALREADY_EXISTS', d" "$APPROVED_DUPLICATE_STATUS"
 
           # Rejected requests remain visible to students, leave the admin pending queue,
           # and allow the student to submit a fresh request for the same material.
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990002}' -o /tmp/zm-rejected-order-create.json
+            --data '{"material_id":990002,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-REJECT"}' -o /tmp/zm-rejected-order-create.json
           REJECTED_ORDER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-rejected-order-create.json'))['order_id'])")"
           curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$REJECTED_ORDER_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -638,7 +655,7 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/zm-admin-pending-orders.json')); assert all(int(x.get('id',0))!=int('$REJECTED_ORDER_ID') for x in d.get('orders',[])), d"
           RETRY_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990002}' -o /tmp/zm-retry-order.json -w '%{http_code}')"
+            --data '{"material_id":990002,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-RETRY"}' -o /tmp/zm-retry-order.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-retry-order.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending', d" "$RETRY_STATUS"
           echo "Approved duplicate prevention and rejected-order retry rules passed."
 
@@ -744,15 +761,21 @@ jobs:
           echo "Parent rejection and re-approval cannot revive an old session."
 
           # Deactivating a student must revoke sessions; reactivation must not revive the old token.
-          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+          STUDENT_DEACTIVATE_STATUS="$(curl --max-time 30 --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-            --data '{"is_active":false}' -o /tmp/zm-student-disabled.json
+            --data '{"is_active":false}' -o /tmp/zm-student-disabled.json -w '%{http_code}')"
+          echo "Student deactivate HTTP status: $STUDENT_DEACTIVATE_STATUS"
+          cat /tmp/zm-student-disabled.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-disabled.json')); assert sys.argv[1]=='200' and d.get('success') is True,d" "$STUDENT_DEACTIVATE_STATUS"
           STUDENT_DISABLED_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-disabled.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-disabled.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_DISABLED_STATUS"
-          curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
+          STUDENT_REACTIVATE_STATUS="$(curl --max-time 30 --silent --show-error -X PATCH "$API/api/admin/students/$STUDENT_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-            --data '{"is_active":true}' -o /tmp/zm-student-enabled.json
+            --data '{"is_active":true}' -o /tmp/zm-student-enabled.json -w '%{http_code}')"
+          echo "Student reactivate HTTP status: $STUDENT_REACTIVATE_STATUS"
+          cat /tmp/zm-student-enabled.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-enabled.json')); assert sys.argv[1]=='200' and d.get('success') is True,d" "$STUDENT_REACTIVATE_STATUS"
           STUDENT_REENABLED_OLD_TOKEN_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/student/me" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-old-token-after-reactivation.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-student-old-token-after-reactivation.json')); assert sys.argv[1]=='401' and d.get('success') is False, d" "$STUDENT_REENABLED_OLD_TOKEN_STATUS"
@@ -767,7 +790,7 @@ jobs:
 
           # Both sessions were intentionally revoked above; do not call logout with invalidated tokens.
 
-          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials" \
+          if DELETE_STATUS="$(curl -q --max-time 30 --silent --show-error -X DELETE "$API/api/admin/materials?id=990001" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
             --data '{"id":990001}' \

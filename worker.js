@@ -1587,8 +1587,10 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // الطلبات
     if (method === "GET" && path === "/api/admin/orders") {
+      await ensureColumn(env, "orders", "payment_method", "TEXT NOT NULL DEFAULT 'cash'");
+      await ensureColumn(env, "orders", "payment_reference", "TEXT");
       const rows = await env.DB.prepare(`
-        SELECT o.id, o.status, o.created_at,
+        SELECT o.id, o.status, o.created_at, o.payment_method, o.payment_reference,
                s.name AS student_name, s.phone,
                m.title AS material_title, m.price
         FROM orders o
@@ -1970,7 +1972,10 @@ if (method === "POST" && rejectPasswordMatch) {
     // حذف مادة دراسية دون حذف سجلات الطلاب أو المحتوى المرتبط بها
     if (method === "DELETE" && path === "/api/subjects") {
       const body = await readBody(request);
-      const id = Number(body?.id);
+      // Accept the ID from the JSON body (normal admin UI) and as a query
+      // fallback for clients/proxies that strip DELETE request bodies.
+      const url = new URL(request.url);
+      const id = Number(body?.id ?? url.searchParams.get("id"));
 
       if (!Number.isInteger(id) || id < 1) {
         return reply(
@@ -3796,6 +3801,13 @@ if (method === "POST" && rejectPasswordMatch) {
 
     const body = await readBody(request);
     const materialId = Number(body?.material_id);
+    const paymentMethod = clean(body?.payment_method, 30);
+    const paymentReference = clean(body?.payment_reference, 100);
+    if (!["cash", "wallet"].includes(paymentMethod)) {
+      return reply(request, env, { success: false, error: "طريقة الدفع غير صالحة." }, 400);
+    }
+    await ensureColumn(env, "orders", "payment_method", "TEXT NOT NULL DEFAULT 'cash'");
+    await ensureColumn(env, "orders", "payment_reference", "TEXT");
 
     if (!Number.isInteger(materialId) || materialId < 1) {
       return reply(
@@ -3875,8 +3887,8 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     const result = await env.DB.prepare(
-      `INSERT INTO orders (student_id, material_id, status)
-       SELECT ?, ?, 'pending'
+      `INSERT INTO orders (student_id, material_id, status, payment_method, payment_reference)
+       SELECT ?, ?, 'pending', ?, ?
        WHERE NOT EXISTS (
          SELECT 1 FROM orders
          WHERE student_id = ?
@@ -3884,7 +3896,7 @@ if (method === "POST" && rejectPasswordMatch) {
            AND status IN ('pending', 'approved', 'completed')
        )`
     )
-      .bind(session.student_id, materialId, session.student_id, materialId)
+      .bind(session.student_id, materialId, paymentMethod, paymentReference || null, session.student_id, materialId)
       .run();
 
     if (!(result.meta?.changes || 0)) {

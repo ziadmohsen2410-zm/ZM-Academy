@@ -240,7 +240,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
     <section id="sec-orders" class="section">
       <div class="card"><h3>الطلبات والمشتريات</h3>
         <div class="toolbar"><span class="muted small">تظهر هنا الطلبات المعلقة فقط. بعد الموافقة أو الرفض تختفي من القائمة.</span><button class="ghost" id="reloadOrders">تحميل</button></div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>الطالب</th><th>المحتوى</th><th>الحالة</th><th>التاريخ</th><th>إجراءات</th></tr></thead><tbody id="ordersTbody"></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>الطالب</th><th>المحتوى</th><th>طريقة الدفع</th><th>رقم العملية</th><th>الحالة</th><th>التاريخ</th><th>إجراءات</th></tr></thead><tbody id="ordersTbody"></tbody></table></div>
       </div>
     </section>
 
@@ -901,10 +901,11 @@ window.__deleteMaterial=async(id,title)=>{
   }
 };
 async function loadOrders(){
-  const tb=$('#ordersTbody'); tb.innerHTML='<tr><td colspan="6" class="muted">...</td></tr>';
+  const tb=$('#ordersTbody'); tb.innerHTML='<tr><td colspan="8" class="muted">...</td></tr>';
   try{ const d=await api('/api/admin/orders'); const rows=d.orders||d.data||[];
-    tb.innerHTML=rows.map(o=>`<tr><td>${esc(o.id)}</td><td>${esc(o.student_name||o.student_id||'-')}</td><td>${esc(o.material_title||o.material_id||'-')}</td><td><span class="badge warn">${esc(o.status||'pending')}</span></td><td>${esc(fmtDate(o.created_at))}</td><td class="small"><button class="ghost" onclick="window.__setOrder(${o.id},'approved')">قبول</button> <button class="ghost" onclick="window.__setOrder(${o.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات معلقة</td></tr>'; }
-  catch(e){ tb.innerHTML=`<tr><td colspan="6">خطأ: ${esc(e.message)}</td></tr>`; }
+    const methods={cash:'كاش في اليد',wallet:'محفظة إلكترونية'};
+    tb.innerHTML=rows.map(o=>`<tr><td>${esc(o.id)}</td><td>${esc(o.student_name||o.student_id||'-')}</td><td>${esc(o.material_title||o.material_id||'-')}</td><td>${esc(methods[o.payment_method]||'—')}</td><td>${esc(o.payment_reference||'—')}</td><td><span class="badge warn">${esc(o.status||'pending')}</span></td><td>${esc(fmtDate(o.created_at))}</td><td class="small"><button class="ghost" onclick="window.__setOrder(${o.id},'approved')">تأكيد الاستلام والموافقة</button> <button class="ghost" onclick="window.__setOrder(${o.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا توجد طلبات معلقة</td></tr>'; }
+  catch(e){ tb.innerHTML=`<tr><td colspan="8">خطأ: ${esc(e.message)}</td></tr>`; }
 }
 window.__setOrder = async (id,status)=>{ try{ await api('/api/admin/orders/'+id,{method:'PATCH',body:JSON.stringify({status})}); showMsg(status==='approved'?'تمت الموافقة واختفى الطلب من المعلّق':'تم رفض الطلب وحذفه',true); loadOrders(); }catch(e){ showMsg(e.message); } };
 async function loadDevices(){
