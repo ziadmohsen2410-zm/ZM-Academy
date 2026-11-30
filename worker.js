@@ -630,6 +630,17 @@ function sanitizeHomepageSettings(value) {
   out.announcement={...announcement,enabled:!!announcement.enabled,text:text(announcement.text,300),buttonText:text(announcement.buttonText,80),url:safeLink(announcement.url)};
   const sections=source.sections&&typeof source.sections==='object'?source.sections:{};
   out.sections={...sections,subjects:sections.subjects!==false,curriculum:sections.curriculum!==false,library:sections.library!==false,about:sections.about!==false,join:sections.join!==false};
+  const defaultCurriculum=[{"id":"ref-phil-1","title":"كتاب الفلسفة والمنطق","grade":"الصف الأول الثانوي","term":"الفصل الدراسي الأول","tag":"مرجع رسمي من وزارة التربية والتعليم","description":"","buttonText":"فتح كتاب الوزارة PDF","fileKey":"","fileUrl":"https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf","visible":true,"units":[{"title":"الوحدة الأولى: الفلسفة","topics":["التفكير الإنساني","الفلسفة وطبيعة الموقف الفلسفي"]},{"title":"الوحدة الثانية: المنطق","topics":["مبادئ المنطق (الحدود والقضايا)","الاستدلال (تعريفه وأنواعه)"]}]},{"id":"ref-psych-2","title":"موضوعات علم النفس","grade":"الصف الثاني الثانوي","term":"الفصل الدراسي الأول","tag":"ضمن المرجع الرسمي","description":"","buttonText":"","fileKey":"","fileUrl":"","visible":true,"units":[{"title":"الوحدة الأولى: أساسيات فهم علم النفس","topics":["النشأة والتطور، التعريف والأهداف، المجالات والفروع، مناهج البحث."]},{"title":"الوحدة الثانية: الدوافع والانفعالات","topics":["دوافع السلوك، الانفعالات، أساليب التوافق، حل الصراعات ومواجهة الإحباطات."]},{"title":"الوحدة الثالثة: العمليات المعرفية","topics":["الإحساس، الانتباه، الإدراك، الذاكرة، التفكير."]},{"title":"الوحدة الرابعة: نظريات التعلم","topics":["النظريات وتطبيقاتها، مبادئ التعلم الجيد والاستذكار الفعال."]}]},{"id":"ref-soc-2","title":"كتاب علم النفس والاجتماع","grade":"الصف الثاني الثانوي","term":"الفصل الدراسي الأول","tag":"مرجع رسمي من وزارة التربية والتعليم","description":"","buttonText":"فتح كتاب الوزارة PDF","fileKey":"","fileUrl":"https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry2/Term1/StudentBook/Psychologyand_sociology_Sec2_Tr1.pdf","visible":true,"units":[{"title":"الوحدة الأولى","topics":["تعريف علم الاجتماع ورواده ومنهجية دراسته وفروعه."]},{"title":"الوحدة الثانية","topics":["البناء الاجتماعي، الجماعات والنظم، التغير، التنشئة والضبط الاجتماعي."]},{"title":"الوحدة الثالثة","topics":["الثقافة، ثقافة العمل التطوعي، وثقافة العمل الحر."]},{"title":"الوحدة الرابعة","topics":["العولمة والمشكلات الاجتماعية."]}]}];
+  const curriculum=Array.isArray(source.curriculum)?source.curriculum:defaultCurriculum;
+  out.curriculum=curriculum.slice(0,60).map((item,index)=>{
+    const ref=item&&typeof item==='object'?item:{};
+    const units=Array.isArray(ref.units)?ref.units.slice(0,40).map(unit=>({
+      title:text(unit?.title,180),
+      topics:(Array.isArray(unit?.topics)?unit.topics:[]).slice(0,80).map(topic=>text(topic,300)).filter(Boolean)
+    })).filter(unit=>unit.title||unit.topics.length):[];
+    const fileKey=text(ref.fileKey,500);
+    return {id:text(ref.id,80)||('reference-'+index),title:text(ref.title,180),grade:text(ref.grade,100),term:text(ref.term,100),tag:text(ref.tag,180),description:text(ref.description,1000),buttonText:text(ref.buttonText,80),fileKey:/^materials\/[a-zA-Z0-9._/-]+\.pdf$/i.test(fileKey)&&!fileKey.includes('..')?fileKey:'',fileUrl:safeLink(ref.fileUrl),visible:ref.visible!==false,units};
+  }).filter(ref=>ref.title);
   return out;
 }
 
@@ -874,6 +885,18 @@ async function route(request, env) {
       (display_name,username,password_hash,email,phone,assignments_json,photo_url,status)
       VALUES(?,?,?,?,?,?,?,'pending')`).bind(displayName, username, hash, email || null, phone || null, JSON.stringify(assignments), photoUrl || null).run();
     return reply(request, env, { success:true, id:saved.meta?.last_row_id, status:'pending', message:'تم استلام طلبك. سيتم تفعيل الحساب بعد مراجعة الإدارة.' }, 201);
+  }
+
+  // Public PDF delivery for references explicitly published on the academy homepage.
+  if (method === "GET" && path.startsWith("/api/reference-files/")) {
+    try {
+      const fileKey = decodeURIComponent(path.slice("/api/reference-files/".length));
+      if (!/^materials\/[a-zA-Z0-9._/-]+\.pdf$/i.test(fileKey) || fileKey.includes("..") || fileKey.includes("\\\\")) return reply(request, env, {success:false,error:"Invalid reference file path."},400);
+      if (!env.GITHUB_STORAGE_TOKEN) return reply(request, env, {success:false,error:"Storage is not configured."},503);
+      const stored=await fetch(githubContentsUrl(fileKey),{headers:githubHeaders(env,"application/vnd.github.raw")});
+      if(!stored.ok)return reply(request,env,{success:false,error:"Reference file not found."},404);
+      return new Response(stored.body,{status:200,headers:{...corsHeaders(request,env),"Content-Type":"application/pdf","Content-Disposition":"inline; filename=reference.pdf","Cache-Control":"public, max-age=86400, stale-while-revalidate=604800","X-Content-Type-Options":"nosniff"}});
+    } catch(error) { console.error("REFERENCE_FILE_DELIVERY_ERROR:",error?.message||error); return reply(request,env,{success:false,error:"Unable to load reference file."},500); }
   }
 
   // Public image delivery for academy media stored in the private GitHub storage repo.
