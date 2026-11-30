@@ -336,6 +336,8 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-curriculum" class="section"><div class="card"><h3>إدارة المناهج والمراجع الرسمية</h3><p class="muted">عدّل بيانات كل مرجع ووحداته، وارفع PDF من جهازك أو استبدله برابط خارجي. التعديلات لا تظهر للزوار إلا بعد النشر.</p><div class="row" style="margin:12px 0"><button id="addOfficialReferenceBtn" type="button">+ إضافة مرجع</button><button class="ghost" id="reloadOfficialReferencesBtn" type="button">إعادة تحميل</button></div><div id="officialReferencesEditor" class="list">جارٍ تحميل المراجع...</div><div class="row" style="margin-top:16px"><button class="ghost" id="saveOfficialReferencesBtn" type="button">حفظ المسودة</button><button class="ok" id="publishOfficialReferencesBtn" type="button">نشر المراجع للزوار</button></div><div id="officialReferencesStatus" class="item small muted" aria-live="polite">لم يتم تحميل المراجع بعد.</div></div></section>
+
     <section id="sec-homepage" class="section">
       <div class="card homepage-editor-card"><div class="homepage-intro"><h3>محرر الصفحة الرئيسية للموقع</h3><p class="muted small">عدّل محتوى الصفحة الرئيسية وشعار الأكاديمية والألوان والروابط والأقسام، ثم احفظ كمسودة وراجعها قبل النشر.</p></div>
         <div class="row"><div><label>اسم الأكاديمية</label><input id="homeBrandName"></div><div><label>الشعار النصي</label><input id="homeTagline"></div></div>
@@ -542,7 +544,7 @@ const sectionGroups=[
   {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
   {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
+  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
   {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
 ];
 const sections=sectionGroups.flatMap(g=>g.items);
@@ -558,7 +560,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={dashboard:'dashboard',homepage:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -1087,6 +1089,7 @@ async function loadSection(key){
   if(key==='ads') return loadAds();
   if(key==='notifications') return loadNotifications();
   if(key==='homepage') return loadHomepage();
+  if(key==='curriculum') return loadOfficialReferences();
   if(key==='pages') return loadPage();
   if(key==='theme'||key==='settings') return loadSettings();
   if(key==='media') return loadMedia();
