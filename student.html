@@ -1629,33 +1629,54 @@ async function loadDashboard(){
      return;
     }
 
-    const buy=document.createElement("button");
-    buy.textContent="طلب شراء المذكرة";
+    const paymentBox=document.createElement("div");
+    paymentBox.className="item";
+    const paymentLabel=document.createElement("label");
+    paymentLabel.textContent="طريقة الدفع";
+    paymentLabel.style.display="block";
+    paymentLabel.style.fontWeight="800";
+    const paymentSelect=document.createElement("select");
+    paymentSelect.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:6px 0";
+    paymentSelect.innerHTML='<option value="cash">دفع نقدي عند مقابلة المدرس</option><option value="wallet">تحويل على محفظة اتصالات كاش</option><option value="bank_card">تحويل على بطاقة بنكية</option>';
+    const referenceInput=document.createElement("input");
+    referenceInput.type="text";
+    referenceInput.maxLength=100;
+    referenceInput.placeholder="رقم العملية (اختياري للتحويل الإلكتروني)";
+    referenceInput.autocomplete="off";
+    referenceInput.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:6px 0";
+    const paymentHint=document.createElement("div");
+    paymentHint.className="muted";
+    const updatePaymentHint=()=>{
+     paymentHint.textContent=paymentSelect.value==="cash"
+      ?"سيتم تسجيل طلبك للدفع النقدي، ولن تُفتح المذكرة إلا بعد مراجعة الإدارة."
+      :paymentSelect.value==="wallet"
+       ?"حوّل إلى محفظة الأكاديمية، ثم اكتب رقم العملية إن توفر. رفع البيانات لا يعني تأكيد الدفع."
+       :"استخدم بيانات التحويل البنكي التي توفرها لك الأكاديمية، ثم اكتب رقم العملية إن توفر. لن يتم تأكيد الدفع تلقائيًا.";
+    };
+    paymentSelect.addEventListener("change",updatePaymentHint);
+    updatePaymentHint();
+    paymentBox.append(paymentLabel,paymentSelect,referenceInput,paymentHint);
+    div.appendChild(paymentBox);
 
+    const buy=document.createElement("button");
+    buy.textContent="إرسال طلب الشراء للمراجعة";
     buy.addEventListener("click",async()=>{
      buy.disabled=true;
      buy.textContent="جارٍ إرسال الطلب...";
-
      try{
       await api("/api/orders",{
        method:"POST",
-       body:JSON.stringify({material_id:id})
+       body:JSON.stringify({material_id:id,payment_method:paymentSelect.value,payment_reference:referenceInput.value.trim()})
       });
-
-      message.textContent="تم إرسال طلب الشراء بنجاح.";
+      message.textContent="تم إرسال طلب الشراء. انتظر مراجعة الإدارة وتأكيد استلام المبلغ.";
       await loadDashboard();
      }catch(e){
       message.textContent=e.message;
       buy.disabled=false;
-
-      buy.textContent=e.status===409
-       ?"لديك طلب شراء بالفعل"
-       :"طلب شراء المذكرة";
-
+      buy.textContent=e.status===409?"لديك طلب شراء بالفعل":"إرسال طلب الشراء للمراجعة";
       if(e.status===409)buy.disabled=true;
      }
     });
-
     div.appendChild(buy);
    }
 
