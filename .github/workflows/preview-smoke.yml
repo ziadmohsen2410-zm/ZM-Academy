@@ -16,8 +16,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: zm-academy-preview-d1-smoke
-  cancel-in-progress: true
+  group: zm-academy-preview-d1-shared
+  cancel-in-progress: false
 
 jobs:
   preview-smoke:
