@@ -103,6 +103,13 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 }
 @media(min-width:601px) and (max-width:900px){#sec-homepage .row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+/* Homepage media pickers */
+#sec-homepage .home-image-field{min-width:0;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--bg2)}
+#sec-homepage .home-image-field input[type=file]{display:block;width:100%;max-width:100%;min-height:44px;padding:8px;border:1px dashed var(--line);border-radius:10px;background:var(--surface);color:var(--text);margin-top:9px}
+#sec-homepage .home-image-field small{display:block;line-height:1.7;margin-top:7px}
+#sec-homepage .home-upload-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:4px}
+
 </style>
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=6">
 </head>
@@ -340,10 +347,10 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <h4>قسم الواجهة الرئيسية</h4>
         <div class="row"><div><label>عنوان صغير</label><input id="homeEyebrow"></div><div><label>العنوان</label><input id="homeHeroTitle"></div><div><label>الكلمة المميزة</label><input id="homeHighlight"></div></div>
         <label>وصف الواجهة</label><textarea id="homeHeroDescription"></textarea>
-        <div class="row"><div><label>نص الزر الأساسي</label><input id="homePrimaryText"></div><div><label>رابط الزر الأساسي</label><input id="homePrimaryUrl"></div><div><label>نص الزر الثاني</label><input id="homeSecondaryText"></div><div><label>رابط الزر الثاني</label><input id="homeSecondaryUrl"></div></div>
+        <div class="row"><div><label>نص الزر الأساسي</label><input id="homePrimaryText"></div><div><label>رابط الوجهة للزر الأساسي</label><input id="homePrimaryUrl" type="url" placeholder="https://example.com أو صفحة داخل الأكاديمية"></div><div><label>نص الزر الثاني</label><input id="homeSecondaryText"></div><div><label>رابط الوجهة للزر الثاني</label><input id="homeSecondaryUrl" type="url" placeholder="https://example.com أو صفحة داخل الأكاديمية"></div></div>
         <h4>نبذة الأكاديمية</h4><div class="row"><div><label>عنوان النبذة</label><input id="homeAboutTitle"></div><div><label>الوصف</label><textarea id="homeAboutDescription"></textarea></div></div>
-        <h4>الشعار وصور الواجهة والروابط</h4><div class="row"><div><label>رابط صورة الشعار</label><input id="homeLogoUrl"></div><div><label>صورة خلفية الواجهة</label><input id="homeHeroImageUrl"></div><div><label>تغيير الصورة الشخصية في الواجهة الرئيسية</label><input id="homePortraitFile" type="file" accept="image/jpeg,image/png,image/webp"><input id="homePortraitUrl" type="hidden"><small class="muted">ارفع صورة JPG أو PNG أو WEBP، ثم احفظ المسودة وانشر الصفحة.</small><img id="homePortraitPreview" alt="معاينة صورة الواجهة" hidden style="display:block;max-width:150px;max-height:180px;object-fit:cover;border-radius:14px;margin-top:10px;border:1px solid var(--line)"></div><div><label>واتساب (رقم)</label><input id="homeWhatsapp"></div><div><label>فيسبوك</label><input id="homeFacebook"></div><div><label>يوتيوب</label><input id="homeYoutube"></div><div><label>تيليجرام</label><input id="homeTelegram"></div></div>
-        <h4>الإعلان العلوي</h4><label><input type="checkbox" id="homeAnnouncementEnabled"> تفعيل الإعلان</label><div class="row"><div><label>نص الإعلان</label><input id="homeAnnouncementText"></div><div><label>نص الزر</label><input id="homeAnnouncementButton"></div><div><label>رابط الزر</label><input id="homeAnnouncementUrl"></div></div>
+        <h4>الشعار وصور الواجهة والروابط</h4><div class="row"><div class="home-image-field"><label>شعار الأكاديمية</label><input id="homeLogoUrl" placeholder="رابط اختياري للصورة"><input id="homeLogoFile" type="file" accept="image/jpeg,image/png,image/webp"><small class="muted">أو اختر الشعار من جهازك مباشرة.</small><img id="homeLogoPreview" class="home-upload-preview" alt="معاينة شعار الأكاديمية" hidden></div><div class="home-image-field"><label>صورة خلفية الواجهة</label><input id="homeHeroImageUrl" placeholder="رابط اختياري للصورة"><input id="homeHeroImageFile" type="file" accept="image/jpeg,image/png,image/webp"><small class="muted">اختر صورة الخلفية من الهاتف أو الكمبيوتر.</small><img id="homeHeroImagePreview" class="home-upload-preview" alt="معاينة خلفية الواجهة" hidden></div><div class="home-image-field"><label>الصورة الشخصية في الواجهة الرئيسية</label><input id="homePortraitFile" type="file" accept="image/jpeg,image/png,image/webp"><input id="homePortraitUrl" type="hidden"><small class="muted">اختر صورة JPG أو PNG أو WEBP من جهازك.</small><img id="homePortraitPreview" class="home-upload-preview" alt="معاينة الصورة الشخصية" hidden></div><div><label>واتساب (رقم)</label><input id="homeWhatsapp"></div><div><label>فيسبوك</label><input id="homeFacebook"></div><div><label>يوتيوب</label><input id="homeYoutube"></div><div><label>تيليجرام</label><input id="homeTelegram"></div></div>
+        <h4>الإعلان العلوي</h4><label><input type="checkbox" id="homeAnnouncementEnabled"> تفعيل الإعلان</label><div class="row"><div><label>نص الإعلان</label><input id="homeAnnouncementText"></div><div><label>نص الزر</label><input id="homeAnnouncementButton"></div><div><label>رابط الوجهة لزر الإعلان</label><input id="homeAnnouncementUrl" type="url" placeholder="الرابط الذي يفتحه الزر عند الضغط"></div></div>
         <h4>الأقسام الظاهرة</h4><div class="row"><label><input type="checkbox" id="homeShowSubjects"> المواد</label><label><input type="checkbox" id="homeShowCurriculum"> المنهج</label><label><input type="checkbox" id="homeShowLibrary"> المكتبة</label><label><input type="checkbox" id="homeShowAbout"> من نحن</label><label><input type="checkbox" id="homeShowJoin"> الانضمام</label></div>
         <div class="row homepage-actions"><button class="ghost" id="loadHomepageBtn">إعادة تحميل</button><button id="saveHomepageBtn">حفظ المسودة</button><button class="ok" id="publishHomepageBtn">نشر للزوار</button></div>
         <div id="homepageStatus" class="item small muted">لم يتم تحميل الإعدادات بعد.</div>
@@ -951,7 +958,7 @@ async function loadHomepage(){
     setHomeValue('homeEyebrow',h.eyebrow||'');setHomeValue('homeHeroTitle',h.title||'');setHomeValue('homeHighlight',h.highlight||'');setHomeValue('homeHeroDescription',h.description||'');
     setHomeValue('homePrimaryText',h.primaryText||'');setHomeValue('homePrimaryUrl',h.primaryUrl||'');setHomeValue('homeSecondaryText',h.secondaryText||'');setHomeValue('homeSecondaryUrl',h.secondaryUrl||'');
     setHomeValue('homeAboutTitle',a.title||'');setHomeValue('homeAboutDescription',a.description||'');
-    setHomeValue('homeLogoUrl',b.logoUrl||'');setHomeValue('homeHeroImageUrl',b.heroImageUrl||'');setHomeValue('homePortraitUrl',b.portraitUrl||'');const portraitPreview=$('#homePortraitPreview');if(portraitPreview){portraitPreview.hidden=!b.portraitUrl;portraitPreview.src=b.portraitUrl||'';}setHomeValue('homeWhatsapp',b.whatsapp||'');setHomeValue('homeFacebook',b.facebook||'');setHomeValue('homeYoutube',b.youtube||'');setHomeValue('homeTelegram',b.telegram||'');
+    setHomeValue('homeLogoUrl',b.logoUrl||'');setHomeValue('homeHeroImageUrl',b.heroImageUrl||'');setHomeValue('homePortraitUrl',b.portraitUrl||'');[['homeLogoPreview',b.logoUrl],['homeHeroImagePreview',b.heroImageUrl],['homePortraitPreview',b.portraitUrl]].forEach(([id,url])=>{const preview=$('#'+id);if(preview){preview.hidden=!url;preview.src=url||'';}});setHomeValue('homeWhatsapp',b.whatsapp||'');setHomeValue('homeFacebook',b.facebook||'');setHomeValue('homeYoutube',b.youtube||'');setHomeValue('homeTelegram',b.telegram||'');
     $('#homeAnnouncementEnabled').checked=!!n.enabled;setHomeValue('homeAnnouncementText',n.text||'');setHomeValue('homeAnnouncementButton',n.buttonText||'');setHomeValue('homeAnnouncementUrl',n.url||'');
     $('#homeShowSubjects').checked=sec.subjects!==false;$('#homeShowCurriculum').checked=sec.curriculum!==false;$('#homeShowLibrary').checked=sec.library!==false;$('#homeShowAbout').checked=sec.about!==false;$('#homeShowJoin').checked=sec.join!==false;
     homepageDraftDirty=false;$('#homepageStatus').textContent='الحالة: '+(d.status||'published')+' · آخر تحديث: '+(d.updated_at||'غير متاح');
@@ -1142,7 +1149,39 @@ $('#resetAdBtn').onclick=()=>{ ['adId','adTitle','adBody','adAdvertiser','adImag
 $('#sendNotifBtn').onclick=async()=>{ try{ const schedule=$('#notifSchedule').value; const body={title:$('#notifTitle').value.trim(), body:$('#notifBody').value.trim(), type:$('#notifType').value, audience_type:$('#notifAudience').value, audience_value:$('#notifAudienceValue').value.trim(), scheduled_at:schedule?new Date(schedule).toISOString().slice(0,19).replace('T',' '):null, is_important:$('#notifType').value==='important'}; if(!body.title||!body.body) return showMsg('العنوان والنص مطلوبان'); await api('/api/admin/platform/notifications',{method:'POST',body:JSON.stringify(body)}); showMsg('تم الإرسال/الحفظ',true); $('#notifTitle').value=''; $('#notifBody').value=''; $('#notifSchedule').value=''; loadNotifications(); }catch(e){ showMsg(e.message); } };
 $('#sec-homepage').addEventListener('input',()=>{homepageDraftDirty=true;});
 $('#loadHomepageBtn').onclick=()=>{if(confirm('إعادة تحميل الإعدادات من الخادم؟ سيتم تجاهل التعديلات غير المحفوظة.')){homepageDraftDirty=false;loadHomepage();}};
-$('#homePortraitFile').addEventListener('change',async(event)=>{const file=event.target.files?.[0];if(!file)return;if(!['image/jpeg','image/png','image/webp'].includes(file.type)){showMsg('ارفع صورة JPG أو PNG أو WEBP فقط.');event.target.value='';return;}if(file.size>5*1024*1024){showMsg('حجم الصورة يجب ألا يتجاوز 5 ميجابايت.');event.target.value='';return;}const preview=$('#homePortraitPreview');if(preview){preview.src=URL.createObjectURL(file);preview.hidden=false;}const status=$('#homepageStatus');status.textContent='جارٍ رفع الصورة إلى التخزين...';try{const form=new FormData();form.append('file',file);const headers={};if(state.token)headers.Authorization='Bearer '+state.token;const response=await fetch(API+'/api/admin/upload',{method:'POST',headers,body:form});const data=await response.json().catch(()=>({success:false,error:'استجابة غير صالحة من الخادم'}));if(!response.ok||data.success!==true||!data.url)throw new Error(data.error||('HTTP '+response.status));$('#homePortraitUrl').value=data.url;homepageDraftDirty=true;if(preview){preview.src=data.url;preview.hidden=false;}status.textContent='تم رفع الصورة بنجاح. احفظ المسودة ثم انشر الصفحة ليشاهدها الزوار.';showMsg('تم رفع الصورة الشخصية بنجاح',true);}catch(error){if(preview){preview.removeAttribute('src');preview.hidden=true;}status.textContent='فشل رفع الصورة: '+error.message;showMsg(error.message);}finally{event.target.value='';}});
+async function uploadHomepageImage(file,targetId,previewId,label){
+  if(!file)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){showMsg('ارفع صورة JPG أو PNG أو WEBP فقط.');return;}
+  if(file.size>5*1024*1024){showMsg('حجم الصورة يجب ألا يتجاوز 5 ميجابايت.');return;}
+  const preview=$('#'+previewId),status=$('#homepageStatus');
+  if(preview){preview.src=URL.createObjectURL(file);preview.hidden=false;}
+  status.textContent='جارٍ رفع '+label+' إلى التخزين...';
+  try{
+    const form=new FormData();form.append('file',file);
+    const headers={};if(state.token)headers.Authorization='Bearer '+state.token;
+    const response=await fetch(API+'/api/admin/upload',{method:'POST',headers,body:form});
+    const data=await response.json().catch(()=>({success:false,error:'استجابة غير صالحة من الخادم'}));
+    if(!response.ok||data.success!==true||!data.url)throw new Error(data.error||('HTTP '+response.status));
+    $('#'+targetId).value=data.url;
+    if(preview){preview.src=data.url;preview.hidden=false;}
+    homepageDraftDirty=true;
+    status.textContent='تم رفع '+label+' بنجاح. احفظ المسودة ثم انشر الصفحة ليظهر التغيير للزوار.';
+    showMsg('تم رفع '+label+' بنجاح',true);
+  }catch(error){
+    if(preview){preview.removeAttribute('src');preview.hidden=true;}
+    status.textContent='فشل رفع '+label+': '+error.message;showMsg(error.message);
+  }
+}
+[
+  ['homeLogoFile','homeLogoUrl','homeLogoPreview','شعار الأكاديمية'],
+  ['homeHeroImageFile','homeHeroImageUrl','homeHeroImagePreview','صورة الخلفية'],
+  ['homePortraitFile','homePortraitUrl','homePortraitPreview','الصورة الشخصية']
+].forEach(([fileId,targetId,previewId,label])=>{
+  $('#'+fileId).addEventListener('change',async event=>{
+    await uploadHomepageImage(event.target.files?.[0],targetId,previewId,label);
+    event.target.value='';
+  });
+});
 $('#saveHomepageBtn').onclick=saveHomepageDraft;
 $('#publishHomepageBtn').onclick=publishHomepage;
 $('#openPublishedPageBtn').onclick=()=>{const key=$('#pageKey').value.trim()||'home';window.open('./page.html?key='+encodeURIComponent(key),'_blank','noopener,noreferrer');};
