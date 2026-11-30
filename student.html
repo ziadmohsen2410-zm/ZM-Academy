@@ -1634,28 +1634,37 @@ async function loadDashboard(){
 
     buy.addEventListener("click",async()=>{
      buy.disabled=true;
-     buy.textContent="جارٍ إرسال الطلب...";
-
+     buy.textContent="جارٍ تجهيز خيارات السداد...";
      try{
-      await api("/api/orders",{
-       method:"POST",
-       body:JSON.stringify({material_id:id})
-      });
-
-      message.textContent="تم إرسال طلب الشراء بنجاح.";
+      const pd=await api("/api/student/payment-settings");
+      const settings=pd.settings||{};
+      const choice=prompt("اختر طريقة الدفع:\n1- دفع نقدي عند المدرس\n2- تحويل اتصالات كاش\n3- تحويل بنكي");
+      const methods={"1":"cash","2":"wallet","3":"bank"};
+      const method=methods[String(choice||"").trim()];
+      if(!method)throw Error("لم يتم اختيار طريقة دفع صحيحة.");
+      let reference="";
+      if(method==="wallet"){
+       if(!settings.wallet_number)throw Error("رقم المحفظة غير مُضاف حاليًا. تواصل مع الإدارة.");
+       alert("حوّل المبلغ إلى محفظة اتصالات كاش التالية:\n"+settings.wallet_number+"\nبعد التحويل أدخل رقم العملية.");
+       reference=prompt("اكتب رقم عملية التحويل:");
+      }else if(method==="bank"){
+       if(!settings.bank_transfer_details)throw Error("بيانات التحويل البنكي غير مُضافة حاليًا. تواصل مع الإدارة.");
+       alert("بيانات التحويل البنكي:\n"+settings.bank_transfer_details+"\nبعد التحويل أدخل الرقم المرجعي.");
+       reference=prompt("اكتب الرقم المرجعي للتحويل:");
+      }else{
+       alert("اخترت الدفع النقدي. سيظل الطلب قيد المراجعة حتى تستلم الإدارة المبلغ وتوافق عليه.");
+      }
+      if(method!=="cash"&&!String(reference||"").trim())throw Error("رقم العملية مطلوب للتحويل الإلكتروني.");
+      buy.textContent="جارٍ إرسال الطلب...";
+      await api("/api/orders",{method:"POST",body:JSON.stringify({material_id:id,payment_method:method,payment_reference:String(reference||"").trim()})});
+      message.textContent="تم إرسال طلب الشراء. لن تُفتح المذكرة إلا بعد مراجعة الإدارة وموافقتها.";
       await loadDashboard();
      }catch(e){
-      message.textContent=e.message;
+      message.textContent=e.message||"تعذر إرسال الطلب.";
       buy.disabled=false;
-
-      buy.textContent=e.status===409
-       ?"لديك طلب شراء بالفعل"
-       :"طلب شراء المذكرة";
-
-      if(e.status===409)buy.disabled=true;
+      buy.textContent="طلب شراء المذكرة";
      }
     });
-
     div.appendChild(buy);
    }
 
