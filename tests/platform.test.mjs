@@ -715,7 +715,10 @@ test("login and registration pages show WhatsApp first and configured Facebook s
 
 test("homepage places student registration and login after the announcement and retains lower actions", () => {
   const page = read("index.html");
-  assert.match(page, /<main[^>]*>[\\s\\S]*?<div class="home-auth-actions"[^>]*>[\\s\\S]*?<section class="hero"/);
+  const mainStart = page.indexOf("<main");
+  const authActions = page.indexOf('<div class="home-auth-actions"');
+  const heroStart = page.indexOf('<section class="hero"');
+  assert.ok(mainStart >= 0 && authActions > mainStart && heroStart > authActions);
   assert.ok(page.includes('href="./register.html">تسجيل طالب جديد</a>'));
   assert.ok(page.includes('href="./login.html">تسجيل الدخول</a>'));
   const lowerCta = page.slice(page.indexOf('<section class="cta" id="join">'));
