@@ -253,7 +253,8 @@ test("purchase requests record a manually reviewed payment method and reference"
   const worker = read("worker.js");
   const student = read("student.html");
   const admin = read("admin.html");
-  assert.ok(worker.includes('["cash", "wallet", "bank_card"].includes(paymentMethod)'));
+  assert.ok(worker.includes('["cash", "wallet"].includes(paymentMethod)'));
+  assert.ok(!worker.includes('["cash", "wallet", "bank_card"].includes(paymentMethod)'));
   assert.ok(worker.includes("payment_method, payment_reference"));
   assert.ok(worker.includes("o.payment_method, o.payment_reference"));
   assert.ok(student.includes("payment_method:paymentSelect.value"));
