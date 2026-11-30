@@ -250,6 +250,20 @@ jobs:
           cat /tmp/zm-teacher-me.json || true
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-me.json')); assert sys.argv[1]=='200' and d.get('success') is True and len(d.get('assignments',[]))==1 and d['assignments'][0].get('grade')=='Preview', d" "$TEACHER_ME_STATUS"
 
+          # Re-authenticate immediately before the profile/photo test so this check
+          # isolates profile permissions from any session changes in earlier scenarios.
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_teacher\",\"password\":\"$TEACHER_PASSWORD\"}" \
+            -o /tmp/zm-teacher-profile-login.json
+          TEACHER_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/zm-teacher-profile-login.json'))['token'])")"
+          test -n "$TEACHER_TOKEN"
+          echo "::add-mask::$TEACHER_TOKEN"
+          TEACHER_PROFILE_ME_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-portal/me" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-profile-me.json -w '%{http_code}')"
+          echo "Fresh teacher session verification HTTP status: $TEACHER_PROFILE_ME_STATUS"
+          test "$TEACHER_PROFILE_ME_STATUS" = "200"
+
           # Verify that a legacy teacher can restore its directory profile, set the exact public name,
           # and upload a real image that students can retrieve from the public directory.
           TEACHER_PROFILE_STATUS="$(curl --max-time 30 --silent --show-error -X PUT "$API/api/admin/platform/teacher-portal/profile" \
