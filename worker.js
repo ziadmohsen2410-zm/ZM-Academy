@@ -625,7 +625,7 @@ function sanitizeHomepageSettings(value) {
   const about=source.about&&typeof source.about==='object'?source.about:{};
   out.about={...about,title:text(about.title,120),description:text(about.description,1500)};
   const branding=source.branding&&typeof source.branding==='object'?source.branding:{};
-  out.branding={...branding,logoUrl:safeImage(branding.logoUrl),heroImageUrl:safeImage(branding.heroImageUrl),whatsapp:text(branding.whatsapp,20).replace(/\D/g,'').slice(0,15),facebook:safeLink(branding.facebook),youtube:safeLink(branding.youtube),telegram:safeLink(branding.telegram)};
+  out.branding={...branding,logoUrl:safeImage(branding.logoUrl),heroImageUrl:safeImage(branding.heroImageUrl),portraitUrl:safeImage(branding.portraitUrl),whatsapp:text(branding.whatsapp,20).replace(/\D/g,'').slice(0,15),facebook:safeLink(branding.facebook),youtube:safeLink(branding.youtube),telegram:safeLink(branding.telegram)};
   const announcement=source.announcement&&typeof source.announcement==='object'?source.announcement:{};
   out.announcement={...announcement,enabled:!!announcement.enabled,text:text(announcement.text,300),buttonText:text(announcement.buttonText,80),url:safeLink(announcement.url)};
   const sections=source.sections&&typeof source.sections==='object'?source.sections:{};
