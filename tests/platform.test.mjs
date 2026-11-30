@@ -718,7 +718,9 @@ test("homepage places student registration and login after the announcement and 
   assert.match(page, /<main[^>]*>[\\s\\S]*?<div class="home-auth-actions"[^>]*>[\\s\\S]*?<section class="hero"/);
   assert.ok(page.includes('href="./register.html">تسجيل طالب جديد</a>'));
   assert.ok(page.includes('href="./login.html">تسجيل الدخول</a>'));
-  assert.match(page, /<section class="cta" id="join">[\\s\\S]*?href=".\\/register.html">تسجيل طالب جديد/);
+  const lowerCta = page.slice(page.indexOf('<section class="cta" id="join">'));
+  assert.ok(lowerCta.includes('href="./register.html">تسجيل طالب جديد'));
+  assert.ok(lowerCta.includes('href="./login.html">تسجيل الدخول'));
   assert.ok(page.includes('id="zmContactLinks"'));
 });
 
