@@ -971,7 +971,7 @@ async function route(request, env) {
         return reply(request, env, { success: false, error: "Storage is not configured." }, 503);
       }
       const ext = fileKey.toLowerCase().split(".").pop();
-      const type = ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
+      const type = ext === "pdf" ? "application/pdf" : ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
       if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
       // GitHub's JSON Contents response omits base64 content for files over 1 MB.
       // Request the raw representation and stream it through the Worker instead.
