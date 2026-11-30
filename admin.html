@@ -70,6 +70,39 @@ kbd{background:#0b1222;border:1px solid var(--line);padding:2px 6px;border-radiu
 }
 
 body[data-theme='light']{background:var(--bg)!important;color:var(--text)!important}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:#fff!important;color:#17233d!important}body[data-theme='light'] .brand,body[data-theme='light'] .topbar,body[data-theme='light'] .card,body[data-theme='light'] .login,body[data-theme='light'] .item{background:#fff!important;color:#17233d!important;border-color:#d5e1f4!important}body[data-theme='light'] .nav button{color:#536582!important}body[data-theme='light'] .nav button.active,body[data-theme='light'] .bottom-nav button.active{background:#e7efff!important;color:#155ed0!important}body[data-theme='light'] .card h3,body[data-theme='light'] label,body[data-theme='light'] th,body[data-theme='light'] td,body[data-theme='light'] .topbar h2{color:#17233d!important}body[data-theme='light'] .muted,body[data-theme='light'] .small{color:#596b8b!important}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff!important;color:#17233d!important;border-color:#cbd8ed!important}body[data-theme='light'] button:not(.ghost){color:#fff!important}body[data-theme='light'] button.ghost{background:#edf3ff!important;color:#174b9b!important;border-color:#cbd8ed!important}body[data-theme='light'] .msg.err{background:#fff0f3;color:#9e2442!important}body[data-theme='light'] .msg.ok{background:#e8fff6;color:#087a5c!important}body[data-theme='light'] .table-wrap{border-color:#d5e1f4}body[data-theme='light'] th{background:#eaf1ff!important}body[data-theme='light'] td{border-bottom-color:#dfe7f4!important}body[data-theme='light'] .badge{color:#344968}body[data-theme='light'] .pill{color:#174b9b;background:#e7efff}
+
+/* ZM Academy admin layout refinement — mobile-first */
+#sec-homepage>.homepage-editor-card{padding:clamp(16px,2.5vw,28px);overflow:hidden}
+#sec-homepage .homepage-intro{padding:0 0 16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+#sec-homepage .homepage-intro h3{font-size:clamp(18px,2vw,22px);margin:0 0 6px;color:var(--text)}
+#sec-homepage .homepage-intro p{margin:0;line-height:1.8}
+#sec-homepage h4{display:flex;align-items:center;gap:10px;margin:26px 0 14px;padding:12px 14px;border:1px solid var(--line);border-right:3px solid var(--primary);border-radius:12px;background:linear-gradient(100deg,rgba(38,120,255,.10),rgba(149,101,245,.045));font-size:15px;color:var(--text)}
+#sec-homepage h4:first-of-type{margin-top:8px}
+#sec-homepage .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;align-items:start;margin:0 0 14px}
+#sec-homepage .row>*{min-width:0;width:100%;flex:none}
+#sec-homepage label{margin:0 0 7px;line-height:1.65;font-weight:700;color:var(--muted)}
+#sec-homepage input:not([type=color]):not([type=checkbox]),#sec-homepage select,#sec-homepage textarea{min-width:0;width:100%;min-height:46px;border-radius:12px;background:var(--bg2);border-color:var(--line)}
+#sec-homepage textarea{min-height:112px;line-height:1.8}
+#sec-homepage input[type=color]{display:block;width:100%;height:48px;min-height:48px;padding:5px;border-radius:12px;background:var(--bg2)}
+#sec-homepage input[type=checkbox]{width:18px;height:18px;min-height:18px;vertical-align:middle;accent-color:var(--primary);margin-left:8px}
+#sec-homepage .row:has(>label input[type=checkbox]){display:flex;flex-wrap:wrap;gap:10px}
+#sec-homepage .row>label:has(input[type=checkbox]){display:flex;align-items:center;gap:6px;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:var(--bg2);margin:0}
+#sec-homepage .homepage-actions{position:sticky;bottom:calc(72px + env(safe-area-inset-bottom));z-index:5;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:12px;margin:24px -4px 14px;border:1px solid var(--line);border-radius:15px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(14px);box-shadow:0 8px 28px rgba(0,0,0,.2)}
+#sec-homepage .homepage-actions button{min-width:0;min-height:48px;padding:10px 8px;white-space:normal}
+#sec-homepage #homepageStatus{padding:14px;line-height:1.8;border-radius:12px}
+#sec-homepage #homePortraitPreview{max-width:180px!important;max-height:220px!important;object-fit:cover;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+@media(max-width:600px){
+ #sec-homepage>.homepage-editor-card{padding:14px 12px}
+ #sec-homepage .row{grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:12px}
+ #sec-homepage h4{margin:22px 0 12px;padding:11px 12px;font-size:14px}
+ #sec-homepage .homepage-actions{grid-template-columns:1fr 1fr;bottom:calc(66px + env(safe-area-inset-bottom));margin-top:18px}
+ #sec-homepage .homepage-actions #publishHomepageBtn{grid-column:1/-1;grid-row:1}
+ #sec-homepage .homepage-actions button{min-height:46px}
+ #sec-homepage .row:has(>label input[type=checkbox]){display:grid;grid-template-columns:1fr 1fr}
+ #sec-homepage .row>label:has(input[type=checkbox]){font-size:13px}
+}
+@media(min-width:601px) and (max-width:900px){#sec-homepage .row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
 </style>
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=6">
 </head>
@@ -297,7 +330,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
     </section>
 
     <section id="sec-homepage" class="section">
-      <div class="card"><h3>محرر الصفحة الرئيسية للموقع</h3><p class="muted small">عدّل محتوى الصفحة الرئيسية وشعار الأكاديمية والألوان والروابط والأقسام، ثم احفظ كمسودة وراجعها قبل النشر.</p>
+      <div class="card homepage-editor-card"><div class="homepage-intro"><h3>محرر الصفحة الرئيسية للموقع</h3><p class="muted small">عدّل محتوى الصفحة الرئيسية وشعار الأكاديمية والألوان والروابط والأقسام، ثم احفظ كمسودة وراجعها قبل النشر.</p></div>
         <div class="row"><div><label>اسم الأكاديمية</label><input id="homeBrandName"></div><div><label>الشعار النصي</label><input id="homeTagline"></div></div>
         <h4>ألوان ومظهر الصفحة</h4>
         <div class="row"><div><label>الوضع الافتراضي</label><select id="homeMode"><option value="dark">داكن</option><option value="light">فاتح</option><option value="system">حسب الجهاز</option></select></div><div><label>القالب</label><select id="homeTemplate"><option value="future">مستقبلي</option><option value="glass">زجاجي</option><option value="minimal">بسيط</option><option value="luxury">فاخر</option><option value="editorial">تحريري</option></select></div></div>
@@ -312,7 +345,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <h4>الشعار وصور الواجهة والروابط</h4><div class="row"><div><label>رابط صورة الشعار</label><input id="homeLogoUrl"></div><div><label>صورة خلفية الواجهة</label><input id="homeHeroImageUrl"></div><div><label>تغيير الصورة الشخصية في الواجهة الرئيسية</label><input id="homePortraitFile" type="file" accept="image/jpeg,image/png,image/webp"><input id="homePortraitUrl" type="hidden"><small class="muted">ارفع صورة JPG أو PNG أو WEBP، ثم احفظ المسودة وانشر الصفحة.</small><img id="homePortraitPreview" alt="معاينة صورة الواجهة" hidden style="display:block;max-width:150px;max-height:180px;object-fit:cover;border-radius:14px;margin-top:10px;border:1px solid var(--line)"></div><div><label>واتساب (رقم)</label><input id="homeWhatsapp"></div><div><label>فيسبوك</label><input id="homeFacebook"></div><div><label>يوتيوب</label><input id="homeYoutube"></div><div><label>تيليجرام</label><input id="homeTelegram"></div></div>
         <h4>الإعلان العلوي</h4><label><input type="checkbox" id="homeAnnouncementEnabled"> تفعيل الإعلان</label><div class="row"><div><label>نص الإعلان</label><input id="homeAnnouncementText"></div><div><label>نص الزر</label><input id="homeAnnouncementButton"></div><div><label>رابط الزر</label><input id="homeAnnouncementUrl"></div></div>
         <h4>الأقسام الظاهرة</h4><div class="row"><label><input type="checkbox" id="homeShowSubjects"> المواد</label><label><input type="checkbox" id="homeShowCurriculum"> المنهج</label><label><input type="checkbox" id="homeShowLibrary"> المكتبة</label><label><input type="checkbox" id="homeShowAbout"> من نحن</label><label><input type="checkbox" id="homeShowJoin"> الانضمام</label></div>
-        <div class="row" style="margin-top:14px"><button class="ghost" id="loadHomepageBtn">تحميل الإعدادات</button><button id="saveHomepageBtn">حفظ مسودة</button><button class="ok" id="publishHomepageBtn">نشر للزوار</button></div>
+        <div class="row homepage-actions"><button class="ghost" id="loadHomepageBtn">إعادة تحميل</button><button id="saveHomepageBtn">حفظ المسودة</button><button class="ok" id="publishHomepageBtn">نشر للزوار</button></div>
         <div id="homepageStatus" class="item small muted">لم يتم تحميل الإعدادات بعد.</div>
       </div>
     </section>
