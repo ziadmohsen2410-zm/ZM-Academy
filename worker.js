@@ -708,6 +708,8 @@ function sanitizeHomepageSettings(value) {
   out.announcement={...announcement,enabled:!!announcement.enabled,text:text(announcement.text,300),buttonText:text(announcement.buttonText,80),url:safeLink(announcement.url)};
   const sections=source.sections&&typeof source.sections==='object'?source.sections:{};
   out.sections={...sections,subjects:sections.subjects!==false,curriculum:sections.curriculum!==false,library:sections.library!==false,about:sections.about!==false,join:sections.join!==false};
+  const refs=Array.isArray(source.officialReferences)?source.officialReferences:[];
+  out.officialReferences=refs.slice(0,50).map((item,i)=>{const r=item&&typeof item==='object'?item:{};const safePdf=(v)=>{const raw=text(v,1200);if(!raw||raw.startsWith('//'))return '';try{const u=new URL(raw);return u.protocol==='https:'?u.href:'';}catch{return '';}};const units=Array.isArray(r.units)?r.units.slice(0,30).map(unit=>({title:text(unit&&unit.title,180),topics:text(unit&&unit.topics,1600)})).filter(unit=>unit.title||unit.topics):[];return {id:text(r.id,60)||('reference-'+(i+1)),tag:text(r.tag,220),grade:text(r.grade,100),term:text(r.term,100),title:text(r.title,180),units:units,pdfUrl:safePdf(r.pdfUrl),pdfLabel:text(r.pdfLabel,80)||'فتح كتاب الوزارة PDF',visible:r.visible!==false};});
   return out;
 }
 
@@ -2364,9 +2366,7 @@ if (method === "POST" && rejectPasswordMatch) {
         }
 
         const fileKey = await uploadToGitHub(env, bytes, file.name, contentType);
-        const mediaUrl = (contentType.startsWith("image/") || contentType.startsWith("video/"))
-          ? `${new URL(request.url).origin}/api/media/${encodeURIComponent(fileKey)}`
-          : null;
+        const mediaUrl = `${new URL(request.url).origin}/api/media/${encodeURIComponent(fileKey)}`;
 
         return reply(
           request,
