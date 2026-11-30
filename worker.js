@@ -3803,7 +3803,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const materialId = Number(body?.material_id);
     const paymentMethod = clean(body?.payment_method, 30);
     const paymentReference = clean(body?.payment_reference, 100);
-    if (!["cash", "wallet", "bank_card"].includes(paymentMethod)) {
+    if (!["cash", "wallet"].includes(paymentMethod)) {
       return reply(request, env, { success: false, error: "طريقة الدفع غير صالحة." }, 400);
     }
     await ensureColumn(env, "orders", "payment_method", "TEXT NOT NULL DEFAULT 'cash'");
