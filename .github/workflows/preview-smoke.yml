@@ -440,6 +440,9 @@ jobs:
             -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
             -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
             -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
+          echo "Teacher content submission HTTP status: $TEACHER_SUBMISSION_STATUS"
+          echo "Teacher content submission response body:"
+          cat /tmp/zm-teacher-content-submit.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-submit.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$TEACHER_SUBMISSION_STATUS"
           curl --max-time 30 --fail --silent --show-error "$API/api/materials" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-teacher-content-before-approval.json
