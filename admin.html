@@ -235,6 +235,12 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <div class="toolbar"><select id="teacherContentStatus"><option value="pending">طلبات معلقة</option><option value="approved">تمت الموافقة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherContent">تحديث الطلبات</button></div>
         <div class="table-wrap"><table><thead><tr><th>المدرس</th><th>الصف والمادة</th><th>العنوان والنوع</th><th>المرفق / الرابط</th><th>التاريخ</th><th>الحالة</th><th>ملاحظات / إجراء</th></tr></thead><tbody id="teacherContentTbody"><tr><td colspan="7" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
+      <div class="card">
+        <h3>طلبات حذف محتوى المدرسين</h3>
+        <p class="muted small">لن يُخفى أي محتوى منشور إلا بعد موافقتك. الموافقة تؤرشف المحتوى وتحافظ على سجلات الطلبات والمشتريات.</p>
+        <div class="toolbar"><select id="teacherDeletionStatus"><option value="pending">طلبات معلقة</option><option value="approved">تمت الموافقة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherDeletionRequests">تحديث الطلبات</button></div>
+        <div class="table-wrap"><table><thead><tr><th>المدرس</th><th>الصف والمادة</th><th>المحتوى</th><th>سبب الطلب</th><th>التاريخ</th><th>الحالة / القرار</th></tr></thead><tbody id="teacherDeletionTbody"><tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr></tbody></table></div>
+      </div>
     </section>
 
     <section id="sec-orders" class="section">
@@ -855,6 +861,28 @@ window.reviewTeacherSubmission=async function(id,decision){
  try{await api('/api/admin/platform/teacher-content/submissions/'+id+'/review',{method:'POST',body:JSON.stringify({decision,note,price,is_free:is_free?1:0})});showMsg(decision==='approved'?'تمت الموافقة ونشر المحتوى.':'تم رفض المحتوى.',true);await loadTeacherSubmissions();}
  catch(e){showMsg(e.message);}
 };
+async function loadTeacherDeletionRequests(){
+ const tb=$('#teacherDeletionTbody');if(!tb)return;
+ tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ تحميل الطلبات...</td></tr>';
+ try{
+  const status=$('#teacherDeletionStatus')?.value||'pending';
+  const d=await api('/api/admin/platform/teacher-content/deletion-requests'+(status?'?status='+encodeURIComponent(status):''));
+  const labels={pending:'بانتظار موافقة الإدارة',approved:'تمت الموافقة والإخفاء',rejected:'مرفوض'};
+  const types={pdf:'PDF',image:'صورة',video:'فيديو',link:'رابط'};
+  tb.innerHTML=(d.requests||[]).map(x=>{
+   const action=x.status==='pending'?'<button class="small" onclick="window.reviewTeacherDeletionRequest('+Number(x.id)+',\'approved\')">موافقة على الحذف</button> <button class="danger small" onclick="window.reviewTeacherDeletionRequest('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
+   return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div></td><td>'+esc(x.request_note||'—')+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+'<div style="margin-top:6px">'+action+'</div></td></tr>';
+  }).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
+ }catch(e){tb.innerHTML='<tr><td colspan="6">تعذر تحميل طلبات الحذف: '+esc(e.message)+'</td></tr>';}
+}
+window.reviewTeacherDeletionRequest=async function(id,decision){
+ const promptText=decision==='approved'?'ملاحظة اختيارية للموافقة:':'سبب رفض طلب الحذف:';
+ const note=window.prompt(promptText,'');if(note===null)return;
+ if(decision==='rejected'&&!note.trim()){showMsg('اكتب سبب الرفض حتى يعرف المدرس القرار.');return;}
+ if(decision==='approved'&&!window.confirm('سيتم إخفاء المحتوى عن الطلاب مع الاحتفاظ بسجلاته. هل توافق؟'))return;
+ try{await api('/api/admin/platform/teacher-content/deletion-requests/'+Number(id)+'/review',{method:'POST',body:JSON.stringify({decision,note})});showMsg(decision==='approved'?'تمت الموافقة على طلب الحذف وإخفاء المحتوى.':'تم رفض طلب الحذف وسيظل المحتوى منشورًا.',true);await loadTeacherDeletionRequests();if(typeof loadTeacherSubmissions==='function')await loadTeacherSubmissions();}
+ catch(e){showMsg(e.message);}
+};
 async function loadMaterials(){
   const tb=$('#materialsTbody'); tb.innerHTML='<tr><td colspan="5" class="muted">جارٍ التحميل...</td></tr>';
   try{
@@ -1150,6 +1178,8 @@ $('#teacherApplicationStatus')?.addEventListener('change',loadTeacherApplication
 $('#reloadTeacherJoinRequests')?.addEventListener('click',loadTeacherJoinRequests);
 $('#teacherJoinStatus')?.addEventListener('change',loadTeacherJoinRequests);
 $('#reloadTeacherContent').onclick=loadTeacherSubmissions;
+$('#reloadTeacherDeletionRequests')?.addEventListener('click',loadTeacherDeletionRequests);
+$('#teacherDeletionStatus')?.addEventListener('change',loadTeacherDeletionRequests);
 $('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
 const resetExamForm=()=>{ ['examEditId','examTitle','examGrade','examSubject','examDuration','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).value=''); ['examGrade','examSubject','examDuration','examAttempts','examShuffle','examShowResults','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).disabled=false); $('#examStatus').disabled=false; $('#examStatus').value='draft'; $('#examAttempts').value='1'; $('#examShuffle').checked=false; $('#examShowResults').checked=true; $('#addExamBtn').textContent='إنشاء اختبار'; };
