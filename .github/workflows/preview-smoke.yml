@@ -614,13 +614,16 @@ jobs:
           echo "::add-mask::$STUDENT_TOKEN"
           echo "Student device reject/restore and approve/revoke flows passed."
 
-          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
+          ORDER_CREATE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" \
             -H "Content-Type: application/json" \
-            --data '{"material_id":990001}' -o /tmp/zm-order-create.json
+            --data '{"material_id":990001,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-001"}' \
+            -o /tmp/zm-order-create.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-order-create.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending',d" "$ORDER_CREATE_STATUS"
           curl --max-time 30 --fail --silent --show-error "$API/api/student/purchases" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -o /tmp/zm-student-purchases.json
-          ORDER_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-student-purchases.json')); rows=[x for x in d.get('purchases',[]) if int(x.get('material_id',0))==990001]; assert rows, d; print(rows[0]['order_id'])")"
+          ORDER_ID="$(python3 -c "import json; d=json.load(open('/tmp/zm-student-purchases.json')); rows=[x for x in d.get('purchases',[]) if int(x.get('material_id',0))==990001]; assert rows and rows[0].get('status')=='pending', d; print(rows[0]['order_id'])")"
+          echo "Wallet purchase remains pending and unavailable until administrator approval."
           curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$ORDER_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" \
             -H "Content-Type: application/json" \
@@ -639,7 +642,7 @@ jobs:
           # and allow the student to submit a fresh request for the same material.
           curl --max-time 30 --fail --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990002}' -o /tmp/zm-rejected-order-create.json
+            --data '{"material_id":990002,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-REJECT"}' -o /tmp/zm-rejected-order-create.json
           REJECTED_ORDER_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-rejected-order-create.json'))['order_id'])")"
           curl --max-time 30 --fail --silent --show-error -X PATCH "$API/api/admin/orders/$REJECTED_ORDER_ID" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
@@ -652,7 +655,7 @@ jobs:
           python3 -c "import json; d=json.load(open('/tmp/zm-admin-pending-orders.json')); assert all(int(x.get('id',0))!=int('$REJECTED_ORDER_ID') for x in d.get('orders',[])), d"
           RETRY_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/orders" \
             -H "Authorization: Bearer $STUDENT_TOKEN" -H "Content-Type: application/json" \
-            --data '{"material_id":990002}' -o /tmp/zm-retry-order.json -w '%{http_code}')"
+            --data '{"material_id":990002,"payment_method":"wallet","payment_reference":"PREVIEW-WALLET-RETRY"}' -o /tmp/zm-retry-order.json -w '%{http_code}')"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-retry-order.json')); assert sys.argv[1]=='201' and d.get('success') is True and d.get('status')=='pending', d" "$RETRY_STATUS"
           echo "Approved duplicate prevention and rejected-order retry rules passed."
 
