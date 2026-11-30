@@ -259,11 +259,11 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=5">
 <style id="sponsored-home-style">.sponsored-home{padding:44px 0;background:linear-gradient(135deg,rgba(53,168,255,.08),rgba(155,112,255,.08));border-block:1px solid rgba(53,168,255,.18)}.sponsored-home .section-head{margin-bottom:22px}.sponsored-card{overflow:hidden;border:1px solid rgba(53,168,255,.28);border-radius:20px;background:var(--card,rgba(15,25,45,.9));box-shadow:0 12px 36px rgba(0,0,0,.12)}.sponsored-card img,.sponsored-card video{display:block;width:100%;max-height:360px;object-fit:cover;background:#050914}.sponsored-card .sponsored-copy{padding:18px}.sponsored-label{display:inline-flex;padding:5px 10px;border-radius:99px;background:rgba(53,168,255,.14);color:#35a8ff;font-size:.82rem;font-weight:800;margin-bottom:8px}.sponsored-card h3{margin:6px 0 10px}.sponsored-card p{white-space:pre-wrap}.sponsored-card .sponsored-cta{display:inline-flex;margin-top:10px;padding:10px 16px;border-radius:12px;background:linear-gradient(110deg,#35a8ff,#9b70ff);color:#fff;text-decoration:none;font-weight:800}.sponsored-home[hidden]{display:none}@media(max-width:600px){.sponsored-home{padding:30px 0}.sponsored-card img,.sponsored-card video{max-height:240px}}</style>
 <style id="zm-contact-actions">.contact-pill{transition:transform .18s,filter .18s}.contact-pill:hover{transform:translateY(-2px);filter:brightness(1.1)}.contact-whatsapp{border-color:rgba(37,211,102,.55)!important}.contact-facebook{border-color:rgba(24,119,242,.65)!important}#zmContactLinks{margin-top:14px}</style>
-<style id="zm-top-auth-actions">
-.nav-auth{display:flex;align-items:center;gap:8px;flex:0 0 auto}
-.nav-auth .btn{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;padding:10px 14px;margin:0;border-radius:10px;font-size:13px;font-weight:800;text-decoration:none}
-.nav-auth .nav-auth-login{background:transparent;border:1px solid var(--line);color:var(--accent-2)}
-@media(max-width:900px){.nav-auth{order:4;width:100%;justify-content:center}.nav-auth .btn{flex:1;max-width:220px}.nav .links{order:5}}
+<style id="zm-home-auth-actions">
+.home-auth-actions{width:min(760px,92%);margin:18px auto 24px;display:flex;align-items:center;justify-content:center;gap:12px;position:relative;z-index:3}
+.home-auth-actions .btn{flex:1;max-width:300px;min-height:52px;padding:12px 18px;border-radius:13px;font-size:15px;font-weight:900;box-shadow:0 10px 28px rgba(47,128,255,.16)}
+.home-auth-actions .home-auth-login{background:linear-gradient(115deg,var(--panel-2),var(--panel));border:1px solid var(--accent);color:var(--text)}
+@media(max-width:600px){.home-auth-actions{width:min(100% - 28px,520px);gap:9px;margin:14px auto 18px}.home-auth-actions .btn{min-height:50px;padding:10px 8px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -275,7 +275,6 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
   <button class="menu" id="menuToggle" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="mainNav">☰</button>
   <button class="theme-toggle" id="themeToggle" type="button" aria-label="تفعيل الوضع الفاتح" title="تغيير المظهر"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">الوضع الفاتح</span></button>
   <button class="theme-toggle" id="langToggle" type="button" aria-label="Switch language" title="English">EN</button>
-  <div class="nav-auth" aria-label="حساب الطالب"><a class="btn nav-auth-register" data-home-primary href="./register.html">تسجيل طالب جديد</a><a class="btn outline nav-auth-login" data-home-secondary href="./login.html">تسجيل الدخول</a></div>
   <nav class="links" id="mainNav">
    <a href="#home" data-i18n="nav.home">الرئيسية</a><a href="#subjects" data-i18n="nav.subjects">المواد الدراسية</a><a href="#curriculum" data-i18n="nav.curriculum">المنهج</a><a href="#library" data-i18n="nav.library">المكتبة</a><a href="#about" data-i18n="nav.about">عن الأستاذ</a><a href="#join" data-i18n="nav.join">انضم إلينا</a>
   </nav>
@@ -283,6 +282,7 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
  </div>
 </header>
 <main>
+<div class="home-auth-actions" aria-label="حساب الطالب"><a class="btn" data-home-primary href="./register.html">تسجيل طالب جديد</a><a class="btn home-auth-login" data-home-secondary href="./login.html">تسجيل الدخول</a></div>
 <section class="hero" id="home"><div class="hero-glow" aria-hidden="true"></div>
  <div class="container hero-grid">
   <div class="hero-copy">
