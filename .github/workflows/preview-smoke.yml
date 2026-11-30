@@ -439,6 +439,7 @@ jobs:
             -H "Authorization: Bearer $TEACHER_TOKEN" \
             -F "subject_id=990001" -F "grade=Preview" -F "title=Preview teacher-owned lesson" \
             -F "content_type=link" -F "external_url=https://example.com/preview-teacher-lesson" \
+            -F "price=25" -F "is_free=0" \
             -o /tmp/zm-teacher-content-submit.json -w '%{http_code}')"
           echo "Teacher content submission HTTP status: $TEACHER_SUBMISSION_STATUS"
           echo "Teacher content submission response body:"
@@ -459,7 +460,7 @@ jobs:
           TEACHER_SUBMISSION_ID="$(python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-teacher-content-pending.json')); rows=[x for x in d.get('submissions',[]) if int(x.get('teacher_admin_id',0))==int(sys.argv[1]) and x.get('title')=='Preview teacher-owned lesson']; assert rows,d; print(rows[0]['id'])" "$TEACHER_ID")"
           ADMIN_TEACHER_CONTENT_REVIEW_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-content/submissions/$TEACHER_SUBMISSION_ID/review" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
-            --data '{"decision":"approved","price":25,"is_free":0,"note":"Preview approval"}' \
+            --data '{"decision":"approved","note":"Preview approval"}' \
             -o /tmp/zm-admin-teacher-content-approved.json -w '%{http_code}')"
           echo "Admin teacher-content review HTTP status: $ADMIN_TEACHER_CONTENT_REVIEW_STATUS"
           echo "Admin teacher-content review response body:"
