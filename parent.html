@@ -86,6 +86,25 @@ window.__viewChild=async(id)=>{
    <div class="item"><strong>محاولات الاختبار</strong><div class="muted">${st.exams||0}</div></div>
   </div>`;
   $('#childDetails').innerHTML=`
+   <section class="item"><h3>الحضور والغياب</h3>
+    ${rows(d.attendance||[],[
+     {label:'الحصة',render:x=>esc(x.session_title||'—')},
+     {label:'المادة',render:x=>esc(x.subject_name||'—')},
+     {label:'التاريخ',render:x=>esc(x.session_date||'—')},
+     {label:'الحالة',render:x=>esc(({present:'حاضر',absent:'غائب',late:'متأخر',excused:'بعذر'}[x.status]||x.status||'—'))},
+     {label:'ملاحظة',render:x=>esc(x.note||'—')}
+    ],'لا توجد سجلات حضور أو غياب لهذا الطالب حتى الآن.')}
+   </section>
+   <section class="item"><h3>نتائج ومحاولات الاختبارات</h3>
+    ${rows(d.attempts||[],[
+     {label:'الاختبار',render:x=>esc(x.exam_title||'—')},
+     {label:'الدرجة',render:x=>x.score==null?'لم تُعلن بعد':esc(x.score)+' / '+esc(x.max_score??'—')},
+     {label:'الحالة',render:x=>esc(statusLabel(x.status))},
+     {label:'بدأ في',render:x=>esc(x.started_at||'—')},
+     {label:'تم التسليم',render:x=>esc(x.submitted_at||'—')},
+     {label:'تم التصحيح',render:x=>esc(x.graded_at||'—')}
+    ],'لا توجد محاولات اختبارات مسجلة.')}
+   </section>
    <section class="item"><h3>الملف الدراسي</h3><div class="grid">
     <div><strong>الاسم:</strong> ${esc(s.name)}</div><div><strong>اسم المستخدم:</strong> ${esc(s.username||'—')}</div>
     <div><strong>الصف:</strong> ${esc(s.grade||'—')}</div><div><strong>المدرسة:</strong> ${esc(s.school||'—')}</div>
@@ -114,19 +133,9 @@ window.__viewChild=async(id)=>{
      {label:'آخر تحديث',render:x=>esc(x.updated_at||'—')}
     ],'لم يبدأ الطالب متابعة أي درس مسجل بعد.')}
    </section>
-   <section class="item"><h3>نتائج ومحاولات الاختبارات</h3>
-    ${rows(d.attempts||[],[
-     {label:'الاختبار',render:x=>esc(x.exam_title||'—')},
-     {label:'الدرجة',render:x=>x.score==null?'لم تُعلن بعد':esc(x.score)+' / '+esc(x.max_score??'—')},
-     {label:'الحالة',render:x=>esc(statusLabel(x.status))},
-     {label:'بدأ في',render:x=>esc(x.started_at||'—')},
-     {label:'تم التسليم',render:x=>esc(x.submitted_at||'—')},
-     {label:'تم التصحيح',render:x=>esc(x.graded_at||'—')}
-    ],'لا توجد محاولات اختبارات مسجلة.')}
-   </section>
    <section class="item"><h3>المفضلة التعليمية</h3><div>${(d.favorites||[]).map(x=>`<span class="item" style="display:inline-block">${esc(x.title||'محتوى غير متاح')} · ${esc(x.subject_name||'')}</span>`).join('')||'<span class="muted">لا توجد عناصر محفوظة.</span>'}</div></section>
    <section class="item"><h3>النشاط التعليمي</h3><p>أيام النشاط المسجلة: <strong>${st.activity_days||0}</strong></p><p class="muted">${(d.activity_days||[]).map(x=>esc(x.activity_date)).join(' · ')||'لا توجد أيام نشاط مسجلة حتى الآن.'}</p></section>
-   <section class="item"><h3>الحضور والغياب</h3><p class="muted">سيتم إضافة سجل الحضور والغياب لاحقًا، مع تواريخ الحصص وحالة الحضور والتأخير.</p></section>
+
   `;
  }catch(e){msg(e.message);}
 };
