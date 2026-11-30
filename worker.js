@@ -1,3 +1,6 @@
+// Cache successful platform schema initialization per D1 binding and Worker isolate.
+const platformSchemaReady = new WeakMap();
+
 const SESSION_DAYS = 7;
 const PBKDF2_ITERATIONS = 100000;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
@@ -3977,7 +3980,7 @@ if (method === "POST" && rejectPasswordMatch) {
   async function ensureColumn(env, table, column, ddl) {
     // Verify live D1 schema before altering it. Swallowing every ALTER error
     // allowed later SELECT statements to fail with an opaque internal 500.
-    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles']);
+    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','academy_posts','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
     const inspect = async () => {
       const result = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
@@ -4007,6 +4010,9 @@ if (method === "POST" && rejectPasswordMatch) {
     return true;
   }
   async function ensurePlatformSchema(env) {
+    const db = env.DB;
+    if (db && platformSchemaReady.has(db)) return platformSchemaReady.get(db);
+    const initialization = (async () => {
     // core extensions on existing tables
     await ensureColumn(env, 'admin_users', 'display_name', 'TEXT');
     await ensureColumn(env, 'admin_users', 'email', 'TEXT');
@@ -4022,10 +4028,14 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensureColumn(env, 'orders', 'reviewed_at', 'TEXT');
     await ensureColumn(env, 'orders', 'reviewed_by', 'TEXT');
     await ensureColumn(env, 'materials', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
+    await ensureColumn(env, 'academy_posts', 'sponsor_name', 'TEXT');
+    await ensureColumn(env, 'academy_posts', 'is_sponsored', 'INTEGER NOT NULL DEFAULT 0');
+    await ensureColumn(env, 'academy_posts', 'media_type', "TEXT NOT NULL DEFAULT 'image'");
     await ensureColumn(env, 'subjects', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
     await ensureColumn(env, 'exam_attempts', 'question_order_json', 'TEXT');
 
     const stmts = [
+      `CREATE TABLE IF NOT EXISTS academy_posts (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,image_url TEXT,link_url TEXT,audience_type TEXT NOT NULL DEFAULT 'all',audience_value TEXT,status TEXT NOT NULL DEFAULT 'published',created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')),sponsor_name TEXT,is_sponsored INTEGER NOT NULL DEFAULT 0,media_type TEXT NOT NULL DEFAULT 'image')`,
       `CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT (datetime('now')), updated_by TEXT)`,
       `CREATE TABLE IF NOT EXISTS roles (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, label TEXT NOT NULL, description TEXT DEFAULT '', is_system INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS role_permissions (id INTEGER PRIMARY KEY AUTOINCREMENT, role_id INTEGER NOT NULL, permission TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(role_id, permission))`,
@@ -4082,6 +4092,14 @@ if (method === "POST" && rejectPasswordMatch) {
     } catch (error) {
       console.error('PLATFORM_SCHEMA_ROLE_SEED_ERROR:', error?.message || String(error));
       throw new Error('Platform database setup failed while initializing default roles.');
+    }
+    })();
+    if (db) platformSchemaReady.set(db, initialization);
+    try {
+      return await initialization;
+    } catch (error) {
+      if (db) platformSchemaReady.delete(db);
+      throw error;
     }
   }
   async function logAudit(env, entry) {
@@ -4150,11 +4168,6 @@ if (method === "POST" && rejectPasswordMatch) {
     return reply(request, env, {success:true, settings:{general, theme}});
   }
   if (method === 'GET' && path === '/api/public/sponsored-posts') {
-    await ensurePlatformSchema(env);
-    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_posts (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,body TEXT NOT NULL,image_url TEXT,link_url TEXT,audience_type TEXT NOT NULL DEFAULT 'all',audience_value TEXT,status TEXT NOT NULL DEFAULT 'published',created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
-    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN sponsor_name TEXT").run().catch(()=>{});
-    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN is_sponsored INTEGER NOT NULL DEFAULT 0").run().catch(()=>{});
-    await env.DB.prepare("ALTER TABLE academy_posts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'").run().catch(()=>{});
     const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,sponsor_name,media_type,created_at FROM academy_posts WHERE status='published' AND is_sponsored=1 AND audience_type='all' ORDER BY id DESC LIMIT 8`).all();
     return reply(request, env, {success:true, posts: rows.results||[]});
   }
