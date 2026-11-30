@@ -249,6 +249,19 @@ test("student preferences accept only supported themes, colors, and font sizes",
   assert.ok(!learningHelper.includes("ensureColumn("), "Module-level learning helper must not call route-scoped schema helper");
 });
 
+test("purchase requests record a manually reviewed payment method and reference", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  const admin = read("admin.html");
+  assert.ok(worker.includes('["cash", "wallet", "bank_card"].includes(paymentMethod)'));
+  assert.ok(worker.includes("payment_method, payment_reference"));
+  assert.ok(worker.includes("o.payment_method, o.payment_reference"));
+  assert.ok(student.includes("payment_method:paymentSelect.value"));
+  assert.ok(student.includes("payment_reference:referenceInput.value.trim()"));
+  assert.ok(admin.includes("تأكيد الاستلام والموافقة"));
+  assert.ok(admin.includes("o.payment_reference"));
+});
+
 test("students can delete rejected purchases and hide completed purchases without deleting records", () => {
   const worker = read("worker.js");
   assert.ok(worker.includes('if (order.status === "rejected")'));
