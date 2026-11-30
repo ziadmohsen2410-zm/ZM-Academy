@@ -342,7 +342,7 @@ async function adminSession(request, env) {
      LEFT JOIN account_devices d ON d.account_type='teacher' AND d.account_id=a.id
        AND d.device_token_hash=s.device_token_hash AND d.status='approved'
      WHERE s.token_hash = ? AND s.expires_at > datetime('now')
-       AND (COALESCE(a.role,'super_admin') <> 'teacher' OR d.id IS NOT NULL)`
+       AND (COALESCE(a.role,'super_admin') <> 'teacher' OR d.id IS NOT NULL OR (s.device_token_hash IS NULL AND NOT EXISTS (SELECT 1 FROM account_devices pending WHERE pending.account_type='teacher' AND pending.account_id=a.id AND pending.status='pending')))`
   ).bind(tokenHash).first();
 
   if (!row) return null;
@@ -1537,10 +1537,13 @@ if (method === "POST" && rejectPasswordMatch) {
       ).bind(deviceId).first();
       if (!device) return reply(request, env, {success:false,error:"طلب الجهاز غير موجود أو تمت مراجعته."},404);
       if (decision === "approve") {
-        await env.DB.batch([
+        const decisions = [
           env.DB.prepare("UPDATE account_devices SET status='approved', reviewed_at=CURRENT_TIMESTAMP, reviewed_by=? WHERE id=? AND status='pending'").bind(session.admin_id,deviceId),
           env.DB.prepare("UPDATE account_devices SET status='revoked', reviewed_at=CURRENT_TIMESTAMP, reviewed_by=? WHERE id=? AND status='suspended'").bind(session.admin_id,device.previous_device_id || -1)
-        ]);
+        ];
+        if (device.account_type === "teacher") decisions.push(env.DB.prepare("DELETE FROM admin_sessions WHERE admin_id=? AND device_token_hash IS NULL").bind(device.account_id));
+        if (device.account_type === "parent") decisions.push(env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=? AND device_token_hash IS NULL").bind(device.account_id));
+        await env.DB.batch(decisions);
         return reply(request, env, {success:true,message:"تم اعتماد الجهاز الجديد وإلغاء اعتماد الجهاز السابق."});
       }
       await env.DB.batch([
@@ -4062,7 +4065,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const approvalField = hasApprovalColumn ? "p.approval_status" : "'approved' AS approval_status";
     const tokenHash = await sha256(token);
     await ensureAccountDevices(env);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id JOIN account_devices d ON d.account_type='parent' AND d.account_id=p.id AND d.device_token_hash=ps.device_token_hash AND d.status='approved' WHERE ps.token_hash=?`).bind(tokenHash).first();
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id LEFT JOIN account_devices d ON d.account_type='parent' AND d.account_id=p.id AND d.device_token_hash=ps.device_token_hash AND d.status='approved' WHERE ps.token_hash=? AND (d.id IS NOT NULL OR (ps.device_token_hash IS NULL AND NOT EXISTS (SELECT 1 FROM account_devices pending WHERE pending.account_type='parent' AND pending.account_id=p.id AND pending.status='pending')))`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
