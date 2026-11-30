@@ -58,9 +58,10 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 </main>
 <script>
 (()=>{
-const API='https://zm-academy-api.ziadmohsen4567.workers.dev';
+const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';
 const $=s=>document.querySelector(s); const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 let token=localStorage.getItem('zm_parent_token')||'';
+function getParentDeviceToken(){let v=localStorage.getItem('zm_parent_device_token')||'';if(/^[a-f0-9]{64}$/i.test(v))return v;if(!crypto?.getRandomValues)throw Error('المتصفح لا يدعم إنشاء رمز آمن للجهاز.');const b=new Uint8Array(32);crypto.getRandomValues(b);v=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('zm_parent_device_token',v);return v;}
 function msg(t){const m=$('#msg');m.textContent=t;m.className='msg show';setTimeout(()=>m.className='msg',4000)}
 const parentProfileKey='zm_parent_profile_cache';
 function saveParentProfile(profile){try{if(profile&&profile.id)localStorage.setItem(parentProfileKey,JSON.stringify({id:profile.id,name:profile.name||'',username:profile.username||''}));}catch{}}
@@ -129,7 +130,7 @@ window.__viewChild=async(id)=>{
   `;
  }catch(e){msg(e.message);}
 };
-$('#loginBtn').onclick=async()=>{ try{ const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username:$('#lUser').value.trim(),password:$('#lPass').value})}); token=d.token; localStorage.setItem('zm_parent_token',token); saveParentProfile(d.parent); msg('تم تسجيل الدخول'); boot(); }catch(e){ msg(e.message); } };
+$('#loginBtn').onclick=async()=>{ try{ const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username:$('#lUser').value.trim(),password:$('#lPass').value,deviceToken:getParentDeviceToken(),deviceName:'متصفح ولي الأمر '+String(navigator.userAgent||'').slice(0,70)})}); token=d.token; localStorage.setItem('zm_parent_token',token); saveParentProfile(d.parent); msg('تم تسجيل الدخول'); boot(); }catch(e){ msg(e.message); } };
 $('#regBtn').onclick=async()=>{ try{ const name=$('#rName').value.trim(),username=$('#rUser').value.trim(),phone=$('#rPhone').value.trim(),email=$('#rEmail').value.trim(),password=$('#rPass').value;if(!name||!username||!phone||!email||!password){msg('أكمل جميع البيانات المطلوبة قبل إنشاء الحساب.');return;}if(!/^[a-z0-9_.-]{3,60}$/i.test(username)){msg('اسم المستخدم يجب أن يكون من 3 إلى 60 حرفًا إنجليزيًا أو رقمًا أو . أو _ أو -.');return;}if(!/^[+0-9()-]{8,20}$/.test(phone)){msg('أدخل رقم هاتف صحيحًا من 8 إلى 20 خانة.');return;}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg('أدخل بريدًا إلكترونيًا صحيحًا.');return;}if(password.length<8||password.length>200){msg('كلمة المرور يجب أن تكون من 8 إلى 200 حرف.');return;}const d=await api('/api/parent/register',{method:'POST',body:JSON.stringify({name,username,phone,email,password})});msg(d.message||'تم استلام طلبك. انتظر موافقة مستر زياد محسن قبل تسجيل الدخول.');}catch(e){msg(e.message);} };
 $('#linkBtn').onclick=async()=>{ try{ await api('/api/parent/link-request',{method:'POST',body:JSON.stringify({student_username:$('#linkUser').value.trim(),student_phone:$('#linkPhone').value.trim()})}); msg('تم إرسال طلب الربط'); loadChildren(); }catch(e){ msg(e.message); } };
 $('#logoutBtn').onclick=async()=>{ try{ await api('/api/parent/logout',{method:'POST'}); }catch{} token=''; localStorage.removeItem('zm_parent_token'); localStorage.removeItem(parentProfileKey); boot(); };
