@@ -1681,3 +1681,20 @@ test("teacher-owned materials require an approved student-teacher link on every 
   assert.ok(adminOrderRoute.includes("tr.status='approved'"), "admin cannot approve teacher content after enrollment is revoked");
 });
 
+
+
+test("teacher content deletion requires teacher ownership and administrator approval",()=>{
+  const worker=read("worker.js"),teacher=read("teacher.html"),admin=read("admin.html");
+  assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS teacher_content_deletion_requests"));
+  assert.ok(worker.includes("WHERE id=? AND teacher_admin_id=?"),"Teacher deletion requests must be owner-scoped");
+  assert.ok(worker.includes("submission.status!=='approved'||!submission.material_id"),"Only published teacher content can be requested for deletion");
+  assert.ok(worker.includes("teacher-content/deletion-requests"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO archived_materials(material_id)"),"Approval must archive rather than destroy linked purchase history");
+  assert.ok(worker.includes("teacher.content.delete.request"));
+  assert.ok(teacher.includes("طلب حذف المحتوى"));
+  assert.ok(teacher.includes("سيظل المحتوى ظاهرًا للطلاب حتى توافق الإدارة"));
+  assert.ok(teacher.includes("deletion_request_status"));
+  assert.ok(admin.includes("teacherDeletionTbody"));
+  assert.ok(admin.includes("reviewTeacherDeletionRequest"));
+  assert.ok(admin.includes("موافقة على الحذف"));
+});
