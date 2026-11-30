@@ -357,6 +357,16 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-curriculum-admin" class="section">
+      <div class="card">
+        <div class="homepage-intro"><h3>إدارة المناهج والمراجع الرسمية</h3><p class="muted small">أضف وعدّل واحذف المراجع والوحدات والموضوعات، وارفع ملفات PDF من هاتفك. احفظ كمسودة ثم انشر التغييرات للزوار.</p></div>
+        <div class="row" style="margin-bottom:14px"><button id="addCurriculumRefBtn">＋ إضافة مرجع جديد</button><button class="ghost" id="reloadCurriculumBtn">إعادة تحميل</button></div>
+        <div id="curriculumAdminList" class="list"><div class="item muted">جارٍ التحميل...</div></div>
+        <div class="row" style="margin-top:16px"><button id="saveCurriculumBtn">حفظ المسودة</button><button class="ok" id="publishCurriculumBtn">نشر المراجع للزوار</button></div>
+        <div id="curriculumAdminStatus" class="item small muted" style="margin-top:12px">المراجع الحالية تُحمّل من إعدادات الصفحة الرئيسية.</div>
+      </div>
+    </section>
+
     <section id="sec-theme" class="section">
       <div class="split">
         <div class="card"><h3>Theme & Design Studio</h3>
@@ -542,7 +552,7 @@ const sectionGroups=[
   {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
   {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
+  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum-admin','المناهج والمراجع','إدارة المراجع والملفات والوحدات'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
   {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
 ];
 const sections=sectionGroups.flatMap(g=>g.items);
@@ -558,7 +568,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={dashboard:'dashboard',homepage:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={dashboard:'dashboard',homepage:'page_builder','curriculum-admin':'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -945,7 +955,42 @@ window.__delAd=async(id)=>{ if(!confirm('حذف الإعلان؟'))return; try{ 
 async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
 let homepageDraft={};
 let homepageDraftDirty=false;
+let curriculumItems=[];
+const defaultCurriculumItems=[{"id":"ref-phil-1","title":"كتاب الفلسفة والمنطق","grade":"الصف الأول الثانوي","term":"الفصل الدراسي الأول","tag":"مرجع رسمي من وزارة التربية والتعليم","description":"","buttonText":"فتح كتاب الوزارة PDF","fileKey":"","fileUrl":"https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf","visible":true,"units":[{"title":"الوحدة الأولى: الفلسفة","topics":["التفكير الإنساني","الفلسفة وطبيعة الموقف الفلسفي"]},{"title":"الوحدة الثانية: المنطق","topics":["مبادئ المنطق (الحدود والقضايا)","الاستدلال (تعريفه وأنواعه)"]}]},{"id":"ref-psych-2","title":"موضوعات علم النفس","grade":"الصف الثاني الثانوي","term":"الفصل الدراسي الأول","tag":"ضمن المرجع الرسمي","description":"","buttonText":"","fileKey":"","fileUrl":"","visible":true,"units":[{"title":"الوحدة الأولى: أساسيات فهم علم النفس","topics":["النشأة والتطور، التعريف والأهداف، المجالات والفروع، مناهج البحث."]},{"title":"الوحدة الثانية: الدوافع والانفعالات","topics":["دوافع السلوك، الانفعالات، أساليب التوافق، حل الصراعات ومواجهة الإحباطات."]},{"title":"الوحدة الثالثة: العمليات المعرفية","topics":["الإحساس، الانتباه، الإدراك، الذاكرة، التفكير."]},{"title":"الوحدة الرابعة: نظريات التعلم","topics":["النظريات وتطبيقاتها، مبادئ التعلم الجيد والاستذكار الفعال."]}]},{"id":"ref-soc-2","title":"كتاب علم النفس والاجتماع","grade":"الصف الثاني الثانوي","term":"الفصل الدراسي الأول","tag":"مرجع رسمي من وزارة التربية والتعليم","description":"","buttonText":"فتح كتاب الوزارة PDF","fileKey":"","fileUrl":"https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry2/Term1/StudentBook/Psychologyand_sociology_Sec2_Tr1.pdf","visible":true,"units":[{"title":"الوحدة الأولى","topics":["تعريف علم الاجتماع ورواده ومنهجية دراسته وفروعه."]},{"title":"الوحدة الثانية","topics":["البناء الاجتماعي، الجماعات والنظم، التغير، التنشئة والضبط الاجتماعي."]},{"title":"الوحدة الثالثة","topics":["الثقافة، ثقافة العمل التطوعي، وثقافة العمل الحر."]},{"title":"الوحدة الرابعة","topics":["العولمة والمشكلات الاجتماعية."]}]}];
 const setHomeValue=(id,value)=>{const el=$('#'+id);if(el)el.value=value??'';};
+
+function curriculumEscape(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function renderCurriculumAdmin(){
+ const root=$('#curriculumAdminList');if(!root)return;
+ root.innerHTML=curriculumItems.map((r,i)=>{
+  const units=(r.units||[]).map(u=>u.title+' | '+(u.topics||[]).join('؛ ')).join('\n');
+  return '<article class="item curriculum-editor" data-ref-index="'+i+'">'+
+   '<div class="row"><div><label>عنوان المرجع</label><input data-field="title" value="'+curriculumEscape(r.title)+'"></div><div><label>المرحلة / الصف</label><input data-field="grade" value="'+curriculumEscape(r.grade)+'"></div><div><label>الفصل الدراسي</label><input data-field="term" value="'+curriculumEscape(r.term)+'"></div></div>'+
+   '<div class="row"><div><label>الشارة التعريفية</label><input data-field="tag" value="'+curriculumEscape(r.tag)+'"></div><div><label>وصف مختصر</label><input data-field="description" value="'+curriculumEscape(r.description)+'"></div></div>'+
+   '<div class="row"><div><label>نص زر فتح الملف</label><input data-field="buttonText" value="'+curriculumEscape(r.buttonText||'فتح المرجع PDF')+'"></div><div><label>رابط PDF خارجي (اختياري)</label><input data-field="fileUrl" value="'+curriculumEscape(r.fileUrl)+'" placeholder="https://..."></div></div>'+
+   '<label>ملف PDF من الجهاز</label><input type="file" data-file accept="application/pdf,.pdf"><small class="muted" data-upload-status>'+(r.fileKey?'يوجد ملف مرفوع ومحفوظ.':'اختر ملف PDF لرفعه إلى تخزين الأكاديمية.')+'</small>'+
+   '<label>الوحدات والموضوعات (كل وحدة في سطر: اسم الوحدة | موضوع 1؛ موضوع 2)</label><textarea data-field="unitsText" rows="5">'+curriculumEscape(units)+'</textarea>'+
+   '<label><input type="checkbox" data-field="visible" '+(r.visible!==false?'checked':'')+' style="width:auto"> إظهار المرجع للزوار</label>'+
+   '<div class="row"><button class="ghost" data-action="up" '+(i===0?'disabled':'')+'>تحريك لأعلى</button><button class="ghost" data-action="down" '+(i===curriculumItems.length-1?'disabled':'')+'>تحريك لأسفل</button><button class="danger" data-action="remove">حذف المرجع</button></div></article>';
+ }).join('')||'<div class="item muted">لا توجد مراجع. اضغط إضافة مرجع جديد للبدء.</div>';
+}
+function collectCurriculumFromEditor(){
+ return [...$('#curriculumAdminList').querySelectorAll('.curriculum-editor')].map((card,i)=>{
+  const val=name=>card.querySelector('[data-field="'+name+'"]')?.value?.trim()||'';
+  const units=val('unitsText').split(/\r?\n/).map(line=>{const parts=line.split('|');return {title:(parts.shift()||'').trim(),topics:parts.join('|').split(/[؛;]/).map(x=>x.trim()).filter(Boolean)}}).filter(u=>u.title||u.topics.length);
+  return {...(curriculumItems[i]||{}),id:curriculumItems[i]?.id||('reference-'+Date.now()+'-'+i),title:val('title'),grade:val('grade'),term:val('term'),tag:val('tag'),description:val('description'),buttonText:val('buttonText'),fileUrl:val('fileUrl'),units,visible:!!card.querySelector('[data-field="visible"]')?.checked};
+ }).filter(r=>r.title);
+}
+async function loadCurriculumAdmin(){
+ try{const d=await api('/api/admin/homepage');homepageDraft=d.draft&&Object.keys(d.draft).length?d.draft:(d.published||{});curriculumItems=Array.isArray(homepageDraft.curriculum)?homepageDraft.curriculum.map(x=>({...x,units:Array.isArray(x.units)?x.units:[]})):JSON.parse(JSON.stringify(defaultCurriculumItems));renderCurriculumAdmin();$('#curriculumAdminStatus').textContent='تم تحميل '+curriculumItems.length+' مرجع. احفظ المسودة ثم انشرها عند الانتهاء.';}
+ catch(e){$('#curriculumAdminStatus').textContent=e.message;showMsg(e.message);}
+}
+async function saveCurriculumAdmin(publish=false){
+ const items=collectCurriculumFromEditor();if(!items.length)return showMsg('أضف مرجعًا واحدًا على الأقل قبل الحفظ.');
+ try{const current=await api('/api/admin/homepage');const settings=current.draft&&Object.keys(current.draft).length?current.draft:(current.published||{});settings.curriculum=items;await api('/api/admin/homepage',{method:'PUT',body:JSON.stringify({settings})});if(publish)await api('/api/admin/homepage/publish',{method:'POST'});homepageDraft=settings;curriculumItems=items;$('#curriculumAdminStatus').textContent=publish?'تم نشر المراجع والتحديثات للزوار.':'تم حفظ المسودة. لم تظهر التعديلات للزوار حتى النشر.';showMsg(publish?'تم نشر المراجع بنجاح.':'تم حفظ مسودة المراجع.',true);}
+ catch(e){showMsg(e.message);$('#curriculumAdminStatus').textContent='تعذر الحفظ: '+e.message;}
+}
+
 async function loadHomepage(){
   if(homepageDraftDirty)return;
   try{
@@ -1077,6 +1122,7 @@ async function loadSection(key){
   if(key==='ads') return loadAds();
   if(key==='notifications') return loadNotifications();
   if(key==='homepage') return loadHomepage();
+  if(key==='curriculum-admin') return loadCurriculumAdmin();
   if(key==='pages') return loadPage();
   if(key==='theme'||key==='settings') return loadSettings();
   if(key==='media') return loadMedia();
@@ -1205,6 +1251,27 @@ $('#exportCsvBtn') && ($('#exportCsvBtn').onclick=async()=>{ try{ const r=await 
 $('#exportProgressCsvBtn') && ($('#exportProgressCsvBtn').onclick=async()=>{ try{ const r=await fetch(API+'/api/admin/platform/progress/export.csv',{headers:{'Authorization':'Bearer '+state.token}}); const t=await r.text(); if(!r.ok) throw new Error(t); $('#backupOut').textContent=t; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([t],{type:'text/csv;charset=utf-8;'})); a.download='student-progress.csv'; a.click(); }catch(e){ showMsg(e.message); } });
 async function loadProgress(){ try{ const d=await api('/api/admin/platform/progress'); const rows=d.rows||[]; $('#progressTbody').innerHTML=rows.map(r=>`<tr><td>${esc(r.student_name||'')}</td><td>${esc(r.grade||'')}</td><td>${esc(r.material_title||'')}</td><td>${esc(r.last_page||'')}</td><td>${r.completed_at?'نعم':'لا'}</td><td class="small muted">${esc((r.updated_at||'').replace('T',' ').slice(0,19))}</td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا يوجد تقدم مسجل.</td></tr>'; }catch(e){ showMsg(e.message); } }
 $('#loadProgressBtn') && ($('#loadProgressBtn').onclick=loadProgress);
+
+$('#addCurriculumRefBtn')?.addEventListener('click',()=>{curriculumItems=collectCurriculumFromEditor();curriculumItems.push({id:'reference-'+Date.now(),title:'',grade:'',term:'',tag:'مرجع رسمي',description:'',buttonText:'فتح المرجع PDF',fileKey:'',fileUrl:'',visible:true,units:[]});renderCurriculumAdmin();});
+$('#reloadCurriculumBtn')?.addEventListener('click',loadCurriculumAdmin);
+$('#saveCurriculumBtn')?.addEventListener('click',()=>saveCurriculumAdmin(false));
+$('#publishCurriculumBtn')?.addEventListener('click',()=>{if(confirm('نشر جميع تعديلات المراجع للزوار؟'))saveCurriculumAdmin(true);});
+$('#curriculumAdminList')?.addEventListener('click',event=>{
+ const btn=event.target.closest('button[data-action]');if(!btn)return;const card=btn.closest('.curriculum-editor'),i=Number(card?.dataset.refIndex),action=btn.dataset.action;curriculumItems=collectCurriculumFromEditor();
+ if(action==='remove'){if(!confirm('حذف هذا المرجع من القائمة؟'))return;curriculumItems.splice(i,1);}
+ if(action==='up'&&i>0)[curriculumItems[i-1],curriculumItems[i]]=[curriculumItems[i],curriculumItems[i-1]];
+ if(action==='down'&&i<curriculumItems.length-1)[curriculumItems[i+1],curriculumItems[i]]=[curriculumItems[i],curriculumItems[i+1]];
+ renderCurriculumAdmin();
+});
+$('#curriculumAdminList')?.addEventListener('change',async event=>{
+ const input=event.target.closest('input[data-file]');if(!input?.files?.[0])return;const file=input.files[0],card=input.closest('.curriculum-editor'),i=Number(card.dataset.refIndex),status=card.querySelector('[data-upload-status]');
+ if(file.type!=='application/pdf'&&!/\.pdf$/i.test(file.name)){showMsg('اختر ملف PDF صحيحًا.');input.value='';return;}
+ if(file.size>50*1024*1024){showMsg('حجم الملف يتجاوز الحد المسموح 50 ميجابايت.');input.value='';return;}
+ const fd=new FormData();fd.append('file',file);status.textContent='جارٍ رفع الملف...';input.disabled=true;
+ try{const res=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await res.json();if(!res.ok||d.success===false)throw new Error(d.error||'فشل رفع الملف');curriculumItems=collectCurriculumFromEditor();curriculumItems[i].fileKey=d.file_key;curriculumItems[i].fileUrl='';status.textContent='تم رفع '+file.name+' بنجاح. احفظ المسودة ثم انشرها.';showMsg('تم رفع ملف PDF إلى التخزين.',true);}
+ catch(e){status.textContent='فشل الرفع: '+e.message;showMsg(e.message);}finally{input.disabled=false;}
+});
+
 
 // boot
 boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').classList.remove('hidden');showLoginMsg('تعذر استعادة جلسة الإدارة بسبب خطأ أثناء تشغيل الصفحة: '+(error?.message||'خطأ غير معروف')+'. لم يتم حذف بيانات الدخول.');}catch{}});
