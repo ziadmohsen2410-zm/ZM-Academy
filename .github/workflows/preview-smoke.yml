@@ -450,7 +450,7 @@ jobs:
           echo "Student materials before teacher-content approval response body:"
           cat /tmp/zm-teacher-content-before-approval.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-content-before-approval.json')); assert sys.argv[1]=='200' and d.get('success') is True and not any(x.get('title')=='Preview teacher-owned lesson' for x in d.get('materials',[])),d" "$TEACHER_CONTENT_VISIBILITY_STATUS"
-          ADMIN_TEACHER_CONTENT_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
+          ADMIN_TEACHER_CONTENT_STATUS="$(curl -q --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-content/submissions?status=pending" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-teacher-content-pending.json -w '%{http_code}')"
           echo "Admin pending teacher-content list HTTP status: $ADMIN_TEACHER_CONTENT_STATUS"
           echo "Admin pending teacher-content list response body:"
