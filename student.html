@@ -1631,31 +1631,64 @@ async function loadDashboard(){
 
     const paymentBox=document.createElement("div");
     paymentBox.className="item";
-    const paymentLabel=document.createElement("label");
-    paymentLabel.textContent="طريقة الدفع";
+    const paymentLabel=document.createElement("strong");
+    paymentLabel.textContent="اختار طريقة الدفع";
     paymentLabel.style.display="block";
-    paymentLabel.style.fontWeight="800";
+    paymentLabel.style.marginBottom="10px";
     const paymentSelect=document.createElement("select");
+    paymentSelect.setAttribute("aria-label","طريقة الدفع");
     paymentSelect.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:6px 0";
-    paymentSelect.innerHTML='<option value="cash">دفع نقدي عند مقابلة المدرس</option><option value="wallet">تحويل على محفظة اتصالات كاش</option><option value="bank_card">تحويل على بطاقة بنكية</option>';
+    paymentSelect.innerHTML='<option value="wallet">💳 محفظة إلكترونية</option><option value="cash">💵 كاش في اليد</option>';
+    const walletActions=document.createElement("div");
+    walletActions.style.cssText="display:none;margin-top:10px";
+    const revealWallet=document.createElement("button");
+    revealWallet.type="button";
+    revealWallet.textContent="إظهار رقم المحفظة";
+    const walletNumber=document.createElement("div");
+    walletNumber.className="item";
+    walletNumber.style.cssText="display:none;text-align:center;font-size:20px;font-weight:900;direction:ltr";
+    walletNumber.textContent="01115336341";
+    revealWallet.addEventListener("click",()=>{
+     walletNumber.style.display=walletNumber.style.display==="none"?"block":"none";
+     revealWallet.textContent=walletNumber.style.display==="none"?"إظهار رقم المحفظة":"إخفاء رقم المحفظة";
+    });
+    walletActions.append(revealWallet,walletNumber);
+    const cashActions=document.createElement("div");
+    cashActions.style.cssText="display:none;gap:8px;flex-wrap:wrap;margin-top:10px";
+    const whatsapp=document.createElement("a");
+    whatsapp.href="https://wa.me/201115336341";
+    whatsapp.target="_blank";
+    whatsapp.rel="noopener noreferrer";
+    whatsapp.className="button";
+    whatsapp.textContent="التواصل عبر واتساب";
+    whatsapp.style.cssText="display:inline-block;padding:10px 15px;border-radius:10px;background:#168b62;color:white;font-weight:800;text-decoration:none";
+    const call=document.createElement("a");
+    call.href="tel:+201115336341";
+    call.textContent="اتصال مباشر";
+    call.style.cssText="display:inline-block;padding:10px 15px;border-radius:10px;background:var(--surface3);color:var(--text);border:1px solid var(--border);font-weight:800;text-decoration:none";
+    cashActions.append(whatsapp,call);
+    const paymentHint=document.createElement("div");
+    paymentHint.className="muted";
+    paymentHint.style.cssText="margin-top:12px;padding:10px;border:1px solid var(--border);border-radius:10px";
+    paymentHint.textContent="بعد اختيار طريقة الدفع وإتمامها، تواصل مع الإدارة لتأكيد العملية وتفعيل المذكرة. لن تُفتح المذكرة إلا بعد مراجعة الطلب وموافقة الإدارة.";
     const referenceInput=document.createElement("input");
     referenceInput.type="text";
     referenceInput.maxLength=100;
-    referenceInput.placeholder="رقم العملية (اختياري للتحويل الإلكتروني)";
+    referenceInput.placeholder="رقم عملية التحويل (اختياري)";
     referenceInput.autocomplete="off";
-    referenceInput.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:6px 0";
-    const paymentHint=document.createElement("div");
-    paymentHint.className="muted";
-    const updatePaymentHint=()=>{
-     paymentHint.textContent=paymentSelect.value==="cash"
-      ?"سيتم تسجيل طلبك للدفع النقدي، ولن تُفتح المذكرة إلا بعد مراجعة الإدارة."
-      :paymentSelect.value==="wallet"
-       ?"حوّل إلى محفظة الأكاديمية، ثم اكتب رقم العملية إن توفر. رفع البيانات لا يعني تأكيد الدفع."
-       :"استخدم بيانات التحويل البنكي التي توفرها لك الأكاديمية، ثم اكتب رقم العملية إن توفر. لن يتم تأكيد الدفع تلقائيًا.";
+    referenceInput.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin:8px 0 0";
+    referenceInput.hidden=true;
+    const updatePaymentChoice=()=>{
+     const isWallet=paymentSelect.value==="wallet";
+     walletActions.style.display=isWallet?"block":"none";
+     cashActions.style.display=isWallet?"none":"flex";
+     referenceInput.hidden=!isWallet;
+     if(!isWallet)walletNumber.style.display="none";
+     revealWallet.textContent="إظهار رقم المحفظة";
     };
-    paymentSelect.addEventListener("change",updatePaymentHint);
-    updatePaymentHint();
-    paymentBox.append(paymentLabel,paymentSelect,referenceInput,paymentHint);
+    paymentSelect.addEventListener("change",updatePaymentChoice);
+    updatePaymentChoice();
+    paymentBox.append(paymentLabel,paymentSelect,walletActions,cashActions,paymentHint,referenceInput);
     div.appendChild(paymentBox);
 
     const buy=document.createElement("button");
