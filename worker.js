@@ -311,21 +311,22 @@ async function requestAccountDevice(env, accountType, accountId, tokenHash, devi
     SELECT id FROM account_devices WHERE account_type=? AND account_id=? AND status='approved'
     ORDER BY id DESC LIMIT 1
   `).bind(accountType, accountId).first();
-  if (previous) {
-    await env.DB.prepare("UPDATE account_devices SET status='suspended' WHERE id=? AND status='approved'")
-      .bind(previous.id).run();
-  }
+  const statements = [];
+  if (previous) statements.push(
+    env.DB.prepare("UPDATE account_devices SET status='suspended' WHERE id=? AND status='approved'").bind(previous.id)
+  );
   if (existing) {
-    await env.DB.prepare(`
+    statements.push(env.DB.prepare(`
       UPDATE account_devices SET status='pending', device_name=?, previous_device_id=?,
         created_at=CURRENT_TIMESTAMP, reviewed_at=NULL, reviewed_by=NULL WHERE id=?
-    `).bind(deviceName, previous?.id || existing.previous_device_id || null, existing.id).run();
+    `).bind(deviceName, previous?.id || existing.previous_device_id || null, existing.id));
   } else {
-    await env.DB.prepare(`
+    statements.push(env.DB.prepare(`
       INSERT INTO account_devices(account_type,account_id,device_token_hash,device_name,status,previous_device_id)
       VALUES(?,?,?,?, 'pending', ?)
-    `).bind(accountType, accountId, tokenHash, deviceName, previous?.id || null).run();
+    `).bind(accountType, accountId, tokenHash, deviceName, previous?.id || null));
   }
+  await env.DB.batch(statements);
   return "pending";
 }
 
@@ -1696,7 +1697,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const [subjects, orders, devices, progress] = await Promise.all([
         env.DB.prepare(`SELECT sub.id, sub.name, sub.grade FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id WHERE ss.student_id=? ORDER BY sub.name`).bind(studentId).all(),
         env.DB.prepare(`SELECT o.id, o.status, o.created_at, m.title AS material_title, m.price FROM orders o LEFT JOIN materials m ON m.id=o.material_id WHERE o.student_id=? ORDER BY o.id DESC LIMIT 100`).bind(studentId).all(),
-        env.DB.prepare(`SELECT id, device_name, status, created_at, reviewed_at FROM student_devices WHERE student_id=? ORDER BY id DESC LIMIT 30`).bind(studentId).all(),
+        env.DB.prepare(`SELECT id, device_name, status, created_at, reviewed_at FROM account_devices WHERE account_type='student' AND account_id=? ORDER BY id DESC LIMIT 30`).bind(studentId).all(),
         env.DB.prepare(`SELECT p.material_id, p.last_page, p.completed_at, p.updated_at, m.title AS material_title FROM student_material_progress p LEFT JOIN materials m ON m.id=p.material_id WHERE p.student_id=? ORDER BY p.updated_at DESC LIMIT 100`).bind(studentId).all()
       ]);
       return reply(request, env, {
