@@ -903,7 +903,7 @@ window.__deleteMaterial=async(id,title)=>{
 async function loadOrders(){
   const tb=$('#ordersTbody'); tb.innerHTML='<tr><td colspan="8" class="muted">...</td></tr>';
   try{ const d=await api('/api/admin/orders'); const rows=d.orders||d.data||[];
-    const methods={cash:'نقدي',wallet:'اتصالات كاش',bank_card:'تحويل بطاقة بنكية'};
+    const methods={cash:'كاش في اليد',wallet:'محفظة إلكترونية'};
     tb.innerHTML=rows.map(o=>`<tr><td>${esc(o.id)}</td><td>${esc(o.student_name||o.student_id||'-')}</td><td>${esc(o.material_title||o.material_id||'-')}</td><td>${esc(methods[o.payment_method]||'—')}</td><td>${esc(o.payment_reference||'—')}</td><td><span class="badge warn">${esc(o.status||'pending')}</span></td><td>${esc(fmtDate(o.created_at))}</td><td class="small"><button class="ghost" onclick="window.__setOrder(${o.id},'approved')">تأكيد الاستلام والموافقة</button> <button class="ghost" onclick="window.__setOrder(${o.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا توجد طلبات معلقة</td></tr>'; }
   catch(e){ tb.innerHTML=`<tr><td colspan="8">خطأ: ${esc(e.message)}</td></tr>`; }
 }
