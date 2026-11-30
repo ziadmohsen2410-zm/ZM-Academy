@@ -713,9 +713,10 @@ test("login and registration pages show WhatsApp first and configured Facebook s
   }
 });
 
-test("homepage footer includes account creation, login, WhatsApp and configured Facebook contact", () => {
+test("homepage top navigation includes student registration and login plus configured contacts", () => {
   const page = read("index.html");
-  assert.ok(page.includes('href="./register.html">إنشاء حساب جديد</a>'));
+  assert.match(page, /<div class="nav-auth"[^>]*>/);
+  assert.ok(page.includes('href="./register.html">تسجيل طالب جديد</a>'));
   assert.ok(page.includes('href="./login.html">تسجيل الدخول</a>'));
   assert.ok(page.includes('id="zmContactLinks"'));
 });
@@ -1270,11 +1271,11 @@ test("teacher content selection is explicitly grade-scoped in UI and Worker", ()
   assert.ok(worker.includes("هذه المادة ليست ضمن إسنادات حسابك"));
 });
 
-test("homepage exposes independent teacher and parent portal entry points", () => {
+test("homepage exposes teacher and parent portals without a separate teacher application link", () => {
   const home = read("index.html");
   assert.match(home, /href="\.\/teacher\.html">بوابة المدرس/);
   assert.match(home, /href="\.\/parent\.html">بوابة ولي الأمر/);
-  assert.match(home, /href="\.\/teacher-register\.html">التقديم كمدرس/);
+  assert.doesNotMatch(home, /href="\.\/teacher-register\.html"/);
 });
 
 test("API responses include baseline browser security headers without widening CORS", () => {
