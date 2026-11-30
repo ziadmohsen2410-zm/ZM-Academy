@@ -1075,6 +1075,8 @@ test("parent approved-child overview exposes existing learning and purchase reco
     assert.ok(parent.includes(section), "Parent dashboard section missing " + section);
   }
   assert.ok(!route.includes("answers_json"), "Parent overview must not expose raw exam answers");
+  assert.ok(route.includes("FROM attendance_records ar"), "Parent overview must return attendance records");
+  assert.ok(route.includes("WHERE ar.student_id=?"), "Attendance records must be scoped to the linked student");
   assert.ok(!route.includes("academy_teacher_messages"), "Parent overview must not expose private student messages");
 });
 
