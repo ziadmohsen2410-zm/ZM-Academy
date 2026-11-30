@@ -2,6 +2,24 @@
 -- Clear Preview-only fixtures in child-before-parent order. Admin identities are removed last.
 DELETE FROM admin_sessions;
 
+CREATE TABLE IF NOT EXISTS account_devices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_type TEXT NOT NULL CHECK(account_type IN ('student','teacher','parent')),
+  account_id INTEGER NOT NULL,
+  device_token_hash TEXT NOT NULL,
+  device_name TEXT NOT NULL DEFAULT 'جهاز غير معروف',
+  status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('approved','pending','suspended','rejected','revoked')),
+  previous_device_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  reviewed_at TEXT,
+  reviewed_by INTEGER,
+  UNIQUE(account_type, account_id, device_token_hash)
+);
+DELETE FROM account_devices
+WHERE (account_type='parent' AND account_id IN (SELECT id FROM parents WHERE username='preview_parent'))
+   OR (account_type='teacher' AND account_id IN (SELECT id FROM admin_users WHERE username IN ('preview_teacher','preview_teacher_two')))
+   OR (account_type='student' AND account_id IN (SELECT id FROM students WHERE id=990001 OR phone='01000000002'));
+
 -- Remove only records owned by this smoke test from the remaining Preview fixtures.
 DELETE FROM parent_sessions
 WHERE parent_id IN (SELECT id FROM parents WHERE username = 'preview_parent');

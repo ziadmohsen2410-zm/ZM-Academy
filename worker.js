@@ -265,22 +265,98 @@ function bearer(request) {
   const value = request.headers.get("Authorization") || "";
   return value.startsWith("Bearer ") ? value.slice(7).trim() : "";
 }
+const accountDeviceSchemaPromises = new WeakMap();
+async function ensureAccountDevices(env) {
+  let ready = accountDeviceSchemaPromises.get(env.DB);
+  if (ready) return ready;
+  ready = (async () => {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS account_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      account_type TEXT NOT NULL CHECK(account_type IN ('student','teacher','parent')),
+      account_id INTEGER NOT NULL,
+      device_token_hash TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT 'جهاز غير معروف',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('approved','pending','suspended','rejected','revoked')),
+      previous_device_id INTEGER,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      reviewed_at TEXT,
+      reviewed_by INTEGER,
+      UNIQUE(account_type, account_id, device_token_hash)
+    )
+  `).run();
+  for (const table of ["admin_sessions", "parent_sessions"]) {
+    const cols = await env.DB.prepare(`PRAGMA table_info("${table}")`).all();
+    if ((cols.results || []).length && !(cols.results || []).some(c => c.name === "device_token_hash")) {
+      await env.DB.prepare(`ALTER TABLE "${table}" ADD COLUMN device_token_hash TEXT`).run();
+    }
+  }
+  // Preserve existing approved student devices during the one-time transition.
+  await env.DB.prepare(`
+    INSERT OR IGNORE INTO account_devices
+      (account_type, account_id, device_token_hash, device_name, status, created_at, reviewed_at, reviewed_by)
+    SELECT 'student', student_id, device_token_hash, device_name, status, COALESCE(created_at, CURRENT_TIMESTAMP), reviewed_at, reviewed_by
+    FROM student_devices
+  `).run();
+  })();
+  accountDeviceSchemaPromises.set(env.DB, ready);
+  try {
+    await ready;
+  } catch (error) {
+    accountDeviceSchemaPromises.delete(env.DB);
+    throw error;
+  }
+}
+async function requestAccountDevice(env, accountType, accountId, tokenHash, deviceName) {
+  await ensureAccountDevices(env);
+  const existing = await env.DB.prepare(`
+    SELECT id, status, previous_device_id FROM account_devices
+    WHERE account_type=? AND account_id=? AND device_token_hash=?
+  `).bind(accountType, accountId, tokenHash).first();
+  if (existing?.status === "approved") return "approved";
+  if (existing?.status === "pending") return "pending";
+  const pending = await env.DB.prepare(`
+    SELECT id FROM account_devices WHERE account_type=? AND account_id=? AND status='pending' LIMIT 1
+  `).bind(accountType, accountId).first();
+  if (pending) return "pending";
+  const previous = await env.DB.prepare(`
+    SELECT id FROM account_devices WHERE account_type=? AND account_id=? AND status='approved'
+    ORDER BY id DESC LIMIT 1
+  `).bind(accountType, accountId).first();
+  const statements = [];
+  if (previous) statements.push(
+    env.DB.prepare("UPDATE account_devices SET status='suspended' WHERE id=? AND status='approved'").bind(previous.id)
+  );
+  if (existing) {
+    statements.push(env.DB.prepare(`
+      UPDATE account_devices SET status='pending', device_name=?, previous_device_id=?,
+        created_at=CURRENT_TIMESTAMP, reviewed_at=NULL, reviewed_by=NULL WHERE id=?
+    `).bind(deviceName, previous?.id || existing.previous_device_id || null, existing.id));
+  } else {
+    statements.push(env.DB.prepare(`
+      INSERT INTO account_devices(account_type,account_id,device_token_hash,device_name,status,previous_device_id)
+      VALUES(?,?,?,?, 'pending', ?)
+    `).bind(accountType, accountId, tokenHash, deviceName, previous?.id || null));
+  }
+  await env.DB.batch(statements);
+  return "pending";
+}
+
 
 async function adminSession(request, env) {
   const token = bearer(request);
   if (!token) return null;
-
+  await ensureAccountDevices(env);
   const tokenHash = await sha256(token);
-
   const row = await env.DB.prepare(
     `SELECT s.id, s.admin_id, a.username
      FROM admin_sessions s
      JOIN admin_users a ON a.id = s.admin_id
-     WHERE s.token_hash = ?
-       AND s.expires_at > datetime('now')`
-  )
-    .bind(tokenHash)
-    .first();
+     LEFT JOIN account_devices d ON d.account_type='teacher' AND d.account_id=a.id
+       AND d.device_token_hash=s.device_token_hash AND d.status='approved'
+     WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+       AND (COALESCE(a.role,'super_admin') <> 'teacher' OR d.id IS NOT NULL OR (s.device_token_hash IS NULL AND NOT EXISTS (SELECT 1 FROM account_devices pending WHERE pending.account_type='teacher' AND pending.account_id=a.id AND pending.status='pending')))`
+  ).bind(tokenHash).first();
 
   if (!row) return null;
 
@@ -304,6 +380,7 @@ async function hasDatabaseColumn(env, table, column) {
 }
 
 async function studentSession(request, env) {
+  await ensureAccountDevices(env);
   const token = bearer(request);
   if (!token) return null;
 
@@ -317,8 +394,9 @@ async function studentSession(request, env) {
     `SELECT ss.id, ss.student_id, s.name, s.phone, ${approvalField}
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
-     JOIN student_devices d
-       ON d.student_id = ss.student_id
+     JOIN account_devices d
+       ON d.account_type = 'student'
+      AND d.account_id = ss.student_id
       AND d.device_token_hash = ss.device_token_hash
       AND d.status = 'approved'
      WHERE ss.token_hash = ?
@@ -1105,13 +1183,21 @@ async function route(request, env) {
     const token = randomToken();
     const tokenHash = await sha256(token);
 
+    const adminRole = (await env.DB.prepare("SELECT role FROM admin_users WHERE id=?").bind(admin.id).first())?.role || "super_admin";
+    let teacherDeviceHash = null;
+    if (adminRole === "teacher") {
+      const deviceToken = typeof body?.deviceToken === "string" ? body.deviceToken.trim() : "";
+      const deviceName = clean(body?.deviceName, 100) || "جهاز المدرس";
+      if (deviceToken.length < 32 || deviceToken.length > 200) return reply(request, env, {success:false,error:"تعذر التعرف على الجهاز. حدّث الصفحة وحاول مرة أخرى."},400);
+      teacherDeviceHash = await sha256(deviceToken);
+      const deviceState = await requestAccountDevice(env, "teacher", admin.id, teacherDeviceHash, deviceName);
+      if (deviceState !== "approved") return reply(request, env, {success:false,code:"DEVICE_APPROVAL_REQUIRED",error:"تم إيقاف الجلسات مؤقتًا لحين مراجعة طلب اعتماد الجهاز الجديد."},403);
+    }
+    await ensureAccountDevices(env);
     await env.DB.prepare(
-      `INSERT INTO admin_sessions
-       (token_hash, expires_at, admin_id)
-       VALUES (?, datetime('now', ?), ?)`
-    )
-      .bind(tokenHash, `+${SESSION_DAYS} days`, admin.id)
-      .run();
+      `INSERT INTO admin_sessions (token_hash, expires_at, admin_id, device_token_hash)
+       VALUES (?, datetime('now', ?), ?, ?)`
+    ).bind(tokenHash, `+${SESSION_DAYS} days`, admin.id, teacherDeviceHash).run();
 
     return reply(request, env, {
       success: true,
@@ -1434,21 +1520,21 @@ if (method === "POST" && rejectPasswordMatch) {
         // عرض طلبات اعتماد الأجهزة المعلقة
     if (method === "GET" && path === "/api/admin/device-requests") {
       const rows = await env.DB.prepare(`
-        SELECT d.id, d.student_id, d.device_name, d.created_at,
-               s.name AS student_name, s.phone,
-               a.username
-        FROM student_devices d
-        JOIN students s ON s.id = d.student_id
-        LEFT JOIN student_accounts a ON a.student_id = d.student_id
+        SELECT d.id, d.account_type, d.account_id, d.device_name, d.status, d.created_at,
+          CASE WHEN d.account_type='student' THEN s.name WHEN d.account_type='parent' THEN p.name ELSE COALESCE(t.display_name,t.username) END AS account_name,
+          CASE WHEN d.account_type='student' THEN sa.username WHEN d.account_type='parent' THEN p.username ELSE t.username END AS username,
+          d.previous_device_id
+        FROM account_devices d
+        LEFT JOIN students s ON d.account_type='student' AND s.id=d.account_id
+        LEFT JOIN student_accounts sa ON d.account_type='student' AND sa.student_id=d.account_id
+        LEFT JOIN parents p ON d.account_type='parent' AND p.id=d.account_id
+        LEFT JOIN admin_users t ON d.account_type='teacher' AND t.id=d.account_id
         WHERE d.status = 'pending'
         ORDER BY d.created_at DESC, d.id DESC
         LIMIT 500
       `).all();
 
-      return reply(request, env, {
-        success: true,
-        requests: rows.results || [],
-      });
+      return reply(request, env, {success:true,requests:rows.results||[]});
     }
 
     const deviceDecision = path.match(
@@ -1460,54 +1546,24 @@ if (method === "POST" && rejectPasswordMatch) {
       const decision = deviceDecision[2];
 
       const device = await env.DB.prepare(
-        `SELECT id, student_id
-         FROM student_devices
-         WHERE id = ? AND status = 'pending'`
-      )
-        .bind(deviceId)
-        .first();
-
-      if (!device) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "طلب الجهاز غير موجود أو تمت مراجعته.",
-          },
-          404
-        );
-      }
-
+        "SELECT id, account_type, account_id, previous_device_id FROM account_devices WHERE id=? AND status='pending'"
+      ).bind(deviceId).first();
+      if (!device) return reply(request, env, {success:false,error:"طلب الجهاز غير موجود أو تمت مراجعته."},404);
       if (decision === "approve") {
-        await env.DB.prepare(
-          `UPDATE student_devices
-           SET status = 'approved',
-               reviewed_at = CURRENT_TIMESTAMP,
-               reviewed_by = ?
-           WHERE id = ? AND status = 'pending'`
-        ).bind(session.admin_id, deviceId).run();
-
-        return reply(request, env, {
-          success: true,
-          message: "Device approved.",
-        });
+        const decisions = [
+          env.DB.prepare("UPDATE account_devices SET status='approved', reviewed_at=CURRENT_TIMESTAMP, reviewed_by=? WHERE id=? AND status='pending'").bind(session.admin_id,deviceId),
+          env.DB.prepare("UPDATE account_devices SET status='revoked', reviewed_at=CURRENT_TIMESTAMP, reviewed_by=? WHERE id=? AND status='suspended'").bind(session.admin_id,device.previous_device_id || -1)
+        ];
+        if (device.account_type === "teacher") decisions.push(env.DB.prepare("DELETE FROM admin_sessions WHERE admin_id=? AND device_token_hash IS NULL").bind(device.account_id));
+        if (device.account_type === "parent") decisions.push(env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=? AND device_token_hash IS NULL").bind(device.account_id));
+        await env.DB.batch(decisions);
+        return reply(request, env, {success:true,message:"تم اعتماد الجهاز الجديد وإلغاء اعتماد الجهاز السابق."});
       }
-
-      await env.DB.prepare(
-        `UPDATE student_devices
-         SET status = 'rejected',
-             reviewed_at = CURRENT_TIMESTAMP,
-             reviewed_by = ?
-         WHERE id = ? AND status = 'pending'`
-      )
-        .bind(session.admin_id, deviceId)
-        .run();
-
-      return reply(request, env, {
-        success: true,
-        message: "Device rejected.",
-      });
+      await env.DB.batch([
+        env.DB.prepare("UPDATE account_devices SET status='rejected', reviewed_at=CURRENT_TIMESTAMP, reviewed_by=? WHERE id=? AND status='pending'").bind(session.admin_id,deviceId),
+        env.DB.prepare("UPDATE account_devices SET status='approved', reviewed_at=NULL, reviewed_by=NULL WHERE id=? AND status='suspended'").bind(device.previous_device_id || -1)
+      ]);
+      return reply(request, env, {success:true,message:"تم رفض الجهاز الجديد وإعادة تفعيل الجهاز السابق."});
     }
 
     if (method === "GET" && path === "/api/admin/me") {
@@ -1653,7 +1709,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const [subjects, orders, devices, progress] = await Promise.all([
         env.DB.prepare(`SELECT sub.id, sub.name, sub.grade FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id WHERE ss.student_id=? ORDER BY sub.name`).bind(studentId).all(),
         env.DB.prepare(`SELECT o.id, o.status, o.created_at, m.title AS material_title, m.price FROM orders o LEFT JOIN materials m ON m.id=o.material_id WHERE o.student_id=? ORDER BY o.id DESC LIMIT 100`).bind(studentId).all(),
-        env.DB.prepare(`SELECT id, device_name, status, created_at, reviewed_at FROM student_devices WHERE student_id=? ORDER BY id DESC LIMIT 30`).bind(studentId).all(),
+        env.DB.prepare(`SELECT id, device_name, status, created_at, reviewed_at FROM account_devices WHERE account_type='student' AND account_id=? ORDER BY id DESC LIMIT 30`).bind(studentId).all(),
         env.DB.prepare(`SELECT p.material_id, p.last_page, p.completed_at, p.updated_at, m.title AS material_title FROM student_material_progress p LEFT JOIN materials m ON m.id=p.material_id WHERE p.student_id=? ORDER BY p.updated_at DESC LIMIT 100`).bind(studentId).all()
       ]);
       return reply(request, env, {
@@ -1735,6 +1791,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.batch([
         env.DB.prepare("DELETE FROM student_sessions WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM student_devices WHERE student_id = ?").bind(studentId),
+        env.DB.prepare("DELETE FROM account_devices WHERE account_type='student' AND account_id=?").bind(studentId),
         env.DB.prepare("DELETE FROM student_subjects WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM student_accounts WHERE student_id = ?").bind(studentId),
         env.DB.prepare("DELETE FROM password_reset_requests WHERE student_id = ?").bind(studentId),
@@ -2893,96 +2950,9 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     const deviceTokenHash = await sha256(deviceToken);
-
-    const existingDevice = await env.DB.prepare(
-      `SELECT id, status
-       FROM student_devices
-       WHERE student_id = ?
-         AND device_token_hash = ?`
-    )
-      .bind(account.student_id, deviceTokenHash)
-      .first();
-
-    const pending = await env.DB.prepare(
-      `SELECT COUNT(*) AS total
-       FROM student_devices
-       WHERE student_id = ?
-         AND status = 'pending'`
-    )
-      .bind(account.student_id)
-      .first();
-
-    if ((pending?.total || 0) > 0 && existingDevice?.status !== "approved") {
-      if (existingDevice?.status === "rejected") {
-        await env.DB.prepare(
-          `UPDATE student_devices
-           SET status = 'pending',
-               device_name = ?,
-               created_at = CURRENT_TIMESTAMP,
-               reviewed_at = NULL,
-               reviewed_by = NULL
-           WHERE id = ?`
-        )
-          .bind(deviceName, existingDevice.id)
-          .run();
-      }
-
-      return reply(
-        request,
-        env,
-        {
-          success: false,
-          code: "DEVICE_APPROVAL_REQUIRED",
-          error:
-            "الحساب متوقف مؤقتًا لحين مراجعة طلب اعتماد الجهاز. برجاء التواصل مع المدرس.",
-        },
-        403
-      );
-    }
-
-    if (existingDevice?.status !== "approved") {
-      if (existingDevice?.status === "rejected") {
-        await env.DB.prepare(
-          `UPDATE student_devices
-           SET status = 'pending',
-               device_name = ?,
-               created_at = CURRENT_TIMESTAMP,
-               reviewed_at = NULL,
-               reviewed_by = NULL
-           WHERE id = ?`
-        )
-          .bind(deviceName, existingDevice.id)
-          .run();
-      } else if (!existingDevice) {
-        await env.DB.prepare(
-          `INSERT INTO student_devices
-           (student_id, device_token_hash, device_name, status)
-           SELECT ?, ?, ?, 'pending'
-           WHERE NOT EXISTS (
-             SELECT 1 FROM student_devices
-             WHERE student_id = ? AND device_token_hash = ?
-           )`
-        )
-          .bind(
-            account.student_id,
-            deviceTokenHash,
-            deviceName,
-            account.student_id,
-            deviceTokenHash
-          )
-          .run();
-      }
-
-      return reply(
-        request,
-        env,
-        {
-          success: false,
-          code: "DEVICE_APPROVAL_REQUIRED",
-          error: "هذا الجهاز يحتاج إلى موافقة المدرس قبل تسجيل الدخول.",
-        },
-        403
-      );
+    const deviceState = await requestAccountDevice(env, "student", account.student_id, deviceTokenHash, deviceName);
+    if (deviceState !== "approved") {
+      return reply(request, env, {success:false,code:"DEVICE_APPROVAL_REQUIRED",error:"تم إيقاف الجلسات مؤقتًا لحين مراجعة طلب اعتماد الجهاز الجديد."},403);
     }
 
     const token = randomToken();
@@ -4108,7 +4078,8 @@ if (method === "POST" && rejectPasswordMatch) {
     const hasApprovalColumn = await hasDatabaseColumn(env, "parents", "approval_status");
     const approvalField = hasApprovalColumn ? "p.approval_status" : "'approved' AS approval_status";
     const tokenHash = await sha256(token);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id WHERE ps.token_hash=?`).bind(tokenHash).first();
+    await ensureAccountDevices(env);
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id LEFT JOIN account_devices d ON d.account_type='parent' AND d.account_id=p.id AND d.device_token_hash=ps.device_token_hash AND d.status='approved' WHERE ps.token_hash=? AND (d.id IS NOT NULL OR (ps.device_token_hash IS NULL AND NOT EXISTS (SELECT 1 FROM account_devices pending WHERE pending.account_type='parent' AND pending.account_id=p.id AND pending.status='pending')))`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
@@ -4216,8 +4187,13 @@ if (method === "POST" && rejectPasswordMatch) {
     if (!parent || !(await verifyPassword(password, parent.password_hash))) return reply(request, env, {success:false,error:'بيانات الدخول غير صحيحة'}, 401);
     if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
     if (Number(parent.is_active)===0) return reply(request, env, {success:false,error:'الحساب موقوف'}, 403);
+    const deviceToken = typeof body?.deviceToken === "string" ? body.deviceToken.trim() : "";
+    const deviceName = clean(body?.deviceName, 100) || "جهاز ولي الأمر";
+    if (deviceToken.length < 32 || deviceToken.length > 200) return reply(request, env, {success:false,error:"تعذر التعرف على الجهاز. حدّث الصفحة وحاول مرة أخرى."},400);
+    const deviceState = await requestAccountDevice(env, "parent", parent.id, await sha256(deviceToken), deviceName);
+    if (deviceState !== "approved") return reply(request, env, {success:false,code:"DEVICE_APPROVAL_REQUIRED",error:"تم إيقاف الجلسات مؤقتًا لحين مراجعة طلب اعتماد الجهاز الجديد."},403);
     const token = randomToken(); const tokenHash = await sha256(token);
-    await env.DB.prepare(`INSERT INTO parent_sessions(parent_id,token_hash,expires_at) VALUES(?,?,datetime('now', ?))`).bind(parent.id, tokenHash, `+${SESSION_DAYS} days`).run();
+    await env.DB.prepare(`INSERT INTO parent_sessions(parent_id,token_hash,device_token_hash,expires_at) VALUES(?,?,?,datetime('now', ?))`).bind(parent.id, tokenHash, await sha256(deviceToken), `+${SESSION_DAYS} days`).run();
     return reply(request, env, {success:true, token, parent:{id:parent.id,name:parent.name,username:parent.username}});
   }
   if (path.startsWith('/api/parent/')) {
