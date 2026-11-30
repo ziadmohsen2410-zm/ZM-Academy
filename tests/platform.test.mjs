@@ -1214,7 +1214,14 @@ test("teacher content submissions require assigned subjects and explicit admin a
   const home = read("index.html");
   const login = read("login.html");
   const migration = read("migrations/005_teacher_content_approval.sql");
+  const pricingMigration = read("migrations/006_teacher_content_pricing.sql");
   assert.ok(worker.includes("CREATE TABLE IF NOT EXISTS teacher_content_submissions"));
+  assert.ok(worker.includes("proposedPrice") && worker.includes("proposedIsFree"));
+  assert.ok(worker.includes("s.price,s.is_free"));
+  assert.ok(teacher.includes("contentPricing") && teacher.includes("form.append('price',String(price))"));
+  assert.ok(admin.includes("data-price") && admin.includes("السعر المقترح"));
+  assert.match(pricingMigration, /ADD COLUMN price REAL/i);
+  assert.match(pricingMigration, /ADD COLUMN is_free INTEGER/i);
   assert.ok(worker.includes("arabicNormSql('grade')") && worker.includes("arabicNormSql('subject')"));
   assert.ok(worker.includes("status:'pending'") || worker.includes("status:'pending'"));
   assert.ok(worker.includes("if(submission.status!=='pending')"));
