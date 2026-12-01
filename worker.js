@@ -2631,11 +2631,7 @@ if (method === "POST" && rejectPasswordMatch) {
 
   // المحتوى الدراسي المتاح للطالب المسجل
   if (method === "GET" && path === "/api/materials") {
-    await ensureColumn(env, "materials", "external_url", "TEXT");
-    await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
-    await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+    await ensureStudentMaterialsSchema(env);
     const session = await studentSession(request, env);
 
     if (!session) {
@@ -2649,9 +2645,6 @@ if (method === "POST" && rejectPasswordMatch) {
         401
       );
     }
-
-    await ensureArchivedSubjectsTable(env);
-    await ensureArchivedMaterialsTable(env);
 
     const subjectId = Number(url.searchParams.get("subject_id") || 0);
 
@@ -4040,6 +4033,27 @@ if (method === "POST" && rejectPasswordMatch) {
     columns = await inspect();
     if (!columns.some(item => item.name === column)) throw new Error(`Database schema verification failed for ${table}.${column}.`);
     return true;
+  }
+  const studentMaterialsSchemaPromises = new WeakMap();
+  async function ensureStudentMaterialsSchema(env) {
+    let ready = studentMaterialsSchemaPromises.get(env.DB);
+    if (ready) return ready;
+    ready = (async () => {
+      await ensureColumn(env, "materials", "external_url", "TEXT");
+      await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      await ensureColumn(env, "academy_teacher_profiles", "teacher_admin_id", "INTEGER");
+      await env.DB.prepare("CREATE TABLE IF NOT EXISTS student_teacher_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,teacher_profile_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT,UNIQUE(student_id,teacher_profile_id))").run();
+      await ensureArchivedSubjectsTable(env);
+      await ensureArchivedMaterialsTable(env);
+    })();
+    studentMaterialsSchemaPromises.set(env.DB, ready);
+    try {
+      await ready;
+    } catch (error) {
+      studentMaterialsSchemaPromises.delete(env.DB);
+      throw error;
+    }
   }
   async function ensurePlatformSchema(env) {
     // core extensions on existing tables
