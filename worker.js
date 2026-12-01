@@ -949,8 +949,9 @@ async function route(request, env) {
     const assignments = [];
     for (const item of rawAssignments) {
       const grade = clean(item?.grade, 80), subject = clean(item?.subject, 120);
-      if (!['الصف الأول الثانوي','الصف الثاني الثانوي','الصف الثالث الثانوي'].includes(grade) || !subject)
-        return reply(request, env, { success:false, error:'اختر الصف الأول أو الثاني أو الثالث الثانوي واكتب المادة.' }, 400);
+      const allowedTeacherGrades = ["الصف الأول الابتدائي","الصف الثاني الابتدائي","الصف الثالث الابتدائي","الصف الرابع الابتدائي","الصف الخامس الابتدائي","الصف السادس الابتدائي","الصف الأول الإعدادي","الصف الثاني الإعدادي","الصف الثالث الإعدادي","الصف الأول الثانوي","الصف الثاني الثانوي","الصف الثالث الثانوي"];
+      if (!allowedTeacherGrades.includes(grade) || !subject)
+        return reply(request, env, { success:false, error:'اختر صفًا صحيحًا من الابتدائي أو الإعدادي أو الثانوي واكتب المادة.' }, 400);
       if (!assignments.some(x => x.grade === grade && x.subject === subject)) assignments.push({ grade, subject });
     }
     const hash = await passwordHash(password);
