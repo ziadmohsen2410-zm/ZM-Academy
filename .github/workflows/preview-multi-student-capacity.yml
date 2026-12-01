@@ -26,10 +26,10 @@ jobs:
       STORAGE_REPO_TOKEN: ${{ secrets.STORAGE_REPO_TOKEN }}
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
       - name: Set up Node
-        uses: actions/setup-node@49933ea
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
 
@@ -45,6 +45,7 @@ jobs:
         run: |
           wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml
           wrangler deploy --config wrangler.preview.toml
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-multi-student-cleanup.sql || true
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-student-capacity-seed.sql
