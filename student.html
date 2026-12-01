@@ -1540,34 +1540,70 @@ async function openPdf(materialId,title,resumePage=1){
  }
 }
 
-// PDF zoom: use the viewer's native Chromium zoom layout so the document
-// grows beyond the viewport and remains scrollable in Android WebView.
+// PDF zoom: preserve the document point under the fingers while scaling.
+// The scroll area is resized to the transformed document, so both axes remain pannable.
 let pdfZoom=1;
-const pdfZoomMin=1, pdfZoomMax=3;
-function commitPdfZoomLayout(){
- const pages=$("viewerPages"),space=$("viewerScrollSpace");
- if(!pages||!space)return;
- const width=Math.max(pages.scrollWidth,pages.offsetWidth,1);
- const height=Math.max(pages.scrollHeight,pages.offsetHeight,1);
- space.style.width=Math.ceil(width*pdfZoom)+"px";
- space.style.height=Math.ceil(height*pdfZoom)+"px";
+const pdfZoomMin=1, pdfZoomMax=4;
+function pdfBaseSize(){
+ const pages=$("viewerPages");
+ if(!pages)return {width:1,height:1};
+ return {
+  width:Math.max(pages.offsetWidth,pages.scrollWidth,1),
+  height:Math.max(pages.offsetHeight,pages.scrollHeight,1)
+ };
 }
-function setPdfZoom(value,commit=true){
- pdfZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
- const pages=$("viewerPages"),viewer=$("pdfViewer"),label=$("pdfZoomValue");
- if(pages)pages.style.transform="scale("+pdfZoom+")";
- if(viewer)viewer.classList.toggle("zoomed",pdfZoom>1.001);
+function commitPdfZoomLayout(){
+ const space=$("viewerScrollSpace");
+ if(!space)return;
+ const size=pdfBaseSize();
+ space.style.width=Math.ceil(size.width*pdfZoom)+"px";
+ space.style.height=Math.ceil(size.height*pdfZoom)+"px";
+}
+function pdfViewerPoint(clientX,clientY){
+ const viewer=$("pdfViewer"),rect=viewer.getBoundingClientRect();
+ return {x:clientX-rect.left,y:clientY-rect.top};
+}
+function applyPdfZoom(value,anchorX,anchorY,docX,docY){
+ const viewer=$("pdfViewer"),pages=$("viewerPages"),label=$("pdfZoomValue");
+ if(!viewer||!pages)return;
+ const oldZoom=pdfZoom;
+ const next=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
+ const pointX=Number.isFinite(anchorX)?anchorX:viewer.clientWidth/2;
+ const pointY=Number.isFinite(anchorY)?anchorY:viewer.clientHeight/2;
+ const contentX=Number.isFinite(docX)?docX:(viewer.scrollLeft+pointX)/oldZoom;
+ const contentY=Number.isFinite(docY)?docY:(viewer.scrollTop+pointY)/oldZoom;
+ pdfZoom=next;
+ pages.style.transform="scale("+pdfZoom+")";
+ viewer.classList.toggle("zoomed",pdfZoom>1.001);
  if(label)label.textContent=Math.round(pdfZoom*100)+"%";
- if(commit)commitPdfZoomLayout();
+ commitPdfZoomLayout();
+ viewer.scrollLeft=Math.max(0,contentX*pdfZoom-pointX);
+ viewer.scrollTop=Math.max(0,contentY*pdfZoom-pointY);
+}
+function setPdfZoom(value){
+ const viewer=$("pdfViewer");
+ if(!viewer)return;
+ applyPdfZoom(value,viewer.clientWidth/2,viewer.clientHeight/2);
 }
 $("pdfZoomIn")?.addEventListener("click",()=>setPdfZoom(pdfZoom+.25));
 $("pdfZoomOut")?.addEventListener("click",()=>setPdfZoom(pdfZoom-.25));
-$("pdfZoomReset")?.addEventListener("click",()=>{setPdfZoom(1);$("pdfViewer")?.scrollTo({top:0,left:0,behavior:"smooth"});});
+$("pdfZoomReset")?.addEventListener("click",()=>{
+ setPdfZoom(1);
+ $("pdfViewer")?.scrollTo({top:0,left:0,behavior:"smooth"});
+});
 let pdfPinchStartDistance=0,pdfPinchStartZoom=1,pdfPinchFrame=0,pdfPinchPendingZoom=1;
+let pdfPinchStartCenter={x:0,y:0},pdfPinchStartDoc={x:0,y:0};
 function pdfTouchDistance(touches){
  const dx=touches[0].clientX-touches[1].clientX;
  const dy=touches[0].clientY-touches[1].clientY;
  return Math.hypot(dx,dy);
+}
+function pdfTouchCenter(touches){
+ const viewer=$("pdfViewer"),rect=viewer.getBoundingClientRect();
+ return {
+  x:(touches[0].clientX+touches[1].clientX)/2-rect.left,
+  y:(touches[0].clientY+touches[1].clientY)/2-rect.top
+ };
 }
 function stopPdfPinch(){
  if(pdfPinchFrame){cancelAnimationFrame(pdfPinchFrame);pdfPinchFrame=0;}
@@ -1576,9 +1612,15 @@ function stopPdfPinch(){
 }
 $("pdfViewer")?.addEventListener("touchstart",ev=>{
  if(ev.touches.length===2&&ev.target.closest("#viewerPages")){
+  const viewer=$("pdfViewer");
   pdfPinchStartDistance=pdfTouchDistance(ev.touches);
   pdfPinchStartZoom=pdfZoom;
   pdfPinchPendingZoom=pdfZoom;
+  pdfPinchStartCenter=pdfTouchCenter(ev.touches);
+  pdfPinchStartDoc={
+   x:(viewer.scrollLeft+pdfPinchStartCenter.x)/pdfZoom,
+   y:(viewer.scrollTop+pdfPinchStartCenter.y)/pdfZoom
+  };
  }
 },{passive:true});
 $("pdfViewer")?.addEventListener("touchmove",ev=>{
@@ -1586,9 +1628,11 @@ $("pdfViewer")?.addEventListener("touchmove",ev=>{
   ev.preventDefault();
   const ratio=pdfTouchDistance(ev.touches)/pdfPinchStartDistance;
   pdfPinchPendingZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,pdfPinchStartZoom*ratio));
-  if(!pdfPinchFrame)pdfPinchFrame=requestAnimationFrame(()=>{
+  const center=pdfTouchCenter(ev.touches);
+  if(pdfPinchFrame)cancelAnimationFrame(pdfPinchFrame);
+  pdfPinchFrame=requestAnimationFrame(()=>{
    pdfPinchFrame=0;
-   setPdfZoom(pdfPinchPendingZoom,false);
+   applyPdfZoom(pdfPinchPendingZoom,center.x,center.y,pdfPinchStartDoc.x,pdfPinchStartDoc.y);
   });
  }
 },{passive:false});
