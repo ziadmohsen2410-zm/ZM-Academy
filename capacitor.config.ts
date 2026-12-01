@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 const config: CapacitorConfig = {
   appId: 'com.zmacademy.app',
   appName: 'ZM Academy',
-  webDir: '.',
+  webDir: 'mobile-web',
   bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
