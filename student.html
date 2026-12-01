@@ -353,7 +353,8 @@ footer{
  inset:0;
  z-index:1000;
  overflow:auto;
- padding:max(env(safe-area-inset-top, 0px), 26px) 8px max(env(safe-area-inset-bottom, 0px), 6px);
+ direction:ltr;
+ padding:max(env(safe-area-inset-top, 0px), 30px) 8px max(env(safe-area-inset-bottom, 0px), 6px);
  background:#070707;
  scroll-behavior:auto;
  overscroll-behavior:contain;
@@ -370,6 +371,7 @@ footer{
 .viewerTop{
  position:sticky;
  top:0;
+ direction:rtl;
  z-index:5;
  display:flex;
  justify-content:space-between;
@@ -391,7 +393,7 @@ footer{
 #closePdfBtn{width:36px;min-width:36px;padding:0;font-size:19px}
 #completePdfBtn{max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .viewerTop strong{color:#75c5ff}
-.viewerScrollSpace{position:relative;min-width:100%;min-height:1px}
+.viewerScrollSpace{position:relative;direction:ltr;min-width:100%;min-height:1px}
 .viewerPages{
  direction:ltr;
  display:flex;
