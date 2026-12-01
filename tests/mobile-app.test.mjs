@@ -53,4 +53,27 @@ test('all role login fields expose standard password-manager autofill hints', ()
     assert.match(page, /name="password"/);
   }
   assert.match(student, /<form id="loginForm" autocomplete="on"/);
+  assert.match(teacher, /<form id="teacherLoginForm" autocomplete="on"/);
+  assert.match(admin, /<form id="adminLoginForm" autocomplete="on"/);
+  assert.match(parent, /<form id="parentLoginForm" autocomplete="on"/);
+  assert.match(teacher, /id="login" type="submit"/);
+  assert.match(admin, /id="loginBtn" type="submit"/);
+  assert.match(parent, /id="loginBtn" type="submit"/);
+});
+
+
+test('Android apps apply native system-bar insets instead of allowing edge-to-edge overlap', () => {
+  const script = read('scripts/secure-android.mjs');
+  assert.ok(script.includes('WindowCompat.setDecorFitsSystemWindows(window, false)'));
+  assert.ok(script.includes('WindowInsetsCompat.Type.systemBars()'));
+  assert.ok(script.includes('initialTop + bars.top'));
+  assert.ok(script.includes('ZM_SYSTEM_BAR_INSETS'));
+});
+
+test('homepage teacher directory loads active teacher profiles from the public API', () => {
+  const home = read('index.html');
+  assert.ok(home.includes('id="teachers"'));
+  assert.ok(home.includes('/api/public/teachers'));
+  assert.ok(home.includes('teacherDirectoryGrid'));
+  assert.ok(home.includes('photo_url'));
 });
