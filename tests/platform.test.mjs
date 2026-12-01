@@ -1698,3 +1698,17 @@ test("teacher content deletion requires teacher ownership and administrator appr
   assert.ok(admin.includes("reviewTeacherDeletionRequest"));
   assert.ok(admin.includes("موافقة على الحذف"));
 });
+
+
+test("student content viewer renders repeated account-specific watermarks on PDFs, images, and videos",()=>{
+  const student=read("student.html");
+  assert.ok(student.includes("function createPersonalWatermark()"));
+  assert.ok(student.includes("studentName=String(currentStudent?.name"));
+  assert.ok(student.includes("studentPhone=String(currentStudent?.phone"));
+  assert.ok(student.includes("for(let i=0;i<12;i++)"),"Watermark should repeat across the whole page");
+  assert.ok(student.includes("grid-template-columns:repeat(3,minmax(0,1fr))"));
+  assert.ok(student.includes("transform:rotate(-35deg)"));
+  assert.ok(student.includes("imageBox.append(image,createPersonalWatermark())"));
+  assert.ok(student.includes("box.append(canvas,watermark)"));
+  assert.ok(student.includes("frame.append(media,createPersonalWatermark())"));
+});
