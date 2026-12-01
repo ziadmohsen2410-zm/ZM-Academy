@@ -1712,3 +1712,18 @@ test("student content viewer renders repeated account-specific watermarks on PDF
   assert.ok(student.includes("box.append(canvas,watermark)"));
   assert.ok(student.includes("frame.append(media,createPersonalWatermark())"));
 });
+
+
+test("protected student PDFs use authenticated byte-range loading with a safe full-file fallback", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  assert.match(worker, /const requestedRange = request\.headers\.get\("Range"\)/);
+  assert.match(worker, /upstreamHeaders\.Range = requestedRange/);
+  assert.match(worker, /"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag"/);
+  assert.match(worker, /status: githubResponse\.status/);
+  assert.match(student, /Range":"bytes=0-0"/);
+  assert.match(student, /rangeChunkSize:65536/);
+  assert.match(student, /disableAutoFetch:true/);
+  assert.match(student, /Compatibility fallback for storage providers that do not honor Range/);
+  assert.match(student, /createPersonalWatermark\(\)/);
+});
