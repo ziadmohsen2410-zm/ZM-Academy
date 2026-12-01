@@ -78,7 +78,7 @@ test('teacher applications support primary, preparatory, and secondary grades en
 
 test('successful role logins offer credentials to the platform password manager without local plaintext storage', () => {
   const helper = read('password-manager.js');
-  assert.match(helper, /window\\.Capacitor\\?\\.Plugins\\?\\.ZMPasswordManager/);
+  assert.match(helper, /window\.Capacitor\?\.Plugins\?\.ZMPasswordManager/);
   assert.match(helper, /PasswordCredential/);
   assert.doesNotMatch(helper, /localStorage|sessionStorage/);
   for (const page of ['login.html','teacher.html','parent.html','admin.html']) {
