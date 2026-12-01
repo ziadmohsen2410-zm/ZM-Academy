@@ -2,8 +2,9 @@ name: ZM Academy Preview multi-student and PDF capacity
 
 on:
   push:
-    branches: [preview-multi-student-capacity]
+    branches: [preview-multi-student-capacity, perf/free-tier-optimization]
     paths:
+      - "worker.js"
       - "scripts/preview-multi-student-capacity.mjs"
       - ".github/workflows/preview-multi-student-capacity.yml"
       - "tests/preview-multi-student-cleanup.sql"
@@ -35,6 +36,11 @@ jobs:
 
       - name: Install Wrangler
         run: npm install --global wrangler@4.169.1
+
+      - name: Validate Worker and capacity test syntax
+        run: |
+          node --input-type=module --check < worker.js
+          node --check scripts/preview-multi-student-capacity.mjs
 
       - name: Validate Preview credentials
         run: |
