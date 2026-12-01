@@ -624,6 +624,7 @@ async function login(){
     const data = await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
     state.token=data.token; await saveAdminToken(state.token);
     await boot();
+    await window.zmSaveLoginCredential?.(username,password);
   }catch(e){ showLoginMsg(e.message||'فشل تسجيل الدخول'); }
   finally{$('#loginBtn').disabled=false;}
 }
@@ -1343,5 +1344,6 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 })();
 </script>
 <script>/* Removed forced cache-reset reload: it could interrupt admin session restoration. */</script>
+<script src="./password-manager.js"></script>
 </body>
 </html>
