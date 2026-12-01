@@ -20,8 +20,8 @@ test('native Capacitor launch opens the unified app entry without changing norma
 });
 
 test('Capacitor configuration uses the existing site root as bundled web assets', () => {
-  const config = read('capacitor.config.json');
-  assert.match(config, /appId:\s*'com\.zmacademy\.app'/);
-  assert.match(config, /appName:\s*'ZM Academy'/);
-  assert.match(config, /webDir:\s*'mobile-web'/);
+  const config = JSON.parse(read('capacitor.config.json'));
+  assert.equal(config.appId, 'com.zmacademy.app');
+  assert.equal(config.appName, 'ZM Academy');
+  assert.equal(config.webDir, 'mobile-web');
 });
