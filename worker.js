@@ -4372,10 +4372,14 @@ if (method === "POST" && rejectPasswordMatch) {
       const idMatch=path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
       if (idMatch && (method==='PATCH'||method==='DELETE')) {
         const id=Number(idMatch[1]);
-        const existing=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE id=?').bind(id).first();
+        const existing=await env.DB.prepare('SELECT id,teacher_admin_id FROM academy_teacher_profiles WHERE id=?').bind(id).first();
         if(!existing)return reply(request,env,{success:false,error:'المدرس غير موجود.'},404);
         if(method==='DELETE') {
-          await env.DB.prepare('DELETE FROM academy_teacher_profiles WHERE id=?').bind(id).run();
+          if(existing.teacher_admin_id!==null&&existing.teacher_admin_id!==undefined) {
+            await env.DB.prepare('UPDATE academy_teacher_profiles SET is_active=0,admin_override=1 WHERE id=?').bind(id).run();
+          } else {
+            await env.DB.prepare('DELETE FROM academy_teacher_profiles WHERE id=?').bind(id).run();
+          }
           return reply(request,env,{success:true});
         }
         const b=await readBody(request),name=clean(b?.display_name,120),subject=clean(b?.subject,160),grade=clean(b?.grade,160),bio=clean(b?.bio,1000),photo=clean(b?.photo_url,1000);
