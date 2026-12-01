@@ -1310,6 +1310,7 @@ async function openPdf(materialId,title,resumePage=1){
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  activePdfMaterialId=id;
  viewer.classList.remove("hidden");
+ setPdfZoom(1);
  $("completePdfBtn").hidden=false;
  $("viewerTitle").textContent=title||"عرض المذكرة";
  const prog=studentProgress.find(x=>Number(x.material_id)===id);
