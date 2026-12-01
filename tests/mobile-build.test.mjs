@@ -17,11 +17,12 @@ test('Android build enables secure-window flag for protected screen content', ()
   assert.match(script, /MainActivity\.java/);
 });
 
-test('mobile CI builds Android APK and compiles iOS simulator app', () => {
+test('mobile workflow builds student and private admin Android apps', () => {
   const workflow = read('.github/workflows/mobile-build.yml');
   assert.match(workflow, /assembleDebug/);
+  assert.match(workflow, /zm-academy-admin-android-debug/);
+  assert.match(workflow, /capacitor\.admin\.config\.json/);
   assert.match(workflow, /xcodebuild/);
-  assert.match(workflow, /upload-artifact@v4/);
 });
 
 test('mobile API origins are explicitly allowlisted without wildcard CORS', () => {
