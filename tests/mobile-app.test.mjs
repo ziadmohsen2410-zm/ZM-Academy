@@ -77,3 +77,16 @@ test('homepage teacher directory loads active teacher profiles from the public A
   assert.ok(home.includes('teacherDirectoryGrid'));
   assert.ok(home.includes('photo_url'));
 });
+
+test('admin teacher gallery controls use protected endpoints and the homepage gallery is dynamic', () => {
+  const admin = read('admin.html');
+  const worker = read('worker.js');
+  const home = read('index.html');
+  assert.match(admin, /id="sec-teacher-gallery"/);
+  assert.match(admin, /api\/admin\/platform\/teacher-directory/);
+  assert.match(worker, /path==='\/api\/admin\/platform\/teacher-directory'/);
+  assert.match(worker, /admin_override/);
+  assert.match(home, /id="heroTeacherGallery"/);
+  assert.match(home, /id="teacherDirectoryGrid"/);
+  assert.doesNotMatch(home, /class="portrait" src="data:image/);
+});
