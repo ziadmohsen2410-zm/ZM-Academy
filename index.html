@@ -210,6 +210,12 @@ html[data-zm-cards="glass"] :where(.card,.panel,.item,.section,.profile,.tile,.c
 html[data-zm-cards="outline"] :where(.card,.panel,.item,.section,.profile,.tile,.course-card,.step){background:transparent!important;border:1px solid color-mix(in srgb,var(--zm-primary) 45%,transparent)!important;box-shadow:none!important}
 html[data-zm-motion="off"] *,html[data-zm-motion="off"] *:before,html[data-zm-motion="off"] *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 
+.home-teachers .teacher-home-card{display:flex;align-items:center;gap:16px;text-align:right;min-height:132px}
+.home-teachers .teacher-home-card img,.home-teachers .teacher-home-avatar{width:88px;height:88px;min-width:88px;border-radius:18px;object-fit:cover;background:var(--panel);border:1px solid var(--line)}
+.home-teachers .teacher-home-avatar{display:grid;place-items:center;font-size:32px}
+.home-teachers .teacher-home-card h3{margin:0 0 5px}
+.home-teachers .teacher-home-card p{margin:0;color:var(--muted);font-size:13px}
+@media(max-width:760px){.home-teachers .teacher-home-card{align-items:center}.home-teachers .teacher-home-card img,.home-teachers .teacher-home-avatar{width:72px;height:72px;min-width:72px}}
 </style>
 <script id="zm-global-design-loader">
 (()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev';const safeUrl=value=>{try{const u=new URL(String(value||''),location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};const safeHex=(v,d)=>/^#[0-9a-f]{6}$/i.test(String(v||''))?v:d;const text=(sel,val)=>{const n=document.querySelector(sel);if(n&&typeof val==='string'&&val.trim())n.textContent=val};const attr=(sel,name,val)=>{const n=document.querySelector(sel);if(n&&typeof val==='string'&&val.trim())n.setAttribute(name,val)};
@@ -317,6 +323,12 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
  </div>
 </section>
 
+<section class="home-teachers" id="homeTeachersTop" hidden>
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">MEET OUR TEACHERS</div><h2>تعرف على مدرسينا</h2><p>نخبة المدرسين المعتمدين داخل ZM Academy</p></div>
+  <div class="cards" id="homeTeachersTopCards"></div>
+ </div>
+</section>
 
 <section class="sponsored-home" id="sponsoredHome" aria-label="إعلانات برعاية" hidden>
  <div class="container">
@@ -428,6 +440,13 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
   <div class="hero-actions" style="justify-content:center;margin:18px 0"><a class="btn" href="./register.html">تسجيل طالب جديد</a><a class="btn outline" href="./login.html">تسجيل الدخول</a><a class="btn outline" href="./teacher.html">بوابة المدرس</a><a class="btn outline" href="./parent.html">بوابة ولي الأمر</a></div>
   <nav id="zmContactLinks" aria-label="التواصل مع الأكاديمية" style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:12px 0"></nav>
   <div class="notice">للتواصل والاستفسار، استخدم زر واتساب أو تابع صفحة الأكاديمية على فيسبوك.</div>
+ </div>
+</section>
+
+<section class="home-teachers" id="homeTeachersBottom" hidden>
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">OUR ACADEMY TEAM</div><h2>مدرسونا داخل الأكاديمية</h2><p>تعرف على التخصصات والمدرسين المتاحين للطلاب</p></div>
+  <div class="cards" id="homeTeachersBottomCards"></div>
  </div>
 </section>
 
@@ -556,5 +575,25 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 (()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev';const root=document.getElementById('sponsoredHome'),feed=document.getElementById('sponsoredHomeFeed');if(!root||!feed)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const safeUrl=value=>{try{const u=new URL(value,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/sponsored-posts',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('load');return r.json()}).then(d=>{const posts=(d.posts||[]).filter(p=>p&&p.title);if(!posts.length)return;feed.innerHTML=posts.map(p=>{const media=safeUrl(p.image_url),link=safeUrl(p.link_url);const visual=media?(p.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(media)+'"></video>':'<img loading="lazy" decoding="async" src="'+esc(media)+'" alt="'+esc(p.title)+'">'):'';return '<article class="sponsored-card">'+visual+'<div class="sponsored-copy"><span class="sponsored-label">إعلان برعاية '+esc(p.sponsor_name||'شريك الأكاديمية')+'</span><h3>'+esc(p.title)+'</h3><p>'+esc(p.body||'')+'</p>'+(link?'<a class="sponsored-cta" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">اعرف المزيد</a>':'')+'</div></article>'}).join('');root.hidden=false}).catch(()=>{root.hidden=true})})();
 </script>
 <script id="zm-paid-ads-loader">(()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev';const placement='home';const root=document.getElementById('zm-paid-ads-slot'),list=document.getElementById('zm-paid-ads-list');if(!root||!list)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const url=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/ads?placement='+encodeURIComponent(placement),{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{const ads=(d.ads||[]).filter(a=>a&&a.title);if(!ads.length)return;list.innerHTML=ads.map(a=>{const image=url(a.image_url),link=url(a.link_url);const isVideo=/\.mp4(?:[?#]|$)/i.test(image);const media=image?(isVideo?'<video controls playsinline preload="metadata" style="width:92px;height:76px;object-fit:cover;border-radius:9px;background:#101827" src="'+esc(image)+'"></video>':'<img loading="lazy" src="'+esc(image)+'" alt="'+esc(a.title)+'">'):'';const content=media+'<div class="zm-paid-ad-copy"><b>'+esc(a.title)+'</b><p>'+esc(a.body||'')+'</p>'+(a.cta_text?'<em>'+esc(a.cta_text)+'</em>':'')+'</div>';return link?'<a class="zm-paid-ad" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" data-ad-click="'+Number(a.id)+'">'+content+'</a>':'<div class="zm-paid-ad">'+content+'</div>'}).join('');root.hidden=false;(d.ads||[]).forEach(a=>{if(a&&Number.isFinite(Number(a.id)))fetch(API+'/api/public/ads/'+Number(a.id)+'/view',{method:'POST'}).catch(()=>{})});list.querySelectorAll('[data-ad-click]').forEach(el=>el.addEventListener('click',()=>fetch(API+'/api/public/ads/'+Number(el.dataset.adClick)+'/click',{method:'POST'}).catch(()=>{}),{once:true}))}).catch(()=>{})})();</script>
+<script id="zm-home-teachers">
+(()=> {
+ const API='https://zm-academy-api.ziadmohsen4567.workers.dev/api/public/teachers';
+ const targets=['homeTeachersTop','homeTeachersBottom'];
+ const safeText=v=>String(v??'').replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+ function card(t){
+  const el=document.createElement('article');el.className='card teacher-home-card';
+  const photo=String(t.photo_url||'');let valid='';
+  try{const u=new URL(photo,location.href);if(u.protocol==='https:')valid=u.href;}catch{}
+  if(valid){const img=document.createElement('img');img.src=valid;img.alt='صورة '+String(t.display_name||'المدرس');img.loading='lazy';img.decoding='async';img.onerror=()=>{const avatar=document.createElement('div');avatar.className='teacher-home-avatar';avatar.textContent='👨‍🏫';img.replaceWith(avatar)};el.append(img);}
+  else{const avatar=document.createElement('div');avatar.className='teacher-home-avatar';avatar.textContent='👨‍🏫';el.append(avatar);}
+  const info=document.createElement('div');const name=document.createElement('h3');name.textContent=t.display_name||'مدرس الأكاديمية';const subject=document.createElement('p');subject.textContent=[t.subject,t.grade].filter(Boolean).join(' · ')||'مدرس معتمد';info.append(name,subject);el.append(info);return el;
+ }
+ fetch(API,{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('teachers unavailable');return r.json()}).then(data=>{
+  const teachers=Array.isArray(data.teachers)?data.teachers:[];
+  if(!teachers.length)return;
+  for(const id of targets){const section=document.getElementById(id),grid=document.getElementById(id==='homeTeachersTop'?'homeTeachersTopCards':'homeTeachersBottomCards');if(!section||!grid)continue;grid.replaceChildren(...teachers.map(card));section.hidden=false;}
+ }).catch(()=>{});
+})();
+</script>
 </body>
 </html>
