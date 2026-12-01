@@ -62,6 +62,37 @@ test('all role login fields expose standard password-manager autofill hints', ()
 });
 
 
+test('teacher applications support primary, preparatory, and secondary grades end to end', () => {
+  const teacher = read('teacher.html');
+  const worker = read('worker.js');
+  for (const grade of [
+    'الصف الأول الابتدائي','الصف الثاني الابتدائي','الصف الثالث الابتدائي',
+    'الصف الرابع الابتدائي','الصف الخامس الابتدائي','الصف السادس الابتدائي',
+    'الصف الأول الإعدادي','الصف الثاني الإعدادي','الصف الثالث الإعدادي',
+    'الصف الأول الثانوي','الصف الثاني الثانوي','الصف الثالث الثانوي'
+  ]) {
+    assert.ok(teacher.includes(grade), 'Teacher application is missing ' + grade);
+    assert.ok(worker.includes(grade), 'Worker validation is missing ' + grade);
+  }
+});
+
+test('successful role logins offer credentials to the platform password manager without local plaintext storage', () => {
+  const helper = read('password-manager.js');
+  assert.match(helper, /CredentialManager/);
+  assert.match(helper, /PasswordCredential/);
+  assert.doesNotMatch(helper, /localStorage|sessionStorage/);
+  for (const page of ['login.html','teacher.html','parent.html','admin.html']) {
+    const html = read(page);
+    assert.match(html, /password-manager\.js/);
+    assert.match(html, /zmSaveLoginCredential/);
+  }
+  const native = read('scripts/secure-android.mjs');
+  assert.match(native, /CreatePasswordRequest/);
+  assert.match(native, /CredentialManagerCallback/);
+  assert.match(native, /registerPlugin\(ZMPasswordManagerPlugin\.class\)/);
+  assert.match(native, /credentials-play-services-auth/);
+});
+
 test('Android apps apply native system-bar insets instead of allowing edge-to-edge overlap', () => {
   const script = read('scripts/secure-android.mjs');
   assert.ok(script.includes('WindowCompat.setDecorFitsSystemWindows(window, false)'));
