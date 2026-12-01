@@ -1513,6 +1513,40 @@ async function openPdf(materialId,title,resumePage=1){
  }
 }
 
+// PDF zoom controls: CSS zoom keeps the rendered canvas crisp at its source resolution.
+let pdfZoom=1;
+const pdfZoomMin=1, pdfZoomMax=3;
+function setPdfZoom(value){
+ pdfZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
+ const pages=$("viewerPages"),viewer=$("pdfViewer"),label=$("pdfZoomValue");
+ if(pages)pages.style.zoom=String(pdfZoom);
+ if(viewer)viewer.classList.toggle("zoomed",pdfZoom>1.001);
+ if(label)label.textContent=Math.round(pdfZoom*100)+"%";
+}
+$("pdfZoomIn")?.addEventListener("click",()=>setPdfZoom(pdfZoom+.25));
+$("pdfZoomOut")?.addEventListener("click",()=>setPdfZoom(pdfZoom-.25));
+$("pdfZoomReset")?.addEventListener("click",()=>setPdfZoom(1));
+let pdfPinchStartDistance=0,pdfPinchStartZoom=1;
+function pdfTouchDistance(touches){
+ const dx=touches[0].clientX-touches[1].clientX;
+ const dy=touches[0].clientY-touches[1].clientY;
+ return Math.hypot(dx,dy);
+}
+$("pdfViewer")?.addEventListener("touchstart",ev=>{
+ if(ev.touches.length===2){
+  pdfPinchStartDistance=pdfTouchDistance(ev.touches);
+  pdfPinchStartZoom=pdfZoom;
+ }
+},{passive:true});
+$("pdfViewer")?.addEventListener("touchmove",ev=>{
+ if(ev.touches.length===2&&pdfPinchStartDistance>0){
+  ev.preventDefault();
+  setPdfZoom(pdfPinchStartZoom*pdfTouchDistance(ev.touches)/pdfPinchStartDistance);
+ }
+},{passive:false});
+$("pdfViewer")?.addEventListener("touchend",ev=>{
+ if(ev.touches.length<2)pdfPinchStartDistance=0;
+},{passive:true});
 $("closePdfBtn").addEventListener("click",stopPdfViewer);
 // Basic browser-level deterrents for the protected viewer (not screenshot prevention).
 const protectedViewer=$("pdfViewer");
