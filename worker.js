@@ -3590,7 +3590,7 @@ if (method === "POST" && rejectPasswordMatch) {
       }
 
       const requestedRange = request.headers.get("Range") || "";
-      const rangeIsValid = /^bytes=\\d*-\\d*$/.test(requestedRange);
+      const rangeIsValid = /^bytes=\d*-\d*$/.test(requestedRange);
       const upstreamHeaders = githubHeaders(env, "application/vnd.github.raw");
       if (rangeIsValid) upstreamHeaders.Range = requestedRange;
       const githubResponse = await fetch(githubContentsUrl(fileKey), {
