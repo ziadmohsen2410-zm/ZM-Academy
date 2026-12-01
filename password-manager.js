@@ -1,6 +1,6 @@
 // Save credentials through Android Credential Manager when running inside the ZM Academy app.
 // In browsers, use the standard Credential Management API when the browser supports it.
-// The platform never stores plaintext passwords in localStorage or application storage.
+// Passwords are passed only to the device or browser credential vault.
 window.zmSaveLoginCredential = async function (username, password) {
   const id = String(username || '').trim();
   const secret = String(password || '');
