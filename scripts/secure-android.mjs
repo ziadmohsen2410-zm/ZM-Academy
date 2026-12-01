@@ -18,7 +18,7 @@ async function findMainActivity(dir) {
 const file = await findMainActivity(base);
 if (!file) throw new Error('Capacitor MainActivity.java was not found.');
 let source = await readFile(file, 'utf8');
-const packageLine = source.match(/^package .*;\\s*$/m)?.[0];
+const packageLine = source.match(/^package .*;\s*$/m)?.[0];
 if (!packageLine) throw new Error('Could not locate Java package declaration.');
 
 if (!source.includes('ZM_SYSTEM_BAR_INSETS')) {
@@ -62,7 +62,7 @@ import androidx.core.view.WindowInsetsControllerCompat;`);
             ViewCompat.requestApplyInsets(content);
         }
     }`;
-  source = source.replace(/(public class MainActivity extends BridgeActivity\\s*\\{)/, '$1' + method);
+  source = source.replace(/(public class MainActivity extends BridgeActivity\s*\\{)/, '$1' + method);
   if (!source.includes('ZM_SYSTEM_BAR_INSETS') || !source.includes('FLAG_SECURE')) {
     throw new Error('Could not install secure window and system-bar inset handling.');
   }
@@ -77,7 +77,7 @@ await writeFile(file, source);
 
 const packageDir = path.dirname(file);
 const pluginFile = path.join(packageDir, 'ZMPasswordManagerPlugin.java');
-const pluginSource = `package ${source.match(/^package\\s+([\\w.]+);/m)?.[1]};
+const pluginSource = `package ${source.match(/^package\s+([\w.]+);/m)?.[1]};
 
 import android.os.CancellationSignal;
 import androidx.core.content.ContextCompat;
@@ -131,8 +131,8 @@ await writeFile(pluginFile, pluginSource);
 const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
 let gradle = await readFile(gradleFile, 'utf8');
 if (!gradle.includes('androidx.credentials:credentials:')) {
-  if (!/dependencies\\s*\\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
-  gradle = gradle.replace(/dependencies\\s*\\{/, match => match + '\\n    implementation "androidx.credentials:credentials:1.5.0"');
+  if (!/dependencies\s*\\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
+  gradle = gradle.replace(/dependencies\s*\\{/, match => match + '\n    implementation "androidx.credentials:credentials:1.5.0"');
   await writeFile(gradleFile, gradle);
 }
 console.log('Android secure window insets and Credential Manager password saving are enabled.');
