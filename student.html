@@ -357,7 +357,7 @@ footer{
  background:#070707;
  scroll-behavior:auto;
  overscroll-behavior:contain;
- touch-action:pan-x pan-y pinch-zoom;
+ touch-action:pan-x pan-y;
 }
 .viewerZoom{display:flex;align-items:center;gap:6px;direction:ltr}
 .viewerZoom button{min-width:38px;padding:7px 10px;background:#20395e;border:1px solid #54749e;color:#fff;border-radius:9px;font-weight:800}
@@ -1229,6 +1229,7 @@ function stopPdfViewer(){
  activePdfMaterialId=null;
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  $("pdfViewer").classList.add("hidden");
+ setPdfZoom(1);
  $("viewerPages").replaceChildren();
  $("viewerMessage").textContent="جارٍ تجهيز المذكرة...";
 }
@@ -1533,13 +1534,13 @@ function pdfTouchDistance(touches){
  return Math.hypot(dx,dy);
 }
 $("pdfViewer")?.addEventListener("touchstart",ev=>{
- if(ev.touches.length===2){
+ if(ev.touches.length===2&&ev.target.closest("#viewerPages")){
   pdfPinchStartDistance=pdfTouchDistance(ev.touches);
   pdfPinchStartZoom=pdfZoom;
  }
 },{passive:true});
 $("pdfViewer")?.addEventListener("touchmove",ev=>{
- if(ev.touches.length===2&&pdfPinchStartDistance>0){
+ if(ev.touches.length===2&&pdfPinchStartDistance>0&&ev.target.closest("#viewerPages")){
   ev.preventDefault();
   setPdfZoom(pdfPinchStartZoom*pdfTouchDistance(ev.touches)/pdfPinchStartDistance);
  }
