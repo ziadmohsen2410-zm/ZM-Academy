@@ -3643,6 +3643,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const headerValue = githubResponse.headers.get(headerName);
         if (headerValue) responseHeaders[headerName] = headerValue;
       }
+      if (githubResponse.status === 206 && !responseHeaders["Accept-Ranges"]) responseHeaders["Accept-Ranges"] = "bytes";
       // Preserve 206 and Content-Range so PDF.js can fetch only the required bytes.
       return new Response(githubResponse.body, {
         status: githubResponse.status,
