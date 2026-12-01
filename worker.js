@@ -3589,9 +3589,13 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
+      const requestedRange = request.headers.get("Range") || "";
+      const rangeIsValid = /^bytes=\d*-\d*$/.test(requestedRange);
+      const upstreamHeaders = githubHeaders(env, "application/vnd.github.raw");
+      if (rangeIsValid) upstreamHeaders.Range = requestedRange;
       const githubResponse = await fetch(githubContentsUrl(fileKey), {
         method: "GET",
-        headers: githubHeaders(env, "application/vnd.github.raw"),
+        headers: upstreamHeaders,
       });
 
       if (!githubResponse.ok) {
@@ -3625,17 +3629,25 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:false,error:"صيغة الملف المرتبط غير مدعومة."}, 415);
       }
       const servedName = extension === "jpeg" ? "jpg" : extension;
+      const responseHeaders = {
+        ...corsHeaders(request, env),
+        "Content-Type": servedType,
+        "Content-Disposition": `inline; filename="zm-academy-material.${servedName}"`,
+        "Cache-Control": "private, no-store, no-cache, must-revalidate",
+        Pragma: "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag",
+      };
+      for (const headerName of ["Accept-Ranges", "Content-Range", "Content-Length", "ETag"]) {
+        const headerValue = githubResponse.headers.get(headerName);
+        if (headerValue) responseHeaders[headerName] = headerValue;
+      }
+      if (githubResponse.status === 206 && !responseHeaders["Accept-Ranges"]) responseHeaders["Accept-Ranges"] = "bytes";
+      // Preserve 206 and Content-Range so PDF.js can fetch only the required bytes.
       return new Response(githubResponse.body, {
-        status: 200,
-        headers: {
-          ...corsHeaders(request, env),
-          "Content-Type": servedType,
-          "Content-Disposition": `inline; filename="zm-academy-material.${servedName}"`,
-          "Cache-Control": "private, no-store, no-cache, must-revalidate",
-          Pragma: "no-cache",
-          "X-Content-Type-Options": "nosniff",
-          "Cross-Origin-Resource-Policy": "cross-origin",
-        },
+        status: githubResponse.status,
+        headers: responseHeaders,
       });
     }
 
