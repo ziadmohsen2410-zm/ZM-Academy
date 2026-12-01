@@ -33,7 +33,7 @@ jobs:
         run: npm run mobile:prepare
       - name: Generate Android project
         run: npx cap add android
-      - name: Enable Android secure window
+      - name: Apply ZM Academy Android launcher icon\n        run: node scripts/prepare-android-branding.mjs\n      - name: Enable Android secure window
         run: node scripts/secure-android.mjs
       - name: Sync Capacitor
         run: npx cap sync android
