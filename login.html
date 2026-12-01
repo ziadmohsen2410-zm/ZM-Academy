@@ -119,7 +119,7 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
 <main class="card">
  <div class="topbar"><a class="brand-link" href="./index.html" style="display:inline-flex;align-items:center;gap:9px"><img src="./assets/academy-logo.jpg" alt="ZM Academy" style="width:42px;height:42px;object-fit:contain;border-radius:10px">ZM ACADEMY</a><button class="theme-toggle" id="themeToggle" type="button"><span class="theme-icon">☀</span><span class="theme-label">الوضع الفاتح</span></button></div>
  <h1>ZM Academy</h1><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div class="sub" data-i18n="sub">تسجيل دخول الطالب</div><button type="button" id="langToggle" class="secondary" style="width:auto;padding:8px 12px;min-height:40px">EN</button></div>
- <form id="loginForm" novalidate>
+ <form id="loginForm" autocomplete="on" novalidate>
   <label for="username" data-i18n="user">اسم المستخدم</label><input id="username" name="username" autocomplete="username" maxlength="40" autocapitalize="none" spellcheck="false" required>
   <label for="password" data-i18n="pass">كلمة المرور</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="200" required>
   <button id="submitBtn" type="submit" data-i18n="login">تسجيل الدخول</button>
