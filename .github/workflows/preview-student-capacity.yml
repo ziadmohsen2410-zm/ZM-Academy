@@ -1,0 +1,139 @@
+name: ZM Academy Preview authenticated student capacity
+
+on:
+  push:
+    branches:
+      - preview-student-capacity
+    paths:
+      - "scripts/preview-student-capacity.mjs"
+      - "tests/preview-student-capacity-seed.sql"
+      - ".github/workflows/preview-student-capacity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-academy-preview-d1-smoke
+  cancel-in-progress: false
+
+jobs:
+  student-capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.169.1
+
+      - name: Validate Preview credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+
+      - name: Apply migrations and deploy isolated Preview Worker
+        run: |
+          wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml
+          wrangler deploy --config wrangler.preview.toml
+
+      - name: Reset and seed isolated Preview fixtures
+        run: |
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-student-capacity-seed.sql
+
+      - name: Create temporary Preview admin
+        id: admin
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          SETUP_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+          ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+          echo "::add-mask::$SETUP_KEY"
+          echo "::add-mask::$ADMIN_PASSWORD"
+          printf '%s' "$SETUP_KEY" | wrangler secret put ADMIN_SETUP_KEY --config wrangler.preview.toml
+          sleep 8
+          STATUS=""
+          for attempt in 1 2 3 4 5; do
+            STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" \
+              -H "Content-Type: application/json" \
+              --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_student_capacity_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+              -o /tmp/capacity-admin-setup.json -w '%{http_code}')"
+            if [ "$STATUS" = "201" ] && python3 -c "import json; assert json.load(open('/tmp/capacity-admin-setup.json')).get('success') is True"; then break; fi
+            sleep 8
+          done
+          python3 -c "import json,sys; d=json.load(open('/tmp/capacity-admin-setup.json')); assert sys.argv[1]=='201' and d.get('success') is True,d" "$STATUS"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_student_capacity_admin\",\"password\":\"$ADMIN_PASSWORD\"}" \
+            -o /tmp/capacity-admin-login.json
+          ADMIN_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/capacity-admin-login.json'))['token'])")"
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "ADMIN_TOKEN=$ADMIN_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Register and approve a temporary Preview student and device
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          STUDENT_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(30))')"
+          DEVICE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$STUDENT_PASSWORD"
+          echo "::add-mask::$DEVICE_TOKEN"
+          REGISTER_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/register" \
+            -H "Content-Type: application/json" \
+            --data "{\"name\":\"Preview Capacity Student\",\"phone\":\"01000000002\",\"parent_phone\":\"01000000003\",\"grade\":\"Preview\",\"school\":\"Preview Capacity School\",\"governorate\":\"Preview\",\"username\":\"preview_capacity_student\",\"password\":\"$STUDENT_PASSWORD\",\"subjects\":[990001]}" \
+            -o /tmp/capacity-student-register.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/capacity-student-register.json')); assert sys.argv[1]=='201' and d.get('success') is True,d" "$REGISTER_STATUS"
+          STUDENT_ID="$(python3 -c "import json; print(json.load(open('/tmp/capacity-student-register.json'))['student_id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/students/$STUDENT_ID/approval" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"decision":"approved"}' -o /tmp/capacity-student-approved.json
+          DEVICE_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_capacity_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview Capacity CI\"}" \
+            -o /tmp/capacity-device-pending.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/capacity-device-pending.json')); assert sys.argv[1]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED',d" "$DEVICE_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/capacity-device-requests.json
+          DEVICE_ID="$(python3 -c "import json; rows=json.load(open('/tmp/capacity-device-requests.json')).get('requests',[]); m=[x for x in rows if x.get('account_type')=='student' and x.get('username')=='preview_capacity_student']; assert m,rows; print(m[0]['id'])")"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$DEVICE_ID/approve" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/capacity-device-approved.json
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/students/login" \
+            -H "Content-Type: application/json" \
+            --data "{\"username\":\"preview_capacity_student\",\"password\":\"$STUDENT_PASSWORD\",\"deviceToken\":\"$DEVICE_TOKEN\",\"deviceName\":\"Preview Capacity CI\"}" \
+            -o /tmp/capacity-student-login.json
+          STUDENT_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/capacity-student-login.json'))['token'])")"
+          test -n "$STUDENT_TOKEN"
+          echo "::add-mask::$STUDENT_TOKEN"
+          echo "STUDENT_TEST_TOKEN=$STUDENT_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Run authenticated student read-journey load test
+        env:
+          CAPACITY_TARGET_URL: https://zm-academy-api-preview.ziadmohsen4567.workers.dev
+        run: node scripts/preview-student-capacity.mjs
+
+      - name: Upload student capacity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-preview-student-capacity-report
+          path: preview-student-capacity-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Clean up temporary Preview fixtures
+        if: always()
+        run: |
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
