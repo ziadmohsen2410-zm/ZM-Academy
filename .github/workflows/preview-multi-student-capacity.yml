@@ -1,0 +1,190 @@
+name: ZM Academy Preview multi-student and PDF capacity
+
+on:
+  push:
+    branches: [preview-multi-student-capacity]
+    paths:
+      - "scripts/preview-multi-student-capacity.mjs"
+      - ".github/workflows/preview-multi-student-capacity.yml"
+      - "tests/preview-multi-student-cleanup.sql"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-academy-preview-d1-smoke
+  cancel-in-progress: false
+
+jobs:
+  multi-student-capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STORAGE_REPO_TOKEN: ${{ secrets.STORAGE_REPO_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea
+        with:
+          node-version: 22
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.169.1
+
+      - name: Validate Preview credentials
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+
+      - name: Deploy isolated Preview Worker and reset Preview D1
+        run: |
+          wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml
+          wrangler deploy --config wrangler.preview.toml
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-student-capacity-seed.sql
+
+      - name: Configure optional isolated Preview storage
+        id: storage
+        shell: bash
+        run: |
+          if [ -n "$STORAGE_REPO_TOKEN" ]; then
+            printf '%s' "$STORAGE_REPO_TOKEN" | wrangler secret put GITHUB_STORAGE_TOKEN --config wrangler.preview.toml
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::PDF storage test skipped: STORAGE_REPO_TOKEN is not configured."
+          fi
+
+      - name: Create a temporary PDF fixture in private storage
+        if: steps.storage.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          PDF_KEY="materials/preview-multi-student-$(python3 -c 'import uuid; print(uuid.uuid4().hex)').pdf"
+          python3 - <<'PY'
+          from pathlib import Path
+          # A small valid one-page PDF fixture; no student or personal data.
+          pdf = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Resources<<>>/Contents 4 0 R>>endobj\n4 0 obj<</Length 44>>stream\nBT /F1 12 Tf 20 100 Td (ZM Academy Preview PDF Test) Tj ET\nendstream endobj\ntrailer<</Root 1 0 R/Size 5>>\nstartxref\n0\n%%EOF\n"
+          Path("/tmp/preview-capacity.pdf").write_bytes(pdf)
+          PY
+          CONTENT="$(base64 -w0 /tmp/preview-capacity.pdf)"
+          printf '%s' "$PDF_KEY" > /tmp/preview-pdf-key
+          echo "::add-mask::$PDF_KEY"
+          curl --fail --silent --show-error -X PUT "https://api.github.com/repos/ziadmohsen2410-zm/ZM-Academy-Storage/contents/$PDF_KEY" \
+            -H "Authorization: Bearer $STORAGE_REPO_TOKEN" -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" -H "Content-Type: application/json" \
+            --data-binary "$(python3 -c 'import json,sys; print(json.dumps({"message":"Add temporary Preview capacity PDF fixture","content":sys.argv[1]}))' "$CONTENT")" > /tmp/preview-pdf-upload.json
+          python3 - <<'PY'
+          import json
+          d=json.load(open('/tmp/preview-pdf-upload.json'))
+          assert d.get('content',{}).get('path','').startswith('materials/preview-multi-student-')
+          PY
+          python3 - <<'PY'
+          import json
+          key=open('/tmp/preview-pdf-key').read()
+          safe=key.replace("'","''")
+          open('/tmp/preview-pdf-seed.sql','w').write("UPDATE materials SET file_key='"+safe+"' WHERE id=990003;")
+          PY
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=/tmp/preview-pdf-seed.sql
+          echo "PDF_TEST_ENABLED=1" >> "$GITHUB_ENV"
+
+      - name: Create temporary Preview administrator
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          SETUP_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+          ADMIN_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_urlsafe(36))')"
+          echo "::add-mask::$SETUP_KEY"
+          echo "::add-mask::$ADMIN_PASSWORD"
+          printf '%s' "$SETUP_KEY" | wrangler secret put ADMIN_SETUP_KEY --config wrangler.preview.toml
+          sleep 8
+          STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/setup" -H "Content-Type: application/json" --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"preview_multi_admin\",\"password\":\"$ADMIN_PASSWORD\"}" -o /tmp/multi-admin-setup.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/multi-admin-setup.json')); assert sys.argv[1]=='201' and d.get('success') is True,d" "$STATUS"
+          curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/login" -H "Content-Type: application/json" --data "{\"username\":\"preview_multi_admin\",\"password\":\"$ADMIN_PASSWORD\"}" -o /tmp/multi-admin-login.json
+          ADMIN_TOKEN="$(python3 -c "import json; print(json.load(open('/tmp/multi-admin-login.json'))['token'])")"
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "ADMIN_TOKEN=$ADMIN_TOKEN" >> "$GITHUB_ENV"
+
+      - name: Register and independently approve eight Preview students
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          python3 - <<'PY'
+          import json,secrets
+          rows=[]
+          for i in range(8):
+            rows.append({"username":f"preview_multi_{i:02d}","password":secrets.token_urlsafe(30),"deviceToken":secrets.token_urlsafe(32),"phone":f"0100000002{i}","parent_phone":f"0110000002{i}"})
+          json.dump(rows,open('/tmp/multi-students.json','w'))
+          PY
+          python3 - <<'PY'
+          import json
+          rows=json.load(open('/tmp/multi-students.json'))
+          for i,x in enumerate(rows):
+            open(f'/tmp/multi-student-{i}.json','w').write(json.dumps(x))
+          PY
+          TOKENS='[]'
+          for i in 0 1 2 3 4 5 6 7; do
+            ROW="$(cat "/tmp/multi-student-$i.json")"
+            USER="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["username"])' "$ROW")"
+            PASS="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["password"])' "$ROW")"
+            DEVICE="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["deviceToken"])' "$ROW")"
+            PHONE="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["phone"])' "$ROW")"
+            PARENT="$(python3 -c 'import json,sys;print(json.loads(sys.argv[1])["parent_phone"])' "$ROW")"
+            echo "::add-mask::$PASS"
+            echo "::add-mask::$DEVICE"
+            BODY="$(python3 -c 'import json,sys;print(json.dumps({"name":"Preview Multi Student "+sys.argv[1],"phone":sys.argv[2],"parent_phone":sys.argv[3],"grade":"Preview","school":"Preview Capacity Test","governorate":"Preview","username":sys.argv[4],"password":sys.argv[5],"subjects":[990001]}))' "$i" "$PHONE" "$PARENT" "$USER" "$PASS")"
+            STATUS="$(curl --max-time 45 --silent --show-error -X POST "$API/api/students/register" -H "Content-Type: application/json" --data "$BODY" -o "/tmp/multi-register-$i.json" -w '%{http_code}')"
+            python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert sys.argv[2]=='201' and d.get('success') is True,d" "/tmp/multi-register-$i.json" "$STATUS"
+            SID="$(python3 -c "import json;print(json.load(open('/tmp/multi-register-$i.json'))['student_id'])")"
+            curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/students/$SID/approval" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" --data '{"decision":"approved"}' -o "/tmp/multi-approve-$i.json"
+            LOGIN_BODY="$(python3 -c 'import json,sys;print(json.dumps({"username":sys.argv[1],"password":sys.argv[2],"deviceToken":sys.argv[3],"deviceName":"Preview Multi Student CI"}))' "$USER" "$PASS" "$DEVICE")"
+            STATUS="$(curl --max-time 45 --silent --show-error -X POST "$API/api/students/login" -H "Content-Type: application/json" --data "$LOGIN_BODY" -o "/tmp/multi-pending-$i.json" -w '%{http_code}')"
+            python3 -c "import json,sys;d=json.load(open(sys.argv[1]));assert sys.argv[2]=='403' and d.get('code')=='DEVICE_APPROVAL_REQUIRED',d" "/tmp/multi-pending-$i.json" "$STATUS"
+            curl --max-time 30 --fail --silent --show-error "$API/api/admin/device-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o "/tmp/multi-device-requests-$i.json"
+            DID="$(python3 -c "import json,sys;rows=json.load(open(sys.argv[1])).get('requests',[]);m=[x for x in rows if x.get('username')==sys.argv[2]];assert m,rows;print(m[0]['id'])" "/tmp/multi-device-requests-$i.json" "$USER")"
+            curl --max-time 30 --fail --silent --show-error -X POST "$API/api/admin/device-requests/$DID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o "/tmp/multi-device-approved-$i.json"
+            curl --max-time 45 --fail --silent --show-error -X POST "$API/api/students/login" -H "Content-Type: application/json" --data "$LOGIN_BODY" -o "/tmp/multi-login-$i.json"
+            TOKENS="$(python3 -c 'import json,sys; a=json.loads(sys.argv[1]); d=json.load(open(sys.argv[2])); a.append({"username":sys.argv[3],"token":d["token"]}); print(json.dumps(a))' "$TOKENS" "/tmp/multi-login-$i.json" "$USER")"
+          done
+          printf '%s' "$TOKENS" > student-capacity-tokens.json
+          echo "Created eight separate student accounts and device-approved sessions."
+
+      - name: Run multi-account concurrent student and PDF test
+        env:
+          CAPACITY_TARGET_URL: https://zm-academy-api-preview.ziadmohsen4567.workers.dev
+          STUDENT_TOKENS_FILE: student-capacity-tokens.json
+        run: node scripts/preview-multi-student-capacity.mjs
+
+      - name: Upload multi-account capacity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-preview-multi-student-capacity-report
+          path: preview-multi-student-capacity-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove temporary PDF from private storage
+        if: always() && steps.storage.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          set +e
+          PDF_KEY="$(cat /tmp/preview-pdf-key 2>/dev/null)"
+          [ -n "$PDF_KEY" ] || exit 0
+          META="$(curl --silent --show-error -H "Authorization: Bearer $STORAGE_REPO_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/ziadmohsen2410-zm/ZM-Academy-Storage/contents/$PDF_KEY")"
+          SHA="$(printf '%s' "$META" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("sha",""))' 2>/dev/null)"
+          [ -n "$SHA" ] || exit 0
+          curl --silent --show-error -X DELETE "https://api.github.com/repos/ziadmohsen2410-zm/ZM-Academy-Storage/contents/$PDF_KEY" -H "Authorization: Bearer $STORAGE_REPO_TOKEN" -H "Accept: application/vnd.github+json" -H "Content-Type: application/json" --data "{\"message\":\"Remove temporary Preview capacity PDF fixture\",\"sha\":\"$SHA\"}" >/dev/null
+
+      - name: Clean temporary Preview D1 data
+        if: always()
+        run: |
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
