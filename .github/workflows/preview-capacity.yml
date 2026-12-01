@@ -1,0 +1,51 @@
+name: ZM Academy Preview capacity test
+
+on:
+  push:
+    branches:
+      - preview-capacity-test
+    paths:
+      - "scripts/preview-capacity-test.mjs"
+      - ".github/workflows/preview-capacity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-academy-preview-capacity
+  cancel-in-progress: false
+
+jobs:
+  capacity:
+    name: Bounded Preview-only load test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify target is isolated Preview
+        env:
+          CAPACITY_TARGET_URL: https://zm-academy-api-preview.ziadmohsen4567.workers.dev
+        run: |
+          node -e 'const u=new URL(process.env.CAPACITY_TARGET_URL); if(u.protocol!=="https:" || !u.hostname.endsWith(".workers.dev") || !u.hostname.includes("preview")) process.exit(1); console.log("Preview target:",u.hostname)'
+
+      - name: Run staged capacity test
+        env:
+          CAPACITY_TARGET_URL: https://zm-academy-api-preview.ziadmohsen4567.workers.dev
+        run: node scripts/preview-capacity-test.mjs
+
+      - name: Upload capacity report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-preview-capacity-report
+          path: preview-capacity-report.json
+          if-no-files-found: ignore
+          retention-days: 7
