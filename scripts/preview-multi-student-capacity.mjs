@@ -29,18 +29,27 @@ const report={target:base.hostname,scenario:"multi-account authenticated student
 if(report.distinct_tokens!==students.length){console.error("Duplicate student tokens detected.");process.exit(2);}
 async function stage(concurrency){
  const jobs=routes.flatMap(route=>Array.from({length:perRoute},(_,i)=>({route,student:students[(i+routes.indexOf(route))%students.length]})));
- const stats=Object.fromEntries(routes.map(r=>[r.name,{latencies:[],errors:0}]));
+ const stats=Object.fromEntries(routes.map(r=>[r.name,{latencies:[],errors:0,failures:[]}]));
  let next=0;const start=performance.now();
  async function worker(){while(true){const i=next++;if(i>=jobs.length)return;const {route,student}=jobs[i],t=performance.now();
   try{const response=await fetch(new URL(route.path,base),{headers:{Authorization:"Bearer "+student.token,Accept:"application/pdf, application/json","Cache-Control":"no-cache"},signal:AbortSignal.timeout(20000)});
    stats[route.name].latencies.push(performance.now()-t);
-   if(!response.ok||!(await route.check(response)))stats[route.name].errors++;
-  }catch{stats[route.name].latencies.push(performance.now()-t);stats[route.name].errors++;}
+   const valid = response.ok && await route.check(response);
+   if(!valid) {
+    stats[route.name].errors++;
+    const detail = await response.clone().text().catch(()=> "");
+    stats[route.name].failures.push({status:response.status,body_preview:detail.slice(0,180)});
+   }
+  }catch(error){
+   stats[route.name].latencies.push(performance.now()-t);
+   stats[route.name].errors++;
+   stats[route.name].failures.push({error_name:String(error?.name||"Error"),error_message:String(error?.message||"Request failed").slice(0,180)});
+  }
  }}
  await Promise.all(Array.from({length:concurrency},worker));
  const duration=(performance.now()-start)/1000,all=Object.values(stats).flatMap(x=>x.latencies).sort((a,b)=>a-b);
  const p=q=>all.length?all[Math.min(all.length-1,Math.ceil(q*all.length)-1)]:0;
- const routesOut={};for(const r of routes){const x=stats[r.name],v=x.latencies.sort((a,b)=>a-b);routesOut[r.name]={requests:v.length,errors:x.errors,p95_ms:Number((v[Math.min(v.length-1,Math.ceil(.95*v.length)-1)]||0).toFixed(1))};}
+ const routesOut={};for(const r of routes){const x=stats[r.name],v=x.latencies.sort((a,b)=>a-b);routesOut[r.name]={requests:v.length,errors:x.errors,p95_ms:Number((v[Math.min(v.length-1,Math.ceil(.95*v.length)-1)]||0).toFixed(1)),failure_samples:x.failures.slice(0,5)};}
  const errors=Object.values(stats).reduce((n,x)=>n+x.errors,0),attempted=jobs.length;
  return {concurrency,attempted,duration_seconds:Number(duration.toFixed(2)),requests_per_second:Number((attempted/Math.max(duration,.001)).toFixed(2)),latency_ms:{average:Number((all.reduce((a,b)=>a+b,0)/Math.max(all.length,1)).toFixed(1)),p50:Number(p(.5).toFixed(1)),p95:Number(p(.95).toFixed(1)),max:Number((all.at(-1)||0).toFixed(1))},errors,routes:routesOut};
 }
