@@ -1345,5 +1345,6 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 </script>
 <script>/* Removed forced cache-reset reload: it could interrupt admin session restoration. */</script>
 <script src="./password-manager.js"></script>
+<script>window.zmAttachLoginAutofill?.('#loginUser','#loginPass');</script>
 </body>
 </html>
