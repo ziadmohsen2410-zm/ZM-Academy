@@ -856,7 +856,7 @@ jobs:
           source = pathlib.Path("tests/preview-smoke-reset.sql").read_text(encoding="utf-8")
           # Strip SQL line comments before splitting on semicolons so a comment
           # tail can never be sent to D1 as if it were executable SQL.
-          source = re.sub(r"(?m)^\\s*--.*$", "", source)
+          source = re.sub(r"(?m)^\s*--.*$", "", source)
           statements = [part.strip() for part in source.split(";") if part.strip()]
           transient_markers = (
               "code: 7429", "internal error", "429", "502", "503", "504",
