@@ -8,15 +8,16 @@ test('unified mobile entry routes to the existing role-specific authentication p
   const app = read('app.html');
   assert.match(app, /href="\.\/login\.html"/);
   assert.match(app, /href="\.\/teacher\.html"/);
+  assert.match(app, /href="\.\/parent\.html"/);
   assert.match(app, /href="\.\/admin\.html"/);
   assert.match(app, /الخادم يتحقق من الحساب/);
 });
 
-test('native Capacitor launch opens the unified app entry without changing normal website visitors', () => {
+test('native Capacitor launch preserves the full academy homepage as the app home', () => {
   const index = read('index.html');
-  assert.match(index, /Capacitor\.isNativePlatform\(\)/);
-  assert.match(index, /location\.replace\("\.\/app\.html"\)/);
-  assert.match(index, /isNativePlatform/);
+  assert.doesNotMatch(index, /location\.replace\("\.\/app\.html"\)/);
+  assert.match(index, /href="teacher\.html"/);
+  assert.match(index, /href="parent\.html"/);
 });
 
 test('Capacitor configuration uses the existing site root as bundled web assets', () => {
