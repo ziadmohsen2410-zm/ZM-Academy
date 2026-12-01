@@ -23,3 +23,10 @@ test('mobile CI builds Android APK and compiles iOS simulator app', () => {
   assert.match(workflow, /xcodebuild/);
   assert.match(workflow, /upload-artifact@v4/);
 });
+
+test('mobile API origins are explicitly allowlisted without wildcard CORS', () => {
+  const workerConfig = read('wrangler.toml');
+  assert.match(workerConfig, /https:\/\/localhost/);
+  assert.match(workerConfig, /capacitor:\/\/localhost/);
+  assert.doesNotMatch(workerConfig, /ALLOWED_ORIGINS\s*=\s*"\*"/);
+});
