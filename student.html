@@ -353,10 +353,20 @@ footer{
  inset:0;
  z-index:1000;
  overflow:auto;
- padding:12px;
+ padding:8px;
  background:#070707;
  scroll-behavior:auto;
+ overscroll-behavior:contain;
+ touch-action:pan-y;
+ -webkit-overflow-scrolling:touch;
 }
+.viewerZoom{display:flex;align-items:center;gap:5px;direction:ltr;flex:none}
+.viewerZoom button{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;background:#20395e;border:1px solid #54749e;color:#fff;border-radius:9px;font-size:19px;font-weight:800;box-shadow:none}
+.viewerZoom output{min-width:43px;text-align:center;color:#fff;font-size:11px;font-weight:800}
+#viewerPages{transform-origin:top left;touch-action:pan-y}
+#pdfViewer.zoomed .viewerPages{align-items:flex-start}
+#pdfViewer.zoomed .pdfPage{max-width:none}
+#pdfViewer.zoomed .pdfPage canvas{max-width:none}
 .viewerTop{
  position:sticky;
  top:0;
@@ -364,14 +374,22 @@ footer{
  display:flex;
  justify-content:space-between;
  align-items:center;
- gap:10px;
- padding:12px 15px;
- margin-bottom:13px;
- background:#14213d;
- border:1px solid #405477;
- border-radius:14px;
+ gap:8px;
+ min-height:48px;
+ padding:5px 8px;
+ margin:0 0 9px;
+ background:rgba(16,27,48,.96);
+ border:1px solid #344969;
+ border-radius:11px;
  color:white;
+ box-shadow:0 3px 12px #0005;
+ backdrop-filter:blur(10px);
 }
+.viewerTop strong{min-width:0;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.viewerTop>div{display:flex!important;align-items:center;justify-content:flex-end;gap:6px!important;flex-wrap:nowrap!important;min-width:0}
+.viewerTop>div>button{height:36px;min-height:36px;padding:0 9px;font-size:11px;white-space:nowrap;border-radius:9px}
+#closePdfBtn{width:36px;min-width:36px;padding:0;font-size:19px}
+#completePdfBtn{max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .viewerTop strong{color:#75c5ff}
 .viewerPages{
  display:flex;
@@ -436,9 +454,16 @@ footer{
  .item{padding:13px}
  .item button{font-size:13px;padding:10px 12px;min-height:44px}
  .quick-nav a{padding:10px 12px;min-height:44px;display:inline-flex;align-items:center}
- .viewerTop{padding:9px 11px}
- .viewerTop button{padding:10px 12px;min-height:44px}
+ .viewerTop{min-height:46px;padding:4px 6px;gap:5px;margin-bottom:7px}
+ .viewerTop strong{display:none}
+ .viewerTop>div{gap:4px!important}
+ .viewerTop>div>button{height:35px;min-height:35px;padding:0 7px;font-size:10px}
+ .viewerZoom{gap:3px}
+ .viewerZoom button{width:34px;min-width:34px;height:34px;min-height:34px}
+ .viewerZoom output{min-width:39px;font-size:10px}
+ #completePdfBtn{max-width:92px}
  input,select,textarea,button{min-height:44px}
+ #pdfViewer{padding:6px}
  .table-wrap,table{display:block;overflow-x:auto;max-width:100%}
  #zmPlatBtn{bottom:14px;left:14px;right:14px;width:auto}
  #zmPlat .sheet{max-height:88vh;border-radius:18px 18px 0 0}
@@ -785,7 +810,13 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#246FA8;borde
 <div id="pdfViewer" class="hidden">
  <div class="viewerTop">
   <strong id="viewerTitle">عرض المذكرة</strong>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   <div class="viewerZoom" aria-label="التحكم في تكبير المذكرة">
+    <button id="pdfZoomOut" type="button" aria-label="تصغير">−</button>
+    <output id="pdfZoomValue">100%</output>
+    <button id="pdfZoomIn" type="button" aria-label="تكبير">+</button>
+    <button id="pdfZoomReset" type="button">ملاءمة</button>
+   </div>
    <button id="completePdfBtn" type="button" class="secondary">تحديد كمكتمل</button>
    <button id="closePdfBtn" type="button">إغلاق</button>
   </div>
@@ -1214,6 +1245,7 @@ function stopPdfViewer(){
  activePdfMaterialId=null;
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  $("pdfViewer").classList.add("hidden");
+ setPdfZoom(1);
  $("viewerPages").replaceChildren();
  $("viewerMessage").textContent="جارٍ تجهيز المذكرة...";
 }
@@ -1294,6 +1326,7 @@ async function openPdf(materialId,title,resumePage=1){
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  activePdfMaterialId=id;
  viewer.classList.remove("hidden");
+ setPdfZoom(1);
  $("completePdfBtn").hidden=false;
  $("viewerTitle").textContent=title||"عرض المذكرة";
  const prog=studentProgress.find(x=>Number(x.material_id)===id);
@@ -1498,6 +1531,43 @@ async function openPdf(materialId,title,resumePage=1){
  }
 }
 
+// PDF zoom: use the viewer's native Chromium zoom layout so the document
+// grows beyond the viewport and remains scrollable in Android WebView.
+let pdfZoom=1;
+const pdfZoomMin=1, pdfZoomMax=3;
+function setPdfZoom(value){
+ pdfZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
+ const pages=$("viewerPages"),viewer=$("pdfViewer"),label=$("pdfZoomValue");
+ if(pages){pages.style.zoom=String(pdfZoom);pages.style.transformOrigin="top left";}
+ if(viewer)viewer.classList.toggle("zoomed",pdfZoom>1.001);
+ if(label)label.textContent=Math.round(pdfZoom*100)+"%";
+}
+$("pdfZoomIn")?.addEventListener("click",()=>setPdfZoom(pdfZoom+.25));
+$("pdfZoomOut")?.addEventListener("click",()=>setPdfZoom(pdfZoom-.25));
+$("pdfZoomReset")?.addEventListener("click",()=>{setPdfZoom(1);$("pdfViewer")?.scrollTo({top:0,left:0,behavior:"smooth"});});
+let pdfPinchStartDistance=0,pdfPinchStartZoom=1;
+function pdfTouchDistance(touches){
+ const dx=touches[0].clientX-touches[1].clientX;
+ const dy=touches[0].clientY-touches[1].clientY;
+ return Math.hypot(dx,dy);
+}
+$("pdfViewer")?.addEventListener("touchstart",ev=>{
+ if(ev.touches.length===2&&ev.target.closest("#viewerPages")){
+  pdfPinchStartDistance=pdfTouchDistance(ev.touches);
+  pdfPinchStartZoom=pdfZoom;
+ }
+},{passive:true});
+$("pdfViewer")?.addEventListener("touchmove",ev=>{
+ if(ev.touches.length===2&&pdfPinchStartDistance>0){
+  ev.preventDefault();
+  const ratio=pdfTouchDistance(ev.touches)/pdfPinchStartDistance;
+  setPdfZoom(pdfPinchStartZoom*ratio);
+ }
+},{passive:false});
+$("pdfViewer")?.addEventListener("touchend",ev=>{
+ if(ev.touches.length<2)pdfPinchStartDistance=0;
+},{passive:true});
+$("pdfViewer")?.addEventListener("touchcancel",()=>{pdfPinchStartDistance=0;},{passive:true});
 $("closePdfBtn").addEventListener("click",stopPdfViewer);
 // Basic browser-level deterrents for the protected viewer (not screenshot prevention).
 const protectedViewer=$("pdfViewer");
