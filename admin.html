@@ -118,9 +118,11 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
   <div class="card login">
     <div class="brand" style="margin-bottom:18px"><img src="./assets/academy-logo.jpg" alt="ZM"><div><h1>ZM Academy</h1><p>لوحة التحكم الإدارية</p></div></div>
     <div id="loginMsg" class="msg err"></div>
+    <form id="adminLoginForm" autocomplete="on">
     <label>اسم المستخدم</label><input id="loginUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
     <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
-    <div class="row" style="margin-top:14px"><button id="loginBtn">تسجيل الدخول</button></div>
+    <div class="row" style="margin-top:14px"><button id="loginBtn" type="submit">تسجيل الدخول</button></div>
+    </form>
     <p class="muted small" style="margin-top:14px">يتم التحقق من الصلاحيات على الخادم. تأكد من نشر Worker المحدث.</p>
   </div>
 </div>
@@ -1129,10 +1131,10 @@ async function loadSection(key){
 }
 
 // events
-$('#loginBtn').onclick=login;
+$('#adminLoginForm').addEventListener('submit',event=>{event.preventDefault();login();});
 window.addEventListener('online',()=>{if(state.token)boot();});
 window.addEventListener('offline',()=>{if(state.admin)showMsg('الاتصال بالإنترنت انقطع مؤقتًا. لم يتم تسجيل خروجك؛ ستتم إعادة المحاولة عند عودة الاتصال.');});
-$('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+
 $('#logoutBtn').onclick=logout;
 $('#refreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
 $('#mobileRefreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
