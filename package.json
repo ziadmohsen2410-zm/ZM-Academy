@@ -9,9 +9,10 @@
     "check:migrations": "python3 tests/validate-migrations.py",
     "check:all": "npm test && npm run check && npm run check:migrations",
     "capacity:smoke": "node scripts/capacity-smoke.mjs",
-    "mobile:sync": "cap sync",
+    "mobile:sync": "npm run mobile:prepare && cap sync",
     "mobile:android": "cap open android",
-    "mobile:ios": "cap open ios"
+    "mobile:ios": "cap open ios",
+    "mobile:prepare": "node scripts/prepare-mobile-web.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
