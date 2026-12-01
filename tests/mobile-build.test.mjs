@@ -37,6 +37,8 @@ test('native mobile bundle applies status-bar safe-area spacing to every HTML pa
   assert.match(script, /zm-native-safe-area/);
   assert.match(script, /safe-area-inset-top/);
   assert.match(script, /htmlPages/);
+  assert.match(script, /8px/);
+  assert.doesNotMatch(script, /26px/);
 });
 
 test('Android build installs the branded launcher icon before compiling', () => {
@@ -45,4 +47,14 @@ test('Android build installs the branded launcher icon before compiling', () => 
   assert.match(workflow, /prepare-android-branding\.mjs/);
   assert.match(branding, /icon-512\.png/);
   assert.match(branding, /AndroidManifest\.xml/);
+});
+
+
+test('homepage renders the active academy teachers in both upper and lower sections', () => {
+  const home = read('index.html');
+  assert.match(home, /api\\/public\\/teachers/);
+  assert.match(home, /homeTeachersTopCards/);
+  assert.match(home, /homeTeachersBottomCards/);
+  assert.match(home, /homeTeachersTop/);
+  assert.match(home, /homeTeachersBottom/);
 });
