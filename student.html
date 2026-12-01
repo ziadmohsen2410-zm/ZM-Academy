@@ -678,6 +678,89 @@ body.zm-student-dashboard.light .secondary,
 body.zm-student-dashboard[data-zm-mode="light"] .icon-btn,
 body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#246FA8;border-color:#D3E2F4}
 </style>
+
+<style id="zm-pdf-toolbar-polish">
+/* PDF viewer: compact premium controls and a little more usable space above the document. */
+#pdfViewer{
+  padding-top:max(env(safe-area-inset-top, 0px), 12px)!important;
+  padding-left:8px!important;
+  padding-right:8px!important;
+}
+#pdfViewer .viewerTop{
+  min-height:50px;
+  padding:6px 9px;
+  margin-bottom:7px;
+  gap:7px;
+  border:1px solid rgba(212,175,98,.62);
+  border-radius:14px;
+  background:linear-gradient(112deg,rgba(8,19,43,.98),rgba(22,39,69,.97) 58%,rgba(43,35,25,.96));
+  box-shadow:0 7px 20px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.07);
+}
+#pdfViewer .viewerTop strong{
+  color:#f2d18a;
+  font-size:12px;
+  letter-spacing:.1px;
+}
+#pdfViewer .viewerTop>div{gap:6px!important}
+#pdfViewer .viewerTop>div>button,
+#pdfViewer .viewerZoom button{
+  height:35px;
+  min-height:35px;
+  border-radius:10px;
+  border:1px solid rgba(212,175,98,.48);
+  background:linear-gradient(145deg,#e8c879,#b88b3d);
+  color:#18233a;
+  font-weight:900;
+  box-shadow:0 2px 7px rgba(0,0,0,.22);
+}
+#pdfViewer .viewerZoom button{width:35px;min-width:35px;padding:0;font-size:19px}
+#pdfViewer .viewerZoom output{
+  min-width:42px;
+  padding:4px 3px;
+  border-radius:8px;
+  background:rgba(255,255,255,.08);
+  color:#fff;
+  font-size:11px;
+}
+#pdfViewer #completePdfBtn{
+  max-width:116px;
+  padding:0 10px;
+  background:linear-gradient(135deg,#213f67,#142b4d);
+  color:#f6f8ff;
+  border:1px solid rgba(112,174,235,.65);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+}
+#pdfViewer #closePdfBtn{
+  width:35px;
+  min-width:35px;
+  padding:0;
+  color:#fff;
+  background:linear-gradient(135deg,#b84b55,#842d3c);
+  border:1px solid rgba(255,170,170,.45);
+  font-size:18px;
+}
+#pdfViewer #viewerMessage{
+  padding:5px 8px!important;
+  margin:0 0 4px;
+  color:#d7e5f7!important;
+  font-size:12px;
+}
+#pdfViewer .viewerPages{width:calc(100vw - 16px);gap:12px}
+@media(max-width:560px){
+  #pdfViewer{padding-top:max(env(safe-area-inset-top, 0px),12px)!important;padding-left:6px!important;padding-right:6px!important}
+  #pdfViewer .viewerTop{min-height:46px;padding:5px 6px;gap:4px;margin-bottom:5px}
+  #pdfViewer .viewerTop>div{gap:4px!important}
+  #pdfViewer .viewerTop>div>button{height:33px;min-height:33px;padding:0 7px;font-size:10px}
+  #pdfViewer .viewerZoom{gap:3px}
+  #pdfViewer .viewerZoom button{width:32px;min-width:32px;height:33px;min-height:33px}
+  #pdfViewer .viewerZoom output{min-width:36px;font-size:10px}
+  #pdfViewer #completePdfBtn{max-width:90px;padding:0 6px}
+  #pdfViewer #closePdfBtn{width:33px;min-width:33px}
+  #pdfViewer #viewerMessage{font-size:11px;padding:3px 6px!important}
+  #pdfViewer .viewerPages{width:calc(100vw - 12px);gap:10px}
+}
+</style>
+
 </head>
 
 <body class="zm-student-dashboard">
