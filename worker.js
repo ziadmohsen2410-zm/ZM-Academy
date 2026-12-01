@@ -949,8 +949,9 @@ async function route(request, env) {
     const assignments = [];
     for (const item of rawAssignments) {
       const grade = clean(item?.grade, 80), subject = clean(item?.subject, 120);
-      if (!['الصف الأول الثانوي','الصف الثاني الثانوي','الصف الثالث الثانوي'].includes(grade) || !subject)
-        return reply(request, env, { success:false, error:'اختر الصف الأول أو الثاني أو الثالث الثانوي واكتب المادة.' }, 400);
+      const allowedTeacherGrades = ["الصف الأول الابتدائي","الصف الثاني الابتدائي","الصف الثالث الابتدائي","الصف الرابع الابتدائي","الصف الخامس الابتدائي","الصف السادس الابتدائي","الصف الأول الإعدادي","الصف الثاني الإعدادي","الصف الثالث الإعدادي","الصف الأول الثانوي","الصف الثاني الثانوي","الصف الثالث الثانوي"];
+      if (!allowedTeacherGrades.includes(grade) || !subject)
+        return reply(request, env, { success:false, error:'اختر صفًا صحيحًا من الابتدائي أو الإعدادي أو الثانوي واكتب المادة.' }, 400);
       if (!assignments.some(x => x.grade === grade && x.subject === subject)) assignments.push({ grade, subject });
     }
     const hash = await passwordHash(password);
@@ -4345,6 +4346,61 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, admin:{id:admin.id, username:admin.username, display_name:admin.display_name, role:admin.role, permissions: ADMIN_PERMS[admin.role]||[]}});
     }
 
+    if (path==='/api/admin/platform/teacher-directory' || path.startsWith('/api/admin/platform/teacher-directory/')) {
+      if (!hasPerm(admin.role,'roles') && !hasPerm(admin.role,'page_builder')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      await ensureTeacherDirectoryProfiles(env);
+      if (method==='GET' && path==='/api/admin/platform/teacher-directory') {
+        const rows=await env.DB.prepare('SELECT id,display_name,subject,grade,bio,photo_url,is_active,sort_order,teacher_admin_id FROM academy_teacher_profiles ORDER BY sort_order,id').all();
+        return reply(request,env,{success:true,teachers:rows.results||[]});
+      }
+      if (method==='POST' && path==='/api/admin/platform/teacher-directory/photo') {
+        if(!await consumeApiRateLimit(env,request,'teacher-directory-photo',admin.id,20,3600)) return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
+        const declaredLength=Number(request.headers.get('Content-Length')||0);
+        if(declaredLength>6*1024*1024)return reply(request,env,{success:false,error:'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.'},413);
+        try {
+          const form=await request.formData(),file=form.get('photo');
+          if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>5*1024*1024)return reply(request,env,{success:false,error:'اختر صورة لا يتجاوز حجمها 5 ميجابايت.'},400);
+          const bytes=new Uint8Array(await file.arrayBuffer());
+          const jpeg=bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff;
+          const png=bytes.length>=8&&bytes[0]===0x89&&new TextDecoder().decode(bytes.slice(1,4))==='PNG';
+          const webp=bytes.length>=12&&new TextDecoder().decode(bytes.slice(0,4))==='RIFF'&&new TextDecoder().decode(bytes.slice(8,12))==='WEBP';
+          const type=jpeg?'image/jpeg':png?'image/png':webp?'image/webp':'';
+          if(!type)return reply(request,env,{success:false,error:'الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة.'},415);
+          const key=await uploadToGitHub(env,bytes,file.name||'teacher-gallery',type);
+          return reply(request,env,{success:true,photo_url:new URL(request.url).origin+'/api/media/'+encodeURIComponent(key)},201);
+        } catch(error) { console.error('TEACHER_DIRECTORY_PHOTO_ERROR:',error?.message||error); return reply(request,env,{success:false,error:'تعذر رفع الصورة.'},500); }
+      }
+      const idMatch=path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
+      if (idMatch && (method==='PATCH'||method==='DELETE')) {
+        const id=Number(idMatch[1]);
+        const existing=await env.DB.prepare('SELECT id,teacher_admin_id FROM academy_teacher_profiles WHERE id=?').bind(id).first();
+        if(!existing)return reply(request,env,{success:false,error:'المدرس غير موجود.'},404);
+        if(method==='DELETE') {
+          if(existing.teacher_admin_id!==null&&existing.teacher_admin_id!==undefined) {
+            await env.DB.prepare('UPDATE academy_teacher_profiles SET is_active=0,admin_override=1 WHERE id=?').bind(id).run();
+          } else {
+            await env.DB.prepare('DELETE FROM academy_teacher_profiles WHERE id=?').bind(id).run();
+          }
+          return reply(request,env,{success:true});
+        }
+        const b=await readBody(request),name=clean(b?.display_name,120),subject=clean(b?.subject,160),grade=clean(b?.grade,160),bio=clean(b?.bio,1000),photo=clean(b?.photo_url,1000);
+        if(!name||!subject||!grade)return reply(request,env,{success:false,error:'الاسم والمادة والمرحلة مطلوبة.'},400);
+        if(photo&&!photo.startsWith(new URL(request.url).origin+'/api/media/'))return reply(request,env,{success:false,error:'رابط الصورة غير صالح.'},400);
+        await env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=?,bio=?,photo_url=?,is_active=?,sort_order=?,admin_override=1 WHERE id=?')
+          .bind(name,subject,grade,bio,photo||null,b?.is_active===false?0:1,Math.max(0,Math.min(10000,Number(b?.sort_order)||0)),id).run();
+        return reply(request,env,{success:true});
+      }
+      if(method==='POST'&&path==='/api/admin/platform/teacher-directory'){
+        const b=await readBody(request),name=clean(b?.display_name,120),subject=clean(b?.subject,160),grade=clean(b?.grade,160),bio=clean(b?.bio,1000),photo=clean(b?.photo_url,1000);
+        if(!name||!subject||!grade)return reply(request,env,{success:false,error:'الاسم والمادة والمرحلة مطلوبة.'},400);
+        if(photo&&!photo.startsWith(new URL(request.url).origin+'/api/media/'))return reply(request,env,{success:false,error:'رابط الصورة غير صالح.'},400);
+        const saved=await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,bio,photo_url,is_active,sort_order,admin_override) VALUES(?,?,?,?,?,?,?,1)')
+          .bind(name,subject,grade,bio,photo||null,b?.is_active===false?0:1,Math.max(0,Math.min(10000,Number(b?.sort_order)||0))).run();
+        return reply(request,env,{success:true,id:saved.meta?.last_row_id},201);
+      }
+      return reply(request,env,{success:false,error:'Method not allowed'},405);
+    }
+
     if (path==='/api/admin/platform/teacher-applications') {
       if (!hasPerm(admin.role,'roles')) return reply(request,env,{success:false,error:'Forbidden'},403);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_applications (
@@ -5984,6 +6040,7 @@ async function ensureTeacherDirectoryProfiles(env) {
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )`).run();
   const columns=await env.DB.prepare('PRAGMA table_info(academy_teacher_profiles)').all();
+  if(!(columns.results||[]).some(x=>x.name==='admin_override')) await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN admin_override INTEGER NOT NULL DEFAULT 0').run();
   if(!(columns.results||[]).some(x=>x.name==='teacher_admin_id')) {
     await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
   }
@@ -6006,7 +6063,7 @@ async function ensureTeacherDirectoryProfiles(env) {
     if(!subject||!grade)continue;
     const existing=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(teacher.teacher_id).first();
     if(existing) {
-      await env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=? WHERE id=?')
+      await env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,subject=?,grade=? WHERE id=? AND COALESCE(admin_override,0)=0')
         .bind(teacher.display_name,subject,grade,existing.id).run();
     } else {
       await env.DB.prepare(`INSERT INTO academy_teacher_profiles

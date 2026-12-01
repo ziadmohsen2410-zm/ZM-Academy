@@ -851,18 +851,47 @@ jobs:
           npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="SELECT name, sql FROM sqlite_master WHERE type='table' AND sql LIKE '%REFERENCES%';"
           npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command="PRAGMA foreign_key_check;" || true
           python3 - <<'PY'
-          import pathlib, subprocess, sys
+          import pathlib, subprocess, sys, time
           import re
           source = pathlib.Path("tests/preview-smoke-reset.sql").read_text(encoding="utf-8")
           # Strip SQL line comments before splitting on semicolons so a comment
           # tail can never be sent to D1 as if it were executable SQL.
           source = re.sub(r"(?m)^\s*--.*$", "", source)
           statements = [part.strip() for part in source.split(";") if part.strip()]
+          transient_markers = (
+              "code: 7429", "internal error", "429", "502", "503", "504",
+              "temporarily unavailable", "timed out", "timeout", "econnreset",
+              "connection reset", "service unavailable"
+          )
+          command = [
+              "npx", "--yes", "wrangler@4.169.1", "d1", "execute",
+              "zm-academy-preview-db", "--remote", "--config",
+              "wrangler.preview.toml"
+          ]
           for index, statement in enumerate(statements, 1):
               print(f"RESET_SQL_{index}: {statement[:180]}", flush=True)
-              subprocess.run([
-                  "npx", "--yes", "wrangler@4.169.1", "d1", "execute",
-                  "zm-academy-preview-db", "--remote", "--config",
-                  "wrangler.preview.toml", "--command", statement
-              ], check=True)
+              for attempt in range(1, 6):
+                  result = subprocess.run(
+                      command + ["--command", statement],
+                      text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+                  )
+                  if result.stdout:
+                      print(result.stdout, end="", flush=True)
+                  if result.returncode == 0:
+                      break
+                  transient = any(marker in result.stdout.lower() for marker in transient_markers)
+                  if not transient or attempt == 5:
+                      print(
+                          f"Cleanup SQL {index} failed permanently or exhausted retries "
+                          f"(attempt {attempt}/5).",
+                          file=sys.stderr, flush=True
+                      )
+                      sys.exit(result.returncode)
+                  delay = min(2 ** attempt, 16)
+                  print(
+                      f"Transient Cloudflare D1 error; retrying cleanup SQL "
+                      f"{index} in {delay}s (attempt {attempt}/5).",
+                      flush=True
+                  )
+                  time.sleep(delay)
           PY

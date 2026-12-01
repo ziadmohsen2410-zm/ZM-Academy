@@ -118,9 +118,11 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
   <div class="card login">
     <div class="brand" style="margin-bottom:18px"><img src="./assets/academy-logo.jpg" alt="ZM"><div><h1>ZM Academy</h1><p>لوحة التحكم الإدارية</p></div></div>
     <div id="loginMsg" class="msg err"></div>
-    <label>اسم المستخدم</label><input id="loginUser" autocomplete="username">
-    <label>كلمة المرور</label><input id="loginPass" type="password" autocomplete="current-password">
-    <div class="row" style="margin-top:14px"><button id="loginBtn">تسجيل الدخول</button></div>
+    <form id="adminLoginForm" autocomplete="on">
+    <label>اسم المستخدم</label><input id="loginUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:14px"><button id="loginBtn" type="submit">تسجيل الدخول</button></div>
+    </form>
     <p class="muted small" style="margin-top:14px">يتم التحقق من الصلاحيات على الخادم. تأكد من نشر Worker المحدث.</p>
   </div>
 </div>
@@ -410,6 +412,26 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+
+    <section id="sec-teacher-gallery" class="section">
+      <div class="card">
+        <h3>إدارة معرض المدرسين في الصفحة الرئيسية</h3>
+        <p class="muted small">أضف المدرسين أو عدّل صورهم وأسماءهم وموادهم ومراحلهم. الترتيب بالأرقام الأصغر أولًا، والتغييرات تنعكس تلقائيًا على الصفحة الرئيسية.</p>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px">
+          <div><label>اسم المدرس</label><input id="tgName" maxlength="120" placeholder="اسم المدرس"></div>
+          <div><label>المادة</label><input id="tgSubject" maxlength="160" placeholder="المادة الدراسية"></div>
+          <div><label>المرحلة / الصفوف</label><input id="tgGrade" maxlength="160" placeholder="ابتدائي / إعدادي / ثانوي"></div>
+          <div><label>ترتيب الظهور</label><input id="tgOrder" type="number" min="0" max="10000" value="0"></div>
+          <div><label>الصورة الشخصية</label><input id="tgPhoto" type="file" accept="image/jpeg,image/png,image/webp"><small class="muted">JPG أو PNG أو WEBP حتى 5 ميجابايت.</small></div>
+        </div>
+        <label>نبذة مختصرة (اختياري)</label><textarea id="tgBio" maxlength="1000" placeholder="نبذة عن المدرس"></textarea>
+        <label><input id="tgActive" type="checkbox" checked style="width:auto;margin-left:8px"> ظاهر في الصفحة الرئيسية</label>
+        <div class="row"><button id="tgSave">إضافة المدرس للمعرض</button><button class="ghost" id="tgCancel" type="button">إلغاء التعديل</button><button class="ghost" id="tgReload" type="button">تحديث المعرض</button></div>
+        <p id="tgMsg" class="muted" aria-live="polite"></p>
+      </div>
+      <div class="card"><h3>المدرسون الحاليون</h3><div id="tgList" class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px"></div></div>
+    </section>
+
     <section id="sec-roles" class="section">
       <div class="card"><h3>إضافة مستخدم إداري</h3>
         <div class="row"><input id="newAdminUser" placeholder="اسم المستخدم"><input id="newAdminPass" placeholder="كلمة مرور 12+ حرف" type="password"><input id="newAdminName" placeholder="الاسم المعروض"><select id="newAdminRole"><option value="admin">admin</option><option value="content_manager">content_manager</option><option value="teacher">teacher</option><option value="support">support</option><option value="super_admin">super_admin</option></select><button id="createAdminBtn">إنشاء</button></div>
@@ -548,7 +570,7 @@ const state={token:'', admin:null, section:'dashboard', cache:{}};
 const sectionGroups=[
   {label:'الرئيسية', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة']]},
   {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
-  {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
+  {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
   {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
   {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
@@ -566,7 +588,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={'teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -602,6 +624,7 @@ async function login(){
     const data = await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
     state.token=data.token; await saveAdminToken(state.token);
     await boot();
+    await window.zmSaveLoginCredential?.(username,password);
   }catch(e){ showLoginMsg(e.message||'فشل تسجيل الدخول'); }
   finally{$('#loginBtn').disabled=false;}
 }
@@ -1110,6 +1133,7 @@ async function loadSection(key){
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
   if(key==='teacher-content') { await Promise.all([loadTeacherApplications(),loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
+  if(key==='teacher-gallery') return loadTeacherGallery();
   if(key==='orders') return loadOrders();
   if(key==='devices') return loadDevices();
   if(key==='parents') return loadParents();
@@ -1129,10 +1153,57 @@ async function loadSection(key){
 }
 
 // events
-$('#loginBtn').onclick=login;
+$('#adminLoginForm').addEventListener('submit',event=>{event.preventDefault();login();});
 window.addEventListener('online',()=>{if(state.token)boot();});
 window.addEventListener('offline',()=>{if(state.admin)showMsg('الاتصال بالإنترنت انقطع مؤقتًا. لم يتم تسجيل خروجك؛ ستتم إعادة المحاولة عند عودة الاتصال.');});
-$('#loginPass').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+
+
+let teacherGalleryEditId=null,teacherGalleryPhotoUrl='';
+function resetTeacherGalleryForm(){
+  teacherGalleryEditId=null;teacherGalleryPhotoUrl='';
+  ['tgName','tgSubject','tgGrade','tgBio'].forEach(id=>$('#'+id).value='');
+  $('#tgOrder').value='0';$('#tgActive').checked=true;$('#tgPhoto').value='';
+  $('#tgSave').textContent='إضافة المدرس للمعرض';
+}
+async function loadTeacherGallery(){
+  const d=await api('/api/admin/platform/teacher-directory');
+  const rows=d.teachers||[];
+  $('#tgList').innerHTML=rows.map(t=>'<article class="item" style="padding:12px;border:1px solid var(--line);border-radius:14px;display:grid;gap:7px">'+
+    (t.photo_url?'<img src="'+esc(t.photo_url)+'" alt="" style="width:100%;height:150px;object-fit:cover;border-radius:10px">':'<div style="height:90px;display:grid;place-items:center;background:var(--surface2);border-radius:10px">لا توجد صورة</div>')+
+    '<b>'+esc(t.display_name)+'</b><span class="muted small">'+esc(t.subject)+' · '+esc(t.grade)+'</span><span class="badge '+(Number(t.is_active)?'ok':'warn')+'">'+(Number(t.is_active)?'ظاهر':'مخفي')+'</span>'+
+    '<div class="row"><button type="button" class="ghost" data-tg-edit="'+Number(t.id)+'">تعديل</button><button type="button" class="danger" data-tg-delete="'+Number(t.id)+'">حذف</button></div></article>').join('')||'<p class="muted">لا يوجد مدرسون في المعرض حتى الآن.</p>';
+  rows.forEach(t=>{
+    const edit=$('[data-tg-edit="'+Number(t.id)+'"]');
+    if(edit)edit.onclick=()=>{
+      teacherGalleryEditId=Number(t.id);teacherGalleryPhotoUrl=t.photo_url||'';
+      $('#tgName').value=t.display_name||'';$('#tgSubject').value=t.subject||'';$('#tgGrade').value=t.grade||'';$('#tgBio').value=t.bio||'';
+      $('#tgOrder').value=t.sort_order||0;$('#tgActive').checked=!!Number(t.is_active);
+      $('#tgSave').textContent='حفظ التعديلات';$('#tgMsg').textContent='يمكنك اختيار صورة جديدة أو الاحتفاظ بالصورة الحالية.';
+    };
+    const del=$('[data-tg-delete="'+Number(t.id)+'"]');
+    if(del)del.onclick=async()=>{
+      if(!confirm('حذف هذا المدرس من المعرض؟'))return;
+      try{await api('/api/admin/platform/teacher-directory/'+Number(t.id),{method:'DELETE'});await loadTeacherGallery();showMsg('تم حذف المدرس من المعرض.',true);}
+      catch(e){showMsg(e.message);}
+    };
+  });
+}
+async function saveTeacherGallery(){
+  const msg=$('#tgMsg'),file=$('#tgPhoto').files?.[0];
+  try{
+    if(file){
+      const fd=new FormData();fd.append('photo',file);
+      const up=await fetch(API+'/api/admin/platform/teacher-directory/photo',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});
+      const ud=await up.json();if(!up.ok||!ud.success)throw Error(ud.error||'تعذر رفع الصورة');teacherGalleryPhotoUrl=ud.photo_url;
+    }
+    const body={display_name:$('#tgName').value.trim(),subject:$('#tgSubject').value.trim(),grade:$('#tgGrade').value.trim(),bio:$('#tgBio').value.trim(),photo_url:teacherGalleryPhotoUrl,is_active:$('#tgActive').checked,sort_order:Number($('#tgOrder').value)||0};
+    const path=teacherGalleryEditId?'/api/admin/platform/teacher-directory/'+teacherGalleryEditId:'/api/admin/platform/teacher-directory';
+    await api(path,{method:teacherGalleryEditId?'PATCH':'POST',body:JSON.stringify(body)});
+    resetTeacherGalleryForm();msg.textContent='تم حفظ بيانات المدرس في المعرض.';msg.className='msg show ok';await loadTeacherGallery();
+  }catch(e){msg.textContent=e.message;msg.className='msg show err';}
+}
+$('#tgSave').onclick=saveTeacherGallery;$('#tgCancel').onclick=resetTeacherGalleryForm;$('#tgReload').onclick=()=>loadTeacherGallery().catch(e=>showMsg(e.message));
+
 $('#logoutBtn').onclick=logout;
 $('#refreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
 $('#mobileRefreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
@@ -1273,5 +1344,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 })();
 </script>
 <script>/* Removed forced cache-reset reload: it could interrupt admin session restoration. */</script>
+<script src="./password-manager.js"></script>
+<script>window.zmAttachLoginAutofill?.('#loginUser','#loginPass');</script>
 </body>
 </html>
