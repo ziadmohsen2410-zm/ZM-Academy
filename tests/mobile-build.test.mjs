@@ -52,7 +52,7 @@ test('Android build installs the branded launcher icon before compiling', () => 
 
 test('homepage renders the active academy teachers in both upper and lower sections', () => {
   const home = read('index.html');
-  assert.match(home, /api\\/public\\/teachers/);
+  assert.ok(home.includes('/api/public/teachers'));
   assert.match(home, /homeTeachersTopCards/);
   assert.match(home, /homeTeachersBottomCards/);
   assert.match(home, /homeTeachersTop/);
