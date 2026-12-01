@@ -3,12 +3,13 @@
   "appName": "ZM Academy",
   "webDir": "mobile-web",
   "bundledWebRuntime": false,
-  "server": {
-    "androidScheme": "https",
-    "cleartext": false
-  },
-  "ios": {
-    "contentInset": "automatic",
-    "scrollEnabled": true
+  "server": { "androidScheme": "https", "cleartext": false },
+  "ios": { "contentInset": "automatic", "scrollEnabled": true },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "backgroundColor": "#071226",
+      "style": "DARK"
+    }
   }
 }
