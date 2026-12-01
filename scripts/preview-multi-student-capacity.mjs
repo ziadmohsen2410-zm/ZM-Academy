@@ -24,7 +24,7 @@ if (pdfEnabled) routes.push({name:"pdf_view",path:"/api/student/materials/990003
   const bytes=new Uint8Array(await r.arrayBuffer());
   return bytes.length>100 && new TextDecoder().decode(bytes.slice(0,5))==="%PDF-";
 }});
-const perRoute=60, levels=[5,10,20,30];
+const perRoute=150, levels=[5,10,20,30,50,100,250,500];
 const report={target:base.hostname,scenario:"multi-account authenticated student capacity",independent_student_accounts:students.length,distinct_tokens: new Set(students.map(x=>x.token)).size,routes:routes.map(x=>x.path),pdf_test:pdfEnabled?"executed":"skipped_storage_secret_or_fixture_unavailable",requests_per_route_per_stage:perRoute,stages:[],stopped_early:false};
 if(report.distinct_tokens!==students.length){console.error("Duplicate student tokens detected.");process.exit(2);}
 async function stage(concurrency){
