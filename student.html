@@ -363,8 +363,8 @@ footer{
 .viewerZoom{display:flex;align-items:center;gap:5px;direction:ltr;flex:none}
 .viewerZoom button{width:36px;min-width:36px;height:36px;min-height:36px;padding:0;background:#20395e;border:1px solid #54749e;color:#fff;border-radius:9px;font-size:19px;font-weight:800;box-shadow:none}
 .viewerZoom output{min-width:43px;text-align:center;color:#fff;font-size:11px;font-weight:800}
-#viewerPages{transform-origin:top left;touch-action:pan-y}
-#pdfViewer.zoomed .viewerPages{align-items:flex-start}
+#viewerPages{direction:ltr;transform-origin:top left;touch-action:pan-y}
+#pdfViewer.zoomed .viewerPages{align-items:flex-start;direction:ltr}
 #pdfViewer.zoomed .pdfPage{max-width:none}
 #pdfViewer.zoomed .pdfPage canvas{max-width:none}
 .viewerTop{
@@ -393,6 +393,7 @@ footer{
 .viewerTop strong{color:#75c5ff}
 .viewerScrollSpace{position:relative;min-width:100%;min-height:1px}
 .viewerPages{
+ direction:ltr;
  display:flex;
  flex-direction:column;
  align-items:center;
@@ -468,7 +469,7 @@ footer{
  .viewerZoom output{min-width:39px;font-size:10px}
  #completePdfBtn{max-width:92px}
  input,select,textarea,button{min-height:44px}
- #pdfViewer{padding:6px}
+ #pdfViewer{padding:max(env(safe-area-inset-top, 0px), 26px) 6px max(env(safe-area-inset-bottom, 0px), 6px)}
  .table-wrap,table{display:block;overflow-x:auto;max-width:100%}
  #zmPlatBtn{bottom:14px;left:14px;right:14px;width:auto}
  #zmPlat .sheet{max-height:88vh;border-radius:18px 18px 0 0}
