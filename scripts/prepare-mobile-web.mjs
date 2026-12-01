@@ -22,7 +22,7 @@ await cp(path.join(root, 'assets'), path.join(output, 'assets'), { recursive: tr
 // Apply the safe-area offset to every bundled page, not only the PDF viewer.
 const htmlPages = (await readdir(output, { withFileTypes: true }))
   .filter((entry) => entry.isFile() && entry.name.endsWith('.html'));
-const nativeInsets = `<style id="zm-native-safe-area">html.zm-native-app body{padding-top:max(env(safe-area-inset-top,0px),26px)!important}html.zm-native-app body :is(header,.top,.topbar,.navbar){top:max(env(safe-area-inset-top,0px),26px)!important}</style><script>document.documentElement.classList.add('zm-native-app');</script>`;
+const nativeInsets = `<style id="zm-native-safe-area">html.zm-native-app body{padding-top:max(env(safe-area-inset-top,0px),8px)!important}html.zm-native-app body :is(header,.top,.topbar,.navbar){top:max(env(safe-area-inset-top,0px),8px)!important}</style><script>document.documentElement.classList.add('zm-native-app');</script>`;
 for (const page of htmlPages) {
   const file = path.join(output, page.name);
   const source = await readFile(file, 'utf8');
