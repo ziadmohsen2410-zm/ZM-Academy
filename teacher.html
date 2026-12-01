@@ -119,7 +119,7 @@ $('teacherApplicationForm').onsubmit=async e=>{
   const photo=await up.json().catch(()=>({}));if(!up.ok||!photo.success||!photo.photo_url)throw Error(photo.error||'تعذر رفع الصورة الشخصية.');
   const response=await fetch(API+'/api/teacher/applications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({display_name:$('appDisplayName').value.trim(),username:$('appUsername').value.trim(),password:$('appPassword').value,email:$('appEmail').value.trim(),phone:$('appPhone').value.trim(),assignments,photo_url:photo.photo_url})});
   const data=await response.json().catch(()=>({}));if(!response.ok||!data.success)throw Error(data.error||'تعذر إرسال الطلب.');
-  await window.zmSaveLoginCredential?.($('appUsername').value.trim(),$('appPassword').value);msg.textContent='تم استلام طلبك بنجاح. طلبك الآن قيد مراجعة الإدارة، ولن يتم تفعيل الدخول إلا بعد الموافقة.';msg.className='ok';$('teacherApplicationForm').reset();$('appAssignments').innerHTML='';addApplicationAssignment();$('appPhotoPreview').style.display='none';
+  // Credentials are offered to the password manager only after the teacher's first successful login.msg.textContent='تم استلام طلبك بنجاح. طلبك الآن قيد مراجعة الإدارة، ولن يتم تفعيل الدخول إلا بعد الموافقة.';msg.className='ok';$('teacherApplicationForm').reset();$('appAssignments').innerHTML='';addApplicationAssignment();$('appPhotoPreview').style.display='none';
  }catch(error){msg.textContent=error.message;msg.className='error';}
  finally{btn.disabled=false;}
 };
