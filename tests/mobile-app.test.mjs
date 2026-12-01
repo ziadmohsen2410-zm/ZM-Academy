@@ -23,5 +23,5 @@ test('Capacitor configuration uses the existing site root as bundled web assets'
   const config = read('capacitor.config.ts');
   assert.match(config, /appId:\s*'com\.zmacademy\.app'/);
   assert.match(config, /appName:\s*'ZM Academy'/);
-  assert.match(config, /webDir:\s*'\.'/);
+  assert.match(config, /webDir:\s*'mobile-web'/);
 });
