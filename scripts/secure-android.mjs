@@ -103,7 +103,7 @@ public class ZMPasswordManagerPlugin extends Plugin {
         }
         try {
             CredentialManager manager = CredentialManager.create(getContext());
-            CreatePasswordRequest request = new CreatePasswordRequest(username.trim(), password);
+            CreatePasswordRequest request = new CreatePasswordRequest(username.trim(), password, null, false, false);
             manager.createCredentialAsync(
                 getContext(),
                 request,
@@ -132,7 +132,8 @@ const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
 let gradle = await readFile(gradleFile, 'utf8');
 if (!gradle.includes('androidx.credentials:credentials:')) {
   if (!/dependencies\s*\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
-  gradle = gradle.replace(/dependencies\s*\{/, match => match + '\n    implementation "androidx.credentials:credentials:1.5.0"');
+  gradle = gradle.replace(/dependencies\s*\{/, match => match + '\n    implementation "androidx.credentials:credentials:1.5.0"
+    implementation "androidx.credentials:credentials-play-services-auth:1.5.0"');
   await writeFile(gradleFile, gradle);
 }
 console.log('Android secure window insets and Credential Manager password saving are enabled.');
