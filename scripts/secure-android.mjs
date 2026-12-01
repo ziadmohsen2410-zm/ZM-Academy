@@ -62,13 +62,13 @@ import androidx.core.view.WindowInsetsControllerCompat;`);
             ViewCompat.requestApplyInsets(content);
         }
     }`;
-  source = source.replace(/(public class MainActivity extends BridgeActivity\s*\\{)/, '$1' + method);
+  source = source.replace(/(public class MainActivity extends BridgeActivity\s*\{)/, '$1' + method);
   if (!source.includes('ZM_SYSTEM_BAR_INSETS') || !source.includes('FLAG_SECURE')) {
     throw new Error('Could not install secure window and system-bar inset handling.');
   }
 }
 if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class);')) {
-  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\\n        super.onCreate(savedInstanceState);');
+  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\n        super.onCreate(savedInstanceState);');
 }
 if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class);')) {
   throw new Error('Could not register the Android password manager plugin.');
@@ -131,8 +131,8 @@ await writeFile(pluginFile, pluginSource);
 const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
 let gradle = await readFile(gradleFile, 'utf8');
 if (!gradle.includes('androidx.credentials:credentials:')) {
-  if (!/dependencies\s*\\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
-  gradle = gradle.replace(/dependencies\s*\\{/, match => match + '\n    implementation "androidx.credentials:credentials:1.5.0"');
+  if (!/dependencies\s*\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
+  gradle = gradle.replace(/dependencies\s*\{/, match => match + '\n    implementation "androidx.credentials:credentials:1.5.0"');
   await writeFile(gradleFile, gradle);
 }
 console.log('Android secure window insets and Credential Manager password saving are enabled.');
