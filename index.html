@@ -286,6 +286,20 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 .home-auth-actions .home-auth-login{background:linear-gradient(115deg,var(--panel-2),var(--panel));border:1px solid var(--accent);color:var(--text)}
 @media(max-width:600px){.home-auth-actions{width:min(100% - 28px,520px);gap:9px;margin:14px auto 18px}.home-auth-actions .btn{min-height:50px;padding:10px 8px;font-size:13px}}
 </style>
+
+<style id="zm-teacher-directory-css">
+.teacher-directory{background:linear-gradient(145deg,rgba(47,128,255,.08),rgba(123,97,255,.08));border-block:1px solid var(--line)}
+.teacher-directory-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}
+.teacher-directory-card{overflow:hidden;padding:0;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 12px 30px rgba(0,0,0,.12);text-align:center}
+.teacher-directory-photo{display:grid;place-items:center;width:100%;aspect-ratio:4/3;overflow:hidden;background:linear-gradient(135deg,rgba(47,128,255,.18),rgba(123,97,255,.2));color:var(--accent-2);font-size:42px;font-weight:900}
+.teacher-directory-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.teacher-directory-info{padding:13px}
+.teacher-directory-info h3{margin:0 0 4px;font-size:16px}
+.teacher-directory-info p{margin:0;color:var(--muted);font-size:12px}
+.teacher-directory-empty{grid-column:1/-1;color:var(--muted);text-align:center;padding:20px}
+@media(max-width:520px){.teacher-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.teacher-directory-info{padding:10px}.teacher-directory-info h3{font-size:14px}}
+</style>
+
 </head>
 <body>
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
@@ -406,6 +420,14 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
  <div class="container">
   <div class="section-head"><div class="eyebrow">HOW TO START</div><h2>ابدأ في ثلاث خطوات</h2></div>
   <div class="steps"><div class="step"><b>01</b><h3>اختر صفك</h3><p>حدد المرحلة والمادة الدراسية المناسبة لك.</p></div><div class="step"><b>02</b><h3>تواصل وسجّل</h3><p>تواصل مع الأكاديمية لمعرفة طريقة الانضمام والمحتوى المتاح.</p></div><div class="step"><b>03</b><h3>ابدأ التعلم</h3><p>تابع الدروس والمراجعات وداوم على حل التدريبات.</p></div></div>
+ </div>
+</section>
+
+
+<section id="teachers" class="teacher-directory">
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">MEET OUR TEACHERS</div><h2>مدرسو ZM Academy</h2><p>نخبة المدرسين المعتمدين في مختلف المواد والمراحل التعليمية</p></div>
+  <div id="teacherDirectoryGrid" class="teacher-directory-grid" aria-live="polite"><div class="teacher-directory-empty">جاري تحميل المدرسين...</div></div>
  </div>
 </section>
 
@@ -556,5 +578,18 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 (()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev';const root=document.getElementById('sponsoredHome'),feed=document.getElementById('sponsoredHomeFeed');if(!root||!feed)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const safeUrl=value=>{try{const u=new URL(value,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/sponsored-posts',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('load');return r.json()}).then(d=>{const posts=(d.posts||[]).filter(p=>p&&p.title);if(!posts.length)return;feed.innerHTML=posts.map(p=>{const media=safeUrl(p.image_url),link=safeUrl(p.link_url);const visual=media?(p.media_type==='video'?'<video controls playsinline preload="metadata" src="'+esc(media)+'"></video>':'<img loading="lazy" decoding="async" src="'+esc(media)+'" alt="'+esc(p.title)+'">'):'';return '<article class="sponsored-card">'+visual+'<div class="sponsored-copy"><span class="sponsored-label">إعلان برعاية '+esc(p.sponsor_name||'شريك الأكاديمية')+'</span><h3>'+esc(p.title)+'</h3><p>'+esc(p.body||'')+'</p>'+(link?'<a class="sponsored-cta" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">اعرف المزيد</a>':'')+'</div></article>'}).join('');root.hidden=false}).catch(()=>{root.hidden=true})})();
 </script>
 <script id="zm-paid-ads-loader">(()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev';const placement='home';const root=document.getElementById('zm-paid-ads-slot'),list=document.getElementById('zm-paid-ads-list');if(!root||!list)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const url=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/ads?placement='+encodeURIComponent(placement),{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{const ads=(d.ads||[]).filter(a=>a&&a.title);if(!ads.length)return;list.innerHTML=ads.map(a=>{const image=url(a.image_url),link=url(a.link_url);const isVideo=/\.mp4(?:[?#]|$)/i.test(image);const media=image?(isVideo?'<video controls playsinline preload="metadata" style="width:92px;height:76px;object-fit:cover;border-radius:9px;background:#101827" src="'+esc(image)+'"></video>':'<img loading="lazy" src="'+esc(image)+'" alt="'+esc(a.title)+'">'):'';const content=media+'<div class="zm-paid-ad-copy"><b>'+esc(a.title)+'</b><p>'+esc(a.body||'')+'</p>'+(a.cta_text?'<em>'+esc(a.cta_text)+'</em>':'')+'</div>';return link?'<a class="zm-paid-ad" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" data-ad-click="'+Number(a.id)+'">'+content+'</a>':'<div class="zm-paid-ad">'+content+'</div>'}).join('');root.hidden=false;(d.ads||[]).forEach(a=>{if(a&&Number.isFinite(Number(a.id)))fetch(API+'/api/public/ads/'+Number(a.id)+'/view',{method:'POST'}).catch(()=>{})});list.querySelectorAll('[data-ad-click]').forEach(el=>el.addEventListener('click',()=>fetch(API+'/api/public/ads/'+Number(el.dataset.adClick)+'/click',{method:'POST'}).catch(()=>{}),{once:true}))}).catch(()=>{})})();</script>
+
+<script id="zm-public-teacher-directory">
+(()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev',grid=document.getElementById('teacherDirectoryGrid');if(!grid)return;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const photoUrl=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};
+fetch(API+'/api/public/teachers',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('تعذر تحميل دليل المدرسين');return r.json()}).then(d=>{
+const teachers=(d.teachers||[]).filter(t=>t&&t.display_name);
+if(!teachers.length){grid.innerHTML='<div class="teacher-directory-empty">سيظهر المدرسون المعتمدون هنا فور إضافتهم إلى دليل الأكاديمية.</div>';return;}
+grid.innerHTML=teachers.map(t=>{const photo=photoUrl(t.photo_url),initial=esc(String(t.display_name).trim().charAt(0)||'م');return '<article class="teacher-directory-card"><div class="teacher-directory-photo">'+(photo?'<img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="صورة '+esc(t.display_name)+'">':initial)+'</div><div class="teacher-directory-info"><h3>'+esc(t.display_name)+'</h3><p>'+esc(t.subject||'مدرس معتمد')+'</p><p>'+esc(t.grade||'')}</p></div></article>'}).join('');
+}).catch(()=>{grid.innerHTML='<div class="teacher-directory-empty">تعذر تحميل دليل المدرسين الآن. حاول مرة أخرى لاحقًا.</div>'});
+})();
+</script>
+
 </body>
 </html>
