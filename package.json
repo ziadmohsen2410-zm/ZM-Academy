@@ -13,7 +13,7 @@
     "mobile:android": "cap open android",
     "mobile:ios": "cap open ios",
     "mobile:prepare": "node scripts/prepare-mobile-web.mjs",
-    "mobile:icons": "node scripts/prepare-mobile-icons.mjs && capacitor-assets generate --android --ios",
+    "mobile:icons": "node scripts/prepare-mobile-icons.mjs",
     "mobile:admin-prepare": "node scripts/prepare-admin-mobile-web.mjs"
   },
   "dependencies": {

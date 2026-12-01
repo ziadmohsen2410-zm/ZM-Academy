@@ -21,7 +21,8 @@ test('mobile workflow builds student and private admin Android apps', () => {
   const workflow = read('.github/workflows/mobile-build.yml');
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /zm-academy-admin-android-debug/);
-  assert.match(workflow, /capacitor\.admin\.config\.json/);
+  assert.match(workflow, /cp capacitor\.admin\.config\.json capacitor\.config\.json/);
+  assert.match(workflow, /capacitor-assets generate --android/);
   assert.match(workflow, /xcodebuild/);
 });
 

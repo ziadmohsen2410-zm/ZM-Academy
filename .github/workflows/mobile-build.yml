@@ -29,12 +29,14 @@ jobs:
         run: npm install
       - name: Run project regression checks
         run: npm run check:all
-      - name: Prepare branded icons
+      - name: Prepare branded icon source
         run: npm run mobile:icons
       - name: Prepare mobile assets
         run: npm run mobile:prepare
       - name: Generate Android project
         run: npx cap add android
+      - name: Generate Android launcher icons
+        run: npx capacitor-assets generate --android
       - name: Enable Android secure window
         run: node scripts/secure-android.mjs
       - name: Sync Capacitor
@@ -63,18 +65,22 @@ jobs:
           java-version: '21'
       - name: Install dependencies
         run: npm install
-      - name: Prepare branded icons
+      - name: Prepare branded icon source
         run: npm run mobile:icons
       - name: Prepare shared mobile assets
         run: npm run mobile:prepare
       - name: Prepare admin-only start page
         run: npm run mobile:admin-prepare
+      - name: Select private admin Capacitor configuration
+        run: cp capacitor.admin.config.json capacitor.config.json
       - name: Generate private admin Android project
-        run: npx cap add android --config capacitor.admin.config.json
+        run: npx cap add android
+      - name: Generate private admin launcher icons
+        run: npx capacitor-assets generate --android
       - name: Enable Android secure window
         run: node scripts/secure-android.mjs
       - name: Sync private admin app
-        run: npx cap sync android --config capacitor.admin.config.json
+        run: npx cap sync android
       - name: Build private admin APK
         run: cd android && ./gradlew assembleDebug
       - name: Upload private admin APK
@@ -96,12 +102,14 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm install
-      - name: Prepare branded icons
+      - name: Prepare branded icon source
         run: npm run mobile:icons
       - name: Prepare mobile assets
         run: npm run mobile:prepare
       - name: Generate iOS project
         run: npx cap add ios
+      - name: Generate iOS app icons
+        run: npx capacitor-assets generate --ios
       - name: Sync Capacitor
         run: npx cap sync ios
       - name: Compile iOS simulator target
