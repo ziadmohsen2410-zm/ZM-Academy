@@ -1239,16 +1239,16 @@ function openProtectedVideo(item){
  complete.hidden=true;viewerMessage.textContent='الفيديو محمي بعلامة مائية خاصة بالحساب.';
  let url;try{url=new URL(String(item?.external_url||''));if(url.protocol!=='https:')throw new Error('رابط الفيديو غير آمن.');}catch(e){viewerMessage.textContent=e.message||'رابط الفيديو غير صالح.';return;}
  const frame=document.createElement('div');frame.className='protectedVideoFrame';let media;
- const host=url.hostname.replace(/^www\\./,'').toLowerCase();
+ const host=url.hostname.replace(/^www\./,'').toLowerCase();
  if(host==='youtu.be'||host==='youtube.com'||host==='m.youtube.com'||host==='youtube-nocookie.com'){
   let id=host==='youtu.be'?url.pathname.split('/').filter(Boolean)[0]||'':url.pathname==='/watch'?url.searchParams.get('v')||'':url.pathname.split('/')[2]||'';
   if(!/^[A-Za-z0-9_-]{6,20}$/.test(id)){viewerMessage.textContent='رابط YouTube غير صالح.';return;}
   media=document.createElement('iframe');media.src='https://www.youtube-nocookie.com/embed/'+encodeURIComponent(id)+'?rel=0';media.title=item?.title||'ZM Academy video';
   media.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';media.allowFullscreen=true;media.referrerPolicy='strict-origin-when-cross-origin';
- }else if(/\\.(mp4|webm|ogg)(?:$|\\?)/i.test(url.href)){
+ }else if(/\.(mp4|webm|ogg)(?:$|\\?)/i.test(url.href)){
   media=document.createElement('video');media.src=url.href;media.controls=true;media.preload='metadata';media.setAttribute('controlsList','nodownload noplaybackrate');media.disablePictureInPicture=true;
  }else if(host==='vimeo.com'||host==='player.vimeo.com'){
-  const id=url.pathname.split('/').filter(Boolean).pop()||'';if(!/^\\d+$/.test(id)){viewerMessage.textContent='رابط Vimeo غير صالح.';return;}
+  const id=url.pathname.split('/').filter(Boolean).pop()||'';if(!/^\d+$/.test(id)){viewerMessage.textContent='رابط Vimeo غير صالح.';return;}
   media=document.createElement('iframe');media.src='https://player.vimeo.com/video/'+id+'?dnt=1';media.title=item?.title||'ZM Academy video';media.allow='autoplay; fullscreen; picture-in-picture';media.allowFullscreen=true;
  }else{media=document.createElement('iframe');media.src=url.href;media.title=item?.title||'ZM Academy video';media.referrerPolicy='strict-origin-when-cross-origin';media.allowFullscreen=true;}
  frame.append(media,createPersonalWatermark());pages.appendChild(frame);
