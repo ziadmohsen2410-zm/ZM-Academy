@@ -85,7 +85,13 @@ import androidx.credentials.CredentialManager;
 import androidx.credentials.CreatePasswordRequest;
 import androidx.credentials.CreateCredentialResponse;
 import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.GetPasswordOption;
+import androidx.credentials.PasswordCredential;
+import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.CreateCredentialException;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -93,6 +99,42 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 @CapacitorPlugin(name = "ZMPasswordManager")
 public class ZMPasswordManagerPlugin extends Plugin {
+    @PluginMethod
+    public void getPassword(PluginCall call) {
+        try {
+            CredentialManager manager = CredentialManager.create(getContext());
+            GetCredentialRequest request = new GetCredentialRequest.Builder()
+                .addCredentialOption(new GetPasswordOption())
+                .build();
+            manager.getCredentialAsync(
+                getContext(),
+                request,
+                new CancellationSignal(),
+                ContextCompat.getMainExecutor(getContext()),
+                new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                    @Override
+                    public void onResult(GetCredentialResponse result) {
+                        if (result.getCredential() instanceof PasswordCredential) {
+                            PasswordCredential credential = (PasswordCredential) result.getCredential();
+                            JSObject response = new JSObject();
+                            response.put("username", credential.getId());
+                            response.put("password", credential.getPassword());
+                            call.resolve(response);
+                        } else {
+                            call.reject("No saved password credential was selected.");
+                        }
+                    }
+                    @Override
+                    public void onError(GetCredentialException error) {
+                        call.reject(error.getMessage() == null ? "No saved credential was selected." : error.getMessage());
+                    }
+                }
+            );
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "Credential manager is unavailable." : error.getMessage());
+        }
+    }
+
     @PluginMethod
     public void savePassword(PluginCall call) {
         String username = call.getString("username");
