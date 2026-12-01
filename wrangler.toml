@@ -3,7 +3,7 @@ main = "worker.js"
 compatibility_date = "2026-11-20"
 
 [vars]
-ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io"
+ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io,https://localhost,capacitor://localhost"
 
 [[d1_databases]]
 binding = "DB"
