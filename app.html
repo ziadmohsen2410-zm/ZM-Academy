@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#071226">
+<meta name="description" content="تطبيق ZM Academy الموحد للطلاب والمدرسين والإدارة.">
+<link rel="icon" type="image/jpeg" href="./assets/academy-logo.jpg">
+<link rel="apple-touch-icon" href="./assets/academy-logo.jpg">
+<title>ZM Academy | التطبيق</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
+:root{color-scheme:dark;--bg:#071226;--panel:#0d1b35;--line:#203a63;--text:#f5f7ff;--muted:#9eacc8;--blue:#35a8ff;--purple:#9b70ff;--gold:#d9b56e}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;padding:24px 16px 36px;background:radial-gradient(ellipse at 12% 0%,#174a7c55,transparent 38%),radial-gradient(ellipse at 90% 90%,#563c8b44,transparent 40%),var(--bg);color:var(--text);font-family:Cairo,Tahoma,Arial,sans-serif;display:grid;place-items:center}
+main{width:min(100%,560px)}
+.brand{text-align:center;margin-bottom:26px}
+.logo{width:92px;height:92px;object-fit:contain;border-radius:22px;filter:drop-shadow(0 12px 26px #0008)}
+h1{margin:12px 0 4px;font-size:clamp(28px,7vw,38px);font-weight:900;letter-spacing:.4px;background:linear-gradient(100deg,var(--gold),#fff,var(--blue));background-clip:text;color:transparent}
+.sub{margin:0;color:var(--muted);font-size:14px}
+.panel{padding:22px;border:1px solid var(--line);border-radius:24px;background:linear-gradient(145deg,#0e203dF2,#0a1730F2);box-shadow:0 22px 65px #0005}
+h2{font-size:19px;margin:0 0 14px}
+.roles{display:grid;gap:12px}
+a.role{display:flex;align-items:center;gap:14px;padding:16px;border:1px solid var(--line);border-radius:16px;background:#13284a88;text-decoration:none;color:var(--text);transition:transform .18s,border-color .18s}
+a.role:active{transform:scale(.985)}
+a.role:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.symbol{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:14px;background:linear-gradient(140deg,#258fe8,#8062df);font-size:23px}
+.role strong{display:block;font-size:16px}
+.role small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+.arrow{margin-inline-start:auto;color:var(--gold);font-size:23px}
+.note{margin:16px 2px 0;color:var(--muted);font-size:12px;line-height:1.9;text-align:center}
+footer{text-align:center;color:#7385a5;font-size:11px;margin-top:18px}
+@media(min-width:520px){.panel{padding:28px}.roles{gap:14px}}
+</style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <img class="logo" src="./assets/academy-logo.jpg" alt="شعار ZM Academy">
+    <h1>ZM Academy</h1>
+    <p class="sub">منصة واحدة للتعلم والإدارة</p>
+  </header>
+  <section class="panel" aria-labelledby="roleTitle">
+    <h2 id="roleTitle">اختار نوع حسابك</h2>
+    <nav class="roles" aria-label="تسجيل الدخول حسب نوع الحساب">
+      <a class="role" href="./login.html">
+        <span class="symbol" aria-hidden="true">🎓</span>
+        <span><strong>دخول الطالب</strong><small>المذكرات والدروس والاختبارات ومتابعة التقدم</small></span>
+        <span class="arrow" aria-hidden="true">‹</span>
+      </a>
+      <a class="role" href="./teacher.html">
+        <span class="symbol" aria-hidden="true">📚</span>
+        <span><strong>دخول المدرس</strong><small>إدارة المحتوى والطلاب والاختبارات الخاصة بك</small></span>
+        <span class="arrow" aria-hidden="true">‹</span>
+      </a>
+      <a class="role" href="./admin.html">
+        <span class="symbol" aria-hidden="true">⚙️</span>
+        <span><strong>دخول الإدارة</strong><small>إدارة الأكاديمية والصلاحيات والإعدادات</small></span>
+        <span class="arrow" aria-hidden="true">‹</span>
+      </a>
+    </nav>
+    <p class="note">كل حساب له صلاحياته الخاصة. اختيار نوع الحساب لا يمنح أي صلاحية إضافية؛ الخادم يتحقق من الحساب قبل فتح لوحة التحكم.</p>
+  </section>
+  <footer>ZM Academy · منصة تعليمية موحدة</footer>
+</main>
+</body>
+</html>
