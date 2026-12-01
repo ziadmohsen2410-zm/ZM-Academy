@@ -46,6 +46,7 @@ jobs:
           wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml
           wrangler deploy --config wrangler.preview.toml
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-multi-student-cleanup.sql || true
+          wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-multi-student-cleanup.sql || true
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-reset.sql
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-smoke-seed.sql
           wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --file=tests/preview-student-capacity-seed.sql
