@@ -1,7 +1,9 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const base = path.join(process.cwd(), 'android', 'app', 'src', 'main', 'java');
+const root = process.cwd();
+const base = path.join(root, 'android', 'app', 'src', 'main', 'java');
+
 async function findMainActivity(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -16,9 +18,10 @@ async function findMainActivity(dir) {
 const file = await findMainActivity(base);
 if (!file) throw new Error('Capacitor MainActivity.java was not found.');
 let source = await readFile(file, 'utf8');
+const packageLine = source.match(/^package .*;\\s*$/m)?.[0];
+if (!packageLine) throw new Error('Could not locate Java package declaration.');
+
 if (!source.includes('ZM_SYSTEM_BAR_INSETS')) {
-  const packageLine = source.match(/^package .*;\s*$/m)?.[0];
-  if (!packageLine) throw new Error('Could not locate Java package declaration.');
   source = source.replace(packageLine, packageLine + `
 
 import android.graphics.Color;
@@ -39,6 +42,7 @@ import androidx.core.view.WindowInsetsControllerCompat;`);
         WindowCompat.setDecorFitsSystemWindows(window, false);
         window.setStatusBarColor(Color.TRANSPARENT);
         window.setNavigationBarColor(Color.TRANSPARENT);
+        registerPlugin(ZMPasswordManagerPlugin.class);
         super.onCreate(savedInstanceState);
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
         controller.setAppearanceLightStatusBars(false);
@@ -58,10 +62,77 @@ import androidx.core.view.WindowInsetsControllerCompat;`);
             ViewCompat.requestApplyInsets(content);
         }
     }`;
-  source = source.replace(/(public class MainActivity extends BridgeActivity\s*\{)/, '$1' + method);
+  source = source.replace(/(public class MainActivity extends BridgeActivity\\s*\\{)/, '$1' + method);
   if (!source.includes('ZM_SYSTEM_BAR_INSETS') || !source.includes('FLAG_SECURE')) {
     throw new Error('Could not install secure window and system-bar inset handling.');
   }
-  await writeFile(file, source);
 }
-console.log('Android secure window and system-bar inset handling are enabled.');
+if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class);')) {
+  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\\n        super.onCreate(savedInstanceState);');
+}
+if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class);')) {
+  throw new Error('Could not register the Android password manager plugin.');
+}
+await writeFile(file, source);
+
+const packageDir = path.dirname(file);
+const pluginFile = path.join(packageDir, 'ZMPasswordManagerPlugin.java');
+const pluginSource = `package ${source.match(/^package\\s+([\\w.]+);/m)?.[1]};
+
+import android.os.CancellationSignal;
+import androidx.core.content.ContextCompat;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CreatePasswordRequest;
+import androidx.credentials.CreateCredentialResponse;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.exceptions.CreateCredentialException;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "ZMPasswordManager")
+public class ZMPasswordManagerPlugin extends Plugin {
+    @PluginMethod
+    public void savePassword(PluginCall call) {
+        String username = call.getString("username");
+        String password = call.getString("password");
+        if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
+            call.reject("Username and password are required.");
+            return;
+        }
+        try {
+            CredentialManager manager = CredentialManager.create(getContext());
+            CreatePasswordRequest request = new CreatePasswordRequest(username.trim(), password);
+            manager.createCredentialAsync(
+                getContext(),
+                request,
+                new CancellationSignal(),
+                ContextCompat.getMainExecutor(getContext()),
+                new CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException>() {
+                    @Override
+                    public void onResult(CreateCredentialResponse result) {
+                        call.resolve();
+                    }
+                    @Override
+                    public void onError(CreateCredentialException error) {
+                        call.reject(error.getMessage() == null ? "Password save was cancelled or unavailable." : error.getMessage());
+                    }
+                }
+            );
+        } catch (Exception error) {
+            call.reject(error.getMessage() == null ? "Password manager is unavailable." : error.getMessage());
+        }
+    }
+}
+`;
+await writeFile(pluginFile, pluginSource);
+
+const gradleFile = path.join(root, 'android', 'app', 'build.gradle');
+let gradle = await readFile(gradleFile, 'utf8');
+if (!gradle.includes('androidx.credentials:credentials:')) {
+  if (!/dependencies\\s*\\{/.test(gradle)) throw new Error('Could not locate Android app dependencies block.');
+  gradle = gradle.replace(/dependencies\\s*\\{/, match => match + '\\n    implementation "androidx.credentials:credentials:1.5.0"');
+  await writeFile(gradleFile, gradle);
+}
+console.log('Android secure window insets and Credential Manager password saving are enabled.');
