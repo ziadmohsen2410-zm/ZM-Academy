@@ -1,4 +1,4 @@
-import { cp, mkdir, readdir, rm } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = process.cwd();
@@ -25,10 +25,10 @@ const htmlPages = (await readdir(output, { withFileTypes: true }))
 const nativeInsets = `<style id="zm-native-safe-area">html.zm-native-app body{padding-top:max(env(safe-area-inset-top,0px),26px)!important}html.zm-native-app body header{top:max(env(safe-area-inset-top,0px),26px)!important}</style><script>document.documentElement.classList.add('zm-native-app');</script>`;
 for (const page of htmlPages) {
   const file = path.join(output, page.name);
-  const source = await (await import('node:fs/promises')).readFile(file, 'utf8');
+  const source = await readFile(file, 'utf8');
   if (!source.includes('id="zm-native-safe-area"')) {
     const updated = source.replace(/<head([^>]*)>/i, (match) => match + nativeInsets);
-    await (await import('node:fs/promises')).writeFile(file, updated);
+    await writeFile(file, updated);
   }
 }
 console.log(`Prepared local mobile web bundle with safe-area support in mobile-web/ (${htmlPages.length} HTML pages).`);
