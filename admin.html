@@ -118,8 +118,8 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
   <div class="card login">
     <div class="brand" style="margin-bottom:18px"><img src="./assets/academy-logo.jpg" alt="ZM"><div><h1>ZM Academy</h1><p>لوحة التحكم الإدارية</p></div></div>
     <div id="loginMsg" class="msg err"></div>
-    <label>اسم المستخدم</label><input id="loginUser" autocomplete="username">
-    <label>كلمة المرور</label><input id="loginPass" type="password" autocomplete="current-password">
+    <label>اسم المستخدم</label><input id="loginUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
     <div class="row" style="margin-top:14px"><button id="loginBtn">تسجيل الدخول</button></div>
     <p class="muted small" style="margin-top:14px">يتم التحقق من الصلاحيات على الخادم. تأكد من نشر Worker المحدث.</p>
   </div>
