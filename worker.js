@@ -85,15 +85,25 @@ const hasPerm = (role, perm) => {
   return perms.includes('*') || perms.includes(perm) || perms.includes(perm.split('.')[0]);
 };
 
+const apiRateLimitSchemaPromises = new WeakMap();
 async function ensureApiRateLimitTable(env) {
-  // Keep lazy table creation for existing deployments that have not applied a schema migration.
-  await env.DB.prepare(`
+  // Cache schema readiness per D1 binding/isolate instead of issuing CREATE TABLE on every request.
+  let ready = apiRateLimitSchemaPromises.get(env.DB);
+  if (ready) return ready;
+  ready = env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS api_rate_limits (
       rate_key TEXT PRIMARY KEY,
       window_start INTEGER NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0
     )
   `).run();
+  apiRateLimitSchemaPromises.set(env.DB, ready);
+  try {
+    await ready;
+  } catch (error) {
+    apiRateLimitSchemaPromises.delete(env.DB);
+    throw error;
+  }
 }
 
 async function maybeCleanupApiRateLimitTable(env, now) {
@@ -372,11 +382,26 @@ async function requireAdmin(request, env) {
   return await adminSession(request, env);
 }
 
+const databaseColumnCache = new WeakMap();
 async function hasDatabaseColumn(env, table, column) {
   const allowed = new Set(["admin_users", "students", "parents"]);
   if (!allowed.has(table) || !/^[a-z_]+$/.test(column)) return false;
-  const result = await env.DB.prepare(`PRAGMA table_info("${table}")`).all();
-  return (result.results || []).some((item) => item.name === column);
+  let cache = databaseColumnCache.get(env.DB);
+  if (!cache) {
+    cache = new Map();
+    databaseColumnCache.set(env.DB, cache);
+  }
+  const key = `${table}.${column}`;
+  if (cache.has(key)) return cache.get(key);
+  const pending = env.DB.prepare(`PRAGMA table_info("${table}")`).all()
+    .then((result) => (result.results || []).some((item) => item.name === column));
+  cache.set(key, pending);
+  try {
+    return await pending;
+  } catch (error) {
+    cache.delete(key);
+    throw error;
+  }
 }
 
 async function studentSession(request, env) {
@@ -391,7 +416,7 @@ async function studentSession(request, env) {
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
 
   const row = await env.DB.prepare(
-    `SELECT ss.id, ss.student_id, s.name, s.phone, ${approvalField}
+    `SELECT ss.id, ss.student_id, ss.expires_at, s.name, s.phone, ${approvalField}
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
      JOIN account_devices d
@@ -407,9 +432,12 @@ async function studentSession(request, env) {
     .first();
 
   if (!row || row.approval_status !== 'approved') return null;
-  // Sliding session: an active student session stays valid for seven days after each authenticated request.
-  await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
-    .bind(`+${SESSION_DAYS} days`, row.id).run();
+  // Refresh about once per day (when six days remain on the seven-day session). This avoids a D1 write on every student API request.
+  const expiresAt = Date.parse(String(row.expires_at || '').replace(' ', 'T') + 'Z');
+  if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 6 * 24 * 60 * 60 * 1000) {
+    await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
+      .bind(`+${SESSION_DAYS} days`, row.id).run();
+  }
   return { ...row, tokenHash };
 }
 
