@@ -3,7 +3,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#070707">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/jpeg" href="./assets/academy-logo.jpg">
@@ -353,7 +353,7 @@ footer{
  inset:0;
  z-index:1000;
  overflow:auto;
- padding:8px;
+ padding:max(env(safe-area-inset-top, 0px), 26px) 8px max(env(safe-area-inset-bottom, 0px), 6px);
  background:#070707;
  scroll-behavior:auto;
  overscroll-behavior:contain;
@@ -391,11 +391,16 @@ footer{
 #closePdfBtn{width:36px;min-width:36px;padding:0;font-size:19px}
 #completePdfBtn{max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .viewerTop strong{color:#75c5ff}
+.viewerScrollSpace{position:relative;min-width:100%;min-height:1px}
 .viewerPages{
  display:flex;
  flex-direction:column;
  align-items:center;
  gap:16px;
+ width:100%;
+ transform-origin:top left;
+ will-change:transform;
+ touch-action:pan-y;
 }
 .pdfPage{
  position:relative;
@@ -822,7 +827,9 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#246FA8;borde
   </div>
  </div>
  <div id="viewerMessage" style="color:white;text-align:center;padding:10px">جارٍ تجهيز المذكرة...</div>
- <div id="viewerPages" class="viewerPages"></div>
+ <div id="viewerScrollSpace" class="viewerScrollSpace">
+  <div id="viewerPages" class="viewerPages"></div>
+ </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -1293,7 +1300,7 @@ function openProtectedVideo(item){
   const id=url.pathname.split('/').filter(Boolean).pop()||'';if(!/^\d+$/.test(id)){viewerMessage.textContent='رابط Vimeo غير صالح.';return;}
   media=document.createElement('iframe');media.src='https://player.vimeo.com/video/'+id+'?dnt=1';media.title=item?.title||'ZM Academy video';media.allow='autoplay; fullscreen; picture-in-picture';media.allowFullscreen=true;
  }else{media=document.createElement('iframe');media.src=url.href;media.title=item?.title||'ZM Academy video';media.referrerPolicy='strict-origin-when-cross-origin';media.allowFullscreen=true;}
- frame.append(media,createPersonalWatermark());pages.appendChild(frame);
+ frame.append(media,createPersonalWatermark());pages.appendChild(frame);commitPdfZoomLayout();
 }
 
 async function openPdf(materialId,title,resumePage=1){
@@ -1367,7 +1374,7 @@ async function openPdf(materialId,title,resumePage=1){
    activeImageObjectUrl=URL.createObjectURL(imageBlob);
    const imageBox=document.createElement("div");imageBox.className="protectedImagePage";
    const image=document.createElement("img");image.src=activeImageObjectUrl;image.alt=title||"صورة تعليمية";image.loading="eager";
-   imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);
+   imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);commitPdfZoomLayout();
    viewerMessage.textContent="تم فتح الصورة التعليمية.";
    return;
   }
@@ -1486,6 +1493,7 @@ async function openPdf(materialId,title,resumePage=1){
   });
 
   pageElements.forEach(x=>pdfRenderObserver.observe(x.box));
+  commitPdfZoomLayout();
 
   pdfProgressObserver=new IntersectionObserver(entries=>{
    if(sequence!==pdfOpenSequence)return;
@@ -1535,39 +1543,58 @@ async function openPdf(materialId,title,resumePage=1){
 // grows beyond the viewport and remains scrollable in Android WebView.
 let pdfZoom=1;
 const pdfZoomMin=1, pdfZoomMax=3;
-function setPdfZoom(value){
+function commitPdfZoomLayout(){
+ const pages=$("viewerPages"),space=$("viewerScrollSpace");
+ if(!pages||!space)return;
+ const width=Math.max(pages.scrollWidth,pages.offsetWidth,1);
+ const height=Math.max(pages.scrollHeight,pages.offsetHeight,1);
+ space.style.width=Math.ceil(width*pdfZoom)+"px";
+ space.style.height=Math.ceil(height*pdfZoom)+"px";
+}
+function setPdfZoom(value,commit=true){
  pdfZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
  const pages=$("viewerPages"),viewer=$("pdfViewer"),label=$("pdfZoomValue");
- if(pages){pages.style.zoom=String(pdfZoom);pages.style.transformOrigin="top left";}
+ if(pages)pages.style.transform="scale("+pdfZoom+")";
  if(viewer)viewer.classList.toggle("zoomed",pdfZoom>1.001);
  if(label)label.textContent=Math.round(pdfZoom*100)+"%";
+ if(commit)commitPdfZoomLayout();
 }
 $("pdfZoomIn")?.addEventListener("click",()=>setPdfZoom(pdfZoom+.25));
 $("pdfZoomOut")?.addEventListener("click",()=>setPdfZoom(pdfZoom-.25));
 $("pdfZoomReset")?.addEventListener("click",()=>{setPdfZoom(1);$("pdfViewer")?.scrollTo({top:0,left:0,behavior:"smooth"});});
-let pdfPinchStartDistance=0,pdfPinchStartZoom=1;
+let pdfPinchStartDistance=0,pdfPinchStartZoom=1,pdfPinchFrame=0,pdfPinchPendingZoom=1;
 function pdfTouchDistance(touches){
  const dx=touches[0].clientX-touches[1].clientX;
  const dy=touches[0].clientY-touches[1].clientY;
  return Math.hypot(dx,dy);
 }
+function stopPdfPinch(){
+ if(pdfPinchFrame){cancelAnimationFrame(pdfPinchFrame);pdfPinchFrame=0;}
+ pdfPinchStartDistance=0;
+ commitPdfZoomLayout();
+}
 $("pdfViewer")?.addEventListener("touchstart",ev=>{
  if(ev.touches.length===2&&ev.target.closest("#viewerPages")){
   pdfPinchStartDistance=pdfTouchDistance(ev.touches);
   pdfPinchStartZoom=pdfZoom;
+  pdfPinchPendingZoom=pdfZoom;
  }
 },{passive:true});
 $("pdfViewer")?.addEventListener("touchmove",ev=>{
  if(ev.touches.length===2&&pdfPinchStartDistance>0){
   ev.preventDefault();
   const ratio=pdfTouchDistance(ev.touches)/pdfPinchStartDistance;
-  setPdfZoom(pdfPinchStartZoom*ratio);
+  pdfPinchPendingZoom=Math.max(pdfZoomMin,Math.min(pdfZoomMax,pdfPinchStartZoom*ratio));
+  if(!pdfPinchFrame)pdfPinchFrame=requestAnimationFrame(()=>{
+   pdfPinchFrame=0;
+   setPdfZoom(pdfPinchPendingZoom,false);
+  });
  }
 },{passive:false});
 $("pdfViewer")?.addEventListener("touchend",ev=>{
- if(ev.touches.length<2)pdfPinchStartDistance=0;
+ if(ev.touches.length<2)stopPdfPinch();
 },{passive:true});
-$("pdfViewer")?.addEventListener("touchcancel",()=>{pdfPinchStartDistance=0;},{passive:true});
+$("pdfViewer")?.addEventListener("touchcancel",stopPdfPinch,{passive:true});
 $("closePdfBtn").addEventListener("click",stopPdfViewer);
 // Basic browser-level deterrents for the protected viewer (not screenshot prevention).
 const protectedViewer=$("pdfViewer");
