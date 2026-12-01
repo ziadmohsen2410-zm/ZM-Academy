@@ -356,7 +356,16 @@ footer{
  padding:12px;
  background:#070707;
  scroll-behavior:auto;
+ overscroll-behavior:contain;
+ touch-action:pan-x pan-y pinch-zoom;
 }
+.viewerZoom{display:flex;align-items:center;gap:6px;direction:ltr}
+.viewerZoom button{min-width:38px;padding:7px 10px;background:#20395e;border:1px solid #54749e;color:#fff;border-radius:9px;font-weight:800}
+.viewerZoom output{min-width:48px;text-align:center;color:#fff;font-size:12px}
+#viewerPages{transform-origin:top center}
+#pdfViewer.zoomed .viewerPages{align-items:flex-start}
+#pdfViewer.zoomed .pdfPage{max-width:none}
+#pdfViewer.zoomed .pdfPage canvas{max-width:none}
 .viewerTop{
  position:sticky;
  top:0;
@@ -785,7 +794,13 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#246FA8;borde
 <div id="pdfViewer" class="hidden">
  <div class="viewerTop">
   <strong id="viewerTitle">عرض المذكرة</strong>
-  <div style="display:flex;gap:8px;flex-wrap:wrap">
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+   <div class="viewerZoom" aria-label="التحكم في تكبير المذكرة">
+    <button id="pdfZoomOut" type="button" aria-label="تصغير">−</button>
+    <output id="pdfZoomValue">100%</output>
+    <button id="pdfZoomIn" type="button" aria-label="تكبير">+</button>
+    <button id="pdfZoomReset" type="button">ملاءمة</button>
+   </div>
    <button id="completePdfBtn" type="button" class="secondary">تحديد كمكتمل</button>
    <button id="closePdfBtn" type="button">إغلاق</button>
   </div>
