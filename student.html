@@ -443,6 +443,16 @@ footer{
  #zmPlatBtn{bottom:14px;left:14px;right:14px;width:auto}
  #zmPlat .sheet{max-height:88vh;border-radius:18px 18px 0 0}
 }
+
+/* Deterrents for protected learning content. These do not block OS-level screenshots. */
+#pdfViewer .viewerPages,#pdfViewer .viewerPages canvas,#pdfViewer .viewerPages img,#pdfViewer .viewerPages iframe{
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
+@media print{
+ #pdfViewer,#pdfViewer *{display:none!important;visibility:hidden!important}
+ body:has(#pdfViewer:not(.hidden)) *{visibility:hidden!important}
+ body:has(#pdfViewer:not(.hidden))::after{content:"محتوى تعليمي محمي - ZM Academy";visibility:visible;display:block;text-align:center;padding:40px;font-weight:700}
+}
 </style>
 <style id="zm-global-design-runtime">
 :root{--zm-primary:#D4AF62;--zm-secondary:#A9823D;--zm-bg:#070707;--zm-surface:#121212;--zm-text:#f4f7ff;--zm-muted:#a5b3d0;--zm-radius:18px}
@@ -1489,6 +1499,23 @@ async function openPdf(materialId,title,resumePage=1){
 }
 
 $("closePdfBtn").addEventListener("click",stopPdfViewer);
+// Basic browser-level deterrents for the protected viewer (not screenshot prevention).
+const protectedViewer=$("pdfViewer");
+function isProtectedViewerActive(){return !!protectedViewer&&!protectedViewer.classList.contains("hidden");}
+protectedViewer?.addEventListener("contextmenu",ev=>{if(isProtectedViewerActive())ev.preventDefault();});
+protectedViewer?.addEventListener("dragstart",ev=>{if(isProtectedViewerActive())ev.preventDefault();});
+protectedViewer?.addEventListener("copy",ev=>{if(isProtectedViewerActive())ev.preventDefault();});
+protectedViewer?.addEventListener("cut",ev=>{if(isProtectedViewerActive())ev.preventDefault();});
+document.addEventListener("keydown",ev=>{
+ if(!isProtectedViewerActive())return;
+ const key=String(ev.key||"").toLowerCase();
+ if((ev.ctrlKey||ev.metaKey)&&["s","p","u","c","x","a"].includes(key)){ev.preventDefault();ev.stopPropagation();}
+ if(ev.key==="PrintScreen"){
+  // Browsers cannot reliably cancel OS screenshot capture; this only blocks the key event where supported.
+  ev.preventDefault();
+ }
+},true);
+
 $("completePdfBtn").addEventListener("click",async()=>{
  if(!activePdfMaterialId) return;
  const id=Number(activePdfMaterialId);

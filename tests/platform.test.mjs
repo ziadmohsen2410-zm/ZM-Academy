@@ -1727,3 +1727,15 @@ test("protected student PDFs use authenticated byte-range loading with a safe fu
   assert.match(student, /Compatibility fallback for storage providers that do not honor Range/);
   assert.match(student, /createPersonalWatermark\(\)/);
 });
+
+
+test("student protected viewer applies browser-level copy, context-menu, drag and print deterrents", () => {
+  const student = read("student.html");
+  assert.match(student, /protectedViewer\?\.addEventListener\("contextmenu"/);
+  assert.match(student, /protectedViewer\?\.addEventListener\("dragstart"/);
+  assert.match(student, /protectedViewer\?\.addEventListener\("copy"/);
+  assert.match(student, /protectedViewer\?\.addEventListener\("cut"/);
+  assert.match(student, /\["s","p","u","c","x","a"\]/);
+  assert.match(student, /@media print/);
+  assert.match(student, /Browsers cannot reliably cancel OS screenshot capture/);
+});
