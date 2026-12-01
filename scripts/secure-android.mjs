@@ -58,7 +58,7 @@ import androidx.core.view.WindowInsetsControllerCompat;`);
             ViewCompat.requestApplyInsets(content);
         }
     }`;
-  source = source.replace(/(public class MainActivity extends BridgeActivity\\s*\\{)/, '$1' + method);
+  source = source.replace(/(public class MainActivity extends BridgeActivity\s*\{)/, '$1' + method);
   if (!source.includes('ZM_SYSTEM_BAR_INSETS') || !source.includes('FLAG_SECURE')) {
     throw new Error('Could not install secure window and system-bar inset handling.');
   }
