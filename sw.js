@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'zm-academy-v19';
+const CACHE_NAME = 'zm-academy-v20';
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
