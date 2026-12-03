@@ -108,6 +108,10 @@ jobs:
         run: npm run mobile:prepare
       - name: Generate iOS project
         run: npx cap add ios
+      - name: Prepare academy launcher icon
+        run: cp assets/icon-512.png assets/icon.png
+      - name: Generate academy iOS icons
+        run: npx --yes @capacitor/assets generate --ios
       - name: Sync Capacitor
         run: npx cap sync ios
       - name: Compile iOS simulator target
