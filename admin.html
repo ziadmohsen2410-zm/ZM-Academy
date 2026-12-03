@@ -260,6 +260,16 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-password-resets" class="section">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap">
+          <div><h3>طلبات استعادة كلمات المرور</h3><p class="muted small">طلبات الطلاب المعلقة بعد التحقق من اسم المستخدم ورقم الهاتف المسجل.</p></div>
+          <button class="ghost" type="button" onclick="loadPasswordResetRequests()">تحديث الطلبات</button>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>رقم الطلب</th><th>اسم الطالب</th><th>اسم المستخدم</th><th>الهاتف</th><th>الصف</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="passwordResetRequestsTbody"><tr><td colspan="7" class="muted">اضغط تحديث الطلبات للتحميل.</td></tr></tbody></table></div>
+      </div>
+    </section>
+
     <section id="sec-parents" class="section">
       <div class="card"><h3>طلبات انضمام أولياء الأمور</h3><p class="muted">لا يستطيع ولي الأمر تسجيل الدخول قبل موافقتك.</p><div class="toolbar"><button class="ghost" type="button" onclick="loadParentApplications()">تحديث الطلبات</button></div><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="parentApplicationsTbody"></tbody></table></div></div>
       <div class="split">
@@ -569,7 +579,7 @@ const clearAdminToken=()=>{
 const state={token:'', admin:null, section:'dashboard', cache:{}};
 const sectionGroups=[
   {label:'الرئيسية', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة']]},
-  {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة']]},
+  {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة'],['password-resets','استعادة كلمات المرور','طلبات الطلاب لإعادة تعيين كلمة المرور']]},
   {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
   {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
   {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
@@ -588,7 +598,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={'teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={'teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -976,6 +986,47 @@ async function loadDevices(){
   catch(e){ tb.innerHTML=`<tr><td colspan="6">خطأ: ${esc(e.message)}</td></tr>`; }
 }
 window.__deviceAction = async (id,status)=>{ try{ const action = (status==='approved'||status==='approve') ? 'approve' : 'reject'; await api(`/api/admin/device-requests/${id}/${action}`,{method:'POST'}); showMsg('تم التحديث',true); loadDevices(); }catch(e){ showMsg(e.message); } };
+async function loadPasswordResetRequests(){
+  const tb=$('#passwordResetRequestsTbody');
+  if(!tb)return;
+  tb.innerHTML='<tr><td colspan="7" class="muted">جارٍ تحميل الطلبات...</td></tr>';
+  try{
+    const d=await api('/api/admin/password-reset-requests');
+    const rows=d.requests||[];
+    tb.innerHTML=rows.map(r=>`<tr>
+      <td>${esc(r.id)}</td>
+      <td>${esc(r.student_name||'—')}</td>
+      <td>${esc(r.username||'—')}</td>
+      <td>${esc(r.phone||'—')}</td>
+      <td>${esc(r.grade||'—')}</td>
+      <td>${esc(fmtDate(r.created_at))}</td>
+      <td><button class="ghost small" type="button" onclick="window.__completePasswordReset(${Number(r.id)})">تعيين كلمة مرور</button>
+      <button class="danger small" type="button" onclick="window.__rejectPasswordReset(${Number(r.id)})">رفض الطلب</button></td>
+    </tr>`).join('')||'<tr><td colspan="7" class="muted">لا توجد طلبات استعادة معلقة.</td></tr>';
+  }catch(e){
+    tb.innerHTML=`<tr><td colspan="7">تعذر تحميل الطلبات: ${esc(e.message)}</td></tr>`;
+  }
+}
+window.__completePasswordReset=async(id)=>{
+  const password=prompt('اكتب كلمة المرور الجديدة للطالب (8 أحرف على الأقل):');
+  if(password===null)return;
+  if(password.length<8||password.length>100){showMsg('كلمة المرور يجب أن تكون من 8 إلى 100 حرف.');return;}
+  if(!confirm('تأكيد تعيين كلمة المرور الجديدة؟ سيتم إنهاء جلسات الطالب القديمة.'))return;
+  try{
+    await api('/api/admin/password-reset-requests/'+id+'/reset',{method:'POST',body:JSON.stringify({password})});
+    showMsg('تم تغيير كلمة المرور وإنهاء الجلسات القديمة.',true);
+    await loadPasswordResetRequests();
+  }catch(e){showMsg(e.message);}
+};
+window.__rejectPasswordReset=async(id)=>{
+  if(!confirm('هل تريد رفض طلب استعادة كلمة المرور؟'))return;
+  try{
+    await api('/api/admin/password-reset-requests/'+id+'/reject',{method:'POST'});
+    showMsg('تم رفض طلب استعادة كلمة المرور.',true);
+    await loadPasswordResetRequests();
+  }catch(e){showMsg(e.message);}
+};
+
 async function loadParents(){
   try{ const d=await api('/api/admin/platform/parents'); const rows=d.parents||[]; $('#parentsTbody').innerHTML=rows.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.username)}</td><td>${esc(p.phone||'-')}</td><td>${esc(p.approved_children||0)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentsTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; }
   try{ const d=await api('/api/admin/platform/parent-links'); const rows=d.links||[]; $('#parentLinksTbody').innerHTML=rows.map(l=>`<tr><td>${l.id}</td><td>${esc(l.parent_name||l.parent_id)}</td><td>${esc(l.student_name||l.student_id)}</td><td><span class="badge ${l.status==='pending'?'warn':l.status==='approved'?'ok':'danger'}">${esc(l.status)}</span></td><td><button class="ghost" onclick="window.__linkAction(${l.id},'approved')">قبول</button> <button class="ghost" onclick="window.__linkAction(${l.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentLinksTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; }
@@ -1136,6 +1187,7 @@ async function loadSection(key){
   if(key==='teacher-gallery') return loadTeacherGallery();
   if(key==='orders') return loadOrders();
   if(key==='devices') return loadDevices();
+  if(key==='password-resets') return loadPasswordResetRequests();
   if(key==='parents') return loadParents();
   if(key==='exams') return loadExams();
   if(key==='ads') return loadAds();
