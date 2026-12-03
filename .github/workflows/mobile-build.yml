@@ -72,7 +72,7 @@ jobs:
       - name: Generate private admin Android project
         run: npx cap add android
       - name: Prepare academy launcher icon
-        run: cp assets/icon-512.png assets/icon-only.png
+        run: cp assets/icon-512.png assets/icon.png
       - name: Generate private admin launcher icons
         run: npx --yes @capacitor/assets generate --android
       - name: Enable Android secure window
