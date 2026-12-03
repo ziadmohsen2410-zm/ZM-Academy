@@ -30,3 +30,18 @@ test('mobile API origins are explicitly allowlisted without wildcard CORS', () =
   assert.match(workerConfig, /capacitor:\/\/localhost/);
   assert.doesNotMatch(workerConfig, /ALLOWED_ORIGINS\s*=\s*"\*"/);
 });
+
+
+test('academy branding uses the canonical logo for web, PWA, Android, and iOS icons', () => {
+  const home = read('index.html');
+  const admin = read('admin.html');
+  const manifest = read('manifest.webmanifest');
+  const workflow = read('.github/workflows/mobile-build.yml');
+  assert.match(home, /assets\/icon-192\.png/);
+  assert.match(admin, /assets\/icon-192\.png/);
+  assert.match(manifest, /assets\/icon-192\.png/);
+  assert.match(manifest, /assets\/icon-512\.png/);
+  assert.match(workflow, /cp assets\/icon-512\.png assets\/icon\.png/);
+  assert.match(workflow, /@capacitor\/assets generate --android/);
+  assert.match(workflow, /@capacitor\/assets generate --ios/);
+});
