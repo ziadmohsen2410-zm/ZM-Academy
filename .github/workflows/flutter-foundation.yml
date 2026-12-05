@@ -110,6 +110,27 @@ jobs:
           cp ../assets/icon-512.png assets/zm-academy-icon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - name: Align file_picker Android library compileSdk with lifecycle dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/file_picker-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one file_picker Android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          updated, count = re.subn(r'compileSdkVersion\\s+34\\b', 'compileSdkVersion 36', source, count=1)
+          if count != 1:
+              if re.search(r'compileSdkVersion\\s+36\\b', source):
+                  print("file_picker already targets compileSdk 36")
+              else:
+                  raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
+          else:
+              p.write_text(updated)
+              print(f"Updated {p} to compileSdk 36")
+          PY
       - name: Patch legacy ProGuard setting in WebView Android dependency
         run: |
           python3 - <<'PY'
