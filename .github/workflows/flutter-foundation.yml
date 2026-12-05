@@ -64,7 +64,17 @@ jobs:
       - name: Build user application
         run: |
           sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
-          flutter build apk --debug --target lib/main.dart
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --target lib/main.dart; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Flutter users APK build failed after 5 attempts."
+              exit 1
+            fi
+            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
+            sleep $((attempt * 20))
+          done
           mkdir -p build/outputs/flutter-apk
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
       - name: Build separate admin application
