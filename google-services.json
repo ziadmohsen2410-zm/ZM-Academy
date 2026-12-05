@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1071720436425",
+    "project_id": "zm-academy-z24",
+    "storage_bucket": "zm-academy-z24.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1071720436425:android:e80312542e1b7b858e7318",
+        "android_client_info": {
+          "package_name": "com.zmacademy.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnjLJJY2wWDVcyK8dTPovMkoYihzYasHg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
