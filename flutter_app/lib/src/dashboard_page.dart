@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_client.dart';
+import 'data_module_page.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key, required this.role, required this.token});
@@ -95,12 +96,12 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 16),
           if (widget.role == 'student') ...[
-            _item(Icons.notifications_none, 'الإشعارات', 'عرض إشعارات الأكاديمية'),
-            _item(Icons.quiz_outlined, 'الامتحانات', 'عرض الامتحانات المتاحة'),
+            _item(Icons.notifications_none, 'الإشعارات', 'عرض إشعارات الأكاديمية', path: '/api/student/platform/notifications', listKey: 'notifications'),
+            _item(Icons.quiz_outlined, 'الامتحانات', 'عرض الامتحانات المتاحة', path: '/api/student/platform/exams', listKey: 'exams'),
             _item(Icons.menu_book_outlined, 'المحتوى التعليمي', 'المواد والمذكرات'),
           ] else if (widget.role == 'parent') ...[
-            _item(Icons.child_care, 'الأبناء', 'متابعة الأبناء المرتبطين بالحساب'),
-            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات ولي الأمر'),
+            _item(Icons.child_care, 'الأبناء', 'متابعة الأبناء المرتبطين بالحساب', path: '/api/parent/children', listKey: 'children'),
+            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات ولي الأمر', path: '/api/parent/notifications', listKey: 'notifications'),
           ] else if (widget.role == 'teacher') ...[
             _item(Icons.class_outlined, 'المواد والفصول', 'مساحة المدرس'),
             _item(Icons.upload_file, 'المحتوى التعليمي', 'إدارة المحتوى المرسل للمراجعة'),
@@ -130,14 +131,17 @@ class _DashboardPageState extends State<DashboardPage> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  Widget _item(IconData icon, String title, String subtitle) => Card(
+  Widget _item(IconData icon, String title, String subtitle,
+      {String? path, String? listKey}) => Card(
     child: ListTile(
       leading: Icon(icon, color: const Color(0xFFD9A441)),
       title: Text(title),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.lock_outline, size: 18),
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('هذه الوحدة ضمن مرحلة الربط التالية.')),
+      trailing: const Icon(Icons.arrow_back_ios_new, size: 16),
+      onTap: path == null ? null : () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => DataModulePage(
+          title: title, path: path, listKey: listKey!, token: widget.token,
+        )),
       ),
     ),
   );
