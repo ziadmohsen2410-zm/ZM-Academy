@@ -30,21 +30,21 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/.gradle/init.d"
           cat > "$HOME/.gradle/init.d/zm-academy-maven-mirrors.gradle" <<'GRADLE'
-          // Apply to the root build and Flutter's included Gradle build.
-          // This also covers pluginManagement, where transitive Kotlin artifacts
-          // are otherwise fetched through plugins.gradle.org -> Maven Central.
+          // Register mirrors at settings level. Project-level repositories are
+          // intentionally untouched because Android settings enforce centralized
+          // dependency repositories (FAIL_ON_PROJECT_REPOS).
           gradle.beforeSettings { settings ->
               settings.pluginManagement.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+              settings.dependencyResolutionManagement.repositories {
                   maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
                   maven { url 'https://repo.huaweicloud.com/repository/maven/' }
               }
           }
           gradle.beforeProject { project ->
               project.buildscript.repositories {
-                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
-                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
-              }
-              project.repositories {
                   maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
                   maven { url 'https://repo.huaweicloud.com/repository/maven/' }
               }
