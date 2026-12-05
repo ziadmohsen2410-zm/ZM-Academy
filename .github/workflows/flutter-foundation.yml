@@ -186,6 +186,29 @@ jobs:
           PY
           flutter build apk --debug --target lib/admin_main.dart --verbose
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - name: Verify APK identities and separate Flutter entrypoints
+        run: |
+          set -euo pipefail
+          USERS="build/outputs/flutter-apk/zm-academy-users-debug.apk"
+          ADMIN="build/outputs/flutter-apk/zm-academy-admin-debug.apk"
+          test -s "$USERS"
+          test -s "$ADMIN"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$USERS" | grep -Fq "package: name='com.zmacademy.app'"
+          "$AAPT" dump badging "$USERS" | grep -Fq "application-label:'ZM Academy'"
+          "$AAPT" dump badging "$ADMIN" | grep -Fq "package: name='com.zmacademy.admin'"
+          "$AAPT" dump badging "$ADMIN" | grep -Fq "application-label:'ZM Academy Admin'"
+          USERS_DART="$(unzip -p "$USERS" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
+          ADMIN_DART="$(unzip -p "$ADMIN" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
+          test -n "$USERS_DART"
+          test -n "$ADMIN_DART"
+          if [ "$USERS_DART" = "$ADMIN_DART" ]; then
+            echo "::error::User and admin APKs contain the same Flutter Dart entrypoint payload."
+            exit 1
+          fi
+          echo "Verified distinct package IDs, launcher labels, and Flutter Dart entrypoints."
+          sha256sum "$USERS" "$ADMIN"
       - uses: actions/upload-artifact@v4
         with:
           name: zm-academy-flutter-android-apks
