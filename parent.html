@@ -71,8 +71,10 @@ function readParentProfile(){try{const p=JSON.parse(localStorage.getItem(parentP
 async function api(path,opts={}){const h={'Content-Type':'application/json',...(opts.headers||{})}; if(token) h.Authorization='Bearer '+token; const r=await fetch(API+path,{...opts,headers:h}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){const e=new Error(d.error||'خطأ');e.status=r.status;e.data=d;throw e;} return d; }
 async function setupParentNativePush(){
  const capacitor=window.Capacitor,plugin=capacitor?.Plugins?.PushNotifications;
- if(!plugin||!capacitor?.isNativePlatform?.())return;
+ if(!plugin||capacitor?.getPlatform?.()!=='android')return;
  try{
+  await plugin.createChannel({id:'zm_academy_notifications',name:'ZM Academy',description:'إشعارات متابعة الأبناء والتنبيهات المهمة',importance:5,sound:'default',vibration:true});
+  await plugin.addListener('pushNotificationReceived',event=>msg((event?.title||'إشعار جديد')+' — '+(event?.body||'')));
   await plugin.addListener('registration',async event=>{
    const pushToken=String(event?.value||'');if(!pushToken)return;
    try{localStorage.setItem('zm_parent_fcm_token',pushToken);await api('/api/parent/push-token',{method:'POST',body:JSON.stringify({token:pushToken,platform:'android',device_name:'ZM Academy Parent Android'})});}catch(error){console.warn('Parent push token registration failed',error);}
