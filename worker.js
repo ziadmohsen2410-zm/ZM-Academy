@@ -2113,7 +2113,8 @@ if (method === "POST" && rejectPasswordMatch) {
     // حذف محتوى دراسي
     if (method === "DELETE" && path === "/api/admin/materials") {
       const body = await readBody(request);
-      const id = Number(body?.id);
+      const deleteUrl = new URL(request.url);
+      const id = Number(body?.id ?? deleteUrl.searchParams.get("id") ?? path.split("/").pop());
 
       if (!Number.isInteger(id) || id < 1) {
         return reply(
@@ -5196,6 +5197,19 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
+      if (method==='DELETE') {
+        const body=await readBody(request);
+        const notificationId=Number(body?.id ?? url.searchParams.get('id') ?? path.split('/').pop());
+        if(!Number.isInteger(notificationId)||notificationId<1) return reply(request,env,{success:false,error:'رقم الإشعار غير صالح.'},400);
+        const existing=await env.DB.prepare('SELECT id FROM notifications WHERE id=?').bind(notificationId).first();
+        if(!existing) return reply(request,env,{success:false,error:'الإشعار غير موجود.'},404);
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM notification_reads WHERE notification_id=?').bind(notificationId),
+          env.DB.prepare('DELETE FROM notifications WHERE id=?').bind(notificationId)
+        ]);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete',entity_type:'notification',entity_id:notificationId,ip,user_agent:ua});
+        return reply(request,env,{success:true,deleted:notificationId});
+      }
       if (method==='POST') {
         const b=await readBody(request); const title=clean(b?.title,150); const bodyText=clean(b?.body,4000);
         if(!title||!bodyText) return reply(request, env,{success:false,error:'title/body required'},400);

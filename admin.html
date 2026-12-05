@@ -332,7 +332,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
           <label>موعد الإرسال (اتركه فارغًا للإرسال فورًا)</label><input id="notifSchedule" type="datetime-local">
           <div class="row" style="margin-top:10px"><button id="sendNotifBtn">إرسال/جدولة</button></div>
         </div>
-        <div class="card"><h3>سجل الإشعارات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>العنوان</th><th>النوع</th><th>الجمهور</th><th>التاريخ</th></tr></thead><tbody id="notifTbody"></tbody></table></div></div>
+        <div class="card"><h3>سجل الإشعارات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>العنوان</th><th>النوع</th><th>الجمهور</th><th>التاريخ</th><th>إجراء</th></tr></thead><tbody id="notifTbody"></tbody></table></div></div>
       </div>
     </section>
 
@@ -964,7 +964,7 @@ $('#materialsTbody').addEventListener('click',async(event)=>{
 window.__deleteMaterial=async(id,title)=>{
   if(!confirm(`تأكيد الحذف النهائي: سيتم حذف "${title}" نهائيًا مع ملفها وسجلات الطلبات المرتبطة بها. لا يمكن التراجع. هل تريد المتابعة؟`)) return;
   try{
-    await api('/api/admin/materials',{method:'DELETE',body:JSON.stringify({id})});
+    await api('/api/admin/materials?id='+encodeURIComponent(id),{method:'DELETE',body:JSON.stringify({id})});
     showMsg('تم حذف المادة نهائيًا',true);
     await loadMaterials();
   }catch(e){
@@ -1056,7 +1056,8 @@ $('#adMediaFile').onchange=()=>{const f=$('#adMediaFile').files[0];if(!f){render
 async function uploadAdMedia(){const file=$('#adMediaFile').files[0];if(!file)return $('#adImage').value.trim();if(file.size<1||file.size>50*1024*1024)throw Error('حجم الملف يجب ألا يتجاوز 50 ميجابايت.');if(!['image/jpeg','image/png','image/webp','video/mp4'].includes(file.type))throw Error('ارفع صورة JPG/PNG/WEBP أو فيديو MP4.');const fd=new FormData();fd.append('file',file);$('#adMediaUploadStatus').textContent='جارٍ رفع الملف...';const r=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success||!d.url)throw Error(d.error||'تعذر رفع الملف.');$('#adMediaUploadStatus').textContent='تم رفع الملف بنجاح.';$('#adImage').value=d.url;return d.url;}
 window.__editAd=(a)=>{ $('#adId').value=a.id; $('#adTitle').value=a.title||''; $('#adBody').value=a.body||''; $('#adAdvertiser').value=a.advertiser_name||''; $('#adImage').value=a.image_url||''; renderAdMediaPreview(a.image_url||''); $('#adMediaFile').value=''; $('#adMediaUploadStatus').textContent=''; $('#adLink').value=a.link_url||''; $('#adCta').value=a.cta_text||''; $('#adPlacement').value=a.placement||'home'; $('#adPrice').value=a.price_egp||0; $('#adPayment').value=a.payment_status||'paid'; $('#adStarts').value=a.starts_at?(a.starts_at.replace(' ','T').slice(0,16)):''; $('#adEnds').value=a.ends_at?(a.ends_at.replace(' ','T').slice(0,16)):''; $('#adPriority').value=a.priority||0; $('#adActive').value=a.is_active? '1':'0'; };
 window.__delAd=async(id)=>{ if(!confirm('حذف الإعلان؟'))return; try{ await api('/api/admin/platform/ads/'+id,{method:'DELETE'}); showMsg('تم الحذف',true); loadAds(); }catch(e){ showMsg(e.message); } };
-async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
+async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td><td><button class="ghost danger" type="button" onclick="window.__deleteNotification(${Number(n.id)})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; } }
+window.__deleteNotification=async(id)=>{ if(!Number.isInteger(Number(id))||Number(id)<1)return showMsg('رقم الإشعار غير صالح'); if(!confirm('حذف الإشعار نهائيًا؟ سيختفي من قوائم الطلاب وأولياء الأمور.'))return; try{await api('/api/admin/platform/notifications?id='+encodeURIComponent(Number(id)),{method:'DELETE'});showMsg('تم حذف الإشعار بنجاح',true);await loadNotifications();}catch(e){showMsg('تعذر حذف الإشعار: '+e.message);} };
 let homepageDraft={};
 let homepageDraftDirty=false;
 const setHomeValue=(id,value)=>{const el=$('#'+id);if(el)el.value=value??'';};
