@@ -12,7 +12,8 @@
     "mobile:sync": "npm run mobile:prepare && cap sync",
     "mobile:android": "cap open android",
     "mobile:ios": "cap open ios",
-    "mobile:prepare": "node scripts/prepare-mobile-web.mjs"
+    "mobile:prepare": "node scripts/prepare-mobile-web.mjs",
+    "mobile:admin-prepare": "node scripts/prepare-admin-mobile-web.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",

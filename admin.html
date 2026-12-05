@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#071226">
 <title>ZM Academy | لوحة التحكم</title>
-<link rel="icon" type="image/jpeg" href="./assets/academy-logo.jpg">
+<link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="./assets/icon-192.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
@@ -327,12 +328,12 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <div class="card"><h3>إرسال إشعار</h3>
           <label>العنوان</label><input id="notifTitle">
           <label>النص</label><textarea id="notifBody"></textarea>
-          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">كل الطلاب</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
-          <label>قيمة الجمهور (student_id أو grade)</label><input id="notifAudienceValue">
+          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">كل الطلاب وأولياء الأمور</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
+          <label>قيمة الجمهور (رقم الطالب أو اسم الصف، حسب الاختيار)</label><input id="notifAudienceValue">
           <label>موعد الإرسال (اتركه فارغًا للإرسال فورًا)</label><input id="notifSchedule" type="datetime-local">
           <div class="row" style="margin-top:10px"><button id="sendNotifBtn">إرسال/جدولة</button></div>
         </div>
-        <div class="card"><h3>سجل الإشعارات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>العنوان</th><th>النوع</th><th>الجمهور</th><th>التاريخ</th></tr></thead><tbody id="notifTbody"></tbody></table></div></div>
+        <div class="card"><h3>سجل الإشعارات</h3><div class="row" style="margin:10px 0"><button id="deleteSelectedNotifsBtn" class="danger" type="button">حذف المحدد</button><button id="deleteAllNotifsBtn" class="ghost" type="button">حذف كل الإشعارات</button><button id="reloadNotifsBtn" class="ghost" type="button">تحديث السجل</button></div><div class="table-wrap"><table><thead><tr><th><input id="selectAllNotifs" type="checkbox" aria-label="تحديد الكل"></th><th>ID</th><th>العنوان</th><th>النوع</th><th>الجمهور</th><th>التاريخ</th><th>إجراء</th></tr></thead><tbody id="notifTbody"></tbody></table></div></div>
       </div>
     </section>
 
@@ -1056,7 +1057,12 @@ $('#adMediaFile').onchange=()=>{const f=$('#adMediaFile').files[0];if(!f){render
 async function uploadAdMedia(){const file=$('#adMediaFile').files[0];if(!file)return $('#adImage').value.trim();if(file.size<1||file.size>50*1024*1024)throw Error('حجم الملف يجب ألا يتجاوز 50 ميجابايت.');if(!['image/jpeg','image/png','image/webp','video/mp4'].includes(file.type))throw Error('ارفع صورة JPG/PNG/WEBP أو فيديو MP4.');const fd=new FormData();fd.append('file',file);$('#adMediaUploadStatus').textContent='جارٍ رفع الملف...';const r=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success||!d.url)throw Error(d.error||'تعذر رفع الملف.');$('#adMediaUploadStatus').textContent='تم رفع الملف بنجاح.';$('#adImage').value=d.url;return d.url;}
 window.__editAd=(a)=>{ $('#adId').value=a.id; $('#adTitle').value=a.title||''; $('#adBody').value=a.body||''; $('#adAdvertiser').value=a.advertiser_name||''; $('#adImage').value=a.image_url||''; renderAdMediaPreview(a.image_url||''); $('#adMediaFile').value=''; $('#adMediaUploadStatus').textContent=''; $('#adLink').value=a.link_url||''; $('#adCta').value=a.cta_text||''; $('#adPlacement').value=a.placement||'home'; $('#adPrice').value=a.price_egp||0; $('#adPayment').value=a.payment_status||'paid'; $('#adStarts').value=a.starts_at?(a.starts_at.replace(' ','T').slice(0,16)):''; $('#adEnds').value=a.ends_at?(a.ends_at.replace(' ','T').slice(0,16)):''; $('#adPriority').value=a.priority||0; $('#adActive').value=a.is_active? '1':'0'; };
 window.__delAd=async(id)=>{ if(!confirm('حذف الإعلان؟'))return; try{ await api('/api/admin/platform/ads/'+id,{method:'DELETE'}); showMsg('تم الحذف',true); loadAds(); }catch(e){ showMsg(e.message); } };
-async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
+async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td><input class="notif-select" type="checkbox" value="${Number(n.id)}" aria-label="تحديد الإشعار"></td><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td><td><button type="button" class="danger" onclick="window.__deleteAcademyNotification(${Number(n.id)})">حذف</button></td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا يوجد</td></tr>'; $('#selectAllNotifs').checked=false; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="7">${esc(e.message)}</td></tr>`; } }
+window.__deleteAcademyNotification=async(id)=>{if(!confirm('حذف هذا الإشعار نهائيًا من سجل الأكاديمية وحسابات المستلمين؟'))return;try{await api('/api/admin/platform/notifications',{method:'DELETE',body:JSON.stringify({ids:[id]})});showMsg('تم حذف الإشعار نهائيًا',true);await loadNotifications();}catch(e){showMsg(e.message);}};
+$('#deleteSelectedNotifsBtn')?.addEventListener('click',async()=>{const ids=$('.notif-select:checked').map(el=>Number(el.value));if(!ids.length)return showMsg('حدد الإشعارات التي تريد حذفها أولًا');if(!confirm('سيتم حذف '+ids.length+' إشعار نهائيًا من حسابات المستلمين. هل تريد المتابعة؟'))return;try{await api('/api/admin/platform/notifications',{method:'DELETE',body:JSON.stringify({ids})});showMsg('تم حذف الإشعارات المحددة',true);await loadNotifications();}catch(e){showMsg(e.message);}});
+$('#deleteAllNotifsBtn')?.addEventListener('click',async()=>{if(!confirm('تنبيه: سيتم حذف جميع الإشعارات نهائيًا من سجل الأكاديمية وحسابات الطلاب وأولياء الأمور. هل أنت متأكد؟'))return;if(!confirm('تأكيد أخير: لا يمكن التراجع عن الحذف. متابعة؟'))return;try{await api('/api/admin/platform/notifications',{method:'DELETE',body:JSON.stringify({all:true})});showMsg('تم حذف سجل الإشعارات بالكامل',true);await loadNotifications();}catch(e){showMsg(e.message);}});
+$('#reloadNotifsBtn')?.addEventListener('click',loadNotifications);
+$('#selectAllNotifs')?.addEventListener('change',event=>{$('.notif-select').forEach(el=>el.checked=event.target.checked);});
 let homepageDraft={};
 let homepageDraftDirty=false;
 const setHomeValue=(id,value)=>{const el=$('#'+id);if(el)el.value=value??'';};
