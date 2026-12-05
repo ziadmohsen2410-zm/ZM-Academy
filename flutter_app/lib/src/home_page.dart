@@ -42,9 +42,7 @@ class _HomePageState extends State<HomePage> {
         builder: (_) => DashboardPage(role: role, token: token),
       ));
     } catch (_) {
-      // Keep credentials on transient network errors; only clear a rejected session.
-      await _storage.delete(key: 'zm_${role}_token');
-      await _storage.delete(key: 'zm_active_role');
+      // Keep the saved session during temporary network failures; the API validates it again on next launch.
     }
   }
 
