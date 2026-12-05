@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [fix/restore-admin-android-build]
+    branches: [fix/restore-admin-android-build, feature/native-fcm-notifications]
   workflow_dispatch:
 
 permissions:
