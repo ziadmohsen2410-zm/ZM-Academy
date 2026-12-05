@@ -4015,6 +4015,7 @@ if (method === "POST" && rejectPasswordMatch) {
   }
   
 async function fanoutNotificationRecipients(env, notificationId, audienceType, audienceValue, teacherId = 0) {
+  await ensureColumn(env, 'parents', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'");
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_recipients (
     id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL,
     user_type TEXT NOT NULL CHECK(user_type IN ('student','parent')), user_id INTEGER NOT NULL,
@@ -5872,6 +5873,7 @@ async function ensurePlatformSchema(env) {
   if (path.startsWith('/api/student/platform/')) {
     const session = await studentSession(request, env);
     if (!session) return reply(request, env, {success:false,error:'Unauthorized'}, 401);
+    await ensurePlatformSchema(env);
     const studentPathParts=path.split('/');
     const isExamResumeRoute=studentPathParts.length===6&&studentPathParts[4]==='exam-attempts'&&/^\d+$/.test(studentPathParts[5]);
     const isExamStartRoute=studentPathParts.length===7&&studentPathParts[4]==='exams'&&studentPathParts[6]==='start'&&/^\d+$/.test(studentPathParts[5]);
