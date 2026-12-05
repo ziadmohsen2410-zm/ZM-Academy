@@ -5193,7 +5193,7 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Notifications
-    const notificationDeleteMatch = path.match(/^\\/api\\/admin\\/platform\\/notifications\\/(\\d+)$/);
+    const notificationDeleteMatch = path.match(/^\/api\/admin\/platform\/notifications\/(\d+)$/);
     if (notificationDeleteMatch && method==='DELETE') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const notificationId = Number(notificationDeleteMatch[1]);
