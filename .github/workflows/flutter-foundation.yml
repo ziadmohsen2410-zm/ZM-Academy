@@ -121,15 +121,18 @@ jobs:
               raise SystemExit(f"Expected exactly one file_picker Android Gradle file, found {len(matches)}")
           p = matches[0]
           source = p.read_text()
-          updated, count = re.subn(r'compileSdkVersion\s+34\b', 'compileSdkVersion 36', source, count=1)
-          if count != 1:
-              if re.search(r'compileSdkVersion\s+36\b', source):
-                  print("file_picker already targets compileSdk 36")
-              else:
-                  raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
-          else:
+          # file_picker 8.3.7 may use a Flutter variable or equals sign.
+          pattern = r'(?m)^(\\s*)compileSdkVersion\\s*(?:=\\s*)?.*$'
+          updated, count = re.subn(pattern, r'\\g<1>compileSdkVersion 36', source, count=1)
+          if count == 1:
               p.write_text(updated)
-              print(f"Updated {p} to compileSdk 36")
+              print(f"Updated {p} compileSdkVersion to API 36")
+          elif re.search(r'(?m)^\\s*compileSdkVersion\\s+36\\s*$', source):
+              print("file_picker already targets compileSdk 36")
+          else:
+              print("file_picker Android Gradle file content:")
+              print(source)
+              raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
           PY
       - name: Patch legacy ProGuard setting in WebView Android dependency
         run: |
