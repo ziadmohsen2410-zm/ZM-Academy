@@ -22,7 +22,8 @@ class _DashboardPageState extends State<DashboardPage> {
   String get _profilePath => switch (widget.role) {
     'student' => '/api/student/me',
     'parent' => '/api/parent/me',
-    _ => '/api/admin/me',
+    'teacher' => '/api/admin/platform/teacher-portal/me',
+    _ => '/api/admin/platform/me',
   };
 
   @override
@@ -36,7 +37,7 @@ class _DashboardPageState extends State<DashboardPage> {
     try {
       final result = await _api.get(_profilePath, token: widget.token);
       if (!mounted) return;
-      setState(() { _data = result; _message = 'تم الاتصال بالحساب بنجاح'; });
+      setState(() { _data = result; _message = 'تم التحقق من الجلسة وتحميل بيانات الحساب'; });
     } catch (e) {
       if (!mounted) return;
       setState(() => _message = e.toString().replaceFirst('Exception: ', ''));
@@ -52,6 +53,12 @@ class _DashboardPageState extends State<DashboardPage> {
     _ => 'الإدارة',
   };
 
+  String get _displayName {
+    final user = _data['student'] ?? _data['parent'] ?? _data['teacher'] ?? _data['admin'] ?? _data['user'];
+    if (user is Map) return (user['name'] ?? user['display_name'] ?? user['username'] ?? '').toString();
+    return '';
+  }
+
   @override
   void dispose() {
     _api.close();
@@ -61,8 +68,6 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   Widget build(BuildContext context) {
     const gold = Color(0xFFD9A441);
-    final user = _data['student'] ?? _data['parent'] ?? _data['admin'] ?? _data['user'];
-    final displayName = user is Map ? (user['name'] ?? user['username'] ?? '') : '';
     return Scaffold(
       appBar: AppBar(
         title: Text('بوابة $_roleName'),
@@ -82,7 +87,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 children: [
                   const Icon(Icons.verified_user_outlined, color: gold, size: 34),
                   const SizedBox(height: 12),
-                  Text(displayName.toString().isEmpty ? 'تم تسجيل الدخول' : 'مرحبًا، $displayName',
+                  Text(_displayName.isEmpty ? 'تم تسجيل الدخول' : 'مرحبًا، $_displayName',
                     style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   Text(_message),
@@ -96,23 +101,24 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 16),
           if (widget.role == 'student') ...[
-            _item(Icons.notifications_none, 'الإشعارات', 'عرض إشعارات الأكاديمية', path: '/api/student/platform/notifications', listKey: 'notifications'),
-            _item(Icons.quiz_outlined, 'الامتحانات', 'عرض الامتحانات المتاحة', path: '/api/student/platform/exams', listKey: 'exams'),
-            _item(Icons.menu_book_outlined, 'المحتوى التعليمي', 'المواد والمذكرات'),
+            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات الأكاديمية', '/api/student/platform/notifications', 'notifications'),
+            _item(Icons.quiz_outlined, 'الامتحانات', 'الاختبارات المنشورة ومحاولاتك', '/api/student/platform/exams', 'exams'),
+            _item(Icons.menu_book_outlined, 'المحتوى التعليمي', 'المذكرات والمواد المرتبطة بصفك', '/api/materials', 'materials'),
+            _item(Icons.receipt_long_outlined, 'طلباتي ومشترياتي', 'حالة طلبات المحتوى والمدفوعات', '/api/student/purchases', 'purchases'),
           ] else if (widget.role == 'parent') ...[
-            _item(Icons.child_care, 'الأبناء', 'متابعة الأبناء المرتبطين بالحساب', path: '/api/parent/children', listKey: 'children'),
-            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات ولي الأمر', path: '/api/parent/notifications', listKey: 'notifications'),
+            _item(Icons.child_care, 'الأبناء', 'الأبناء المرتبطون بحسابك', '/api/parent/children', 'children'),
+            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات ولي الأمر', '/api/parent/notifications', 'notifications'),
           ] else if (widget.role == 'teacher') ...[
-            _item(Icons.class_outlined, 'المواد والفصول', 'مساحة المدرس'),
-            _item(Icons.upload_file, 'المحتوى التعليمي', 'إدارة المحتوى المرسل للمراجعة'),
+            _item(Icons.class_outlined, 'المواد والفصول', 'المواد والصفوف المسندة إليك', '/api/admin/platform/teacher-portal/subjects', 'subjects'),
+            _item(Icons.upload_file, 'المحتوى التعليمي', 'حالة المحتوى المرسل ومراجعة الإدارة', '/api/admin/platform/teacher-portal/content', 'submissions'),
           ] else ...[
-            _item(Icons.dashboard_outlined, 'لوحة التحكم', 'إدارة الأكاديمية'),
-            _item(Icons.people_outline, 'الحسابات', 'الطلاب والمدرسون وأولياء الأمور'),
-            _item(Icons.notifications_none, 'الإشعارات', 'إدارة الإشعارات'),
+            _item(Icons.dashboard_outlined, 'لوحة التحكم', 'ملخص مؤشرات الأكاديمية', '/api/admin/platform/dashboard', 'stats'),
+            _item(Icons.people_outline, 'أولياء الأمور', 'حسابات أولياء الأمور', '/api/admin/platform/parents', 'parents'),
+            _item(Icons.notifications_none, 'الإشعارات', 'إشعارات المنصة', '/api/admin/platform/notifications', 'notifications'),
           ],
           const SizedBox(height: 20),
           const Text(
-            'تم ربط تسجيل الدخول والتحقق من الجلسة. يجري استكمال وحدات كل بوابة وربطها تدريجيًا بمسارات الخادم الحالية.',
+            'الأقسام المتاحة هنا تقرأ بياناتها مباشرة من خادم الأكاديمية الحالي؛ العمليات الإدارية الحساسة تظل خاضعة لصلاحيات الخادم وموافقات الإدارة.',
             textAlign: TextAlign.center,
             style: TextStyle(color: Colors.white60, height: 1.6),
           ),
@@ -131,18 +137,17 @@ class _DashboardPageState extends State<DashboardPage> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  Widget _item(IconData icon, String title, String subtitle,
-      {String? path, String? listKey}) => Card(
+  Widget _item(IconData icon, String title, String subtitle, String path, String listKey) => Card(
     child: ListTile(
       leading: Icon(icon, color: const Color(0xFFD9A441)),
       title: Text(title),
       subtitle: Text(subtitle),
       trailing: const Icon(Icons.arrow_back_ios_new, size: 16),
-      onTap: path == null ? null : () => Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => DataModulePage(
-          title: title, path: path, listKey: listKey!, token: widget.token,
-        )),
-      ),
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => DataModulePage(
+          title: title, path: path, listKey: listKey, token: widget.token,
+        ),
+      )),
     ),
   );
 }
