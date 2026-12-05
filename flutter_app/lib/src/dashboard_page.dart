@@ -16,7 +16,7 @@ class _DashboardPageState extends State<DashboardPage>{
   @override void initState(){super.initState();_load();}
   Future<void> _load()async{
     setState(()=>_loading=true);
-    try{final d=await _api.get(_profilePath,token:widget.token);if(mounted)setState(()=>{_data=d,_message='تم التحقق من الجلسة وتحميل بيانات الحساب'});}
+    try{final d=await _api.get(_profilePath,token:widget.token);if(mounted)setState((){_data=d;_message='تم التحقق من الجلسة وتحميل بيانات الحساب';});}
     catch(e){if(mounted)setState(()=>_message=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
