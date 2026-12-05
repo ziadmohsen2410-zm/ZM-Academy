@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_client.dart';
 import 'auth_page.dart';
+import 'dashboard_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -10,6 +12,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _api = ApiClient();
+  final _storage = const FlutterSecureStorage();
   String _status = 'جارٍ فحص اتصال الأكاديمية...';
   bool _checking = true;
 
@@ -17,6 +20,27 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _check();
+    _restoreSession();
+  }
+
+
+  Future<void> _restoreSession() async {
+    final role = await _storage.read(key: 'zm_active_role');
+    if (role == null || !['student', 'parent', 'teacher'].contains(role)) return;
+    final token = await _storage.read(key: 'zm_${role}_token');
+    if (token == null || token.isEmpty) return;
+    final path = role == 'student' ? '/api/student/me' :
+        role == 'parent' ? '/api/parent/me' : '/api/admin/me';
+    try {
+      await _api.get(path, token: token);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => DashboardPage(role: role, token: token),
+      ));
+    } catch (_) {
+      await _storage.delete(key: 'zm_${role}_token');
+      await _storage.delete(key: 'zm_active_role');
+    }
   }
 
   Future<void> _check() async {
