@@ -5,6 +5,13 @@ on:
       - "flutter_app/**"
       - "assets/icon-512.png"
       - ".github/workflows/flutter-foundation.yml"
+  push:
+    branches:
+      - "feat/flutter-native-full-app"
+    paths:
+      - "flutter_app/**"
+      - "assets/icon-512.png"
+      - ".github/workflows/flutter-foundation.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,16 +28,34 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android --project-name zm_academy .
-      - name: Add Maven Central mirror for reliable Android builds
+      - name: Set up Android SDK and install API 36
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36'
+      - name: Configure Maven mirrors for every Gradle build
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/settings.gradle.kts")
-          s = p.read_text()
-          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
-          p.write_text(s)
-          PY
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/zm-academy-maven-mirrors.gradle" <<'GRADLE'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  gradlePluginPortal()
+                  google()
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+          }
+          GRADLE
       - name: Configure stable package IDs and app labels
         run: |
           python3 - <<'PY'
@@ -41,6 +66,9 @@ jobs:
           source, count = re.subn(r'applicationId = "[^"]+"', 'applicationId = "com.zmacademy.app"', source, count=1)
           if count != 1:
               raise SystemExit("Could not set the existing ZM Academy application ID")
+          source, count = re.subn(r'compileSdk = flutter\.compileSdkVersion', 'compileSdk = 36', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set Android compileSdk to API 36")
           gradle.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
@@ -49,6 +77,27 @@ jobs:
               raise SystemExit("Could not set the ZM Academy launcher label")
           manifest.write_text(text)
           PY
+      - name: Set Android library compileSdk as soon as plugin is applied
+        run: |
+          cat >> android/build.gradle.kts <<'GRADLE'
+
+          // Set library compileSdk immediately after the Android library plugin
+          // is applied, before AGP reads/finalizes the DSL during evaluation.
+          subprojects {
+              plugins.withId("com.android.library") {
+                  val androidExtension = extensions.findByName("android")
+                      ?: error("Android extension missing in $name")
+                  val compileSdkMethod = androidExtension.javaClass.methods.firstOrNull {
+                      it.parameterCount == 1 &&
+                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion" || it.name == "compileSdkVersion") &&
+                          (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
+                           it.parameterTypes[0] == Int::class.javaObjectType)
+                  } ?: error("Could not locate compileSdk setter in $name: ${androidExtension.javaClass.name}")
+                  compileSdkMethod.invoke(androidExtension, 36)
+                  println("ZM Academy: set $name compileSdk to API 36 during plugin application")
+              }
+          }
+          GRADLE
       - name: Restore stable ZM Academy Android signing key
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
@@ -68,6 +117,28 @@ jobs:
           cp ../assets/icon-512.png assets/zm-academy-icon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - name: Align file_picker Android library compileSdk with lifecycle dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/file_picker-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one file_picker Android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          # Normalize file_picker's compileSdk declaration without assuming its syntax.
+          lines = source.splitlines()
+          indexes = [i for i, line in enumerate(lines) if re.match(r'^[ \t]*compileSdk(?:Version)?\b', line)]
+          if len(indexes) != 1:
+              raise SystemExit(f"Expected one compileSdk declaration in {p}, found {len(indexes)}\n{source}")
+          i = indexes[0]
+          indent = re.match(r'^([ \t]*)', lines[i]).group(1)
+          lines[i] = indent + 'compileSdk 36'
+          p.write_text('\n'.join(lines) + '\n')
+          print(f"Updated {p} compileSdk to API 36")
+          PY
       - name: Patch legacy ProGuard setting in WebView Android dependency
         run: |
           python3 - <<'PY'
@@ -96,17 +167,7 @@ jobs:
       - name: Build user application
         run: |
           sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/main.dart; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "::error::Flutter users APK build failed after 5 attempts."
-              exit 1
-            fi
-            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
-            sleep $((attempt * 20))
-          done
+          flutter build apk --debug --target lib/main.dart --verbose
           mkdir -p build/outputs/flutter-apk
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
       - name: Build separate admin application
@@ -123,18 +184,31 @@ jobs:
           manifest = m.read_text()
           m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
           PY
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/admin_main.dart; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "::error::Flutter admin APK build failed after 5 attempts."
-              exit 1
-            fi
-            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
-            sleep $((attempt * 20))
-          done
+          flutter build apk --debug --target lib/admin_main.dart --verbose
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - name: Verify APK identities and separate Flutter entrypoints
+        run: |
+          set -euo pipefail
+          USERS="build/outputs/flutter-apk/zm-academy-users-debug.apk"
+          ADMIN="build/outputs/flutter-apk/zm-academy-admin-debug.apk"
+          test -s "$USERS"
+          test -s "$ADMIN"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT"
+          "$AAPT" dump badging "$USERS" | grep -Fq "package: name='com.zmacademy.app'"
+          "$AAPT" dump badging "$USERS" | grep -Fq "application-label:'ZM Academy'"
+          "$AAPT" dump badging "$ADMIN" | grep -Fq "package: name='com.zmacademy.admin'"
+          "$AAPT" dump badging "$ADMIN" | grep -Fq "application-label:'ZM Academy Admin'"
+          USERS_DART="$(unzip -p "$USERS" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
+          ADMIN_DART="$(unzip -p "$ADMIN" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
+          test -n "$USERS_DART"
+          test -n "$ADMIN_DART"
+          if [ "$USERS_DART" = "$ADMIN_DART" ]; then
+            echo "::error::User and admin APKs contain the same Flutter Dart entrypoint payload."
+            exit 1
+          fi
+          echo "Verified distinct package IDs, launcher labels, and Flutter Dart entrypoints."
+          sha256sum "$USERS" "$ADMIN"
       - uses: actions/upload-artifact@v4
         with:
           name: zm-academy-flutter-android-apks
