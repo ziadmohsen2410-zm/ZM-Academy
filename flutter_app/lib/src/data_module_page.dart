@@ -9,10 +9,12 @@ class _DataModulePageState extends State<DataModulePage>{
   final _api=ApiClient();bool _loading=true;String? _error;List<dynamic> _items=[];Map<String,dynamic> _summary={};
   @override void initState(){super.initState();_load();}
   Future<void> _load()async{
-    setState(()=>{_loading=true,_error=null});
-    try{final d=await _api.get(widget.path,token:widget.token);final v=d[widget.listKey];final list=v is List?v:_firstList(d);final summary=v is Map?Map<String,dynamic>.from(v):<String,dynamic>{};
-      if(mounted)setState(()=>{_items=list,_summary=summary});}
-    catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
+    setState((){_loading=true;_error=null;});
+    try{
+      final d=await _api.get(widget.path,token:widget.token);final v=d[widget.listKey];
+      final list=v is List?v:_firstList(d);final summary=v is Map?Map<String,dynamic>.from(v):<String,dynamic>{};
+      if(mounted)setState((){_items=list;_summary=summary;});
+    }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_loading=false);}
   }
   List<dynamic> _firstList(Map<String,dynamic>d){for(final e in d.entries){if(e.value is List)return e.value as List;}return[];}
@@ -32,11 +34,12 @@ class _DataModulePageState extends State<DataModulePage>{
       Text(_error!,textAlign:TextAlign.center),const SizedBox(height:12),FilledButton(onPressed:_load,child:const Text('إعادة المحاولة'))
     ]))):_items.isEmpty&&_summary.isEmpty?Center(child:Text('لا توجد بيانات متاحة في قسم '+widget.title+' حاليًا.')):
     ListView(padding:const EdgeInsets.all(16),children:[
-      if(_summary.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:_summary.entries.map((e)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(e.key+': '+e.value.toString())).toList()))),
+      if(_summary.isNotEmpty)Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:
+        _summary.entries.map((e)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Text(e.key+': '+e.value.toString())).toList()))),
       ..._items.map((item)=>Card(child:ListTile(
         leading:const Icon(Icons.article_outlined,color:Color(0xFFD9A441)),
         title:Text(_label(item)),subtitle:Text(_subtitle(item)),
-        trailing:widget.path.contains('notifications')&&item is Map&&item['is_read']!=1?TextButton(onPressed:()=>_markRead(item),child:const Text('مقروء')):null,
+        trailing:widget.path.contains('notifications')&&item is Map&&item['is_read']!=1?TextButton(onPressed:()=>_markRead(item),child:const Text('تحديد كمقروء')):null,
         onTap:widget.path.contains('notifications')?()=>_markRead(item):null,
       ))),
     ]));
