@@ -21,6 +21,37 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android --project-name zm_academy .
+      - name: Configure stable package IDs and app labels
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("android/app/build.gradle.kts")
+          source = gradle.read_text()
+          source, count = re.subn(r'applicationId = "[^"]+"', 'applicationId = "com.zmacademy.app"', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set the existing ZM Academy application ID")
+          gradle.write_text(source)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text, count = re.subn(r'android:label="[^"]+"', 'android:label="ZM Academy"', text, count=1)
+          if count != 1:
+              raise SystemExit("Could not set the ZM Academy launcher label")
+          manifest.write_text(text)
+          PY
+      - name: Restore stable ZM Academy Android signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64" || { echo "::error::Stable Android signing key is missing."; exit 1; }
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          ACTUAL_SHA1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/SHA1:/{print $2; exit}')"
+          EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::Stable signing key fingerprint mismatch."; exit 1; }
+          echo "Stable ZM Academy signing key verified."
       - name: Prepare academy launcher icon
         run: |
           mkdir -p assets
@@ -42,13 +73,13 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          old = 'applicationId = "com.example.zm_academy"'
+          old = 'applicationId = "com.zmacademy.app"'
           if old not in s:
-              raise SystemExit("Could not find the generated Flutter applicationId to separate the admin app")
-          p.write_text(s.replace(old, 'applicationId = "com.zm_academy.admin"'))
+              raise SystemExit("Could not find the ZM Academy applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zmacademy.admin"'))
           m = Path("android/app/src/main/AndroidManifest.xml")
           manifest = m.read_text()
-          m.write_text(manifest.replace('android:label="zm_academy"', 'android:label="ZM Academy Admin"'))
+          m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
           PY
           flutter build apk --debug --target lib/admin_main.dart
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
