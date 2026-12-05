@@ -5193,6 +5193,19 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Notifications
+    const notificationDeleteMatch = path.match(/^\\/api\\/admin\\/platform\\/notifications\\/(\\d+)$/);
+    if (notificationDeleteMatch && method==='DELETE') {
+      if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      const notificationId = Number(notificationDeleteMatch[1]);
+      const existing = await env.DB.prepare('SELECT id FROM notifications WHERE id=?').bind(notificationId).first();
+      if (!existing) return reply(request, env, {success:false,error:'Notification not found.'},404);
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM notification_reads WHERE notification_id=?').bind(notificationId),
+        env.DB.prepare('DELETE FROM notifications WHERE id=?').bind(notificationId)
+      ]);
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete',entity_type:'notification',entity_id:notificationId,ip,user_agent:ua});
+      return reply(request, env, {success:true, deleted_id:notificationId});
+    }
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
