@@ -4013,7 +4013,55 @@ if (method === "POST" && rejectPasswordMatch) {
     if (!columns.some(item => item.name === column)) throw new Error(`Database schema verification failed for ${table}.${column}.`);
     return true;
   }
-  async function ensurePlatformSchema(env) {
+  
+async function fanoutNotificationRecipients(env, notificationId, audienceType, audienceValue, teacherId = 0) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_recipients (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL,
+    user_type TEXT NOT NULL CHECK(user_type IN ('student','parent')), user_id INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(notification_id,user_type,user_id)
+  )`).run();
+  if (audienceType === 'all') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'student', s.id FROM students s WHERE COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved'`).bind(notificationId).run();
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'parent', p.id FROM parents p WHERE COALESCE(p.is_active,1)=1 AND COALESCE(p.approval_status,'approved')='approved'`).bind(notificationId).run();
+    return;
+  }
+  if (audienceType === 'parents') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'parent', p.id FROM parents p WHERE COALESCE(p.is_active,1)=1 AND COALESCE(p.approval_status,'approved')='approved'`).bind(notificationId).run();
+    return;
+  }
+  if (audienceType === 'student') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'student', s.id FROM students s WHERE s.id=? AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved'`).bind(notificationId, Number(audienceValue)).run();
+  } else if (audienceType === 'grade') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'student', s.id FROM students s WHERE s.grade=? AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved'`).bind(notificationId, audienceValue).run();
+  } else if (audienceType === 'teacher_students') {
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+      SELECT ?, 'student', s.id FROM students s
+      WHERE COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved'
+        AND EXISTS (
+          SELECT 1 FROM academy_teacher_profiles tp
+          JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id AND tr.student_id=s.id AND tr.status='approved'
+          JOIN teacher_assignments ta ON ta.teacher_admin_id=tp.teacher_admin_id
+          JOIN student_subjects ss ON ss.student_id=s.id
+          JOIN subjects sub ON sub.id=ss.subject_id
+          WHERE tp.teacher_admin_id=?
+            AND ${arabicNormSql('ta.grade')}=${arabicNormSql('s.grade')}
+            AND ${arabicNormSql('sub.grade')}=${arabicNormSql('s.grade')}
+            AND ${arabicNormSql('ta.subject')}=${arabicNormSql('sub.name')}
+        )`).bind(notificationId, teacherId).run();
+  }
+  await env.DB.prepare(`INSERT OR IGNORE INTO notification_recipients(notification_id,user_type,user_id)
+    SELECT ?, 'parent', l.parent_id FROM parent_student_links l
+    JOIN notification_recipients nr ON nr.notification_id=? AND nr.user_type='student' AND nr.user_id=l.student_id
+    JOIN parents p ON p.id=l.parent_id
+    WHERE l.status='approved' AND COALESCE(p.is_active,1)=1 AND COALESCE(p.approval_status,'approved')='approved'`).bind(notificationId, notificationId).run();
+}
+
+async function ensurePlatformSchema(env) {
     // core extensions on existing tables
     await ensureColumn(env, 'admin_users', 'display_name', 'TEXT');
     await ensureColumn(env, 'admin_users', 'email', 'TEXT');
@@ -4047,6 +4095,8 @@ if (method === "POST" && rejectPasswordMatch) {
       `CREATE TABLE IF NOT EXISTS parent_student_links (id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER NOT NULL, student_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL DEFAULT (datetime('now')), reviewed_at TEXT, reviewed_by TEXT, note TEXT, UNIQUE(parent_id, student_id))`,
       `CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'general', audience_type TEXT NOT NULL DEFAULT 'all', audience_value TEXT, scheduled_at TEXT, sent_at TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), is_important INTEGER NOT NULL DEFAULT 0)`,
       `CREATE TABLE IF NOT EXISTS notification_reads (id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL, user_type TEXT NOT NULL, user_id INTEGER NOT NULL, read_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(notification_id, user_type, user_id))`,
+      `CREATE TABLE IF NOT EXISTS notification_recipients (id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL, user_type TEXT NOT NULL CHECK(user_type IN ('student','parent')), user_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(notification_id,user_type,user_id))`,
+      `CREATE INDEX IF NOT EXISTS idx_notification_recipients_user ON notification_recipients(user_type,user_id,notification_id)`,
       `CREATE TABLE IF NOT EXISTS ads (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT, image_url TEXT, link_url TEXT, cta_text TEXT, placement TEXT NOT NULL DEFAULT 'home', audience_type TEXT NOT NULL DEFAULT 'all', audience_value TEXT, priority INTEGER NOT NULL DEFAULT 0, starts_at TEXT, ends_at TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS ad_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ad_id INTEGER NOT NULL, event_type TEXT NOT NULL, user_type TEXT, user_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT, subject_id INTEGER, grade TEXT, status TEXT NOT NULL DEFAULT 'draft', duration_minutes INTEGER, attempts_allowed INTEGER DEFAULT 1, starts_at TEXT, ends_at TEXT, shuffle_questions INTEGER NOT NULL DEFAULT 0, show_results INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
@@ -4246,12 +4296,20 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, children: rows.results||[]});
     }
     if (method==='GET' && path==='/api/parent/notifications') {
-      const rows=await env.DB.prepare(`SELECT n.*,CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS is_read FROM notifications n LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_type='parent' AND r.user_id=? WHERE n.audience_type='parents' AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) ORDER BY n.id DESC LIMIT 100`).bind(ps.parent_id).all();
+      await ensurePlatformSchema(env);
+      const rows=await env.DB.prepare(`SELECT DISTINCT n.*,CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS is_read FROM notifications n
+        LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_type='parent' AND r.user_id=?
+        LEFT JOIN notification_recipients nr ON nr.notification_id=n.id AND nr.user_type='parent' AND nr.user_id=?
+        WHERE (nr.id IS NOT NULL OR n.audience_type IN ('all','parents') OR
+          (n.audience_type='student' AND EXISTS(SELECT 1 FROM parent_student_links l WHERE l.parent_id=? AND l.status='approved' AND CAST(l.student_id AS TEXT)=n.audience_value)) OR
+          (n.audience_type='grade' AND EXISTS(SELECT 1 FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? AND l.status='approved' AND s.grade=n.audience_value)))
+          AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) ORDER BY n.id DESC LIMIT 100`).bind(ps.parent_id,ps.parent_id,ps.parent_id,ps.parent_id).all();
       return reply(request,env,{success:true,notifications:rows.results||[]});
     }
     if (method==='POST' && /^\/api\/parent\/notifications\/\d+\/read$/.test(path)) {
       const nid=Number(path.split('/')[4]);
-      const notification=await env.DB.prepare(`SELECT id FROM notifications WHERE id=? AND audience_type='parents' AND (scheduled_at IS NULL OR datetime(scheduled_at)<=datetime('now'))`).bind(nid).first();
+      await ensurePlatformSchema(env);
+      const notification=await env.DB.prepare(`SELECT n.id FROM notifications n WHERE n.id=? AND (EXISTS(SELECT 1 FROM notification_recipients nr WHERE nr.notification_id=n.id AND nr.user_type='parent' AND nr.user_id=?) OR n.audience_type IN ('all','parents') OR (n.audience_type='student' AND EXISTS(SELECT 1 FROM parent_student_links l WHERE l.parent_id=? AND l.status='approved' AND CAST(l.student_id AS TEXT)=n.audience_value)) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? AND l.status='approved' AND s.grade=n.audience_value))) AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))`).bind(nid,ps.parent_id,ps.parent_id,ps.parent_id).first();
       if(!notification) return reply(request,env,{success:false,error:'الإشعار غير موجود'},404);
       await env.DB.prepare(`INSERT OR IGNORE INTO notification_reads(notification_id,user_type,user_id) VALUES(?, 'parent', ?)`).bind(nid,ps.parent_id).run();
       return reply(request,env,{success:true});
@@ -4520,8 +4578,24 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true});
         }
       }
-      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo') {
+      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo' || path==='/api/admin/platform/teacher-portal/notifications') {
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه البوابة مخصصة لحسابات المدرسين.'},403);
+        if(path.endsWith('/notifications') && method==='POST'){
+          if(!await consumeApiRateLimit(env,request,'teacher-notification',admin.id,10,3600))return reply(request,env,{success:false,error:'أرسلت إشعارات كثيرة خلال وقت قصير. حاول لاحقًا.'},429);
+          const b=await readBody(request),title=clean(b?.title,150),bodyText=clean(b?.body,4000);
+          if(!title||!bodyText)return reply(request,env,{success:false,error:'اكتب عنوان الإشعار ونصه.'},400);
+          await ensureTeacherDirectoryProfiles(env);
+          const profile=await env.DB.prepare('SELECT id,display_name FROM academy_teacher_profiles WHERE teacher_admin_id=? AND is_active=1 ORDER BY id LIMIT 1').bind(admin.id).first();
+          if(!profile)return reply(request,env,{success:false,error:'ملف المدرس غير نشط. تواصل مع الإدارة.'},403);
+          const result=await env.DB.prepare(`INSERT INTO notifications(title,body,type,audience_type,audience_value,scheduled_at,sent_at,created_by,is_important) VALUES(?,?,?,'teacher_students',?,NULL,datetime('now'),?,?)`)
+            .bind(title,bodyText,clean(b?.type||'general',30),String(admin.id),profile.display_name||admin.display_name||admin.username,b?.is_important?1:0).run();
+          const notificationId=Number(result.meta?.last_row_id||0);
+          if(!notificationId)return reply(request,env,{success:false,error:'تعذر حفظ الإشعار.'},500);
+          await fanoutNotificationRecipients(env,notificationId,'teacher_students',String(admin.id),admin.id);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.notification.create',entity_type:'notification',entity_id:notificationId,details_json:{title},ip,user_agent:ua});
+          const count=await env.DB.prepare("SELECT COUNT(*) AS c FROM notification_recipients WHERE notification_id=?").bind(notificationId).first();
+          return reply(request,env,{success:true,id:notificationId,recipients:Number(count?.c||0)});
+        }
         if(path.endsWith('/profile/photo') && method==='POST'){
           if(!await consumeApiRateLimit(env,request,'teacher-profile-photo',admin.id,8,3600))return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
           const declaredLength=Number(request.headers.get('Content-Length')||0);
@@ -5206,8 +5280,10 @@ if (method === "POST" && rejectPasswordMatch) {
         if(audienceType==='grade'&&!audienceValue) return reply(request,env,{success:false,error:'أدخل الصف المستهدف'},400);
         const scheduledAt=b?.scheduled_at?clean(b.scheduled_at,40):null;
         if(scheduledAt&&!Number.isFinite(Date.parse(scheduledAt.replace(' ','T')+'Z'))) return reply(request,env,{success:false,error:'موعد الإرسال غير صالح'},400);
-        await env.DB.prepare(`INSERT INTO notifications(title,body,type,audience_type,audience_value,scheduled_at,sent_at,created_by,is_important) VALUES(?,?,?,?,?,?,?,?,?)`)
+        const inserted=await env.DB.prepare(`INSERT INTO notifications(title,body,type,audience_type,audience_value,scheduled_at,sent_at,created_by,is_important) VALUES(?,?,?,?,?,?,?,?,?)`)
           .bind(title,bodyText,clean(b?.type||'general',30),audienceType,audienceValue||null,scheduledAt,scheduledAt?null:nowIso(),admin.username,b?.is_important?1:0).run();
+        const notificationId=Number(inserted.meta?.last_row_id||0);
+        if(notificationId) await fanoutNotificationRecipients(env,notificationId,audienceType,audienceValue);
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.create',entity_type:'notification',ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
@@ -5806,20 +5882,23 @@ if (method === "POST" && rejectPasswordMatch) {
           ON r.notification_id=n.id
          AND r.user_type='student'
          AND r.user_id=?
-        WHERE (n.audience_type='all'
+        LEFT JOIN notification_recipients nr
+          ON nr.notification_id=n.id AND nr.user_type='student' AND nr.user_id=?
+        WHERE (nr.id IS NOT NULL OR n.audience_type='all'
            OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT))
            OR (n.audience_type='grade' AND EXISTS (
-                SELECT 1 FROM students s
-                WHERE s.id=? AND s.grade=n.audience_value
+                SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value
            )))
           AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))
         ORDER BY n.id DESC
         LIMIT 100
-      `).bind(session.student_id, session.student_id, session.student_id).all();
+      `).bind(session.student_id, session.student_id, session.student_id, session.student_id).all();
       return reply(request, env, {success:true, notifications: rows.results||[]});
     }
     if (method==='POST' && /^\/api\/student\/platform\/notifications\/\d+\/read$/.test(path)) {
       const nid = Number(path.split('/')[5]);
+      const allowed=await env.DB.prepare(`SELECT n.id FROM notifications n WHERE n.id=? AND (EXISTS(SELECT 1 FROM notification_recipients nr WHERE nr.notification_id=n.id AND nr.user_type='student' AND nr.user_id=?) OR n.audience_type='all' OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT)) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)) ) AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))`).bind(nid,session.student_id,session.student_id,session.student_id).first();
+      if(!allowed)return reply(request,env,{success:false,error:'الإشعار غير موجود أو غير مخصص لحسابك.'},404);
       await env.DB.prepare(`INSERT OR IGNORE INTO notification_reads(notification_id,user_type,user_id) VALUES(?, 'student', ?)`).bind(nid, session.student_id).run();
       return reply(request, env, {success:true});
     }
