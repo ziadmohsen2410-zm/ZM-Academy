@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api_client.dart';
+import 'auth_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -99,9 +100,9 @@ class _HomePageState extends State<HomePage> {
                   title: Text(role.title, style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Text(role.subtitle),
                   trailing: const Icon(Icons.arrow_back_ios_new, size: 16),
-                  onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('سيتم تفعيل تسجيل دخول ' + role.title + ' بعد ربط مساره الآمن.')),
-                  ),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => AuthPage(role: role.title == 'الطالب' ? 'student' : role.title == 'ولي الأمر' ? 'parent' : 'teacher'),
+                  )),
                 ),
               ),
             const SizedBox(height: 20),
