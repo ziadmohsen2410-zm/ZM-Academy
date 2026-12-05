@@ -37,7 +37,8 @@ class _TeacherContentPageState extends State<TeacherContentPage>{
     if(_title.text.trim().isEmpty||_url.text.trim().isEmpty){setState(()=>_message='اكتب عنوان المحتوى والرابط.');return;}
     final price=_free?0:(int.tryParse(_price.text.trim())??-1);
     if(price<0||price>1000000||(!_free&&price<1)){setState(()=>_message='أدخل سعرًا صحيحًا أو اختر مجاني.');return;}
-    if(!Uri.tryParse(_url.text.trim())!.isAbsolute||!_url.text.trim().startsWith('https://')){setState(()=>_message='الرابط يجب أن يبدأ بـ https://');return;}
+    final parsedUrl=Uri.tryParse(_url.text.trim());
+    if(parsedUrl==null||!parsedUrl.isAbsolute||parsedUrl.scheme!='https'){setState(()=>_message='الرابط يجب أن يبدأ بـ https://');return;}
     setState(()=>_sending=true);
     try{
       final req=http.MultipartRequest('POST',Uri.parse(ApiClient.baseUrl+'/api/admin/platform/teacher-portal/content'));
