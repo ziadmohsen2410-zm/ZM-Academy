@@ -41,7 +41,7 @@ if (!source.includes('POST_NOTIFICATIONS')) {
   await writeFile(file, source);
 }
 
-const packageMatch = source.match(/^package\\s+([A-Za-z0-9_.]+);/m);
+const packageMatch = source.match(/^package\s+([A-Za-z0-9_.]+);/m);
 if (!packageMatch) throw new Error('Could not detect Android package for password manager plugin.');
 const pluginSource = `package ${packageMatch[1]};
 
@@ -137,7 +137,7 @@ public class ZMPasswordManagerPlugin extends Plugin {
 const pluginPath = path.join(path.dirname(file), 'ZMPasswordManagerPlugin.java');
 await writeFile(pluginPath, pluginSource);
 if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class)')) {
-  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\\n        super.onCreate(savedInstanceState);');
+  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\n        super.onCreate(savedInstanceState);');
   await writeFile(file, source);
 }
 
