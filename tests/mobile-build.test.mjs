@@ -45,3 +45,20 @@ test('academy branding uses the canonical logo for web, PWA, Android, and iOS ic
   assert.match(workflow, /@capacitor\/assets generate --android/);
   assert.match(workflow, /@capacitor\/assets generate --ios/);
 });
+
+
+test('notifications fan out securely to students and approved linked parents', () => {
+  const worker = read('worker.js');
+  const teacher = read('teacher.html');
+  const student = read('student.html');
+  const parent = read('parent.html');
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS notification_recipients/);
+  assert.match(worker, /fanoutNotificationRecipients/);
+  assert.match(worker, /teacher_students/);
+  assert.match(worker, /l\.status='approved'/);
+  assert.match(worker, /\/api\/admin\/platform\/teacher-portal\/notifications/);
+  assert.match(worker, /LEFT JOIN notification_recipients nr/);
+  assert.match(teacher, /teacherSendNotif/);
+  assert.match(student, /student\/platform\/notifications/);
+  assert.match(parent, /parent\/notifications/);
+});
