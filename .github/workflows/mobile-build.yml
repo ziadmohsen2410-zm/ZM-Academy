@@ -3,6 +3,8 @@ name: Mobile app build
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [fix/restore-admin-android-build]
   workflow_dispatch:
 
 permissions:
