@@ -86,8 +86,6 @@ class _DashboardPageState extends State<DashboardPage> {
           _item(Icons.upload_file, 'المحتوى التعليمي', 'المحتوى المرسل للمراجعة',
             path: '/api/admin/platform/teacher-portal/content', listKey: 'submissions'),
         ] else ...[
-          _item(Icons.dashboard_outlined, 'لوحة التحكم', 'ملخص الإدارة',
-            path: '/api/admin/platform/overview', listKey: 'overview'),
           _item(Icons.people_outline, 'حسابات المدرسين', 'إدارة حسابات المدرسين',
             path: '/api/admin/platform/teacher-accounts', listKey: 'teachers'),
           _item(Icons.notifications_none, 'الإشعارات', 'إدارة الإشعارات',
