@@ -25,16 +25,32 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36'
-      - name: Add Maven Central mirror for reliable Android builds
+      - name: Configure Maven mirrors for every Gradle build
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("android/settings.gradle.kts")
-          s = p.read_text()
-          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
-          p.write_text(s)
-          PY
+          set -euo pipefail
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/zm-academy-maven-mirrors.gradle" <<'GRADLE'
+          // Apply to the root build and Flutter's included Gradle build.
+          // This also covers pluginManagement, where transitive Kotlin artifacts
+          // are otherwise fetched through plugins.gradle.org -> Maven Central.
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+          }
+          gradle.beforeProject { project ->
+              project.buildscript.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+              project.repositories {
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  maven { url 'https://repo.huaweicloud.com/repository/maven/' }
+              }
+          }
+          GRADLE
+          echo "Configured Maven mirrors for Gradle plugin, buildscript, and project dependencies."
       - name: Configure stable package IDs and app labels
         run: |
           python3 - <<'PY'
