@@ -130,14 +130,14 @@ jobs:
           source = p.read_text()
           # Normalize file_picker's compileSdk declaration without assuming its syntax.
           lines = source.splitlines()
-          indexes = [i for i, line in enumerate(lines) if re.match(r'^[ \\t]*compileSdk(?:Version)?\\b', line)]
+          indexes = [i for i, line in enumerate(lines) if re.match(r'^[ \t]*compileSdk(?:Version)?\b', line)]
           if len(indexes) != 1:
-              raise SystemExit(f\"Expected one compileSdk declaration in {p}, found {len(indexes)}\\n{source}\")
+              raise SystemExit(f"Expected one compileSdk declaration in {p}, found {len(indexes)}\n{source}")
           i = indexes[0]
-          indent = re.match(r'^([ \\t]*)', lines[i]).group(1)
+          indent = re.match(r'^([ \t]*)', lines[i]).group(1)
           lines[i] = indent + 'compileSdk 36'
-          p.write_text('\\n'.join(lines) + '\\n')
-          print(f\"Updated {p} compileSdk to API 36\")
+          p.write_text('\n'.join(lines) + '\n')
+          print(f"Updated {p} compileSdk to API 36")
           PY
       - name: Patch legacy ProGuard setting in WebView Android dependency
         run: |
