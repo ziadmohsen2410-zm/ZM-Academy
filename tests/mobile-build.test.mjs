@@ -100,3 +100,12 @@ test('student Android build configures Firebase without applying student Firebas
   assert.match(configScript, /com\.google\.gms:google-services:4\.4\.2/);
   assert.match(configScript, /com\.zmacademy\.app/);
 });
+
+test('scheduled platform notifications are dispatched once their schedule becomes due', () => {
+  const worker = read('worker.js');
+  const config = read('wrangler.toml');
+  assert.match(worker, /async scheduled\(_controller, env, ctx\)/);
+  assert.match(worker, /sent_at IS NULL AND datetime\(scheduled_at\)<=datetime\('now'\)/);
+  assert.match(worker, /ctx\.waitUntil\(task\)/);
+  assert.match(config, /crons = \["\* \* \* \* \*"\]/);
+});
