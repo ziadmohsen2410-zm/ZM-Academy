@@ -94,8 +94,6 @@ class _DashboardPageState extends State<DashboardPage> {
       '/api/materials', 'materials'),
     _item(Icons.receipt_long_outlined, 'طلباتي ومشترياتي', 'طلبات المحتوى والمدفوعات',
       '/api/student/purchases', 'purchases'),
-    _item(Icons.event_available_outlined, 'الحضور', 'سجل الحضور والغياب',
-      '/api/student/attendance', 'attendance'),
   ];
 
   List<Widget> _parentModules() => [
@@ -112,8 +110,8 @@ class _DashboardPageState extends State<DashboardPage> {
       TeacherContentPage(token: widget.token)),
     _item(Icons.people_outline, 'طلاب فصولي', 'قائمة الطلاب ضمن إسناداتك',
       '/api/admin/platform/teacher-portal/roster', 'students'),
-    _item(Icons.event_available_outlined, 'الحضور', 'متابعة سجلات الحضور',
-      '/api/admin/platform/teacher-portal/attendance', 'sessions'),
+    _item(Icons.assignment_outlined, 'إسناداتي', 'الصفوف والمواد المسندة إليك',
+      '/api/admin/platform/teacher-portal/assignments', 'assignments'),
   ];
 
   List<Widget> _adminModules() => [
