@@ -10,6 +10,7 @@ void main() {
     expect(find.text('ZM Academy'), findsOneWidget);
     expect(find.text('الطالب'), findsOneWidget);
     expect(find.text('ولي الأمر'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('المدرس'), 250);
     expect(find.text('المدرس'), findsOneWidget);
     expect(find.text('الإدارة'), findsNothing);
   });
