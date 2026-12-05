@@ -26,7 +26,7 @@ class _DashboardPageState extends State<DashboardPage>{
   String get _displayName{final u=_data['student']??_data['parent']??_data['teacher']??_data['admin']??_data['user'];if(u is Map)return(u['name']??u['display_name']??u['username']??'').toString();return'';}
   @override void dispose(){_api.close();super.dispose();}
   Future<void> _logout()async{
-    final path=widget.role=='student'?'/api/students/logout':widget.role=='parent'?'/api/parent/logout':'/api/admin/logout';
+    final path=widget.role=='student'?'/api/student/logout':widget.role=='parent'?'/api/parent/logout':'/api/admin/logout';
     try{await _api.post(path,{},token:widget.token);}catch(_){}
     await _storage.delete(key:'zm_'+widget.role+'_token');await _storage.delete(key:'zm_active_role');
     if(mounted)Navigator.of(context).popUntil((r)=>r.isFirst);
