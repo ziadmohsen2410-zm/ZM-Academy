@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'api_client.dart';
+import 'auth_page.dart';
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({super.key});
@@ -67,6 +68,17 @@ class _AdminHomePageState extends State<AdminHomePage> {
                   ],
                 ),
               )),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AuthPage(role: 'admin', adminOnly: true),
+                  )),
+                  style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.black, padding: const EdgeInsets.symmetric(vertical: 15)),
+                  child: const Text('دخول الإدارة'),
+                ),
+              ),
               const SizedBox(height: 14),
               const Text(
                 'شاشات تسجيل دخول الإدارة وأدوات التحكم ستُربط هنا بالـ API الحالي بعد التحقق من مسارات الإدارة وصلاحياتها.',
