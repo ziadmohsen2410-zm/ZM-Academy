@@ -8,7 +8,7 @@ class AdminHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const AcademyWebViewPage(
-    url: _adminUrl,
+    url: adminUrl,
     title: 'ZM Academy | الإدارة',
   );
 }
