@@ -28,7 +28,7 @@ jobs:
           p = Path("android/settings.gradle.kts")
           s = p.read_text()
           mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+          s = s.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
           p.write_text(s)
           PY
       - name: Configure stable package IDs and app labels
@@ -68,6 +68,28 @@ jobs:
           cp ../assets/icon-512.png assets/zm-academy-icon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - name: Patch legacy ProGuard setting in WebView Android dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one flutter_inappwebview_android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          old = "getDefaultProguardFile('proguard-android.txt')"
+          new = "getDefaultProguardFile('proguard-android-optimize.txt')"
+          if old not in source:
+              if new in source:
+                  print("WebView dependency already uses the supported optimized ProGuard file.")
+              else:
+                  raise SystemExit("Unrecognized ProGuard configuration in flutter_inappwebview_android; refusing an unsafe patch.")
+          else:
+              p.write_text(source.replace(old, new))
+              print(f"Patched {p}")
+          PY
       - run: dart run flutter_launcher_icons
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
