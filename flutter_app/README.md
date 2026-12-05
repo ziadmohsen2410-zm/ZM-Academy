@@ -1,13 +1,25 @@
-# ZM Academy Flutter client
-Native Flutter foundation isolated from the existing website and Capacitor app.
+# ZM Academy Flutter clients
 
-## Current foundation
-- Arabic RTL app shell and black/gold theme.
-- Student, parent, teacher, and administration entry points.
-- HTTPS health check against the existing Worker.
-- No database migration or production API mutation.
+Two Android Flutter shells load the existing ZM Academy web platform and its existing Worker/D1 backend rather than rebuilding reduced, disconnected role dashboards.
+
+- User APK: opens the full academy homepage. Students, parents, and teachers continue through the existing role-aware web flows.
+- Admin APK: opens the real `admin.html` administration portal and is built with a separate Android application ID.
+- The hosted site remains the source of truth for ads, in-platform notifications, role permissions, exams, attendance, purchases, content, and the existing PDF.js viewer.
+
+## Important verification boundary
+
+This WebView migration is a compatibility bridge, not proof that every native Android integration is complete. Before release, test on physical Android devices:
+- sign-in, session persistence, logout, and all four roles;
+- HTML file chooser uploads and downloads;
+- PDF.js viewing and media playback;
+- external links and WhatsApp handoff;
+- in-app notification updates and native push notifications;
+- Android back navigation, app lifecycle, and offline/retry behavior.
+
+Native push delivery is not implemented by simply loading the website in a WebView; it requires a verified FCM/native notification integration. Do not describe external push as complete until that integration is tested.
 
 ## Local development
+
 Install Flutter stable, then run:
 ```sh
 cd flutter_app
@@ -16,17 +28,5 @@ flutter analyze
 flutter test
 flutter run
 ```
-For an isolated Preview API:
-```sh
-flutter run --dart-define=ZM_API_BASE_URL=https://YOUR-PREVIEW-WORKER.workers.dev
-```
 
-## Migration sequence
-1. Verify each role's API authentication contract.
-2. Implement secure login and session storage.
-3. Port student and parent dashboards.
-4. Port teacher workflows and a separate administration application.
-5. Port exams, attendance, notifications, purchases, uploads, PDF viewing, and ads.
-6. Complete regression/device testing before production cutover.
-
-The website, Worker, D1 database, and existing APK remain the source of truth during migration.
+The existing website, Worker, D1 database, and production configuration are not changed by this Flutter wrapper.
