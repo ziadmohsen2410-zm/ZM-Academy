@@ -40,4 +40,105 @@ if (!source.includes('POST_NOTIFICATIONS')) {
   if (!source.includes('FLAG_SECURE')) source = source.replace('super.onCreate(savedInstanceState);', 'getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE, android.view.WindowManager.LayoutParams.FLAG_SECURE);\n        super.onCreate(savedInstanceState);');
   await writeFile(file, source);
 }
-console.log('Android secure window and runtime notification permission are configured.');
+
+const packageMatch = source.match(/^package\\s+([A-Za-z0-9_.]+);/m);
+if (!packageMatch) throw new Error('Could not detect Android package for password manager plugin.');
+const pluginSource = `package ${packageMatch[1]};
+
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+@CapacitorPlugin(name = "ZMPasswordManager")
+public class ZMPasswordManagerPlugin extends Plugin {
+    private static final String ALIAS = "zm_academy_login_v1";
+    private static final String PREFS = "zm_secure_credentials";
+
+    private SecretKey getOrCreateKey() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(ALIAS)) {
+            return ((KeyStore.SecretKeyEntry) store.getEntry(ALIAS, null)).getSecretKey();
+        }
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build());
+        return generator.generateKey();
+    }
+
+    @PluginMethod
+    public void savePassword(PluginCall call) {
+        String username = call.getString("username");
+        String password = call.getString("password");
+        if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
+            call.reject("اسم المستخدم وكلمة المرور مطلوبان.");
+            return;
+        }
+        try {
+            String payload = username.trim() + "\\n" + password;
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
+            byte[] encrypted = cipher.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
+            byte[] combined = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, combined, 0, iv.length);
+            System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
+            getContext().getSharedPreferences(PREFS, 0).edit()
+                .putString("credential", Base64.encodeToString(combined, Base64.NO_WRAP)).apply();
+            call.resolve();
+        } catch (Exception error) {
+            call.reject("تعذر حفظ بيانات الدخول بأمان.", error);
+        }
+    }
+
+    @PluginMethod
+    public void getPassword(PluginCall call) {
+        try {
+            SharedPreferences prefs = getContext().getSharedPreferences(PREFS, 0);
+            String encoded = prefs.getString("credential", null);
+            if (encoded == null) { call.resolve(new JSObject()); return; }
+            byte[] combined = Base64.decode(encoded, Base64.NO_WRAP);
+            if (combined.length <= 12) { call.resolve(new JSObject()); return; }
+            byte[] iv = new byte[12];
+            byte[] encrypted = new byte[combined.length - 12];
+            System.arraycopy(combined, 0, iv, 0, 12);
+            System.arraycopy(combined, 12, encrypted, 0, encrypted.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(128, iv));
+            String payload = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+            int separator = payload.indexOf('\\n');
+            if (separator < 1) { call.resolve(new JSObject()); return; }
+            JSObject result = new JSObject();
+            result.put("username", payload.substring(0, separator));
+            result.put("password", payload.substring(separator + 1));
+            call.resolve(result);
+        } catch (Exception error) {
+            call.reject("تعذر استرجاع بيانات الدخول المحفوظة.", error);
+        }
+    }
+}
+`;
+const pluginPath = path.join(path.dirname(file), 'ZMPasswordManagerPlugin.java');
+await writeFile(pluginPath, pluginSource);
+if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class)')) {
+  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMPasswordManagerPlugin.class);\\n        super.onCreate(savedInstanceState);');
+  await writeFile(file, source);
+}
+
+console.log('Android secure window, notification permission, and encrypted password manager are configured.');
