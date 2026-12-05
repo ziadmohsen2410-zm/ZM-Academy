@@ -5,6 +5,7 @@ import 'data_module_page.dart';
 import 'student_exams_page.dart';
 import 'parent_children_page.dart';
 import 'teacher_content_page.dart';
+import 'admin_review_page.dart';
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key,required this.role,required this.token});
   final String role,token;
@@ -61,6 +62,7 @@ class _DashboardPageState extends State<DashboardPage>{
       ]else...[
         _item(Icons.dashboard_outlined,'لوحة التحكم','ملخص مؤشرات الأكاديمية','/api/admin/platform/dashboard','stats'),
         _item(Icons.people_outline,'أولياء الأمور','حسابات أولياء الأمور','/api/admin/platform/parents','parents'),
+        Card(child:ListTile(leading:const Icon(Icons.fact_check_outlined,color:gold),title:const Text('مراجعة الطلبات'),subtitle:const Text('طلبات المدرسين ومحتواهم'),trailing:const Icon(Icons.arrow_back_ios_new,size:16),onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>AdminReviewPage(token:widget.token))))),
       ],
       const SizedBox(height:18),const Text('البيانات من خادم الأكاديمية الحالي، والعمليات الحساسة تظل خاضعة لصلاحيات الخادم.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white60)),
     ]));
