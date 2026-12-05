@@ -21,6 +21,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android --project-name zm_academy .
+      - name: Install Android API 36 for native plugins
+        run: sdkmanager "platforms;android-36"
       - name: Add Maven Central mirror for reliable Android builds
         run: |
           python3 - <<'PY'
@@ -41,6 +43,9 @@ jobs:
           source, count = re.subn(r'applicationId = "[^"]+"', 'applicationId = "com.zmacademy.app"', source, count=1)
           if count != 1:
               raise SystemExit("Could not set the existing ZM Academy application ID")
+          source, count = re.subn(r'compileSdk = flutter\\.compileSdkVersion', 'compileSdk = 36', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set Android compileSdk to API 36")
           gradle.write_text(source)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
