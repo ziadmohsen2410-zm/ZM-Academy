@@ -5276,6 +5276,27 @@ async function ensurePlatformSchema(env) {
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
+      if (method==='DELETE') {
+        const b=await readBody(request);
+        const ids=Array.isArray(b?.ids)?[...new Set(b.ids.map(Number).filter(id=>Number.isSafeInteger(id)&&id>0))]:[];
+        const deleteAll=b?.all===true;
+        if(!deleteAll&&!ids.length) return reply(request,env,{success:false,error:'حدد إشعارًا واحدًا على الأقل'},400);
+        let targets=ids;
+        if(deleteAll){
+          const rows=await env.DB.prepare(`SELECT id FROM notifications`).all();
+          targets=(rows.results||[]).map(row=>Number(row.id)).filter(id=>Number.isSafeInteger(id)&&id>0);
+        }
+        if(!targets.length) return reply(request,env,{success:true,deleted:0});
+        const statements=[];
+        for(let i=0;i<targets.length;i+=90){
+          const chunk=targets.slice(i,i+90), marks=chunk.map(()=>'?').join(',');
+          statements.push(env.DB.prepare(`DELETE FROM notification_recipients WHERE notification_id IN (${marks})`).bind(...chunk));
+          statements.push(env.DB.prepare(`DELETE FROM notifications WHERE id IN (${marks})`).bind(...chunk));
+        }
+        await env.DB.batch(statements);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:deleteAll?'notification.delete_all':'notification.delete',entity_type:'notification',ip,user_agent:ua});
+        return reply(request,env,{success:true,deleted:targets.length});
+      }
       if (method==='POST') {
         const b=await readBody(request); const title=clean(b?.title,150); const bodyText=clean(b?.body,4000);
         if(!title||!bodyText) return reply(request, env,{success:false,error:'title/body required'},400);
