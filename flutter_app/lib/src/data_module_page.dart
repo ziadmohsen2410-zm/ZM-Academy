@@ -14,6 +14,7 @@ class _DataModulePageState extends State<DataModulePage> {
   String? _error;
   List<dynamic> _items = [];
   Map<String, dynamic> _summary = {};
+  String _query = '';
 
   @override
   void initState() { super.initState(); _load(); }
@@ -45,7 +46,7 @@ class _DataModulePageState extends State<DataModulePage> {
 
   String _label(dynamic item) {
     if (item is! Map) return item.toString();
-    for (final key in ['title', 'name', 'display_name', 'subject', 'message', 'body', 'exam_title']) {
+    for (final key in ['title', 'name', 'display_name', 'username', 'subject', 'message', 'body', 'exam_title', 'action', 'path', 'file_name']) {
       final value = item[key];
       if (value != null && value.toString().trim().isNotEmpty) return value.toString();
     }
@@ -55,7 +56,7 @@ class _DataModulePageState extends State<DataModulePage> {
   String _subtitle(dynamic item) {
     if (item is! Map) return '';
     final parts = <String>[];
-    for (final key in ['description', 'grade', 'status', 'created_at', 'starts_at', 'duration_minutes', 'price']) {
+    for (final key in ['description', 'grade', 'status', 'role', 'phone', 'created_at', 'starts_at', 'duration_minutes', 'price', 'views', 'clicks', 'is_active', 'payment_status', 'placement']) {
       final value = item[key];
       if (value != null && value.toString().isNotEmpty) {
         final suffix = key == 'price' ? ' جنيه' : key == 'duration_minutes' ? ' دقيقة' : '';
@@ -101,7 +102,9 @@ class _DataModulePageState extends State<DataModulePage> {
         ),
       ));
     }
-    for (final item in _items) {
+    final filteredItems = _items.where((item) => _query.trim().isEmpty ||
+      (_label(item) + ' ' + _subtitle(item)).toLowerCase().contains(_query.trim().toLowerCase())).toList();
+    for (final item in filteredItems) {
       final isNotification = widget.path.contains('notifications');
       final isUnread = item is Map && item['is_read'].toString() == '0';
       children.add(Card(
@@ -132,9 +135,22 @@ class _DataModulePageState extends State<DataModulePage> {
                     FilledButton(onPressed: _load, child: const Text('إعادة المحاولة')),
                   ]),
                 ))
-              : children.isEmpty
-                  ? Center(child: Text('لا توجد بيانات متاحة في قسم ' + widget.title + ' حاليًا.'))
-                  : ListView(padding: const EdgeInsets.all(16), children: children),
+              : Column(children: [
+                  if (_items.isNotEmpty) Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: TextField(
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        hintText: 'بحث داخل القسم',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => setState(() => _query = value),
+                    ),
+                  ),
+                  Expanded(child: children.isEmpty
+                    ? Center(child: Text('لا توجد بيانات متاحة في قسم ' + widget.title + ' حاليًا.'))
+                    : ListView(padding: const EdgeInsets.all(16), children: children)),
+                ]),
     );
   }
 }
