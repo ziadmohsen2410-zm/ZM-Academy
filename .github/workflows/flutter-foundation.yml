@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - "flutter_app/**"
+      - "assets/icon-512.png"
       - ".github/workflows/flutter-foundation.yml"
   workflow_dispatch:
 permissions:
@@ -20,16 +21,36 @@ jobs:
           channel: stable
           cache: true
       - run: flutter create --platforms=android --project-name zm_academy .
-      # flutter create generates a starter test that targets its template app,
-      # not ZM Academy. Keep the project-owned app_test.dart as the test suite.
+      - name: Prepare academy launcher icon
+        run: |
+          mkdir -p assets
+          cp ../assets/icon-512.png assets/zm-academy-icon.png
       - run: rm -f test/widget_test.dart
       - run: flutter pub get
+      - run: dart run flutter_launcher_icons
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
-      - run: flutter build apk --debug
+      - name: Build user application
+        run: |
+          flutter build apk --debug --target lib/main.dart
+          mkdir -p build/outputs/flutter-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
+      - name: Build separate admin application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          s = s.replace('applicationId = "com.example.zm_academy"', 'applicationId = "com.zm_academy.admin"')
+          p.write_text(s)
+          PY
+          flutter build apk --debug --target lib/admin_main.dart
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: zm-academy-flutter-foundation-apk
-          path: flutter_app/build/app/outputs/flutter-apk/app-debug.apk
+          name: zm-academy-flutter-android-apks
+          path: |
+            flutter_app/build/outputs/flutter-apk/zm-academy-users-debug.apk
+            flutter_app/build/outputs/flutter-apk/zm-academy-admin-debug.apk
           if-no-files-found: error
           retention-days: 14
