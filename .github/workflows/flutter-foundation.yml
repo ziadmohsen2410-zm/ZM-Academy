@@ -121,9 +121,9 @@ jobs:
               raise SystemExit(f"Expected exactly one file_picker Android Gradle file, found {len(matches)}")
           p = matches[0]
           source = p.read_text()
-          updated, count = re.subn(r'compileSdkVersion\\s+34\\b', 'compileSdkVersion 36', source, count=1)
+          updated, count = re.subn(r'compileSdkVersion\s+34\b', 'compileSdkVersion 36', source, count=1)
           if count != 1:
-              if re.search(r'compileSdkVersion\\s+36\\b', source):
+              if re.search(r'compileSdkVersion\s+36\b', source):
                   print("file_picker already targets compileSdk 36")
               else:
                   raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
