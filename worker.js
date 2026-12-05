@@ -4580,6 +4580,11 @@ async function ensurePlatformSchema(env) {
       }
       if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo' || path==='/api/admin/platform/teacher-portal/notifications') {
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه البوابة مخصصة لحسابات المدرسين.'},403);
+        if(path.endsWith('/notifications') && method==='GET'){
+          await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_recipients (id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL, user_type TEXT NOT NULL CHECK(user_type IN ('student','parent')), user_id INTEGER NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(notification_id,user_type,user_id))`).run();
+          const rows=await env.DB.prepare(`SELECT n.*,(SELECT COUNT(*) FROM notification_recipients nr WHERE nr.notification_id=n.id) AS recipients FROM notifications n WHERE n.audience_type='teacher_students' AND n.audience_value=? ORDER BY n.id DESC LIMIT 50`).bind(String(admin.id)).all();
+          return reply(request,env,{success:true,notifications:rows.results||[]});
+        }
         if(path.endsWith('/notifications') && method==='POST'){
           if(!await consumeApiRateLimit(env,request,'teacher-notification',admin.id,10,3600))return reply(request,env,{success:false,error:'أرسلت إشعارات كثيرة خلال وقت قصير. حاول لاحقًا.'},429);
           const b=await readBody(request),title=clean(b?.title,150),bodyText=clean(b?.body,4000);
