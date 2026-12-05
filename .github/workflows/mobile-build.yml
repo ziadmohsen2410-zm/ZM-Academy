@@ -37,8 +37,37 @@ jobs:
         run: node scripts/secure-android.mjs
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Restore and verify stable Android signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64" || { echo "::error::ANDROID_DEBUG_KEYSTORE_BASE64 is missing."; exit 1; }
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          ACTUAL_SHA1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/SHA1:/{print $2; exit}')"
+          EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::Restored keystore fingerprint does not match the configured stable key."; exit 1; }
+          echo "Stable Android signing key restored and verified: $ACTUAL_SHA1"
+      - name: Configure explicit Android debug signing
+        run: node scripts/configure-android-build.mjs
+      - name: Generate ZM Academy launcher icons
+        run: |
+          cp assets/icon-512.png assets/icon.png
+          cp assets/icon-512.png assets/splash.png
+          npx --yes @capacitor/assets generate --android --assetPath assets --iconBackgroundColor "#0B0B0B" --iconBackgroundColorDark "#0B0B0B"
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
+      - name: Verify APK signing certificate
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          ACTUAL_SHA1="$(keytool -printcert -jarfile "$APK" | awk -F': ' '/SHA1:/{print $2; exit}')"
+          EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
+          echo "APK signing SHA1: $ACTUAL_SHA1"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::APK was not signed with the stable ZM Academy key."; exit 1; }
+          echo "APK signature verified."
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -55,7 +84,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Prepare mobile assets
