@@ -28,7 +28,7 @@ jobs:
           p = Path("android/settings.gradle.kts")
           s = p.read_text()
           mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
-          s = s.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
           p.write_text(s)
           PY
       - name: Configure stable package IDs and app labels
