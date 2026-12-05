@@ -85,6 +85,7 @@ test('FCM sends only to authenticated notification recipients and uses service-a
   assert.match(worker, /env\.FCM_PROJECT_ID/);
   assert.match(worker, /JOIN notification_recipients nr ON nr\.user_type=pd\.user_type AND nr\.user_id=pd\.user_id/);
   assert.match(worker, /messages:send/);
+  assert.match(worker, /android:\{priority:"HIGH",notification:\{channel_id:"zm_academy_notifications"/);
   assert.match(worker, /sendNotificationPush\(env,notificationId\)/);
   assert.doesNotMatch(worker, /private_key\s*=/);
 });
