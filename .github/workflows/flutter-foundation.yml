@@ -122,12 +122,12 @@ jobs:
           p = matches[0]
           source = p.read_text()
           # file_picker 8.3.7 may use a Flutter variable or equals sign.
-          pattern = r'(?m)^(\\s*)compileSdkVersion\\s*(?:=\\s*)?.*$'
-          updated, count = re.subn(pattern, r'\\g<1>compileSdkVersion 36', source, count=1)
+          pattern = r'(?m)^(\s*)compileSdkVersion\s*(?:=\s*)?.*$'
+          updated, count = re.subn(pattern, r'\g<1>compileSdkVersion 36', source, count=1)
           if count == 1:
               p.write_text(updated)
               print(f"Updated {p} compileSdkVersion to API 36")
-          elif re.search(r'(?m)^\\s*compileSdkVersion\\s+36\\s*$', source):
+          elif re.search(r'(?m)^\s*compileSdkVersion\s+36\s*$', source):
               print("file_picker already targets compileSdk 36")
           else:
               print("file_picker Android Gradle file content:")
