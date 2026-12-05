@@ -23,21 +23,26 @@ class _HomePageState extends State<HomePage> {
     _restoreSession();
   }
 
+  String _sessionPath(String role) => switch (role) {
+    'student' => '/api/student/me',
+    'parent' => '/api/parent/me',
+    'teacher' => '/api/admin/platform/teacher-portal/me',
+    _ => '/api/admin/platform/me',
+  };
 
   Future<void> _restoreSession() async {
     final role = await _storage.read(key: 'zm_active_role');
     if (role == null || !['student', 'parent', 'teacher'].contains(role)) return;
     final token = await _storage.read(key: 'zm_${role}_token');
     if (token == null || token.isEmpty) return;
-    final path = role == 'student' ? '/api/student/me' :
-        role == 'parent' ? '/api/parent/me' : '/api/admin/me';
     try {
-      await _api.get(path, token: token);
+      await _api.get(_sessionPath(role), token: token);
       if (!mounted) return;
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => DashboardPage(role: role, token: token),
       ));
     } catch (_) {
+      // Keep credentials on transient network errors; only clear a rejected session.
       await _storage.delete(key: 'zm_${role}_token');
       await _storage.delete(key: 'zm_active_role');
     }
@@ -131,7 +136,7 @@ class _HomePageState extends State<HomePage> {
               ),
             const SizedBox(height: 20),
             const Text(
-              'تطبيق المستخدمين منفصل عن تطبيق الإدارة. هذه نسخة تأسيسية، والبوابات ستُفعّل بعد ربط تسجيل الدخول والوظائف الفعلية.',
+              'بوابات الطالب وولي الأمر والمدرس متصلة بخادم الأكاديمية نفسه.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white60, height: 1.6),
             ),
