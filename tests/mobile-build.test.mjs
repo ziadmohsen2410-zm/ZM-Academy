@@ -21,7 +21,8 @@ test('mobile CI builds Android APK and compiles iOS simulator app', () => {
   const workflow = read('.github/workflows/mobile-build.yml');
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /xcodebuild/);
-  assert.match(workflow, /upload-artifact@v4/);\n  assert.match(workflow, /zm-academy-admin-android-debug/);\n  assert.match(workflow, /prepare-admin-mobile\.mjs/);
+  assert.match(workflow, /upload-artifact@v4/);
+  assert.match(workflow, /zm-academy-admin-android-debug/);\n  assert.match(workflow, /prepare-admin-mobile\.mjs/);
 });
 
 test('mobile API origins are explicitly allowlisted without wildcard CORS', () => {
@@ -35,7 +36,7 @@ test('Android build registers an encrypted native password manager', () => {
   const script = read('scripts/secure-android.mjs');
   assert.match(script, /ZMPasswordManagerPlugin/);
   assert.match(script, /AndroidKeyStore/);
-  assert.match(script, /AES\\/GCM\\/NoPadding/);
+  assert.match(script, /AES\/GCM\/NoPadding/);
   const manager = read('password-manager.js');
   assert.match(manager, /zm_password_save_consent/);
   assert.match(manager, /zmGetLoginCredential/);
@@ -43,6 +44,6 @@ test('Android build registers an encrypted native password manager', () => {
 
 test('standalone admin APK has a separate app identity and opens admin login', () => {
   const script = read('scripts/prepare-admin-mobile.mjs');
-  assert.match(script, /com\\.zmacademy\\.admin/);
-  assert.match(script, /admin\\.html/);
+  assert.match(script, /com\.zmacademy\.admin/);
+  assert.match(script, /admin\.html/);
 });
