@@ -4087,7 +4087,7 @@ async function sendNotificationPush(env, notificationId) {
               token,
               notification:{title:notification.title,body:notification.body},
               data:{notification_id:String(notification.id),type:String(notification.type||"general")},
-              android:{priority:notification.is_important?"HIGH":"NORMAL",notification:{channel_id:"zm_academy_notifications",sound:"default"}}
+              android:{priority:"HIGH",notification:{channel_id:"zm_academy_notifications",sound:"default"}}
             }})
           });
           if (response.ok) return {ok:true};
