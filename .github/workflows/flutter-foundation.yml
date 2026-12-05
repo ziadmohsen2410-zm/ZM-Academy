@@ -43,7 +43,7 @@ jobs:
           source, count = re.subn(r'applicationId = "[^"]+"', 'applicationId = "com.zmacademy.app"', source, count=1)
           if count != 1:
               raise SystemExit("Could not set the existing ZM Academy application ID")
-          source, count = re.subn(r'compileSdk = flutter\\.compileSdkVersion', 'compileSdk = 36', source, count=1)
+          source, count = re.subn(r'compileSdk = flutter\.compileSdkVersion', 'compileSdk = 36', source, count=1)
           if count != 1:
               raise SystemExit("Could not set Android compileSdk to API 36")
           gradle.write_text(source)
