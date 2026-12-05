@@ -22,7 +22,8 @@ test('mobile CI builds Android APK and compiles iOS simulator app', () => {
   assert.match(workflow, /assembleDebug/);
   assert.match(workflow, /xcodebuild/);
   assert.match(workflow, /upload-artifact@v4/);
-  assert.match(workflow, /zm-academy-admin-android-debug/);\n  assert.match(workflow, /prepare-admin-mobile\.mjs/);
+  assert.match(workflow, /zm-academy-admin-android-debug/);
+  assert.match(workflow, /prepare-admin-mobile\.mjs/);
 });
 
 test('mobile API origins are explicitly allowlisted without wildcard CORS', () => {
