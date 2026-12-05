@@ -76,6 +76,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Prepare standalone admin app
+        run: |
+          node scripts/prepare-admin-mobile.mjs
+          rm -rf android
+          npx cap add android
+          node scripts/secure-android.mjs
+          npx cap sync android
+          node scripts/configure-android-build.mjs
+          cp assets/icon-512.png assets/icon.png
+          cp assets/icon-512.png assets/splash.png
+          npx --yes @capacitor/assets generate --android --assetPath assets --iconBackgroundColor "#0B0B0B" --iconBackgroundColorDark "#0B0B0B"
+      - name: Build standalone admin APK
+        run: cd android && ./gradlew assembleDebug
+      - name: Verify standalone admin APK signing certificate
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          ACTUAL_SHA1="$(keytool -printcert -jarfile "$APK" | awk -F': ' '/SHA1:/{print $2; exit}')"
+          EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::Admin APK signing certificate mismatch."; exit 1; }
+      - name: Upload standalone admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-admin-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
   ios:
     name: Compile iOS simulator app
     runs-on: macos-latest
