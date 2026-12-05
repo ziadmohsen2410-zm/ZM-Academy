@@ -128,7 +128,7 @@ class _AuthPageState extends State<AuthPage> {
                           icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
                         ),
                       ),
-                      validator: (v) => (v == null || v.isEmpty) ? 'اكتب كلمة المرور' : null,
+                      validator: (v) => (v == null || v.isEmpty) ? 'اكتب كلمة المرور' : null),
                     ),
                     if (_error != null) ...[
                       const SizedBox(height: 14),
