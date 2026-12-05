@@ -5,6 +5,13 @@ on:
       - "flutter_app/**"
       - "assets/icon-512.png"
       - ".github/workflows/flutter-foundation.yml"
+  push:
+    branches:
+      - "feat/flutter-native-full-app"
+    paths:
+      - "flutter_app/**"
+      - "assets/icon-512.png"
+      - ".github/workflows/flutter-foundation.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -121,13 +128,14 @@ jobs:
               raise SystemExit(f"Expected exactly one file_picker Android Gradle file, found {len(matches)}")
           p = matches[0]
           source = p.read_text()
-          # file_picker 8.3.7 may use a Flutter variable or equals sign.
-          pattern = r'(?m)^(\s*)compileSdkVersion\s*(?:=\s*)?.*$'
-          updated, count = re.subn(pattern, r'\g<1>compileSdkVersion 36', source, count=1)
+          # file_picker 8.3.7 declares "compileSdk flutter.compileSdkVersion".
+          # Normalize either compileSdk or compileSdkVersion to the installed API.
+          pattern = r'(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?.*$'
+          updated, count = re.subn(pattern, r'\g<1>compileSdk 36', source, count=1)
           if count == 1:
               p.write_text(updated)
-              print(f"Updated {p} compileSdkVersion to API 36")
-          elif re.search(r'(?m)^\s*compileSdkVersion\s+36\s*$', source):
+              print(f"Updated {p} compileSdk to API 36")
+          elif re.search(r'(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$', source):
               print("file_picker already targets compileSdk 36")
           else:
               print("file_picker Android Gradle file content:")
