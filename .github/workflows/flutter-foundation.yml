@@ -32,6 +32,7 @@ jobs:
       - run: flutter test
       - name: Build user application
         run: |
+          sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
           flutter build apk --debug --target lib/main.dart
           mkdir -p build/outputs/flutter-apk
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
@@ -41,8 +42,13 @@ jobs:
           from pathlib import Path
           p = Path("android/app/build.gradle.kts")
           s = p.read_text()
-          s = s.replace('applicationId = "com.example.zm_academy"', 'applicationId = "com.zm_academy.admin"')
-          p.write_text(s)
+          old = 'applicationId = "com.example.zm_academy"'
+          if old not in s:
+              raise SystemExit("Could not find the generated Flutter applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zm_academy.admin"'))
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = m.read_text()
+          m.write_text(manifest.replace('android:label="zm_academy"', 'android:label="ZM Academy Admin"'))
           PY
           flutter build apk --debug --target lib/admin_main.dart
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
