@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'auth_page.dart';
 import 'api_client.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -12,6 +14,7 @@ class DashboardPage extends StatefulWidget {
 
 class _DashboardPageState extends State<DashboardPage> {
   final _api = ApiClient();
+  final _storage = const FlutterSecureStorage();
   bool _loading = true;
   String _message = 'جارٍ تحميل بيانات الحساب...';
   Map<String, dynamic> _data = {};
@@ -63,7 +66,10 @@ class _DashboardPageState extends State<DashboardPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text('بوابة $_roleName'),
-        actions: [IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh))],
+        actions: [
+          IconButton(onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+          IconButton(onPressed: _logout, tooltip: 'تسجيل الخروج', icon: const Icon(Icons.logout)),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -112,6 +118,19 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _logout() async {
+    final endpoint = widget.role == 'student' ? '/api/student/logout' :
+        widget.role == 'parent' ? '/api/parent/logout' : '/api/admin/logout';
+    try { await _api.post(endpoint, const {}); } catch (_) {}
+    await _storage.delete(key: 'zm_${widget.role}_token');
+    await _storage.delete(key: 'zm_active_role');
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AuthPage(role: 'student')),
+      (route) => false,
     );
   }
 
