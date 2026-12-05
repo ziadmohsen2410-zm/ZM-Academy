@@ -6,6 +6,10 @@ window.zmSaveLoginCredential = async function (username, password) {
   const secret = String(password || '');
   if (!id || !secret) return false;
   try {
+    if (localStorage.getItem('zm_password_save_consent') !== 'yes') {
+      if (!window.confirm('هل تريد حفظ اسم المستخدم وكلمة المرور على هذا الجهاز لتسهيل تسجيل الدخول لاحقًا؟')) return false;
+      localStorage.setItem('zm_password_save_consent', 'yes');
+    }
     const nativePlugin = window.Capacitor?.Plugins?.ZMPasswordManager;
     if (nativePlugin && typeof nativePlugin.savePassword === 'function') {
       await nativePlugin.savePassword({ username: id, password: secret });
