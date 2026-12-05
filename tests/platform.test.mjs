@@ -762,6 +762,15 @@ test("student support uses valid contact links without nested interactive button
 });
 
 
+test("admin notifications support safe deletion and material deletion accepts query IDs", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  assert.ok(worker.includes("DELETE FROM notification_reads WHERE notification_id=?"));
+  assert.ok(worker.includes("notification.delete"));
+  assert.ok(worker.includes("deleteUrl.searchParams.get(\"id\")"));
+  assert.ok(admin.includes("window.__deleteNotification"));
+});
+
 test("materials schema migration verifies existing columns and does not swallow a failed ALTER", () => {
   const worker = read("worker.js");
   const start = worker.indexOf("async function ensureColumn(env, table, column, ddl)");
