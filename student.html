@@ -1047,8 +1047,10 @@ async function api(path,options={}){
 async function setupStudentNativePush(){
  const capacitor=window.Capacitor;
  const plugin=capacitor?.Plugins?.PushNotifications;
- if(!plugin||!capacitor?.isNativePlatform?.())return;
+ if(!plugin||capacitor?.getPlatform?.()!=='android')return;
  try{
+  await plugin.createChannel({id:'zm_academy_notifications',name:'ZM Academy',description:'إشعارات الدراسة والاختبارات والتنبيهات المهمة',importance:5,sound:'default',vibration:true});
+  await plugin.addListener('pushNotificationReceived',event=>showMsg((event?.title||'إشعار جديد')+' — '+(event?.body||''),true));
   await plugin.addListener('registration',async event=>{
    const pushToken=String(event?.value||'');
    if(!pushToken)return;
