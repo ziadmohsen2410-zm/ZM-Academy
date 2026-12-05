@@ -130,7 +130,203 @@ jobs:
           source = p.read_text()
           # file_picker 8.3.7 declares "compileSdk flutter.compileSdkVersion".
           # Normalize either compileSdk or compileSdkVersion to the installed API.
-          pattern = r'(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?.*$'
+          pattern = r'(?m)^([ \t]*)compileSdk(?:Version)?[ \t]*(?:=[ \t]*)?.*
+          updated, count = re.subn(pattern, r'\g<1>compileSdk 36', source, count=1)
+          if count == 1:
+              p.write_text(updated)
+              print(f"Updated {p} compileSdk to API 36")
+          elif re.search(r'(?m)^[ \t]*compileSdk(?:Version)?[ \t]*(?:=[ \t]*)?36[ \t]*, source):
+              print("file_picker already targets compileSdk 36")
+          else:
+              print("file_picker Android Gradle file content:")
+              print(source)
+              raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
+          PY
+      - name: Patch legacy ProGuard setting in WebView Android dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one flutter_inappwebview_android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          old = "getDefaultProguardFile('proguard-android.txt')"
+          new = "getDefaultProguardFile('proguard-android-optimize.txt')"
+          if old not in source:
+              if new in source:
+                  print("WebView dependency already uses the supported optimized ProGuard file.")
+              else:
+                  raise SystemExit("Unrecognized ProGuard configuration in flutter_inappwebview_android; refusing an unsafe patch.")
+          else:
+              p.write_text(source.replace(old, new))
+              print(f"Patched {p}")
+          PY
+      - run: dart run flutter_launcher_icons
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build user application
+        run: |
+          sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --debug --target lib/main.dart --verbose
+          mkdir -p build/outputs/flutter-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
+      - name: Build separate admin application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = 'applicationId = "com.zmacademy.app"'
+          if old not in s:
+              raise SystemExit("Could not find the ZM Academy applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zmacademy.admin"'))
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = m.read_text()
+          m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
+          PY
+          flutter build apk --debug --target lib/admin_main.dart --verbose
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-flutter-android-apks
+          path: |
+            flutter_app/build/outputs/flutter-apk/zm-academy-users-debug.apk
+            flutter_app/build/outputs/flutter-apk/zm-academy-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+          updated, count = re.subn(pattern, r'\g<1>compileSdk 36', source, count=1)
+          if count == 1:
+              p.write_text(updated)
+              print(f"Updated {p} compileSdk to API 36")
+          elif re.search(r'(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$', source):
+              print("file_picker already targets compileSdk 36")
+          else:
+              print("file_picker Android Gradle file content:")
+              print(source)
+              raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
+          PY
+      - name: Patch legacy ProGuard setting in WebView Android dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one flutter_inappwebview_android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          old = "getDefaultProguardFile('proguard-android.txt')"
+          new = "getDefaultProguardFile('proguard-android-optimize.txt')"
+          if old not in source:
+              if new in source:
+                  print("WebView dependency already uses the supported optimized ProGuard file.")
+              else:
+                  raise SystemExit("Unrecognized ProGuard configuration in flutter_inappwebview_android; refusing an unsafe patch.")
+          else:
+              p.write_text(source.replace(old, new))
+              print(f"Patched {p}")
+          PY
+      - run: dart run flutter_launcher_icons
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build user application
+        run: |
+          sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --debug --target lib/main.dart --verbose
+          mkdir -p build/outputs/flutter-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
+      - name: Build separate admin application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = 'applicationId = "com.zmacademy.app"'
+          if old not in s:
+              raise SystemExit("Could not find the ZM Academy applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zmacademy.admin"'))
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = m.read_text()
+          m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
+          PY
+          flutter build apk --debug --target lib/admin_main.dart --verbose
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-flutter-android-apks
+          path: |
+            flutter_app/build/outputs/flutter-apk/zm-academy-users-debug.apk
+            flutter_app/build/outputs/flutter-apk/zm-academy-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+, source):
+              print("file_picker already targets compileSdk 36")
+          else:
+              print("file_picker Android Gradle file content:")
+              print(source)
+              raise SystemExit(f"Unrecognized compileSdk declaration in {p}; refusing an unsafe patch")
+          PY
+      - name: Patch legacy ProGuard setting in WebView Android dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one flutter_inappwebview_android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          old = "getDefaultProguardFile('proguard-android.txt')"
+          new = "getDefaultProguardFile('proguard-android-optimize.txt')"
+          if old not in source:
+              if new in source:
+                  print("WebView dependency already uses the supported optimized ProGuard file.")
+              else:
+                  raise SystemExit("Unrecognized ProGuard configuration in flutter_inappwebview_android; refusing an unsafe patch.")
+          else:
+              p.write_text(source.replace(old, new))
+              print(f"Patched {p}")
+          PY
+      - run: dart run flutter_launcher_icons
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build user application
+        run: |
+          sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --debug --target lib/main.dart --verbose
+          mkdir -p build/outputs/flutter-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
+      - name: Build separate admin application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = 'applicationId = "com.zmacademy.app"'
+          if old not in s:
+              raise SystemExit("Could not find the ZM Academy applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zmacademy.admin"'))
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = m.read_text()
+          m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
+          PY
+          flutter build apk --debug --target lib/admin_main.dart --verbose
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-flutter-android-apks
+          path: |
+            flutter_app/build/outputs/flutter-apk/zm-academy-users-debug.apk
+            flutter_app/build/outputs/flutter-apk/zm-academy-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
           updated, count = re.subn(pattern, r'\g<1>compileSdk 36', source, count=1)
           if count == 1:
               p.write_text(updated)
