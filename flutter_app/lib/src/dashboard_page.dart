@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-import 'auth_page.dart';
 import 'api_client.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -128,10 +127,7 @@ class _DashboardPageState extends State<DashboardPage> {
     await _storage.delete(key: 'zm_${widget.role}_token');
     await _storage.delete(key: 'zm_active_role');
     if (!mounted) return;
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const AuthPage(role: 'student')),
-      (route) => false,
-    );
+    Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
   Widget _item(IconData icon, String title, String subtitle) => Card(
