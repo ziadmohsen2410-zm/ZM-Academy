@@ -35,6 +35,10 @@ jobs:
           // dependency repositories (FAIL_ON_PROJECT_REPOS).
           gradle.beforeSettings { settings ->
               settings.pluginManagement.repositories {
+                  // Flutter's Gradle plugin marker is published on the Plugin Portal,
+                  // not Maven Central. Keep the official portal available first.
+                  gradlePluginPortal()
+                  google()
                   maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
                   maven { url 'https://repo.huaweicloud.com/repository/maven/' }
               }
