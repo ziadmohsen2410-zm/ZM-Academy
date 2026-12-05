@@ -69,7 +69,7 @@ jobs:
                           ?: error("Android extension missing in $name")
                       val compileSdkMethod = androidExtension.javaClass.methods.firstOrNull {
                           it.parameterCount == 1 &&
-                              (it.name == "setCompileSdk" || it.name == "compileSdkVersion") &&
+                              (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion" || it.name == "compileSdkVersion") &&
                               (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
                                it.parameterTypes[0] == Int::class.javaObjectType)
                       } ?: error("Could not locate compileSdk setter in $name: ${androidExtension.javaClass.name}")
@@ -127,7 +127,7 @@ jobs:
         run: |
           sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/main.dart; then
+            if flutter build apk --debug --target lib/main.dart --verbose; then
               break
             fi
             if [ "$attempt" -eq 5 ]; then
@@ -154,7 +154,7 @@ jobs:
           m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
           PY
           for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/admin_main.dart; then
+            if flutter build apk --debug --target lib/admin_main.dart --verbose; then
               break
             fi
             if [ "$attempt" -eq 5 ]; then
