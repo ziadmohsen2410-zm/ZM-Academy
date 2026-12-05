@@ -56,6 +56,29 @@ jobs:
               raise SystemExit("Could not set the ZM Academy launcher label")
           manifest.write_text(text)
           PY
+      - name: Force Android library plugins to compile with API 36
+        run: |
+          cat >> android/build.gradle.kts <<'GRADLE'
+
+          // Flutter plugins are separate Android library projects. Setting the
+          // app module compileSdk alone does not update their compile SDK.
+          subprojects {
+              plugins.withId("com.android.library") {
+                  afterEvaluate {
+                      val androidExtension = extensions.findByName("android")
+                          ?: error("Android extension missing in $name")
+                      val compileSdkMethod = androidExtension.javaClass.methods.firstOrNull {
+                          it.parameterCount == 1 &&
+                              (it.name == "setCompileSdk" || it.name == "compileSdkVersion") &&
+                              (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
+                               it.parameterTypes[0] == Int::class.javaObjectType)
+                      } ?: error("Could not locate compileSdk setter in $name: ${androidExtension.javaClass.name}")
+                      compileSdkMethod.invoke(androidExtension, 36)
+                      println("ZM Academy: forced $name compileSdk to API 36")
+                  }
+              }
+          }
+          GRADLE
       - name: Restore stable ZM Academy Android signing key
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
