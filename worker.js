@@ -4014,6 +4014,119 @@ if (method === "POST" && rejectPasswordMatch) {
     return true;
   }
   
+
+let fcmAccessTokenCache = { token: "", expiresAt: 0 };
+
+async function ensurePushDevicesTable(env) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS push_devices (
+      token TEXT PRIMARY KEY,
+      user_type TEXT NOT NULL CHECK(user_type IN ('student','parent')),
+      user_id INTEGER NOT NULL,
+      platform TEXT NOT NULL DEFAULT 'android',
+      device_name TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `).run();
+  await env.DB.prepare("CREATE INDEX IF NOT EXISTS idx_push_devices_user ON push_devices(user_type,user_id)").run();
+}
+
+function base64UrlText(value) {
+  return toBase64Url(new TextEncoder().encode(value));
+}
+
+async function getFcmAccessToken(env) {
+  if (fcmAccessTokenCache.token && fcmAccessTokenCache.expiresAt > Date.now() + 60000) {
+    return fcmAccessTokenCache.token;
+  }
+  if (!env.FCM_SERVICE_ACCOUNT_JSON || !env.FCM_PROJECT_ID) throw new Error("FCM is not configured");
+  const account = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+  if (!account.client_email || !account.private_key) throw new Error("Invalid FCM service account");
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = base64UrlText(JSON.stringify({alg:"RS256",typ:"JWT"})) + "." +
+    base64UrlText(JSON.stringify({iss:account.client_email,scope:"https://www.googleapis.com/auth/firebase.messaging",aud:"https://oauth2.googleapis.com/token",iat:now,exp:now+3600}));
+  const pem = account.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+  const binary = atob(pem);
+  const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8",keyBytes,{name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,new TextEncoder().encode(unsigned)));
+  const assertion = unsigned + "." + toBase64Url(signature);
+  const response = await fetch("https://oauth2.googleapis.com/token",{
+    method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion})
+  });
+  const data = await response.json().catch(()=>({}));
+  if (!response.ok || !data.access_token) throw new Error("FCM OAuth token request failed: HTTP " + response.status);
+  fcmAccessTokenCache = {token:data.access_token,expiresAt:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000};
+  return data.access_token;
+}
+
+async function sendNotificationPush(env, notificationId) {
+  try {
+    await ensurePushDevicesTable(env);
+    const notification = await env.DB.prepare("SELECT id,title,body,type,is_important FROM notifications WHERE id=? AND (scheduled_at IS NULL OR datetime(scheduled_at)<=datetime('now'))").bind(notificationId).first();
+    if (!notification) return {sent:0,failed:0};
+    const rows = await env.DB.prepare(`
+      SELECT DISTINCT pd.token FROM push_devices pd
+      JOIN notification_recipients nr ON nr.user_type=pd.user_type AND nr.user_id=pd.user_id
+      WHERE nr.notification_id=? LIMIT 1000
+    `).bind(notificationId).all();
+    const tokens = (rows.results||[]).map(row=>row.token).filter(Boolean);
+    if (!tokens.length) return {sent:0,failed:0};
+    const accessToken = await getFcmAccessToken(env);
+    let sent=0, failed=0;
+    for (let i=0;i<tokens.length;i+=10) {
+      const batch=tokens.slice(i,i+10);
+      const results=await Promise.all(batch.map(async token=>{
+        try {
+          const response=await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(env.FCM_PROJECT_ID)}/messages:send`,{
+            method:"POST",
+            headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+            body:JSON.stringify({message:{
+              token,
+              notification:{title:notification.title,body:notification.body},
+              data:{notification_id:String(notification.id),type:String(notification.type||"general")},
+              android:{priority:notification.is_important?"HIGH":"NORMAL",notification:{channel_id:"zm_academy_notifications",sound:"default"}}
+            }})
+          });
+          if (response.ok) return {ok:true};
+          const details=await response.json().catch(()=>({}));
+          const errorText=JSON.stringify(details);
+          if (response.status===404 || errorText.includes("UNREGISTERED")) {
+            await env.DB.prepare("DELETE FROM push_devices WHERE token=?").bind(token).run();
+          }
+          console.error("FCM_SEND_FAILED",response.status,errorText.slice(0,300));
+          return {ok:false};
+        } catch(error) {
+          console.error("FCM_SEND_ERROR",error?.message||error);
+          return {ok:false};
+        }
+      }));
+      for(const result of results) result.ok?sent++:failed++;
+    }
+    return {sent,failed};
+  } catch(error) {
+    console.error("FCM_DISPATCH_ERROR",error?.message||error);
+    return {sent:0,failed:0,configured:false};
+  }
+}
+
+async function registerPushDevice(env, userType, userId, body) {
+  const token=clean(body?.token,4096);
+  const platform=clean(body?.platform||"android",20);
+  const deviceName=clean(body?.device_name||"",100);
+  if (token.length<40 || !["android","ios"].includes(platform)) return false;
+  await ensurePushDevicesTable(env);
+  await env.DB.prepare(`
+    INSERT INTO push_devices(token,user_type,user_id,platform,device_name)
+    VALUES(?,?,?,?,?)
+    ON CONFLICT(token) DO UPDATE SET user_type=excluded.user_type,user_id=excluded.user_id,
+      platform=excluded.platform,device_name=excluded.device_name,updated_at=datetime('now')
+  `).bind(token,userType,userId,platform,deviceName).run();
+  return true;
+}
+
 async function fanoutNotificationRecipients(env, notificationId, audienceType, audienceValue, teacherId = 0) {
   await ensureColumn(env, 'parents', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'");
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_recipients (
@@ -4288,6 +4401,17 @@ async function ensurePlatformSchema(env) {
     const ps = await parentSession(request, env);
     if (!ps) return reply(request, env, {success:false,error:'Unauthorized'}, 401);
     if (method==='GET' && path==='/api/parent/me') return reply(request, env, {success:true, parent:{id:ps.parent_id,name:ps.name,username:ps.username}});
+    if (method==='POST' && path==='/api/parent/push-token') {
+      const body=await readBody(request);
+      const ok=await registerPushDevice(env,'parent',ps.parent_id,body);
+      if(!ok)return reply(request,env,{success:false,error:'رمز الإشعارات غير صالح.'},400);
+      return reply(request,env,{success:true});
+    }
+    if (method==='DELETE' && path==='/api/parent/push-token') {
+      const body=await readBody(request); const tokenValue=clean(body?.token,4096);
+      if(tokenValue) { await ensurePushDevicesTable(env); await env.DB.prepare("DELETE FROM push_devices WHERE token=? AND user_type='parent' AND user_id=?").bind(tokenValue,ps.parent_id).run(); }
+      return reply(request,env,{success:true});
+    }
     if (method==='POST' && path==='/api/parent/logout') {
       const t=bearer(request); if(t){ const h=await sha256(t); await env.DB.prepare(`DELETE FROM parent_sessions WHERE token_hash=?`).bind(h).run(); }
       return reply(request, env, {success:true});
@@ -4598,9 +4722,10 @@ async function ensurePlatformSchema(env) {
           const notificationId=Number(result.meta?.last_row_id||0);
           if(!notificationId)return reply(request,env,{success:false,error:'تعذر حفظ الإشعار.'},500);
           await fanoutNotificationRecipients(env,notificationId,'teacher_students',String(admin.id),admin.id);
+          const pushResult=await sendNotificationPush(env,notificationId);
           await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.notification.create',entity_type:'notification',entity_id:notificationId,details_json:{title},ip,user_agent:ua});
           const count=await env.DB.prepare("SELECT COUNT(*) AS c FROM notification_recipients WHERE notification_id=?").bind(notificationId).first();
-          return reply(request,env,{success:true,id:notificationId,recipients:Number(count?.c||0)});
+          return reply(request,env,{success:true,id:notificationId,recipients:Number(count?.c||0),push:pushResult});
         }
         if(path.endsWith('/profile/photo') && method==='POST'){
           if(!await consumeApiRateLimit(env,request,'teacher-profile-photo',admin.id,8,3600))return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
@@ -5311,8 +5436,9 @@ async function ensurePlatformSchema(env) {
           .bind(title,bodyText,clean(b?.type||'general',30),audienceType,audienceValue||null,scheduledAt,scheduledAt?null:nowIso(),admin.username,b?.is_important?1:0).run();
         const notificationId=Number(inserted.meta?.last_row_id||0);
         if(notificationId) await fanoutNotificationRecipients(env,notificationId,audienceType,audienceValue);
+        const pushResult=notificationId&&!scheduledAt?await sendNotificationPush(env,notificationId):{sent:0,failed:0};
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.create',entity_type:'notification',ip,user_agent:ua});
-        return reply(request, env, {success:true});
+        return reply(request, env, {success:true,id:notificationId,push:pushResult});
       }
     }
 
@@ -5778,6 +5904,17 @@ async function ensurePlatformSchema(env) {
   if (path.startsWith('/api/student/platform/')) {
     const session = await studentSession(request, env);
     if (!session) return reply(request, env, {success:false,error:'يلزم تسجيل الدخول.'}, 401);
+    if (method==='POST' && path==='/api/student/platform/push-token') {
+      const body=await readBody(request);
+      const ok=await registerPushDevice(env,'student',session.student_id,body);
+      if(!ok)return reply(request,env,{success:false,error:'رمز الإشعارات غير صالح.'},400);
+      return reply(request,env,{success:true});
+    }
+    if (method==='DELETE' && path==='/api/student/platform/push-token') {
+      const body=await readBody(request); const tokenValue=clean(body?.token,4096);
+      if(tokenValue) { await ensurePushDevicesTable(env); await env.DB.prepare("DELETE FROM push_devices WHERE token=? AND user_type='student' AND user_id=?").bind(tokenValue,session.student_id).run(); }
+      return reply(request,env,{success:true});
+    }
     await Promise.all([
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_public_profiles (student_id INTEGER PRIMARY KEY, display_name TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run(),
       env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_subject_orders (student_id INTEGER PRIMARY KEY, subject_ids_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL DEFAULT (datetime('now')))`).run(),
