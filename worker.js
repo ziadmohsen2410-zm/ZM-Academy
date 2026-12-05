@@ -6263,6 +6263,31 @@ async function ensureTeacherDirectoryProfiles(env) {
 }
 
 export default {
+  async scheduled(_controller, env, ctx) {
+    const task = (async () => {
+      try {
+        await ensurePlatformSchema(env);
+        const due = await env.DB.prepare(`SELECT id FROM notifications
+          WHERE scheduled_at IS NOT NULL AND sent_at IS NULL
+            AND datetime(scheduled_at)<=datetime('now')
+          ORDER BY id LIMIT 100`).all();
+        for (const row of due.results || []) {
+          const claim = await env.DB.prepare(`UPDATE notifications SET sent_at='sending'
+            WHERE id=? AND sent_at IS NULL AND datetime(scheduled_at)<=datetime('now')`).bind(row.id).run();
+          if (!(claim.meta?.changes || 0)) continue;
+          const result = await sendNotificationPush(env, Number(row.id));
+          if (result.configured === false || (result.failed > 0 && result.sent === 0)) {
+            await env.DB.prepare("UPDATE notifications SET sent_at=NULL WHERE id=? AND sent_at='sending'").bind(row.id).run();
+          } else {
+            await env.DB.prepare("UPDATE notifications SET sent_at=datetime('now') WHERE id=? AND sent_at='sending'").bind(row.id).run();
+          }
+        }
+      } catch (error) {
+        console.error("FCM_SCHEDULED_DISPATCH_ERROR", error?.message || error);
+      }
+    })();
+    ctx.waitUntil(task);
+  },
   async fetch(request, env) {
     try {
       return await route(request, env);
