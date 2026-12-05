@@ -1,0 +1,145 @@
+name: Flutter foundation
+on:
+  pull_request:
+    paths:
+      - "flutter_app/**"
+      - "assets/icon-512.png"
+      - ".github/workflows/flutter-foundation.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter create --platforms=android --project-name zm_academy .
+      - name: Add Maven Central mirror for reliable Android builds
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/settings.gradle.kts")
+          s = p.read_text()
+          mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
+          s = s.replace("mavenCentral()", mirror + "\n        mavenCentral()")
+          p.write_text(s)
+          PY
+      - name: Configure stable package IDs and app labels
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          gradle = Path("android/app/build.gradle.kts")
+          source = gradle.read_text()
+          source, count = re.subn(r'applicationId = "[^"]+"', 'applicationId = "com.zmacademy.app"', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set the existing ZM Academy application ID")
+          gradle.write_text(source)
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          text, count = re.subn(r'android:label="[^"]+"', 'android:label="ZM Academy"', text, count=1)
+          if count != 1:
+              raise SystemExit("Could not set the ZM Academy launcher label")
+          manifest.write_text(text)
+          PY
+      - name: Restore stable ZM Academy Android signing key
+        env:
+          ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_DEBUG_KEYSTORE_BASE64" || { echo "::error::Stable Android signing key is missing."; exit 1; }
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          ACTUAL_SHA1="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | awk -F': ' '/SHA1:/{print $2; exit}')"
+          EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::Stable signing key fingerprint mismatch."; exit 1; }
+          echo "Stable ZM Academy signing key verified."
+      - name: Prepare academy launcher icon
+        run: |
+          mkdir -p assets
+          cp ../assets/icon-512.png assets/zm-academy-icon.png
+      - run: rm -f test/widget_test.dart
+      - run: flutter pub get
+      - name: Patch legacy ProGuard setting in WebView Android dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          cache = Path(os.environ.get("PUB_CACHE", Path.home() / ".pub-cache"))
+          matches = list(cache.glob("hosted/pub.dev/flutter_inappwebview_android-*/android/build.gradle"))
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one flutter_inappwebview_android Gradle file, found {len(matches)}")
+          p = matches[0]
+          source = p.read_text()
+          old = "getDefaultProguardFile('proguard-android.txt')"
+          new = "getDefaultProguardFile('proguard-android-optimize.txt')"
+          if old not in source:
+              if new in source:
+                  print("WebView dependency already uses the supported optimized ProGuard file.")
+              else:
+                  raise SystemExit("Unrecognized ProGuard configuration in flutter_inappwebview_android; refusing an unsafe patch.")
+          else:
+              p.write_text(source.replace(old, new))
+              print(f"Patched {p}")
+          PY
+      - run: dart run flutter_launcher_icons
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build user application
+        run: |
+          sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --target lib/main.dart; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Flutter users APK build failed after 5 attempts."
+              exit 1
+            fi
+            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
+            sleep $((attempt * 20))
+          done
+          mkdir -p build/outputs/flutter-apk
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
+      - name: Build separate admin application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = 'applicationId = "com.zmacademy.app"'
+          if old not in s:
+              raise SystemExit("Could not find the ZM Academy applicationId to separate the admin app")
+          p.write_text(s.replace(old, 'applicationId = "com.zmacademy.admin"'))
+          m = Path("android/app/src/main/AndroidManifest.xml")
+          manifest = m.read_text()
+          m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
+          PY
+          for attempt in 1 2 3 4 5; do
+            if flutter build apk --debug --target lib/admin_main.dart; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then
+              echo "::error::Flutter admin APK build failed after 5 attempts."
+              exit 1
+            fi
+            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
+            sleep $((attempt * 20))
+          done
+          cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zm-academy-flutter-android-apks
+          path: |
+            flutter_app/build/outputs/flutter-apk/zm-academy-users-debug.apk
+            flutter_app/build/outputs/flutter-apk/zm-academy-admin-debug.apk
+          if-no-files-found: error
+          retention-days: 14

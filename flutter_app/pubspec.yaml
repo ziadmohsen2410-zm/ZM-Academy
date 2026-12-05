@@ -1,0 +1,28 @@
+name: zm_academy
+description: Native Flutter client for ZM Academy.
+publish_to: "none"
+version: 1.0.0+1
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.2
+  flutter_inappwebview: ^6.1.5
+  url_launcher: ^6.3.1
+  flutter_secure_storage: ^9.2.4
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  flutter_launcher_icons: ^0.14.3
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/zm-academy-icon.png
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/zm-academy-icon.png
+  adaptive_icon_background: "#101010"
+  adaptive_icon_foreground: assets/zm-academy-icon.png
