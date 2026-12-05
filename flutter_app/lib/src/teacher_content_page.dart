@@ -105,7 +105,7 @@ class _TeacherContentPageState extends State<TeacherContentPage>{
             DropdownMenuItem(value:'video',child:Text('فيديو برابط')),
             DropdownMenuItem(value:'link',child:Text('رابط تعليمي')),
           ],
-          onChanged:(v)=>setState(()=>{_type=v??'link',_pickedFile=null,_url.clear()})),
+          onChanged:(v){setState((){_type=v??'link';_pickedFile=null;_url.clear();});}),
         const SizedBox(height:10),
         if (_type == 'pdf' || _type == 'image')
           OutlinedButton.icon(
