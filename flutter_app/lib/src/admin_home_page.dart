@@ -4,7 +4,7 @@ import 'academy_webview_page.dart';
 class AdminHomePage extends StatelessWidget {
   const AdminHomePage({super.key});
 
-  static const _adminUrl = 'https://ziadmohsen2410-zm.github.io/ZM-Academy/admin.html';
+  static const adminUrl = 'https://ziadmohsen2410-zm.github.io/ZM-Academy/admin.html';
 
   @override
   Widget build(BuildContext context) => const AcademyWebViewPage(
