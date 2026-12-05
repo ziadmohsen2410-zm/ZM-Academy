@@ -30,13 +30,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$HOME/.gradle/init.d"
           cat > "$HOME/.gradle/init.d/zm-academy-maven-mirrors.gradle" <<'GRADLE'
-          // Register mirrors at settings level. Project-level repositories are
-          // intentionally untouched because Android settings enforce centralized
-          // dependency repositories (FAIL_ON_PROJECT_REPOS).
           gradle.beforeSettings { settings ->
               settings.pluginManagement.repositories {
-                  // Flutter's Gradle plugin marker is published on the Plugin Portal,
-                  // not Maven Central. Keep the official portal available first.
                   gradlePluginPortal()
                   google()
                   maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
@@ -54,7 +49,6 @@ jobs:
               }
           }
           GRADLE
-          echo "Configured Maven mirrors for Gradle plugin, buildscript, and project dependencies."
       - name: Configure stable package IDs and app labels
         run: |
           python3 - <<'PY'
@@ -76,26 +70,24 @@ jobs:
               raise SystemExit("Could not set the ZM Academy launcher label")
           manifest.write_text(text)
           PY
-      - name: Force Android library plugins to compile with API 36
+      - name: Set Android library compileSdk as soon as plugin is applied
         run: |
           cat >> android/build.gradle.kts <<'GRADLE'
 
-          // Flutter plugins are separate Android library projects. Setting the
-          // app module compileSdk alone does not update their compile SDK.
+          // Set library compileSdk immediately after the Android library plugin
+          // is applied, before AGP reads/finalizes the DSL during evaluation.
           subprojects {
               plugins.withId("com.android.library") {
-                  afterEvaluate {
-                      val androidExtension = extensions.findByName("android")
-                          ?: error("Android extension missing in $name")
-                      val compileSdkMethod = androidExtension.javaClass.methods.firstOrNull {
-                          it.parameterCount == 1 &&
-                              (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion" || it.name == "compileSdkVersion") &&
-                              (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
-                               it.parameterTypes[0] == Int::class.javaObjectType)
-                      } ?: error("Could not locate compileSdk setter in $name: ${androidExtension.javaClass.name}")
-                      compileSdkMethod.invoke(androidExtension, 36)
-                      println("ZM Academy: forced $name compileSdk to API 36")
-                  }
+                  val androidExtension = extensions.findByName("android")
+                      ?: error("Android extension missing in $name")
+                  val compileSdkMethod = androidExtension.javaClass.methods.firstOrNull {
+                      it.parameterCount == 1 &&
+                          (it.name == "setCompileSdk" || it.name == "setCompileSdkVersion" || it.name == "compileSdkVersion") &&
+                          (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
+                           it.parameterTypes[0] == Int::class.javaObjectType)
+                  } ?: error("Could not locate compileSdk setter in $name: ${androidExtension.javaClass.name}")
+                  compileSdkMethod.invoke(androidExtension, 36)
+                  println("ZM Academy: set $name compileSdk to API 36 during plugin application")
               }
           }
           GRADLE
@@ -146,17 +138,7 @@ jobs:
       - name: Build user application
         run: |
           sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/main.dart --verbose; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "::error::Flutter users APK build failed after 5 attempts."
-              exit 1
-            fi
-            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
-            sleep $((attempt * 20))
-          done
+          flutter build apk --debug --target lib/main.dart --verbose
           mkdir -p build/outputs/flutter-apk
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
       - name: Build separate admin application
@@ -173,17 +155,7 @@ jobs:
           manifest = m.read_text()
           m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
           PY
-          for attempt in 1 2 3 4 5; do
-            if flutter build apk --debug --target lib/admin_main.dart --verbose; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "::error::Flutter admin APK build failed after 5 attempts."
-              exit 1
-            fi
-            echo "Gradle dependency download failed; retrying in $((attempt * 20)) seconds (attempt $attempt/5)."
-            sleep $((attempt * 20))
-          done
+          flutter build apk --debug --target lib/admin_main.dart --verbose
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
       - uses: actions/upload-artifact@v4
         with:
