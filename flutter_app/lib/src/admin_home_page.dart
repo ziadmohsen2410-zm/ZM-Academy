@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_client.dart';
 import 'auth_page.dart';
+import 'dashboard_page.dart';
 
 class AdminHomePage extends StatefulWidget {
   const AdminHomePage({super.key});
@@ -10,12 +12,29 @@ class AdminHomePage extends StatefulWidget {
 
 class _AdminHomePageState extends State<AdminHomePage> {
   final _api = ApiClient();
+  final _storage = const FlutterSecureStorage();
   String _status = 'جارٍ فحص اتصال الخادم...';
 
   @override
   void initState() {
     super.initState();
     _check();
+    _restoreAdminSession();
+  }
+
+
+  Future<void> _restoreAdminSession() async {
+    final token = await _storage.read(key: 'zm_admin_token');
+    if (token == null || token.isEmpty) return;
+    try {
+      await _api.get('/api/admin/me', token: token);
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => DashboardPage(role: 'admin', token: token),
+      ));
+    } catch (_) {
+      await _storage.delete(key: 'zm_admin_token');
+    }
   }
 
   Future<void> _check() async {
