@@ -4,6 +4,10 @@ compatibility_date = "2026-11-20"
 
 [vars]
 ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io,https://localhost,capacitor://localhost"
+FCM_PROJECT_ID = "zm-academy-z24"
+
+[triggers]
+crons = ["* * * * *"]
 
 [[d1_databases]]
 binding = "DB"

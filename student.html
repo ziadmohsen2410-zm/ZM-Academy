@@ -1040,7 +1040,37 @@ async function api(path,options={}){
 
  if(!response.ok||data.success===false){const err=Error((data.error||"تعذر تنفيذ الطلب.")+(data.request_id?" — مرجع الخطأ: "+data.request_id:""));err.status=response.status;err.code=data.code;err.requestId=data.request_id||null;throw err;}
 
+
  return data;
+}
+
+async function setupStudentNativePush(){
+ const capacitor=window.Capacitor;
+ const plugin=capacitor?.Plugins?.PushNotifications;
+ if(!plugin||capacitor?.getPlatform?.()!=='android')return;
+ try{
+  await plugin.createChannel({id:'zm_academy_notifications',name:'ZM Academy',description:'إشعارات الدراسة والاختبارات والتنبيهات المهمة',importance:5,sound:'default',vibration:true});
+  await plugin.addListener('pushNotificationReceived',event=>showMsg((event?.title||'إشعار جديد')+' — '+(event?.body||''),true));
+  await plugin.addListener('registration',async event=>{
+   const pushToken=String(event?.value||'');
+   if(!pushToken)return;
+   safeStorage.set('zm_student_fcm_token',pushToken);
+   try{await api('/api/student/platform/push-token',{method:'POST',body:JSON.stringify({token:pushToken,platform:'android',device_name:'ZM Academy Android'})});}catch(error){console.warn('Push token registration failed',error);}
+  });
+  await plugin.addListener('registrationError',event=>console.warn('Native push registration error',event));
+  const permission=await plugin.checkPermissions();
+  let receive=permission.receive;
+  if(receive!=='granted'){
+   const prompted=safeStorage.get('zm_student_push_prompted');
+   if(!prompted){
+    safeStorage.set('zm_student_push_prompted','1');
+    if(window.confirm('هل تسمح لـ ZM Academy بإرسال إشعارات الدراسة والاختبارات والتنبيهات المهمة؟')){
+     receive=(await plugin.requestPermissions()).receive;
+    }
+   }
+  }
+  if(receive==='granted')await plugin.register();
+ }catch(error){console.warn('Student push setup unavailable',error);}
 }
 
 function showList(id,items,emptyText,render){
@@ -2026,6 +2056,7 @@ async function loadDashboard(){
       });
       message.textContent="تم إرسال طلب الشراء. انتظر مراجعة الإدارة وتأكيد استلام المبلغ.";
       await loadDashboard();
+setupStudentNativePush();
      }catch(e){
       message.textContent=e.message;
       buy.disabled=false;
@@ -2167,6 +2198,8 @@ $("logoutBtn").addEventListener("click",async()=>{
  $("logoutBtn").textContent="جارٍ تسجيل الخروج...";
 
  try{
+  const pushToken=safeStorage.get("zm_student_fcm_token");
+  if(pushToken)await fetch(API+"/api/student/platform/push-token",{method:"DELETE",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({token:pushToken})});
   await fetch(API+"/api/student/logout",{
    method:"POST",
    headers:{"Authorization":"Bearer "+token}

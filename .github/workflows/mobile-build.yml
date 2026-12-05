@@ -1,10 +1,10 @@
-name: Mobile app build
+name: Mobile app build # FCM-enabled student Android build
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [fix/restore-admin-android-build]
+    branches: [fix/restore-admin-android-build, feature/native-fcm-notifications]
   workflow_dispatch:
 
 permissions:
@@ -35,6 +35,10 @@ jobs:
         run: npm run mobile:prepare
       - name: Generate Android project
         run: npx cap add android
+      - name: Configure Firebase Cloud Messaging for student app
+        run: |
+          cp google-services.json android/app/google-services.json
+          node scripts/configure-fcm-android.mjs
       - name: Prepare academy launcher icon
         run: cp assets/icon-512.png assets/icon.png
       - name: Generate academy launcher icons
