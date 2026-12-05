@@ -1,4 +1,4 @@
-name: Mobile app build
+name: Mobile app build # FCM-enabled student Android build
 
 on:
   pull_request:
