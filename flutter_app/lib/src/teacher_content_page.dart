@@ -34,8 +34,8 @@ class _TeacherContentPageState extends State<TeacherContentPage>{
   }
   Future<void> _pickFile() async {
     final result = await FilePicker.platform.pickFiles(
-      type: _type == 'pdf' ? FileType.custom : FileType.image,
-      allowedExtensions: _type == 'pdf' ? ['pdf'] : null,
+      type: FileType.custom,
+      allowedExtensions: _type == 'pdf' ? ['pdf'] : ['jpg', 'jpeg', 'png', 'webp'],
       withData: true,
     );
     if (result == null || result.files.isEmpty) return;
