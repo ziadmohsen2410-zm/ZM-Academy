@@ -328,8 +328,8 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
         <div class="card"><h3>إرسال إشعار</h3>
           <label>العنوان</label><input id="notifTitle">
           <label>النص</label><textarea id="notifBody"></textarea>
-          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">كل الطلاب</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
-          <label>قيمة الجمهور (student_id أو grade)</label><input id="notifAudienceValue">
+          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">كل الطلاب وأولياء الأمور</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
+          <label>قيمة الجمهور (رقم الطالب أو اسم الصف، حسب الاختيار)</label><input id="notifAudienceValue">
           <label>موعد الإرسال (اتركه فارغًا للإرسال فورًا)</label><input id="notifSchedule" type="datetime-local">
           <div class="row" style="margin-top:10px"><button id="sendNotifBtn">إرسال/جدولة</button></div>
         </div>
