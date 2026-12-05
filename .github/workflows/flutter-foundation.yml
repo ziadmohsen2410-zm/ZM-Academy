@@ -19,6 +19,7 @@ jobs:
         with:
           channel: stable
           cache: true
+      - run: flutter create --platforms=android --project-name zm_academy .
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
