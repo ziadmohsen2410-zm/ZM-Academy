@@ -4,6 +4,7 @@ import 'api_client.dart';
 import 'data_module_page.dart';
 import 'student_exams_page.dart';
 import 'parent_children_page.dart';
+import 'teacher_content_page.dart';
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key,required this.role,required this.token});
   final String role,token;
@@ -56,7 +57,7 @@ class _DashboardPageState extends State<DashboardPage>{
         _item(Icons.notifications_none,'الإشعارات','إشعارات ولي الأمر','/api/parent/notifications','notifications'),
       ]else if(widget.role=='teacher')...[
         _item(Icons.class_outlined,'المواد والفصول','المواد والصفوف المسندة إليك','/api/admin/platform/teacher-portal/subjects','subjects'),
-        _item(Icons.upload_file,'المحتوى التعليمي','المحتوى المرسل وحالة موافقة الإدارة','/api/admin/platform/teacher-portal/content','submissions'),
+        Card(child:ListTile(leading:const Icon(Icons.upload_file,color:gold),title:const Text('المحتوى التعليمي'),subtitle:const Text('إرسال محتوى ومتابعة موافقة الإدارة'),trailing:const Icon(Icons.arrow_back_ios_new,size:16),onTap:()=>Navigator.of(context).push(MaterialPageRoute(builder:(_)=>TeacherContentPage(token:widget.token))))),
       ]else...[
         _item(Icons.dashboard_outlined,'لوحة التحكم','ملخص مؤشرات الأكاديمية','/api/admin/platform/dashboard','stats'),
         _item(Icons.people_outline,'أولياء الأمور','حسابات أولياء الأمور','/api/admin/platform/parents','parents'),
