@@ -1,9 +1,12 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'main.dart' show PageHeading, Surface, gold, ink;
+const gold = Color(0xFFD6AD58);
+const ink = Color(0xFF101010);
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
@@ -94,12 +97,12 @@ class _AssistantPageState extends State<AssistantPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
             children: [
-              const PageHeading(
+              const _AssistantHeading(
                 eyebrow: 'ZM AI ASSISTANT',
                 title: 'مساعدك الذكي',
                 subtitle: 'واجهة المحادثة الأساسية — جاهزة لربط مزود AI فعلي.',
               ),
-              const Surface(
+              const _Assistant_AssistantSurface(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -116,14 +119,14 @@ class _AssistantPageState extends State<AssistantPage> {
               ),
               if (_storageNotice != null) ...[
                 const SizedBox(height: 8),
-                Surface(
+                _AssistantSurface(
                   child: Text(_storageNotice!,
                       style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
                 ),
               ],
               const SizedBox(height: 12),
               if (_messages.isEmpty)
-                const Surface(
+                const _Assistant_AssistantSurface(
                   child: Column(
                     children: [
                       Icon(Icons.forum_outlined, color: gold, size: 38),
@@ -231,4 +234,47 @@ class _LocalMessage {
           DateTime.fromMillisecondsSinceEpoch(0),
     );
   }
+}
+
+
+class _AssistantHeading extends StatelessWidget {
+  const _AssistantHeading({
+    required this.eyebrow,
+    required this.title,
+    this.subtitle,
+  });
+
+  final String eyebrow;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(eyebrow, style: const TextStyle(
+          color: gold, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2,
+        )),
+        const SizedBox(height: 4),
+        Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 5),
+          Text(subtitle!, style: const TextStyle(color: Colors.white60, fontSize: 13)),
+        ],
+      ],
+    ),
+  );
+}
+
+class _AssistantSurface extends StatelessWidget {
+  const _AssistantSurface({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: const Color(0xFF1B1B1B),
+    child: Padding(padding: const EdgeInsets.all(16), child: child),
+  );
 }
