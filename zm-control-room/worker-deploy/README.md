@@ -22,7 +22,7 @@ The account ID is supplied as a GitHub Actions secret and passed to Wrangler. Ne
 
 ## Deploy
 
-Add the two Cloudflare Actions secrets above, then trigger the guarded deployment from this feature branch by making a commit whose message contains `[deploy-staging]`. Ordinary commits do not deploy. Alternatively, use the workflow's manual dispatch after the workflow file is available on the repository's default branch. The deploy creates/reuses the dedicated D1 database, applies versioned migrations, and deploys this Worker. It does not configure a model, call Workers AI, create an owner, or deploy the mobile app. After deployment, copy the exact `workers.dev` URL from the Cloudflare dashboard; the app build workflow requires that HTTPS base URL as a manual input.
+Add the two Cloudflare Actions secrets above, then trigger the guarded deployment from this feature branch by making a commit whose message contains `[deploy-staging]`. Ordinary commits do not deploy. Alternatively, use the workflow's manual dispatch after the workflow file is available on the repository's default branch. The deploy creates/reuses the dedicated D1 database, applies versioned migrations, and deploys this Worker. It does not configure a model, call Workers AI, create an owner, or deploy the mobile app. After deployment, copy the exact `workers.dev` origin from the Cloudflare dashboard and add a GitHub Actions repository variable named `ZM_AI_API_BASE_URL` with that HTTPS origin only (no `/api/v1` suffix). Then request a staging APK with a commit message containing `[build-staging-apk]`; ordinary commits do not build a staging APK.
 
 ## Activate AI later
 
