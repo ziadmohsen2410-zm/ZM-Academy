@@ -572,7 +572,7 @@ async function route(request, env) {
             select: "DOI,title,author,published-print,published-online,publisher,URL,type"
           }).toString();
           const crossrefResponse = await fetch(crossrefUrl.toString(), {
-            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (mailto:research@zm-academy.example)" },
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0" },
             signal: AbortSignal.timeout(8000)
           });
           if (crossrefResponse.ok) {
