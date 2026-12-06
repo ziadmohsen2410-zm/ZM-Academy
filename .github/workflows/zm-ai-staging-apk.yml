@@ -56,7 +56,7 @@ jobs:
       - name: Apply approved ZM AI launcher artwork
         run: |
           mkdir -p android/app/src/main/res/drawable-nodpi
-          cp tooling/zm_launcher_icon.png android/app/src/main/res/drawable-nodpi/zm_launcher_icon.png
+          cp tooling/zm_launcher_icon.jpg android/app/src/main/res/drawable-nodpi/zm_launcher_icon.jpg
           python3 - <<'PY'
           from pathlib import Path
           manifest = Path("android/app/src/main/AndroidManifest.xml")
