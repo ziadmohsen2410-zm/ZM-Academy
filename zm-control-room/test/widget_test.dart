@@ -31,6 +31,21 @@ void main() {
     expect(loginButton.onPressed, isNull);
   });
 
+  testWidgets('first-owner setup is available but disabled until the HTTPS backend is configured', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('الحساب').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تهيئة أول مالك للنظام'));
+    await tester.pumpAndSettle();
+    expect(find.text('اسم المالك'), findsOneWidget);
+    expect(find.text('مفتاح التهيئة السري'), findsOneWidget);
+    final setupButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'إنشاء حساب المالك الأول'),
+    );
+    expect(setupButton.onPressed, isNull);
+    expect(find.textContaining('لا يُحفظ على الجهاز'), findsOneWidget);
+  });
+
   testWidgets('assistant stores local drafts without pretending to call an AI provider', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('مساعد AI').last);
