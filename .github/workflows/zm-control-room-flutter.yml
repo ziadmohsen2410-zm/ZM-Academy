@@ -33,6 +33,8 @@ jobs:
         with:
           channel: stable
           cache: true
+      - name: Generate Android platform scaffold
+        run: flutter create --platforms=android --project-name zm_control_room .
       - name: Install packages
         run: flutter pub get
       - name: Analyze
