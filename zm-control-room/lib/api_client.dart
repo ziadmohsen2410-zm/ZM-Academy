@@ -73,6 +73,7 @@ class ZmApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = false,
+    Duration timeout = const Duration(seconds: 20),
   }) async {
     _requireConfiguration();
     final headers = <String, String>{'Accept': 'application/json'};
@@ -100,9 +101,8 @@ class ZmApiClient {
         request.body = jsonEncode(body);
       }
       final streamed =
-          await _client.send(request).timeout(const Duration(seconds: 20));
-      response = await http.Response.fromStream(streamed)
-          .timeout(const Duration(seconds: 20));
+          await _client.send(request).timeout(timeout);
+      response = await http.Response.fromStream(streamed).timeout(timeout);
     } on Exception {
       throw const ZmApiException(
         'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول لاحقًا.',
@@ -137,6 +137,7 @@ class ZmApiClient {
       '/ai/responses',
       body: {'messages': messages},
       authenticated: true,
+      timeout: const Duration(seconds: 60),
     );
     final output = data['output'];
     if (output is! String || output.trim().isEmpty) {
