@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101010">
+  <meta name="description" content="ZM Academy AI Control Room — مساحة موحدة لإدارة مهام التطوير">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <title>ZM AI Control Room</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./"><span class="mark">ZM</span><span><b>ZM ACADEMY</b><small>AI CONTROL ROOM</small></span></a>
+    <div class="top-actions"><button id="installApp" class="install-btn" type="button" hidden>تثبيت التطبيق</button><span class="mode"><i></i> وضع مجاني فقط</span></div>
+  </header>
+  <main class="wrap">
+    <section class="hero">
+      <div><p class="eyebrow">مساحة العمل الموحدة</p><h1>غرفة التحكم الذكية</h1><p class="muted">اكتب المهمة مرة واحدة، واحتفظ بكل القرارات والنتائج في مكان واحد.</p></div>
+      <div class="hero-mark">ZM<span>✦</span></div>
+    </section>
+    <section class="grid status-grid" aria-label="حالة الاتصالات">
+      <article class="panel"><div class="panel-head"><b>GitHub</b><span class="state ok">متاح من جلسة ChatGPT</span></div><p>قراءة المستودع وتحديث الفروع وفتح طلبات الدمج عبر الربط المصرّح به.</p><a href="https://github.com/ziadmohsen2410-zm/ZM-Academy" target="_blank" rel="noreferrer">فتح المستودع ↗</a></article>
+      <article class="panel"><div class="panel-head"><b>GitHub Actions</b><span class="state pending">حسب إعداد Workflow</span></div><p>يمكنه استخدام GITHUB_TOKEN مؤقتًا بصلاحيات محدودة أثناء تشغيل المهام.</p><a href="https://docs.github.com/actions/security-guides/automatic-token-authentication" target="_blank" rel="noreferrer">شرح التوكن الآمن ↗</a></article>
+      <article class="panel"><div class="panel-head"><b>OpenCode + نموذج محلي</b><span class="state off">غير متصل</span></div><p>يتطلب جهازًا أو خدمة متوافقة تعمل باستمرار؛ الهاتف وحده لا يضمن تشغيل وكيل برمجي محلي.</p><span class="subtle">لا يوجد اتصال فعلي حتى الآن</span></article>
+      <article class="panel"><div class="panel-head"><b>Claude / Codex</b><span class="state off">غير متصلين</span></div><p>لا توجد واجهات API مجانية مضمونة أو قناة ربط مستقلة مفعّلة حاليًا.</p><span class="subtle">لن يتم استخدام أي API مدفوع</span></article>
+    </section>
+    <section class="panel task-panel">
+      <div class="section-title"><div><p class="eyebrow">مركز المهام</p><h2>اكتب المطلوب</h2></div><span class="tag">مسودة محفوظة على جهازك</span></div>
+      <label for="task">وصف المهمة</label>
+      <textarea id="task" rows="5" placeholder="مثال: راجع مشكلة تسجيل دخول ولي الأمر، وحدد السبب والحل واختبارات التأكد..."></textarea>
+      <div class="actions"><button id="copy" class="primary" type="button">نسخ المهمة</button><button id="clear" class="secondary" type="button">مسح</button><span id="feedback" role="status" aria-live="polite"></span></div>
+      <p class="hint">المسودة تُحفظ محليًا على هذا الجهاز فقط. لا تُرسل تلقائيًا لأي نموذج أو خدمة.</p>
+    </section>
+    <section class="grid lower-grid">
+      <article class="panel">
+        <div class="section-title"><div><p class="eyebrow">متابعة التطوير</p><h2>طلبات الدمج</h2></div></div>
+        <a class="pr" href="https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/144" target="_blank" rel="noreferrer"><span><b>PR #144</b><small>غرفة التحكم — الواجهة الأولية ودعم التثبيت</small></span><span class="state pending">مراجعة</span></a>
+        <a class="pr" href="https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/143" target="_blank" rel="noreferrer"><span><b>PR #143</b><small>بوابات Flutter التجريبية</small></span><span class="state pending">مراجعة</span></a>
+      </article>
+      <article class="panel">
+        <div class="section-title"><div><p class="eyebrow">قواعد الأمان</p><h2>ممنوعات ثابتة</h2></div></div>
+        <ul class="rules"><li>لا تضع Token داخل ملفات الموقع أو المستودع.</li><li>لا توجد خدمات مدفوعة أو تحويل تلقائي لخطة مدفوعة.</li><li>لا ترسل بيانات الطلاب أو كلمات المرور إلى النماذج.</li><li>لا دمج ولا نشر Production دون موافقة صريحة.</li></ul>
+      </article>
+    </section>
+    <footer>ZM Academy <span>•</span> نسخة تجريبية مستقلة — لا تغيّر الموقع الأساسي</footer>
+  </main>
+  <script src="./app.js"></script>
+</body>
+</html>
