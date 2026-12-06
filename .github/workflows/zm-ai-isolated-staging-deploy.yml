@@ -6,6 +6,7 @@ on:
     branches:
       - "feat/zm-control-room-flutter"
     paths:
+      - "zm-control-room/backend/**"
       - "zm-control-room/worker-deploy/**"
       - ".github/workflows/zm-ai-isolated-staging-deploy.yml"
 
