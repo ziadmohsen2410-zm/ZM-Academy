@@ -1,3 +1,7 @@
+// Flutter 3.50.2 currently deprecates the standard Material import during its SDK transition.
+// The app uses the same API and suppresses this SDK-only deprecation in lib/main.dart.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zm_control_room/main.dart';
