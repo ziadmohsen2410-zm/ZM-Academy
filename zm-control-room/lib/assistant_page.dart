@@ -25,11 +25,15 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _sending = false;
   bool _loading = true;
   String? _storageNotice;
+  Map<String, dynamic>? _providerStatus;
+  bool _providerStatusLoading = true;
+  String? _providerStatusMessage;
 
   @override
   void initState() {
     super.initState();
     _loadConversation();
+    _loadProviderStatus();
   }
 
   @override
@@ -61,6 +65,52 @@ class _AssistantPageState extends State<AssistantPage> {
       _storageNotice = 'تعذرت قراءة المحادثة المحفوظة؛ لم نستبدل الملف.';
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _loadProviderStatus() async {
+    if (!_api.isConfigured) {
+      if (mounted) {
+        setState(() {
+          _providerStatusLoading = false;
+          _providerStatusMessage = 'عنوان خادم ZM AI غير مضبوط في هذا الإصدار.';
+        });
+      }
+      return;
+    }
+    try {
+      final token = await _api.readToken();
+      if (!mounted) return;
+      if (token == null || token.isEmpty) {
+        setState(() {
+          _providerStatusLoading = false;
+          _providerStatusMessage = 'سجّل الدخول لعرض حالة مزودي الذكاء الاصطناعي.';
+        });
+        return;
+      }
+      final providers = await _api.providerCatalog();
+      if (!mounted) return;
+      final provider = providers.where((item) =>
+          item['id'] == 'cloudflare-workers-ai').firstOrNull;
+      setState(() {
+        _providerStatus = provider;
+        _providerStatusLoading = false;
+        _providerStatusMessage = provider == null
+            ? 'لم يُضف مزود AI إلى كتالوج الخادم.'
+            : null;
+      });
+    } on ZmApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _providerStatusLoading = false;
+        _providerStatusMessage = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _providerStatusLoading = false;
+        _providerStatusMessage = 'تعذر قراءة حالة مزود AI من الخادم.';
+      });
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -202,17 +252,74 @@ class _AssistantPageState extends State<AssistantPage> {
                 title: 'مساعدك الذكي',
                 subtitle: 'محادثة حقيقية عند إعداد الخادم وتسجيل الدخول.',
               ),
-              const _AssistantSurface(
-                child: Row(
+              _AssistantSurface(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: gold),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'يمكن إرسال الرسائل بعد إعداد خادم ZM AI وتسجيل الدخول. لا يتم إنشاء ردود وهمية؛ وتُحفظ المحادثة محليًا على الجهاز.',
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
-                      ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline, color: gold),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'لا يتم إنشاء ردود وهمية. تُحفظ المحادثة محليًا، ويُرسل الطلب فقط عند تهيئة الخادم وتسجيل الدخول.',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(color: Colors.white12),
+                    Row(
+                      children: [
+                        const Icon(Icons.cloud_outlined, color: gold, size: 18),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text('حالة مزود الذكاء الاصطناعي',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        if (_providerStatusLoading)
+                          const SizedBox(
+                            width: 15,
+                            height: 15,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: gold),
+                          )
+                        else
+                          Icon(
+                            _providerStatus?['enabled'] == true &&
+                                    _providerStatus?['configured'] == true
+                                ? Icons.check_circle_outline
+                                : Icons.info_outline,
+                            color: _providerStatus?['enabled'] == true &&
+                                    _providerStatus?['configured'] == true
+                                ? Colors.greenAccent
+                                : Colors.orangeAccent,
+                            size: 18,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _providerStatusLoading
+                          ? 'جارٍ التحقق من إعداد الخادم...'
+                          : _providerStatusMessage ??
+                              (_providerStatus?['enabled'] != true
+                                  ? 'المزود معطّل من كتالوج الخدمة.'
+                                  : _providerStatus?['configured'] != true
+                                      ? 'المزود مضاف، لكن الربط الفعلي غير مكتمل.'
+                                      : 'المزود مضبوط على الخادم: ${_providerStatus?['model'] ?? 'موديل غير محدد'}'),
+                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'قد تنطبق حصص المزود ورسومه وشروط استخدامه؛ لا يعني ظهوره هنا أنه مجاني أو غير محدود.',
+                      style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                    ),
+                    TextButton.icon(
+                      onPressed: _providerStatusLoading ? null : _loadProviderStatus,
+                      icon: const Icon(Icons.refresh, size: 16),
+                      label: const Text('تحديث الحالة'),
                     ),
                   ],
                 ),
