@@ -118,6 +118,36 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _pickGrantExpiry() async {
+    final now = DateTime.now();
+    final initial = DateTime.tryParse(_grantExpiry.text.trim())?.toLocal() ??
+        now.add(const Duration(days: 30));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: DateTime(now.year + 10),
+      helpText: 'اختر تاريخ انتهاء المنحة',
+      cancelText: 'إلغاء',
+      confirmText: 'التالي',
+    );
+    if (!mounted || date == null) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+      helpText: 'اختر وقت الانتهاء',
+      cancelText: 'إلغاء',
+      confirmText: 'تم',
+    );
+    if (!mounted || time == null) return;
+    final localExpiry = DateTime(
+      date.year, date.month, date.day, time.hour, time.minute,
+    );
+    setState(() {
+      _grantExpiry.text = localExpiry.toUtc().toIso8601String();
+    });
+  }
+
   Future<void> _createGrant() async {
     final reason = _grantReason.text.trim();
     if (reason.length < 3) {
@@ -307,14 +337,40 @@ class _AccountPageState extends State<AccountPage> {
               const SizedBox(height: 8),
               TextField(
                 controller: _grantExpiry,
-                keyboardType: TextInputType.datetime,
-                decoration: const InputDecoration(
+                readOnly: true,
+                decoration: InputDecoration(
                   labelText: 'تاريخ الانتهاء (اختياري)',
-                  hintText: '2027-01-31T23:59:00Z',
+                  hintText: 'لم يتم تحديد تاريخ',
                   helperText: 'اتركه فارغًا لمنحة دائمة حتى الإلغاء',
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'اختيار التاريخ والوقت',
+                        onPressed: _loading ? null : _pickGrantExpiry,
+                        icon: const Icon(Icons.calendar_month, color: _gold),
+                      ),
+                      if (_grantExpiry.text.isNotEmpty)
+                        IconButton(
+                          tooltip: 'مسح تاريخ الانتهاء',
+                          onPressed: _loading
+                              ? null
+                              : () => setState(_grantExpiry.clear),
+                          icon: const Icon(Icons.clear),
+                        ),
+                    ],
+                  ),
                 ),
               ),
+              if (_grantExpiry.text.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'سيُحفظ بتوقيت UTC: ${_grantExpiry.text}',
+                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                  ),
+                ),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton(onPressed: _loading ? null : _createGrant, child: const Text('منح المميزات مجانًا'))),
               if (_grants.isNotEmpty) ...[
