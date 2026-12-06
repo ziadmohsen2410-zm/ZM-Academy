@@ -306,6 +306,84 @@ test("CORS exposes only explicitly allowed origins and all responses are non-cac
 });
 
 
+
+test("cloud conversations are private to their account and support list, save, update, and delete", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const other = await createMember(db);
+  const id = crypto.randomUUID();
+  const messages = [
+    { role: "user", content: "A private cloud-synced question", createdAt: new Date().toISOString() },
+    { role: "assistant", content: "A private answer", provider: "cloudflare-workers-ai", model: "@cf/test-model" }
+  ];
+  const saved = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: member.token, body: { messages }
+  });
+  assert.equal(saved.response.status, 200);
+  assert.equal(saved.data.conversation.id, id);
+  assert.equal(saved.data.conversation.messageCount, 2);
+  assert.match(saved.data.conversation.title, /^A private cloud-synced question/);
+
+  const listed = await call(env, "/me/conversations", { token: member.token });
+  assert.equal(listed.response.status, 200);
+  assert.equal(listed.data.conversations.length, 1);
+  assert.equal(listed.data.conversations[0].id, id);
+
+  const loaded = await call(env, "/me/conversations/" + id, { token: member.token });
+  assert.equal(loaded.response.status, 200);
+  assert.equal(loaded.data.conversation.messages[1].content, "A private answer");
+
+  const crossAccountRead = await call(env, "/me/conversations/" + id, { token: other.token });
+  assert.equal(crossAccountRead.response.status, 404);
+  const crossAccountUpdate = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: other.token, body: { messages }
+  });
+  assert.equal(crossAccountUpdate.response.status, 404);
+  const crossAccountDelete = await call(env, "/me/conversations/" + id, {
+    method: "DELETE", token: other.token
+  });
+  assert.equal(crossAccountDelete.response.status, 404);
+
+  const updated = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: member.token,
+    body: { title: "Updated title", messages: [messages[0]] }
+  });
+  assert.equal(updated.response.status, 200);
+  assert.equal(updated.data.conversation.title, "Updated title");
+  assert.equal(updated.data.conversation.messageCount, 1);
+
+  const deleted = await call(env, "/me/conversations/" + id, {
+    method: "DELETE", token: member.token
+  });
+  assert.equal(deleted.response.status, 200);
+  const afterDelete = await call(env, "/me/conversations/" + id, { token: member.token });
+  assert.equal(afterDelete.response.status, 404);
+  const ownerList = await call(env, "/me/conversations", { token: ownerToken });
+  assert.equal(ownerList.data.conversations.length, 0);
+});
+
+test("cloud conversation endpoint rejects invalid roles, empty messages, and oversized histories", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await createMember(db);
+  const id = crypto.randomUUID();
+  const invalidRole = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: member.token,
+    body: { messages: [{ role: "system", content: "Not allowed" }] }
+  });
+  assert.equal(invalidRole.response.status, 400);
+  const tooMany = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: member.token,
+    body: { messages: Array.from({ length: 41 }, () => ({ role: "user", content: "x" })) }
+  });
+  assert.equal(tooMany.response.status, 400);
+  const tooLarge = await call(env, "/me/conversations/" + id, {
+    method: "PUT", token: member.token,
+    body: { messages: [{ role: "user", content: "x".repeat(6001) }] }
+  });
+  assert.equal(tooLarge.response.status, 400);
+});
+
 test("AI response gateway uses a server-side binding and records metadata without prompt text", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
