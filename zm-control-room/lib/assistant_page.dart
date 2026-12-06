@@ -38,6 +38,8 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _researchMode = false;
   bool _researchLoading = false;
   List<Map<String, dynamic>> _researchResults = [];
+      _academicResults = [];
+  List<Map<String, dynamic>> _academicResults = [];
 
   @override
   void initState() {
@@ -346,7 +348,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final query = _composer.text.trim();
     if (query.length < 2 || _researchLoading || _sending) return;
     if (query.length > 300) {
-      setState(() => _storageNotice = 'بحث ويكيبيديا محدود بـ 300 حرف.');
+      setState(() => _storageNotice = 'البحث المحدود بالمصادر العامة يقبل 300 حرف كحد أقصى.');
       return;
     }
     if (!_api.isConfigured) {
@@ -373,9 +375,11 @@ class _AssistantPageState extends State<AssistantPage> {
         _researchResults = values is List
             ? values.whereType<Map<String, dynamic>>().toList()
             : <Map<String, dynamic>>[];
+        final academic = data['academicResults'];
+        _academicResults = academic is List ? academic.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
         _composer.clear();
         _storageNotice = data['limitation']?.toString() ??
-            'هذه نتائج من ويكيبيديا فقط وليست بحثًا شاملًا في الإنترنت.';
+            'هذه نتائج محدودة من ويكيبيديا وبيانات Crossref الأكاديمية؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
       });
     } on ZmApiException catch (error) {
       if (!mounted) return;
@@ -391,7 +395,7 @@ class _AssistantPageState extends State<AssistantPage> {
   Future<void> _openResearchSource(String value) async {
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https' ||
-        !{'ar.wikipedia.org', 'en.wikipedia.org'}.contains(uri.host)) {
+        !{'ar.wikipedia.org', 'en.wikipedia.org', 'doi.org'}.contains(uri.host)) {
       if (mounted) setState(() => _storageNotice = 'تم رفض رابط مصدر غير موثوق.');
       return;
     }
@@ -656,7 +660,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'بحث محدود بويكيبيديا فقط — لا يغطي كامل الإنترنت.',
+                            'بحث محدود: ويكيبيديا + بيانات أبحاث Crossref — لا يغطي كامل الإنترنت.',
                             style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
                           ),
                         ),
@@ -670,7 +674,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   maxLength: 5000,
                   textInputAction: TextInputAction.newline,
                   decoration: InputDecoration(
-                    hintText: _researchMode ? 'اكتب موضوع البحث (ويكيبيديا فقط)...' : 'اكتب رسالتك هنا...',
+                    hintText: _researchMode ? 'ابحث في المقالات المرجعية والأبحاث الأكاديمية...' : 'اكتب رسالتك هنا...',
                     counterText: '',
                     filled: true,
                     fillColor: ink,
@@ -698,7 +702,7 @@ class _AssistantPageState extends State<AssistantPage> {
                             ? 'جاري الإرسال...'
                             : _researchLoading
                                 ? 'جاري البحث...'
-                                : _researchMode ? 'ابحث في ويكيبيديا' : 'إرسال إلى ZM AI'),
+                                : _researchMode ? 'ابحث في المصادر العامة' : 'إرسال إلى ZM AI'),
                         style: FilledButton.styleFrom(
                           backgroundColor: gold,
                           foregroundColor: ink,
@@ -707,7 +711,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     ),
                     const SizedBox(width: 4),
                     IconButton(
-                      tooltip: _researchMode ? 'العودة إلى المحادثة' : 'بحث ويكيبيديا فقط',
+                      tooltip: _researchMode ? 'العودة إلى المحادثة' : 'بحث المصادر العامة المحدود',
                       onPressed: _sending || _researchLoading
                           ? null
                           : () => setState(() {
