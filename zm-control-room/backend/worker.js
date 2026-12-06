@@ -460,7 +460,7 @@ async function route(request, env) {
     const providerItems = (providers.results || []).map((item) => {
       const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
       const providerEntitlement = resolveEntitlements({
-        isOwner, grants: eligibleGrants, catalogProviders: [item.item_key],
+        isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
         emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
       }).providers[item.item_key] === true;
       return {
