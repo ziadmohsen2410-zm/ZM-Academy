@@ -78,7 +78,7 @@ class ZmApiClient {
       final error = decoded['error'];
       final message = error is Map<String, dynamic> && error['message'] is String
           ? error['message'] as String
-          : 'تعذر إتمام الطلب (\${response.statusCode}).';
+          : 'تعذر إتمام الطلب (' + response.statusCode.toString() + ').';
       throw ZmApiException(message, statusCode: response.statusCode);
     }
     return decoded;
