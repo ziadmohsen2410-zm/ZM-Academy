@@ -48,8 +48,11 @@ class _AccountPageState extends State<AccountPage> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _ownerBootstrapPassword.dispose();
     _ownerDisplayName.dispose();
     _bootstrapSecret.dispose();
+    _ownerRecoveryPassword.dispose();
+    _ownerRecoverySecret.dispose();
     _recipientId.dispose();
     _userQuery.dispose();
     _grantExpiry.dispose();
