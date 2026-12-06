@@ -1,0 +1,185 @@
+# ZM AI — Backend API Contract v1 (Design Baseline)
+
+Status: proposed contract for implementation and review; no live API is implied by this document.
+Base path: `/api/v1`. All endpoints use HTTPS in deployed environments and JSON unless explicitly documented.
+Authentication: short-lived bearer access tokens issued by the identity service. Refresh tokens are handled only by the approved secure session mechanism; never place provider or connector credentials in client requests except documented OAuth authorization codes.
+
+## Contract-wide rules
+
+- Every response includes `requestId`; errors use the common shape below.
+- User-owned resources are scoped from the authenticated principal on the server. Never trust a client-supplied `userId` or `tenantId` for authorization.
+- Use opaque resource IDs. Validate request size, content type, pagination, and input schemas.
+- Mutating requests accept an `Idempotency-Key` where duplicate execution could create charges, files, or external side effects.
+- Use ETags or explicit version numbers for mutable resources to prevent silent overwrite.
+- Sensitive actions require recent authentication and, where configured, MFA.
+- Do not return secrets, OAuth tokens, provider keys, internal stack traces, or private cross-tenant identifiers.
+- API versions are additive where possible. Breaking changes require a new version and a migration window.
+
+## Common error envelope
+
+```json
+{
+  "error": {
+    "code": "ENTITLEMENT_REQUIRED",
+    "message": "This feature is not included in the current plan.",
+    "retryable": false,
+    "details": {}
+  },
+  "requestId": "opaque-request-id"
+}
+```
+
+Stable error codes include: `UNAUTHENTICATED`, `FORBIDDEN`, `ENTITLEMENT_REQUIRED`, `QUOTA_EXCEEDED`, `RATE_LIMITED`, `VALIDATION_ERROR`, `RESOURCE_NOT_FOUND`, `CONFLICT`, `PROVIDER_UNAVAILABLE`, `UPSTREAM_TIMEOUT`, `PAYMENT_ACTION_REQUIRED`, and `INTERNAL_ERROR`.
+
+## Identity and account
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| POST | `/auth/register` | Create email account / begin verification | Public, rate-limited |
+| POST | `/auth/login` | Start email session | Public, rate-limited |
+| POST | `/auth/oidc/{provider}/start` | Begin Google/Apple authorization flow | Public, state + PKCE |
+| POST | `/auth/oidc/{provider}/callback` | Validate provider callback/token | Server-validated |
+| POST | `/auth/password/forgot` | Begin password recovery | Public, rate-limited |
+| POST | `/auth/password/reset` | Complete verified password reset | Recovery proof |
+| POST | `/auth/logout` | Revoke current session | Authenticated |
+| GET | `/me` | Read current profile | Authenticated |
+| PATCH | `/me` | Update permitted profile fields | Authenticated |
+| GET | `/me/sessions` | List current user's sessions/devices | Authenticated |
+| DELETE | `/me/sessions/{sessionId}` | Revoke a session | Owner of session / elevated |
+| POST | `/me/export` | Request data export | Authenticated + recent auth |
+| POST | `/me/deletion` | Request account deletion | Authenticated + recent auth |
+
+The exact OIDC callback shape depends on the selected identity provider and mobile redirect configuration. Never accept an unverified client assertion as proof of identity.
+
+## Plans, entitlements, and usage
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/catalog/plans` | Public plan descriptions and prices | Public |
+| GET | `/me/entitlements` | Effective feature/provider entitlements | Authenticated |
+| GET | `/me/usage` | Usage and quota summary | Authenticated |
+| GET | `/me/subscription` | Current subscription state | Authenticated |
+| POST | `/billing/checkout-sessions` | Create provider checkout session | Authenticated + idempotent |
+| POST | `/billing/subscription/cancel` | Request cancellation | Authenticated |
+| POST | `/billing/webhooks/{provider}` | Receive signed provider events | Provider signature only |
+
+Entitlement response example:
+
+```json
+{
+  "plan": "free",
+  "status": "active",
+  "features": {
+    "assistant.chat": true,
+    "files.office.export": false,
+    "connectors.github.read": false,
+    "agents.marketplace": false
+  },
+  "limits": {
+    "assistant.requests": {"period": "day", "limit": 0, "used": 0}
+  },
+  "effectiveAt": "2026-12-06T00:00:00Z"
+}
+```
+
+A zero/absent limit must have a documented meaning; it must never ambiguously mean unlimited. Use an explicit `unlimited: true` only where the owner policy and upstream provider genuinely permit it. Provider quotas still apply.
+
+## Provider catalog and AI gateway
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/catalog/providers` | Providers, models, capabilities, status | Public subset / authenticated detail |
+| POST | `/ai/responses` | Submit a chat or task request | Authenticated + entitlement |
+| GET | `/ai/responses/{responseId}` | Read response/job status | Request owner |
+| POST | `/ai/responses/{responseId}/cancel` | Cancel a running request | Request owner |
+| GET | `/ai/conversations` | List conversations | Authenticated |
+| POST | `/ai/conversations` | Create conversation | Authenticated |
+| GET | `/ai/conversations/{id}` | Read conversation | Conversation owner |
+| PATCH | `/ai/conversations/{id}` | Rename/update metadata | Conversation owner |
+| DELETE | `/ai/conversations/{id}` | Delete conversation | Conversation owner |
+
+AI request fields: `conversationId?`, `input`, `attachments[]?`, `providerPreference?`, `modelPreference?`, `responseMode?`, and `clientRequestId`. The server derives user and tenant identity from the session.
+
+AI response metadata must include actual `providerId`, `modelId`, request status, usage when available, and whether any fallback occurred. Never return a simulated provider status as a real connection.
+
+Routing must enforce: consent -> entitlement -> privacy policy -> provider capability -> availability -> quota -> cost policy. Paid providers remain disabled unless explicitly enabled by owner policy and clearly disclosed to the user.
+
+## Files
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| POST | `/files/upload-sessions` | Create constrained upload session | Authenticated + entitlement |
+| POST | `/files/{fileId}/complete` | Finalize and scan upload | File owner |
+| GET | `/files` | List user's files | Authenticated |
+| GET | `/files/{fileId}` | Read file metadata | File owner |
+| GET | `/files/{fileId}/download` | Short-lived download URL | File owner |
+| DELETE | `/files/{fileId}` | Delete file | File owner |
+| POST | `/files/{fileId}/analyze` | Analyze with an explicitly selected/approved provider | Owner + entitlement + disclosure |
+| POST | `/files/{fileId}/versions` | Create a new version | File owner |
+
+Upload sessions enforce allowed MIME types, maximum bytes, checksum, expiry, malware scan status, and tenant ownership. Never execute macros or embedded scripts. Preserve source versions by default.
+
+## Connected Apps
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/connectors/catalog` | Available connectors and scopes | Authenticated |
+| POST | `/connectors/{connectorId}/authorize` | Start OAuth consent | Authenticated + entitlement |
+| GET | `/connectors/{connectorId}/callback` | Validate OAuth callback | Server-validated state |
+| GET | `/me/connections` | List user's connected apps and scopes | Authenticated |
+| GET | `/me/connections/{connectionId}` | Read connection metadata | Connection owner |
+| DELETE | `/me/connections/{connectionId}` | Disconnect/revoke connection | Connection owner |
+| POST | `/me/connections/{connectionId}/actions` | Invoke an allowed connector operation | Owner + scope + entitlement + confirmation |
+
+Every connector has an allowlisted operation registry. The client cannot submit arbitrary provider URLs, scopes, or tool names. Destructive or external write actions require a one-time confirmation token bound to the exact operation and payload summary.
+
+## Owner administration
+
+All routes below require server-side owner/admin role checks, appropriate scope, MFA, and recent re-authentication for sensitive changes.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET/POST/PATCH | `/admin/plans` | Manage plan catalog and pricing |
+| GET/PATCH | `/admin/features` | Manage feature flags and plan mappings |
+| GET/PATCH | `/admin/users/{userId}` | Manage account status and grants |
+| GET/POST/PATCH | `/admin/providers` | Manage provider catalog and allowlists |
+| POST | `/admin/providers/{providerId}/disable` | Emergency provider disable |
+| GET | `/admin/analytics/revenue` | Revenue, refunds, fees, and cost breakdown |
+| GET/POST/PATCH | `/admin/agents` | Manage agent catalog and publication |
+| GET | `/admin/audit-events` | Search administrative audit history |
+
+Admin writes must produce append-only audit events. The app must not expose provider secrets after they are saved; allow rotation/replacement, not readback.
+
+## Agents and marketplace
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/agents/catalog` | Browse published agents | Authenticated |
+| POST | `/agents/{agentId}/runs` | Start an agent run | Authenticated + entitlement + scoped consent |
+| GET | `/agents/runs/{runId}` | Read run state/output | Run owner |
+| POST | `/agents/runs/{runId}/cancel` | Cancel run | Run owner |
+| POST | `/agents/{agentId}/report` | Report unsafe/misleading agent | Authenticated |
+| POST | `/admin/agents/{agentId}/review` | Approve/reject publication | Agent curator/admin |
+
+Agent runtime must use tool allowlists, short-lived scoped grants, sandboxing, budgets, timeouts, output validation, and explicit confirmation for external side effects.
+
+## Webhook and event rules
+
+- Verify provider signatures against the raw request body before parsing or processing.
+- Persist event IDs and enforce idempotency; reject replayed or invalid signatures.
+- Handle duplicate and out-of-order events by reconciling canonical provider state.
+- Do not trust a client redirect as proof of payment.
+- Keep webhook processing asynchronous and retry-safe; expose no secret-bearing error details.
+
+## Minimum contract test suite
+
+- Unauthenticated requests cannot access user, file, connector, billing, or admin resources.
+- User A cannot read, mutate, download, or infer User B's resources by changing IDs.
+- Member/support roles cannot call owner-only routes; client-side role tampering has no effect.
+- Expired/revoked sessions and invalid OIDC state/nonce are rejected.
+- Missing entitlement and exhausted quota block protected operations before provider invocation.
+- Paid provider routing is impossible while disabled, including failover paths.
+- Duplicate checkout/action/webhook requests do not double-charge or repeat external side effects.
+- Connector tokens never appear in client responses, prompts, logs, or analytics.
+- File upload validation, scan failure, expiry, and deletion behavior are enforced server-side.
+- Every sensitive owner action creates an audit event with actor, target, action, timestamp, and outcome.
