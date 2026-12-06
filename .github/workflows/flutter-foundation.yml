@@ -1,10 +1,7 @@
 name: Flutter foundation
 on:
-  pull_request:
-    paths:
-      - "flutter_app/**"
-      - "assets/icon-512.png"
-      - ".github/workflows/flutter-foundation.yml"
+  # APK packaging is intentionally paused during the web-first validation phase.
+  # Run this workflow manually only when the website has passed its checks.
   push:
     branches:
       - "feat/flutter-native-full-app"
