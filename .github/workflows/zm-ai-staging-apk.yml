@@ -64,7 +64,7 @@ jobs:
 
       - name: Build staging debug APK with API endpoint
         env:
-          API_BASE_URL: ${{ inputs.api_base_url }}
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL }}
         run: |
           flutter build apk --debug --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
 
