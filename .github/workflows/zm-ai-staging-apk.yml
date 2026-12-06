@@ -54,6 +54,44 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
 
+      - name: Configure persistent Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ZM_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ZM_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ZM_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ZM_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions secret ZM_ANDROID_${name#KEYSTORE_}. Configure all four ZM_ANDROID_KEYSTORE_BASE64, ZM_ANDROID_KEYSTORE_PASSWORD, ZM_ANDROID_KEY_ALIAS, and ZM_ANDROID_KEY_PASSWORD secrets before building an installable release APK."
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/zm-academy-release.jks
+          test -s android/app/zm-academy-release.jks
+          keytool -list -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          cat >> android/app/build.gradle.kts <<'KOTLIN'
+
+          // Stable signing identity: keep this keystore unchanged for every future update.
+          android {
+              signingConfigs {
+                  create("zmStableRelease") {
+                      storeFile = file("zm-academy-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("zmStableRelease")
+                  }
+              }
+          }
+          KOTLIN
+          echo "Persistent release signing configured and keystore alias verified."
+
       - name: Generate approved launcher icons for all Android densities
         run: |
           set -euo pipefail
@@ -113,17 +151,24 @@ jobs:
       - name: Widget tests
         run: flutter test
 
-      - name: Build staging debug APK with API endpoint
+      - name: Build signed staging release APK
         env:
           API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
         run: |
           set -euo pipefail
-          flutter build apk --debug --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
+          flutter build apk --release --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
+          grep -q "Signer #1 certificate SHA-256 digest" /tmp/zm-apk-certificate.txt
+          rm -f android/app/zm-academy-release.jks
+          echo "Signed release APK verified. Keep using the exact same keystore for all future app updates."
 
-      - name: Upload staging APK
+      - name: Upload signed staging APK
         uses: actions/upload-artifact@v4
         with:
-          name: zm-ai-staging-debug-apk
-          path: zm-control-room/build/app/outputs/flutter-apk/app-debug.apk
+          name: zm-ai-staging-signed-release-apk
+          path: zm-control-room/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
