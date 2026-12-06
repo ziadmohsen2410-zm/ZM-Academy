@@ -359,7 +359,7 @@ class _AssistantPageState extends State<AssistantPage> {
       setState(() => _storageNotice = 'سجّل الدخول أولًا لاستخدام البحث.');
       return;
     }
-    final language = RegExp(r'[\\u0600-\\u06FF]').hasMatch(query) ? 'ar' : 'en';
+    final language = query.runes.any((rune) => rune >= 0x0600 && rune <= 0x06FF) ? 'ar' : 'en';
     setState(() {
       _researchLoading = true;
       _storageNotice = null;
