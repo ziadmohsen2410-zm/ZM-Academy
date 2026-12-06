@@ -398,12 +398,39 @@ class _RoleLine extends StatelessWidget {
 }
 
 class TaskRecord {
-  TaskRecord({required this.title});
+  TaskRecord({required this.title, String? id, DateTime? createdAt})
+      : id = id ?? DateTime.now().microsecondsSinceEpoch.toString(),
+        createdAt = createdAt ?? DateTime.now();
+
+  final String id;
   final String title;
+  final DateTime createdAt;
   int stage = 0;
+
   static const stages = ['مسودة', 'تخطيط', 'توزيع', 'تنفيذ', 'مراجعة مستقلة', 'اختبارات', 'مكتملة'];
   String get status => stages[stage];
-  void advance() { if (stage < stages.length - 1) stage++; }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'createdAt': createdAt.toIso8601String(),
+    'stage': stage,
+  };
+
+  factory TaskRecord.fromJson(Map<String, dynamic> json) {
+    final task = TaskRecord(
+      id: json['id'] is String ? json['id'] as String : null,
+      title: json['title'] is String ? json['title'] as String : '',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+    );
+    final savedStage = json['stage'];
+    if (savedStage is int) task.stage = savedStage.clamp(0, stages.length - 1).toInt();
+    return task;
+  }
+
+  void advance() {
+    if (stage < stages.length - 1) stage++;
+  }
 }
 
 class HistoryPage extends StatelessWidget {
