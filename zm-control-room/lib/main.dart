@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'account_page.dart';
 
 const gold = Color(0xFFD6AD58);
 const ink = Color(0xFF101010);
@@ -149,6 +150,7 @@ class _ControlShellState extends State<ControlShell> {
         setState(() => history[index].advance());
         _persistHistory();
       }),
+      const AccountPage(),
     ];
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -186,6 +188,7 @@ class _ControlShellState extends State<ControlShell> {
             NavigationDestination(icon: Icon(Icons.add_task_rounded), label: 'مهمة جديدة'),
             NavigationDestination(icon: Icon(Icons.hub_rounded), label: 'الاتصالات'),
             NavigationDestination(icon: Icon(Icons.history_rounded), label: 'السجل'),
+            NavigationDestination(icon: Icon(Icons.person_outline_rounded), label: 'الحساب'),
           ],
         ),
       ),
