@@ -594,6 +594,17 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
     assert.match(requestedUrl, /ar\.wikipedia\.org\/w\/api\.php/);
     assert.match(requestedUrl, /gsrsearch=/);
 
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const allowed = await call(env, "/research/search", {
+        method: "POST", token: ownerToken, body: { query: "science", language: "en" }
+      });
+      assert.equal(allowed.response.status, 200);
+    }
+    const rateLimited = await call(env, "/research/search", {
+      method: "POST", token: ownerToken, body: { query: "science", language: "en" }
+    });
+    assert.equal(rateLimited.response.status, 429);
+
     const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
     const scope = {
       allFeatures: false, features: ["research.search"], providers: ["wikipedia-public-api"],
