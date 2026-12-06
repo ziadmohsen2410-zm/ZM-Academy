@@ -1,39 +1,39 @@
-# ZM AI Control Room
+# ZM AI Control Room — zero-cost-first plan
 
-## Purpose
-A separate control plane where the owner sends one request and receives one consolidated response from a coordinated coding team.
+## Non-negotiable budget
+The owner requires the entire setup to remain free: no paid API usage, subscriptions, paid hosting, or surprise charges. Do not add a paid provider or billing-enabled integration.
 
-## Providers
-- OpenAI API: orchestration and synthesis (this is an API integration, not a direct connection to the ChatGPT mobile app).
-- Anthropic API: Claude model access.
-- OpenCode: agent runner; requires a reachable OpenCode server/runtime and its own provider configuration.
-- GitHub: repository context, branches, pull requests, checks, and artifacts.
+## What can be free
+- GitHub repository, branches, pull requests, and public CI within the account's available free quotas.
+- OpenCode as open-source agent software.
+- A locally hosted model runtime such as Ollama, if the owner has a compatible computer and can keep it online.
+- A static control-room interface hosted on a free static-hosting tier, subject to that provider's free-tier limits.
 
-## Safety model
-- API keys are server-side secrets only. Never commit keys or expose them to browser code.
-- Each agent gets a scoped task and read-only repository context by default.
-- Code-writing tasks use isolated branches.
-- No automatic merge, production deployment, secret rotation, or destructive operation.
-- Owner approval is required before merging or deploying.
-- Record task inputs, provider/model, outputs, changed files, test results, and approvals in an audit log.
-- Do not send student records, passwords, tokens, payment proofs, or other personal data to model providers.
+## Important limitations (must be shown in the UI)
+- ChatGPT, Claude, and Codex subscriptions do not automatically provide free API access to a third-party orchestrator.
+- OpenCode is an agent runner, not a model. It needs a model endpoint. A local model can avoid per-token API charges, but needs suitable hardware and may be slower or less capable.
+- There is no guarantee that hosted free model tiers will remain available or support reliable coding-agent workflows. Never silently switch to a paid model.
+- ChatGPT itself cannot be connected as a free API agent merely because the owner uses the ChatGPT app.
+- If the owner only has an Android phone and no always-on computer, a fully automated multi-agent local setup may not be practical. Do not claim otherwise.
+
+## Free-only architecture
+1. Use GitHub as the shared source of truth; work on isolated branches and draft PRs.
+2. Use OpenCode as the agent runner only when a local/free model endpoint is configured.
+3. Make the control-room UI display connection states honestly: not configured, local model online, offline, or free quota unavailable.
+4. Keep all credentials out of the browser and repository. Prefer local environment variables; never ask the owner to paste secrets into chat.
+5. Require owner approval for every merge, deployment, destructive change, or external action.
+6. Provide a manual fallback: owner can use this ChatGPT conversation as the single front door, while GitHub holds the work. Do not claim background communication between AI products unless an actual integration is configured.
+
+## Prohibited without explicit budget change
+- OpenAI API, Anthropic API, or any other metered API.
+- Paid Replit, paid hosting, paid databases, paid model gateways, or subscription-only automation.
+- Any fallback that can incur charges.
 
 ## Current status
-This is an architecture/setup track only. No provider is connected yet. Replit creation was unavailable because the account requires an active subscription. The existing production website and Worker have not been changed.
+This PR currently documents the architecture only. No provider or agent is connected, and no working control-room app has been delivered. Replit app creation was blocked because the account requires an active subscription. The live ZM Academy website, Worker, and database have not been changed.
 
-## Required secrets (configure in the hosting platform's secret store, never in Git)
-- OPENAI_API_KEY
-- ANTHROPIC_API_KEY
-- GITHUB_APP_PRIVATE_KEY or a narrowly scoped GitHub token
-- OPENCODE_SERVER_URL and OPENCODE_AUTH_TOKEN (only after a private, authenticated OpenCode server is available)
-
-## Cost and availability
-Using model APIs can incur usage charges separate from ChatGPT/Claude subscriptions. OpenCode is an agent runner, not a free model by itself; it still needs a model provider or locally hosted model. The control room must display provider connection and budget status clearly and must not claim a provider is connected until a live health check succeeds.
-
-## Rollout
-1. Build the isolated control-room UI and backend adapter layer.
-2. Add provider health checks and encrypted server-side secret configuration.
-3. Add one-agent test tasks with usage limits.
-4. Add multi-agent review and consolidated reporting.
-5. Add GitHub branch/PR automation with explicit owner approval.
-6. Only after successful tests, consider a separate preview deployment.
+## Next implementation steps
+1. Build a small standalone control-room interface with truthful provider status and a GitHub task/PR view.
+2. Add OpenCode connection support for an owner-operated local server and local model endpoint.
+3. Add free-quota checks where a provider exposes them; otherwise show that quota/cost cannot be verified and disable the provider.
+4. Test the flow without paid APIs, then expose a preview only after the app actually builds and passes checks.
