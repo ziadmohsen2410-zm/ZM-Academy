@@ -85,6 +85,8 @@ test("provider failures are normalized without leaking upstream messages", () =>
   for (const status of [408, 425, 429, 500, 502, 504]) {
     assert.equal(normalizeProviderError({ status }).retryable, true);
   }
+  assert.equal(normalizeProviderError(new TypeError("network unavailable")).retryable, true);
+  assert.equal(normalizeProviderError({ code: "ETIMEDOUT" }).retryable, true);
   for (const status of [400, 401, 403, 404, 422]) {
     const rejected = normalizeProviderError({ status });
     assert.equal(rejected.retryable, false);
