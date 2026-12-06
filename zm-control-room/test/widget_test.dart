@@ -38,16 +38,14 @@ void main() {
     expect(find.text('لا يتم إنشاء ردود وهمية. تُحفظ المحادثة محليًا، ويُرسل الطلب فقط عند تهيئة الخادم وتسجيل الدخول.'), findsOneWidget);
     expect(find.text('عنوان خادم ZM AI غير مضبوط في هذا الإصدار.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'اختبار رسالة محلية');
-    final saveDraftButton = find.byTooltip('حفظ كمسودة محلية');
-    await tester.ensureVisible(saveDraftButton);
-    await tester.tap(saveDraftButton);
-    await tester.pump();
+    final saveDraftButton = find.byIcon(Icons.save_outlined);
+    expect(saveDraftButton, findsOneWidget);
+    await tester.tap(saveDraftButton, warnIfMissed: false);
     await tester.pumpAndSettle();
-    final savedMessage = find.text('اختبار رسالة محلية');
-    await tester.ensureVisible(savedMessage);
-    await tester.pumpAndSettle();
-    expect(savedMessage, findsOneWidget);
+    expect(find.text('اختبار رسالة محلية'), findsOneWidget);
     expect(find.text('رسالتك'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('zm_ai.assistant_conversation'), contains('اختبار رسالة محلية'));
   });
 
   testWidgets('shows honest provider status and role boundaries', (tester) async {
