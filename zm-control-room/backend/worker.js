@@ -310,10 +310,18 @@ async function route(request, env) {
         typeof env.ZM_AI_MODEL !== "string" || !env.ZM_AI_MODEL.trim()) {
       return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
     }
-    const recent = await env.DB.prepare(
-      "SELECT COUNT(*) AS request_count FROM ai_requests WHERE user_id=? AND created_at >= datetime('now','-1 minute')"
-    ).bind(principal.id).first();
-    if (Number(recent && recent.request_count || 0) >= 10) {
+    // Atomic per-account minute bucket: unlike COUNT-then-INSERT, this remains
+    // correct when multiple requests arrive concurrently.
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare(
+      "DELETE FROM ai_rate_limits WHERE window_start < ?"
+    ).bind(minuteBucket - 172800).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO ai_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 " +
+      "RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 10) {
       return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
     const startedAt = Date.now();
