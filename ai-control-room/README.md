@@ -24,6 +24,11 @@ No paid APIs, subscriptions, paid hosting, paid databases, or billing-enabled fa
 - Claude/Codex/OpenCode agents: not connected to this session or to each other yet.
 - Model inference: not configured; no free hosted model is assumed.
 
+## Android phone experience
+- The control room now includes a web-app manifest, app icon, service worker, offline shell caching, and a locally saved task draft.
+- It can be installed from Chrome as an Android app only after the branch is hosted on an HTTPS origin and the browser confirms installability.
+- This PR does not publish GitHub Pages, change repository visibility/settings, or touch the production academy website. An installable APK is a separate packaging step and is not claimed to exist yet.
+
 ## Safety and approvals
 - Keep secrets server-side or in GitHub Actions secrets; never in browser code or repository files.
 - Do not send student records, passwords, session tokens, payment proofs, or other personal data to model providers.
@@ -31,10 +36,11 @@ No paid APIs, subscriptions, paid hosting, paid databases, or billing-enabled fa
 - Show real health and quota status. Never claim an agent is online without a successful check.
 
 ## Current implementation status
-This PR currently documents the architecture only. No multi-agent control-room app or model provider is connected. Replit app creation was unavailable because the account requires an active subscription. The live ZM Academy website, Worker, and database have not been changed.
+This PR adds the first mobile/PWA-ready control-room shell only. No multi-agent control-room backend or model provider is connected. The live ZM Academy website, Worker, and database have not been changed.
 
 ## Rollout
-1. Build a standalone control-room UI and GitHub task/PR view.
-2. Add a safe GitHub Actions workflow using the automatic `GITHUB_TOKEN` with minimal permissions.
-3. Add OpenCode connection support for an owner-operated local server and local model endpoint.
-4. Test without paid APIs, then expose a preview only after the app builds and checks pass.
+1. Review the PWA shell and validate its offline behavior.
+2. Host a preview on an approved HTTPS origin without exposing a private repository.
+3. Install and test it on Android Chrome.
+4. Add a safe GitHub Actions workflow using the automatic `GITHUB_TOKEN` with minimal permissions.
+5. Add OpenCode connection support only when a real, owner-controlled model endpoint is available.
