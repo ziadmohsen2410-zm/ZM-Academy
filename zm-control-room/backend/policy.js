@@ -39,7 +39,11 @@ export function isEntitlementAllowed(key, options = {}) {
   });
 }
 
-function isScopedItemAllowed(kind, key, { isOwner = false, grants = [] } = {}) {
+function isScopedItemAllowed(kind, key, {
+  isOwner = false, grants = [], emergencyDisabled = [], hardDenied = []
+} = {}) {
+  // Safety and emergency controls always win, including for the Super Owner.
+  if (hardDenied.includes(key) || emergencyDisabled.includes(key)) return false;
   if (isOwner) return true;
   return grants.some((grant) => {
     if (grant.revokedAt || grant.expired || grant.notStarted) return false;
@@ -53,7 +57,7 @@ export function resolveEntitlements({
   catalogConnectors = [], catalogAgents = [], emergencyDisabled = [], hardDenied = []
 } = {}) {
   const mapFeatures = {};
-  const mapScoped = (kind, items) => Object.fromEntries(items.map((key) => [key, isScopedItemAllowed(kind, key, { isOwner, grants })]));
+  const mapScoped = (kind, items) => Object.fromEntries(items.map((key) => [key, isScopedItemAllowed(kind, key, { isOwner, grants, emergencyDisabled, hardDenied })]));
   for (const key of catalogFeatures) {
     mapFeatures[key] = isEntitlementAllowed(key, { isOwner, grants, emergencyDisabled, hardDenied });
   }
