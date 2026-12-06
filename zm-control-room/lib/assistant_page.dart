@@ -354,38 +354,6 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
-              const SizedBox(height: 10),
-              _AssistantSurface(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: _cloudSyncEnabled,
-                      onChanged: _cloudSyncBusy ? null : _setCloudSyncEnabled,
-                      activeThumbColor: gold,
-                      title: const Text('مزامنة المحادثة سحابيًا',
-                          style: TextStyle(fontWeight: FontWeight.w700)),
-                      subtitle: const Text(
-                        'المحادثات لا تُرفع إلى حسابك إلا بعد تفعيل هذا الخيار. يمكنك إيقاف المزامنة في أي وقت.',
-                        style: TextStyle(color: Colors.white60, fontSize: 11),
-                      ),
-                    ),
-                    if (_cloudSyncEnabled)
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                          onPressed: _cloudSyncBusy ? null : _syncConversation,
-                          icon: _cloudSyncBusy
-                              ? const SizedBox(width: 14, height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: gold))
-                              : const Icon(Icons.cloud_sync_outlined, size: 17),
-                          label: Text(_cloudSyncBusy ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
 
   Future<void> _saveMessage() async {
     final value = _composer.text.trim();
@@ -491,6 +459,39 @@ class _AssistantPageState extends State<AssistantPage> {
                   ],
                 ),
               ),
+
+              _AssistantSurface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _cloudSyncEnabled,
+                      onChanged: _cloudSyncBusy ? null : _setCloudSyncEnabled,
+                      activeThumbColor: gold,
+                      title: const Text('مزامنة المحادثة سحابيًا',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: const Text(
+                        'المحادثات لا تُرفع إلى حسابك إلا بعد تفعيل هذا الخيار. يمكنك إيقاف المزامنة في أي وقت.',
+                        style: TextStyle(color: Colors.white60, fontSize: 11),
+                      ),
+                    ),
+                    if (_cloudSyncEnabled)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: _cloudSyncBusy ? null : _syncConversation,
+                          icon: _cloudSyncBusy
+                              ? const SizedBox(width: 14, height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: gold))
+                              : const Icon(Icons.cloud_sync_outlined, size: 17),
+                          label: Text(_cloudSyncBusy ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               if (_storageNotice != null) ...[
                 const SizedBox(height: 8),
                 _AssistantSurface(
