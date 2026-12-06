@@ -14,14 +14,15 @@ This deployment is intentionally separate from the ZM Academy Worker and databas
 Add these Actions secrets:
 - `CLOUDFLARE_API_TOKEN`: token scoped to Workers Scripts edit and D1 edit for the intended Cloudflare account.
 - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
-- `ZM_AI_D1_DATABASE_ID`: ID of the dedicated D1 database created for this staging service.
-- `ZM_AI_OWNER_BOOTSTRAP_SECRET`: random secret of at least 32 characters. It is uploaded to the Worker as a secret and is never committed.
+The workflow creates or reuses the dedicated D1 database by its staging-only name. It does not reuse the academy database.
+
+After deployment, set `ZM_AI_OWNER_BOOTSTRAP_SECRET` directly in the Cloudflare Worker secrets panel to a random secret of at least 32 characters. Do not store it in source control or pass it to the mobile app.
 
 The account ID is conventionally supplied as a secret by this workflow and passed to Wrangler. The D1 database must be created in Cloudflare first and its ID stored in the dedicated secret. Do not reuse the academy D1 ID.
 
 ## Deploy
 
-Run the repository workflow **ZM AI isolated staging deploy** manually only after the four secrets above are configured. It applies the versioned D1 migrations and deploys this Worker. The workflow does not configure a model, call Workers AI, create an owner, or deploy the mobile app.
+Run the repository workflow **ZM AI isolated staging deploy** manually after the two Cloudflare Actions secrets above are configured. It creates/reuses the dedicated D1 database, applies versioned migrations, and deploys this Worker. The workflow does not configure a model, call Workers AI, create an owner, or deploy the mobile app.
 
 ## Activate AI later
 
