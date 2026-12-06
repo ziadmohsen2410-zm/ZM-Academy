@@ -1,3 +1,4 @@
+// Staging API is deployed separately; the build injects its HTTPS origin at compile time.
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
