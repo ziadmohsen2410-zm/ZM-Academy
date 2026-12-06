@@ -112,6 +112,21 @@ test("owner bootstrap is protected and one-time; login and session identity work
   const me = await call(env, "/me", { token: ownerToken });
   assert.equal(me.response.status, 200);
   assert.equal(me.data.user.accessMode, "owner_full_access");
+  const ownerAccess = await call(env, "/admin/me/owner-access", { token: ownerToken });
+  assert.equal(ownerAccess.response.status, 200);
+  assert.equal(ownerAccess.data.zmProductLimits.unlimited, true);
+  const expiredToken = "expired-member-session-token";
+  db.raw.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?, 'user','active')")
+    .run(crypto.randomUUID(), "expired@example.test", "Expired Member", "unused");
+  const expiredUser = db.raw.prepare("SELECT id FROM users WHERE email=?").get("expired@example.test");
+  db.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','-1 day'))")
+    .run(crypto.randomUUID(), expiredUser.id, await tokenHash(expiredToken));
+  const expiredSession = await call(env, "/me", { token: expiredToken });
+  assert.equal(expiredSession.response.status, 401);
+  const logout = await call(env, "/auth/logout", { method: "POST", token: ownerToken });
+  assert.equal(logout.response.status, 200);
+  const revokedSession = await call(env, "/me", { token: ownerToken });
+  assert.equal(revokedSession.response.status, 401);
   const badSession = await call(env, "/me", { token: "not-a-real-token" });
   assert.equal(badSession.response.status, 401);
 });
@@ -148,6 +163,10 @@ test("owner grants exact features, recipient sees complimentary access, and revo
   assert.equal(visibleGrant.data.grant.complimentary, true);
   assert.equal(visibleGrant.data.grant.reason, undefined);
 
+  const memberCannotRevoke = await call(env, `/admin/grants/${grantId}/revoke`, {
+    method: "POST", token: member.token, body: {}
+  });
+  assert.equal(memberCannotRevoke.response.status, 403);
   const revoked = await call(env, `/admin/grants/${grantId}/revoke`, {
     method: "POST", token: ownerToken, body: {}
   });
