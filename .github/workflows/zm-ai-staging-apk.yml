@@ -4,9 +4,15 @@ on:
   workflow_dispatch:
     inputs:
       api_base_url:
-        description: "Exact HTTPS base URL of the deployed isolated ZM AI staging Worker (no /api path)"
-        required: true
+        description: "Exact HTTPS base URL of the deployed isolated ZM AI staging Worker (no /api path); defaults to repository variable ZM_AI_API_BASE_URL"
+        required: false
         type: string
+  push:
+    branches:
+      - "feat/zm-control-room-flutter"
+    paths:
+      - "zm-control-room/**"
+      - ".github/workflows/zm-ai-staging-apk.yml"
 
 permissions:
   contents: read
@@ -17,6 +23,8 @@ concurrency:
 
 jobs:
   build-staging-apk:
+    # No APK is built on ordinary pushes; a marker explicitly requests a staging build.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-staging-apk]')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -27,7 +35,7 @@ jobs:
 
       - name: Validate staging API URL
         env:
-          API_BASE_URL: ${{ inputs.api_base_url }}
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL }}
         run: |
           set -euo pipefail
           if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
