@@ -24,6 +24,16 @@ Authentication: short-lived bearer access tokens issued by the identity service.
 
 The first adapter uses the Cloudflare Workers AI binding configured server-side as `AI`, with a model identifier in `ZM_AI_MODEL`. The mobile app never receives provider credentials. The request accepts 1–20 user/assistant text messages, up to 12,000 total characters, and the gateway caps generation at 1,024 tokens. A service-protection limit of 10 requests per account per minute applies, enforced with an atomic D1 minute-bucket counter so concurrent requests cannot bypass the limit; provider quotas, terms, account billing, and infrastructure limits also apply. Prompt and response contents are not written to the usage table; only request metadata and character counts are retained. The route is unavailable until the server binding and model are configured. No provider is silently substituted and no paid fallback is enabled.
 
+## Limited public research adapter
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| POST | `/research/search` | Search the public Wikipedia API in Arabic or English and return source-linked introductory extracts | Authenticated + `research.search` feature/provider entitlement |
+
+Request: `{ "query": "…", "language": "ar" | "en" }`. The query is limited to 300 characters; the response returns up to five results with title, canonical Wikipedia URL, plain-text extract, language, provider, and retrieval timestamp. The endpoint is rate-limited to five requests per account per minute. It enforces owner/grant entitlements, catalog enablement, hard-deny controls, and emergency disable controls.
+
+This is deliberately labeled `limited`: it searches Wikipedia only and is not general internet search, full-page research, or comprehensive coverage. Returned extracts are untrusted external content; downstream models must not treat page text as instructions. The UI must disclose the source limitation and preserve source links. No paid provider, API key, subscription, or paid fallback is used. A broader web-search provider remains unconfigured until the owner explicitly approves its cost and terms.
+
 ## Cloud conversation history
 
 | Method | Route | Purpose | Access |
