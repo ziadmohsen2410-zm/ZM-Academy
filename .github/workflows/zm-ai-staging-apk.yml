@@ -62,12 +62,10 @@ jobs:
           KEY_PASSWORD: ${{ secrets.ZM_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-            if [[ -z "${!name}" ]]; then
-              echo "::error::Missing GitHub Actions secret ZM_ANDROID_${name#KEYSTORE_}. Configure all four ZM_ANDROID_KEYSTORE_BASE64, ZM_ANDROID_KEYSTORE_PASSWORD, ZM_ANDROID_KEY_ALIAS, and ZM_ANDROID_KEY_PASSWORD secrets before building an installable release APK."
-              exit 1
-            fi
-          done
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Missing signing secrets. Configure ZM_ANDROID_KEYSTORE_BASE64, ZM_ANDROID_KEYSTORE_PASSWORD, ZM_ANDROID_KEY_ALIAS, and ZM_ANDROID_KEY_PASSWORD in repository Actions secrets."
+            exit 1
+          fi
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/zm-academy-release.jks
           test -s android/app/zm-academy-release.jks
           keytool -list -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
