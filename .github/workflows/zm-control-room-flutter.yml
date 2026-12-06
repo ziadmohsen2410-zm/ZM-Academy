@@ -5,6 +5,7 @@ on:
     paths:
       - "zm-control-room/**"
       - "tests/zm-ai-owner-policy.test.mjs"
+      - "tests/zm-ai-worker.integration.test.mjs"
       - ".github/workflows/zm-control-room-flutter.yml"
   push:
     branches:
