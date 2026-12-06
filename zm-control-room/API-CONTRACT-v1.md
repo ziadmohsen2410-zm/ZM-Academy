@@ -183,3 +183,55 @@ Agent runtime must use tool allowlists, short-lived scoped grants, sandboxing, b
 - Connector tokens never appear in client responses, prompts, logs, or analytics.
 - File upload validation, scan failure, expiry, and deletion behavior are enforced server-side.
 - Every sensitive owner action creates an audit event with actor, target, action, timestamp, and outcome.
+
+## Super Owner and complimentary access grants
+
+### Owner identity and full-access entitlement
+- The Super Owner is a single protected platform principal, provisioned by a one-time server-side bootstrap. It is never self-assigned through public signup, a client field, email matching, payment, or an ordinary admin endpoint.
+- Owner entitlement bypasses all ZM commercial plan gates, subscription requirements, product feature flags, and ZM-defined usage caps for ZM-controlled features. It does not bypass legal/security hard-denies, emergency disable switches, upstream provider quotas/terms, provider capability limits, infrastructure capacity, or real third-party charges.
+- The server derives owner status from the protected identity/role store. The client cannot request or assert owner status.
+- Entitlement precedence: security/legal/platform hard-deny -> emergency disable -> owner full ZM entitlement -> active explicit complimentary grant -> subscription entitlement -> free defaults. Consent, privacy, provider availability/capability, upstream quotas, and external action confirmations remain mandatory.
+- Owner API responses should identify the account as `owner_full_access` and expose upstream constraints separately from ZM plan limits.
+
+### Owner grant APIs
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/admin/me/owner-access` | Read owner's effective full-access status and external constraints | Super Owner only |
+| GET | `/admin/users/{userId}/grants` | List grants for a user | Super Owner / authorized admin |
+| POST | `/admin/users/{userId}/grants` | Grant complimentary feature/provider/connector/agent access | Super Owner only |
+| GET | `/admin/grants/{grantId}` | Read grant details and audit metadata | Super Owner / grant recipient (limited view) |
+| POST | `/admin/grants/{grantId}/revoke` | Revoke a grant immediately | Super Owner only |
+
+Grant request example:
+
+```json
+{
+  "scope": {
+    "allFeatures": false,
+    "features": ["assistant.chat", "files.office.export"],
+    "providers": ["provider-id"],
+    "connectors": ["github.read"],
+    "agents": ["agent-id"],
+    "planEquivalent": "pro"
+  },
+  "reason": "Complimentary access approved by platform owner",
+  "startsAt": "2026-12-06T00:00:00Z",
+  "expiresAt": null
+}
+```
+
+- `expiresAt: null` means permanent until explicitly revoked. The server must validate scope IDs against the live catalog.
+- Grants are complimentary entitlements, not subscriptions, invoices, payment records, or promises that an upstream service is free. They must never trigger a charge to the recipient.
+- Grant response and audit record include grant ID, grantor, recipient, exact scopes, reason, creation/start/expiry/revocation timestamps, and status. Never include connector tokens or provider secrets.
+- Grants cannot assign owner/admin roles, bypass legal/security controls, override an emergency provider disable, bypass user consent, or authorize cross-tenant access.
+- Recipient-facing entitlement view labels owner grants as complimentary and shows expiry or permanent-until-revoked status.
+
+### Additional owner/grant contract tests
+- Only the bootstrapped owner identity can access owner-only full-access and grant endpoints.
+- Client-side role/plan tampering cannot elevate a normal user or grant owner status.
+- Owner can use every enabled ZM-controlled feature without buying a subscription or consuming ZM product quota.
+- Owner still sees upstream provider quota, capability, terms, and cost constraints; no UI claims literal unlimited third-party inference.
+- A complimentary grant unlocks only its exact scopes, does not create a paid subscription or charge, and is visible to the recipient.
+- Expired/revoked grants stop authorizing new requests immediately; grant history remains auditable.
+- No grant can elevate its recipient to owner/admin or expose another tenant's resources.
