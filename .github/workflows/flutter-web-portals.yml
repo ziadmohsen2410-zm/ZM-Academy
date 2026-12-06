@@ -1,0 +1,54 @@
+name: Build independent Flutter Web portals
+
+on:
+  pull_request:
+    paths:
+      - "flutter_web/**"
+      - ".github/workflows/flutter-web-portals.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-web-portals:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        portal: [users, admin]
+    defaults:
+      run:
+        working-directory: flutter_web/${{ matrix.portal }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Analyze Dart source
+        run: flutter analyze
+      - name: Build optimized web application
+        run: |
+          if [ "${{ matrix.portal }}" = "users" ]; then
+            flutter build web --release --base-href /ZM-Academy/apps/users/
+          else
+            flutter build web --release --base-href /ZM-Academy/apps/admin/
+          fi
+      - name: Verify independent Flutter output
+        run: |
+          test -s build/web/index.html
+          test -s build/web/flutter_bootstrap.js
+          ! grep -Eqi 'iframe|ziadmohsen2410-zm.github.io/ZM-Academy/(admin.html)?' build/web/index.html
+          grep -q 'flutter_bootstrap.js' build/web/index.html
+      - name: Upload portal build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: zm-academy-flutter-web-${{ matrix.portal }}
+          path: flutter_web/${{ matrix.portal }}/build/web/
+          if-no-files-found: error
+          retention-days: 14
