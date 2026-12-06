@@ -1,5 +1,6 @@
 name: ZM AI isolated staging deploy
 # Health smoke test uses a single-line curl command to keep shell parsing deterministic.
+# Owner bootstrap secret is provisioned only to this isolated staging Worker.
 
 on:
   workflow_dispatch:
