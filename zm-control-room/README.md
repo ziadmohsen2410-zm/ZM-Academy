@@ -4,7 +4,9 @@ Standalone companion app; it does not modify the production ZM Academy app, webs
 
 ## Included in this first Flutter slice
 - Arabic RTL Material 3 mobile dashboard with black/gold theme.
-- Dashboard, task composer, connections status, and session history.
+- Dashboard, task composer, connection status, and locally persisted task history.
+- Task history is stored on-device using a versioned JSON schema and restored when the app reopens.
+- Existing data is not intentionally cleared when the app updates; schema changes must include a migration and a regression test.
 - Copy task to clipboard and open GitHub PR / Actions links.
 - Honest connection indicators: GitHub access is currently available only through the ChatGPT GitHub connector; OpenCode, Claude, and Codex are not connected to this standalone app.
 - No API keys, secrets, student data, or payment information are stored in the app.
