@@ -9,4 +9,27 @@ void main() {
     expect(find.text('الرئيسية'), findsOneWidget);
     expect(find.text('مهمة جديدة'), findsOneWidget);
   });
+
+  testWidgets('shows honest provider status and role boundaries', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('الاتصالات').last);
+    await tester.pumpAndSettle();
+    expect(find.text('FreeLLMAPI — مرشح تجريبي فقط'), findsOneWidget);
+    expect(find.text('الحالة: غير متصلين بالتطبيق. الأدوار أعلاه خطة توزيع وليست اتصالات فعلية.'), findsOneWidget);
+    expect(find.text('Claude / المراجع'), findsOneWidget);
+  });
+
+  testWidgets('tracks task stages locally and labels progress as manual', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('مهمة جديدة').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'اختبار مسار مهمة');
+    await tester.tap(find.text('حفظ بالسجل'));
+    await tester.pumpAndSettle();
+    expect(find.text('اختبار مسار مهمة'), findsOneWidget);
+    expect(find.text('مسودة'), findsOneWidget);
+    await tester.tap(find.text('تحديث الحالة يدويًا'));
+    await tester.pumpAndSettle();
+    expect(find.text('تخطيط'), findsOneWidget);
+  });
 }
