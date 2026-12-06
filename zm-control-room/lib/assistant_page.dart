@@ -38,7 +38,6 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _researchMode = false;
   bool _researchLoading = false;
   List<Map<String, dynamic>> _researchResults = [];
-      _academicResults = [];
   List<Map<String, dynamic>> _academicResults = [];
 
   @override
@@ -656,16 +655,16 @@ class _AssistantPageState extends State<AssistantPage> {
                           style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
                       const SizedBox(height: 6),
                       if ((result['author']?.toString() ?? '').isNotEmpty)
-                        Text('المؤلفون: ' + (result['author']?.toString() ?? ''),
+                        Text('المؤلفون: ${result['author']}',
                             style: const TextStyle(color: Colors.white70, fontSize: 12)),
                       if (result['year'] != null)
-                        Text('سنة النشر: ' + result['year'].toString(),
+                        Text('سنة النشر: ${result['year']}',
                             style: const TextStyle(color: Colors.white60, fontSize: 11)),
                       if ((result['publisher']?.toString() ?? '').isNotEmpty)
-                        Text('الناشر: ' + (result['publisher']?.toString() ?? ''),
+                        Text('الناشر: ${result['publisher']}',
                             style: const TextStyle(color: Colors.white60, fontSize: 11)),
                       const SizedBox(height: 5),
-                      Text('DOI: ' + (result['doi']?.toString() ?? 'غير متاح'),
+                      Text('DOI: ${result['doi'] ?? 'غير متاح'}',
                           style: const TextStyle(color: Colors.white54, fontSize: 10)),
                       TextButton.icon(
                         onPressed: result['url'] is String
