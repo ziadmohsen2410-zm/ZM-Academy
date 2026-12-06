@@ -164,6 +164,12 @@ void main() {
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
+    // The saved project is below the form in a lazy ListView; bring it into view first.
+    await tester.scrollUntilVisible(
+      find.text('فيديو تعليمي'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('فيديو تعليمي'), findsOneWidget);
     expect(find.text('مسودة محلية • لم يتم توليد فيديو'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
