@@ -176,3 +176,46 @@ Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, fo
   - Acceptance: grant history includes grantor, recipient, scope, reason, created/expiry/revocation times; recipient sees complimentary status; revocation takes effect on the next authorized request.
 - [ ] ZMA-0315 Test entitlement precedence and privilege separation.
   - Acceptance: security/legal/platform hard-deny and emergency stops override access; owner identity overrides commercial plan gates; explicit grants override ordinary plan gates for selected features; no grant can confer owner/admin privileges or cross-tenant data access.
+
+## EPIC 10 — Universal knowledge, research, and personalization
+
+- [ ] ZMA-1001 Implement a web-search/retrieval adapter contract.
+  - Acceptance: source URLs, titles, publisher, retrieval time, and relevant excerpts are normalized; unavailable sources and provider errors are explicit.
+- [ ] ZMA-1002 Build citation-grounded answer and research-report workflows.
+  - Acceptance: factual claims cite supporting sources; reports include dates, source quality, disagreements, and uncertainty; no fabricated citations.
+- [ ] ZMA-1003 Add source comparison and fact-check workflow.
+  - Acceptance: primary sources are preferred where available; conflicting evidence is surfaced instead of silently reconciled.
+- [ ] ZMA-1004 Add optional user interests and project memory.
+  - Acceptance: user can view/edit/pause/export/delete saved preferences; sensitive details are not inferred or saved without explicit consent.
+- [ ] ZMA-1005 Add personalized learning/research recommendations.
+  - Acceptance: recommendations can be explained, dismissed, reset, and do not restrict unrelated topics or viewpoints.
+- [ ] ZMA-1006 Add freshness and provenance indicators.
+  - Acceptance: current-data answers show retrieval date and sources; stale or unverified information is labeled accurately.
+
+## EPIC 11 — Creative Studio and deliverable generation
+
+- [ ] ZMA-1101 Add a capability registry for writing, image, diagram, presentation, spreadsheet, document, code, audio, and video tasks.
+  - Acceptance: each capability maps to a real tested engine/provider and declares input/output formats, limits, cost, and availability.
+- [ ] ZMA-1102 Add document/report creation and export.
+  - Acceptance: supported DOCX/PDF outputs open correctly, include the requested content, and can be regenerated without losing the editable source.
+- [ ] ZMA-1103 Add spreadsheet/data analysis and export.
+  - Acceptance: calculations are reproducible, formulas and assumptions are disclosed, and XLSX/CSV outputs pass file-open tests.
+- [ ] ZMA-1104 Add presentation and visual-diagram creation.
+  - Acceptance: generated PPTX/diagram artifacts are valid and editable where supported; visuals are not substituted for required structured data.
+- [ ] ZMA-1105 Add image generation/editing provider adapter.
+  - Acceptance: the image engine is actually connected and tested; generated assets are stored/exportable; unsupported requests return an honest capability error.
+- [ ] ZMA-1106 Add code workspace and website/app prototype workflow.
+  - Acceptance: code runs in an isolated sandbox, dependencies and tests are reported, and external publishing requires explicit confirmation.
+- [ ] ZMA-1107 Add audio/video workflows only after provider and licensing review.
+  - Acceptance: supported media formats, limits, retention, cost, and consent are documented and tested.
+
+## EPIC 12 — Specialist agents and task orchestration
+
+- [ ] ZMA-1201 Implement task classification and capability-based routing.
+  - Acceptance: router considers user selection, task capability, privacy, entitlements, provider health, and approved cost ceiling.
+- [ ] ZMA-1202 Implement visible plans, task progress, cancellation, and resumable execution.
+  - Acceptance: users can inspect steps, stop work, retry failed steps, and resume without duplicate destructive actions.
+- [ ] ZMA-1203 Implement specialist research/writing/coding/design/data agents.
+  - Acceptance: each agent has a bounded role, explicit tools, least-privilege scopes, test cases, and a measurable handoff contract.
+- [ ] ZMA-1204 Implement independent output review and provenance.
+  - Acceptance: reviewer identity/model, checks performed, unresolved issues, and source references are retained with the deliverable.
