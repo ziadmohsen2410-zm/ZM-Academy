@@ -185,7 +185,8 @@ async function route(request, env) {
   if (!env.DB) return error(request, env, "INTERNAL_ERROR", "Database is not configured.", 503, {}, requestId);
   if (method === "GET" && path === PREFIX + "/health") {
     await env.DB.prepare("SELECT 1").first();
-    return json(request, env, { success: true, service: "zm-ai-identity-entitlements" }, 200, requestId);
+    const aiConfigured = listProviderMetadata(env).some((provider) => provider.configured && provider.executable);
+    return json(request, env, { success: true, service: "zm-ai-identity-entitlements", aiConfigured }, 200, requestId);
   }
 
   if (method === "POST" && path === PREFIX + "/bootstrap/owner") {
