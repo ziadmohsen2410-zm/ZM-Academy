@@ -1,0 +1,92 @@
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+const String zmAiApiBaseUrl = String.fromEnvironment('ZM_AI_API_BASE_URL');
+
+class ZmApiException implements Exception {
+  const ZmApiException(this.message, {this.statusCode});
+  final String message;
+  final int? statusCode;
+  @override
+  String toString() => message;
+}
+
+class ZmApiClient {
+  ZmApiClient({http.Client? client, FlutterSecureStorage? storage})
+      : _client = client ?? http.Client(),
+        _storage = storage ?? const FlutterSecureStorage();
+
+  static const _tokenKey = 'zm_ai_access_token';
+  final http.Client _client;
+  final FlutterSecureStorage _storage;
+  String get _baseUrl => zmAiApiBaseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+  bool get isConfigured => _baseUrl.startsWith('https://');
+
+  Future<String?> readToken() => _storage.read(key: _tokenKey);
+
+  Future<Map<String, dynamic>> login({required String email, required String password}) async {
+    _requireConfiguration();
+    final data = await _send('POST', '/auth/login', body: {'email': email.trim(), 'password': password});
+    final token = data['accessToken'];
+    if (token is! String || token.isEmpty) throw const ZmApiException('لم يرجع الخادم رمز جلسة صالحًا.');
+    await _storage.write(key: _tokenKey, value: token);
+    return data;
+  }
+
+  Future<Map<String, dynamic>> me() async {
+    final data = await _send('GET', '/me', authenticated: true);
+    return data['user'] is Map<String, dynamic> ? data['user'] as Map<String, dynamic> : <String, dynamic>{};
+  }
+
+  Future<Map<String, dynamic>> entitlements() => _send('GET', '/me/entitlements', authenticated: true);
+
+  Future<void> logout() async {
+    try {
+      if (await readToken() != null && isConfigured) await _send('POST', '/auth/logout', authenticated: true);
+    } finally {
+      await _storage.delete(key: _tokenKey);
+    }
+  }
+
+  Future<Map<String, dynamic>> _send(String method, String path,
+      {Map<String, dynamic>? body, bool authenticated = false}) async {
+    _requireConfiguration();
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (body != null) headers['Content-Type'] = 'application/json';
+    if (authenticated) {
+      final token = await readToken();
+      if (token == null || token.isEmpty) throw const ZmApiException('انتهت الجلسة؛ سجّل الدخول من جديد.', statusCode: 401);
+      headers['Authorization'] = 'Bearer $token';
+    }
+    http.Response response;
+    try {
+      final request = http.Request(method, Uri.parse('$_baseUrl/api/v1$path'))..headers.addAll(headers);
+      if (body != null) request.body = jsonEncode(body);
+      final streamed = await _client.send(request).timeout(const Duration(seconds: 20));
+      response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 20));
+    } on Exception {
+      throw const ZmApiException('تعذر الاتصال بالخادم. تحقق من الاتصال وحاول لاحقًا.');
+    }
+    Map<String, dynamic> decoded = {};
+    try {
+      final value = jsonDecode(response.body);
+      if (value is Map<String, dynamic>) decoded = value;
+    } catch (_) {}
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      if (response.statusCode == 401 && authenticated) await _storage.delete(key: _tokenKey);
+      final error = decoded['error'];
+      final message = error is Map<String, dynamic> && error['message'] is String
+          ? error['message'] as String
+          : 'تعذر إتمام الطلب (\${response.statusCode}).';
+      throw ZmApiException(message, statusCode: response.statusCode);
+    }
+    return decoded;
+  }
+
+  void _requireConfiguration() {
+    if (!isConfigured) throw const ZmApiException(
+      'عنوان الخادم غير مضبوط بعد. لن يعمل تسجيل الدخول قبل نشر الـBackend وتحديد ZM_AI_API_BASE_URL.');
+  }
+  void dispose() => _client.close();
+}
