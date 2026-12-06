@@ -24,3 +24,7 @@ The GitHub Actions workflow in `.github/workflows/zm-control-room-flutter.yml` a
 
 ## Important next step
 A real app-to-GitHub integration requires a secure backend or GitHub App with narrow permissions. Never embed a personal access token in Flutter assets, Dart code, or APK. No agent inference provider is configured, and no paid fallback is allowed.
+
+
+## Launcher artwork
+The Android staging build uses the approved original ZM AI Control Room artwork from `tooling/zm_launcher_icon.jpg`.
