@@ -1,0 +1,50 @@
+name: ZM Control Room Flutter checks
+
+on:
+  pull_request:
+    paths:
+      - "zm-control-room/**"
+      - ".github/workflows/zm-control-room-flutter.yml"
+  push:
+    branches:
+      - "feat/zm-control-room-flutter"
+    paths:
+      - "zm-control-room/**"
+      - ".github/workflows/zm-control-room-flutter.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-control-room-flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zm-control-room
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install packages
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze
+      - name: Widget tests
+        run: flutter test
+      - name: Build debug APK
+        run: flutter build apk --debug
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-control-room-debug-apk
+          path: zm-control-room/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
