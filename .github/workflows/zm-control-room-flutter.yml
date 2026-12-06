@@ -63,6 +63,20 @@ jobs:
           cache: true
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
+      - name: Apply ZM AI launcher icon
+        run: |
+          mkdir -p android/app/src/main/res/drawable
+          cp tooling/zm_launcher_icon.xml android/app/src/main/res/drawable/zm_launcher_icon.xml
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          old = 'android:icon="@mipmap/ic_launcher"'
+          new = 'android:icon="@drawable/zm_launcher_icon"'
+          if old not in content:
+              raise SystemExit("Default Flutter launcher icon reference was not found")
+          manifest.write_text(content.replace(old, new, 1))
+          PY
       - name: Install packages
         run: flutter pub get
       - name: Analyze
