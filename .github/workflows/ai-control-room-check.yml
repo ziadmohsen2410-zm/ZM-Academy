@@ -6,6 +6,7 @@ on:
       - "ai-control-room/**"
       - "zm-control-room/backend/**"
       - "tests/zm-ai-owner-policy.test.mjs"
+      - "tests/zm-ai-worker.integration.test.mjs"
       - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
   push:
@@ -37,7 +38,10 @@ jobs:
           node --check ai-control-room/app.js
           node --check zm-control-room/backend/worker.js
           node --check zm-control-room/backend/policy.js
+          node --check zm-control-room/backend/ai_gateway.js
       - name: Test owner and complimentary grant policy
         run: node --test tests/zm-ai-owner-policy.test.mjs
+      - name: Test backend worker integration, including AI gateway
+        run: node --experimental-sqlite --test tests/zm-ai-worker.integration.test.mjs
       - name: Validate interface structure and secret hygiene
         run: python3 ai-control-room/validate.py
