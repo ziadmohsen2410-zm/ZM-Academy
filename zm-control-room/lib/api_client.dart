@@ -182,6 +182,40 @@ class ZmApiClient {
     return providers.whereType<Map<String, dynamic>>().toList();
   }
 
+
+  Future<List<Map<String, dynamic>>> conversations() async {
+    final data = await _send('GET', '/me/conversations', authenticated: true);
+    final values = data['conversations'];
+    if (values is! List) return <Map<String, dynamic>>[];
+    return values.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<Map<String, dynamic>> conversation(String id) async {
+    final data = await _send('GET', '/me/conversations/$id', authenticated: true);
+    final value = data['conversation'];
+    if (value is! Map<String, dynamic>) {
+      throw const ZmApiException('لم يرجع الخادم بيانات المحادثة المطلوبة.');
+    }
+    return value;
+  }
+
+  Future<Map<String, dynamic>> saveConversation({
+    required String id,
+    required List<Map<String, dynamic>> messages,
+    String? title,
+  }) =>
+      _send('PUT', '/me/conversations/$id',
+          body: {
+            if (title != null) 'title': title,
+            'messages': messages,
+          },
+          authenticated: true,
+          timeout: const Duration(seconds: 30));
+
+  Future<void> deleteConversation(String id) async {
+    await _send('DELETE', '/me/conversations/$id', authenticated: true);
+  }
+
   Future<Map<String, dynamic>> sendChat(List<Map<String, String>> messages) async {
     final data = await _send(
       'POST',
