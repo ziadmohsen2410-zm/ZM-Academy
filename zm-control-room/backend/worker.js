@@ -75,11 +75,11 @@ async function verifyPassword(password, stored) {
     return false;
   }
 }
-async function readBody(request) {
+async function readBody(request, maxBytes = 32768) {
   if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
   try {
     const raw = await request.text();
-    if (new TextEncoder().encode(raw).length > 32768) return null;
+    if (new TextEncoder().encode(raw).length > maxBytes) return null;
     return JSON.parse(raw);
   } catch {
     return null;
@@ -288,7 +288,7 @@ async function route(request, env) {
   }
 
   if (conversationMatch && method === "PUT") {
-    const input = await readBody(request);
+    const input = await readBody(request, 131072);
     const titleInput = input && typeof input.title === "string" ? input.title.trim() : "";
     const title = titleInput.slice(0, 100);
     const rawMessages = input && input.messages;
