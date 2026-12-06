@@ -1,0 +1,190 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { webcrypto } from "node:crypto";
+import worker from "../zm-control-room/backend/worker.js";
+
+globalThis.crypto ??= webcrypto;
+
+const schema = readFileSync(new URL("../zm-control-room/backend/schema.sql", import.meta.url), "utf8");
+const bootstrapSecret = "test-only-secret-with-at-least-32-characters";
+const encoder = new TextEncoder();
+
+function base64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+async function tokenHash(token) {
+  return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(token))));
+}
+function makeDb() {
+  const raw = new (globalThis.DatabaseSync || requireDatabaseSync())(":memory:");
+  raw.exec(schema);
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            first: async () => raw.prepare(sql).get(...values) ?? null,
+            all: async () => ({ results: raw.prepare(sql).all(...values) }),
+            run: async () => {
+              const result = raw.prepare(sql).run(...values);
+              return { meta: { changes: Number(result.changes) } };
+            }
+          };
+        }
+      };
+    },
+    async batch(statements) {
+      raw.exec("BEGIN");
+      try {
+        const results = [];
+        for (const statement of statements) {
+          const result = await statement.run();
+          results.push(result);
+        }
+        raw.exec("COMMIT");
+        return results;
+      } catch (error) {
+        raw.exec("ROLLBACK");
+        throw error;
+      }
+    },
+    raw
+  };
+  return db;
+}
+function requireDatabaseSync() {
+  // Loaded dynamically so the test gives a clear runtime error on unsupported Node versions.
+  return DatabaseSync;
+}
+import { DatabaseSync } from "node:sqlite";
+
+function makeEnv(DB) {
+  return { DB, ZM_AI_OWNER_BOOTSTRAP_SECRET: bootstrapSecret, ALLOWED_ORIGINS: "https://app.example.test" };
+}
+async function call(env, path, { method = "GET", token, secret, body, origin } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (secret) headers["X-ZM-Bootstrap-Secret"] = secret;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (origin) headers.Origin = origin;
+  const response = await worker.fetch(new Request("https://api.example.test/api/v1" + path, {
+    method, headers, body: body === undefined ? undefined : JSON.stringify(body)
+  }), env);
+  return { response, data: await response.json() };
+}
+async function createOwner(env) {
+  const result = await call(env, "/bootstrap/owner", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "owner@example.test", displayName: "ZM Owner", password: "a-very-long-test-password" }
+  });
+  assert.equal(result.response.status, 201);
+  return result.data.accessToken;
+}
+async function createMember(db) {
+  const id = crypto.randomUUID();
+  const token = "member-token-for-integration-test";
+  const hash = await tokenHash(token);
+  db.raw.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?, 'user','active')")
+    .run(id, "member@example.test", "Test Member", "unused");
+  db.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+1 day'))")
+    .run(crypto.randomUUID(), id, hash);
+  return { id, token };
+}
+
+test("owner bootstrap is protected and one-time; login and session identity work", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const denied = await call(env, "/bootstrap/owner", { method: "POST", secret: "wrong", body: {} });
+  assert.equal(denied.response.status, 403);
+  const ownerToken = await createOwner(env);
+  const duplicate = await call(env, "/bootstrap/owner", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "second@example.test", displayName: "Second Owner", password: "another-long-password" }
+  });
+  assert.equal(duplicate.response.status, 409);
+  const loginBad = await call(env, "/auth/login", {
+    method: "POST", body: { email: "owner@example.test", password: "wrong-password" }
+  });
+  assert.equal(loginBad.response.status, 401);
+  const login = await call(env, "/auth/login", {
+    method: "POST", body: { email: "owner@example.test", password: "a-very-long-test-password" }
+  });
+  assert.equal(login.response.status, 200);
+  assert.equal(login.data.user.accessMode, "owner_full_access");
+  const me = await call(env, "/me", { token: ownerToken });
+  assert.equal(me.response.status, 200);
+  assert.equal(me.data.user.accessMode, "owner_full_access");
+  const badSession = await call(env, "/me", { token: "not-a-real-token" });
+  assert.equal(badSession.response.status, 401);
+});
+
+test("owner grants exact features, recipient sees complimentary access, and revocation is immediate", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const forbidden = await call(env, `/admin/users/${member.id}/grants`, {
+    method: "POST", token: member.token,
+    body: { scope: { features: ["assistant.chat"] }, reason: "Test access" }
+  });
+  assert.equal(forbidden.response.status, 403);
+
+  const created = await call(env, `/admin/users/${member.id}/grants`, {
+    method: "POST", token: ownerToken,
+    body: { scope: { features: ["assistant.chat"] }, reason: "Approved test access" }
+  });
+  assert.equal(created.response.status, 201);
+  assert.equal(created.data.grant.status, "active");
+  const grantId = created.data.grant.id;
+
+  const entitlements = await call(env, "/me/entitlements", { token: member.token });
+  assert.equal(entitlements.response.status, 200);
+  assert.equal(entitlements.data.accessMode, "complimentary_grant");
+  assert.equal(entitlements.data.features["assistant.chat"], true);
+  assert.equal(entitlements.data.features["assistant.coding"], false);
+  assert.equal(entitlements.data.grants[0].complimentary, undefined);
+
+  const visibleGrant = await call(env, `/admin/grants/${grantId}`, { token: member.token });
+  assert.equal(visibleGrant.response.status, 200);
+  assert.equal(visibleGrant.data.grant.complimentary, true);
+  assert.equal(visibleGrant.data.grant.reason, undefined);
+
+  const revoked = await call(env, `/admin/grants/${grantId}/revoke`, {
+    method: "POST", token: ownerToken, body: {}
+  });
+  assert.equal(revoked.response.status, 200);
+  assert.equal(revoked.data.status, "revoked");
+  const afterRevoke = await call(env, "/me/entitlements", { token: member.token });
+  assert.equal(afterRevoke.data.accessMode, "free");
+  assert.equal(afterRevoke.data.features["assistant.chat"], false);
+});
+
+test("future grants are scheduled and suspended recipients cannot receive grants", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const scheduled = await call(env, `/admin/users/${member.id}/grants`, {
+    method: "POST", token: ownerToken,
+    body: { scope: { allFeatures: true }, reason: "Future access", startsAt: future }
+  });
+  assert.equal(scheduled.response.status, 201);
+  assert.equal(scheduled.data.grant.status, "scheduled");
+
+  db.raw.prepare("UPDATE users SET status='suspended' WHERE id=?").run(member.id);
+  const blocked = await call(env, `/admin/users/${member.id}/grants`, {
+    method: "POST", token: ownerToken,
+    body: { scope: { features: ["assistant.chat"] }, reason: "Should be blocked" }
+  });
+  assert.equal(blocked.response.status, 404);
+});
+
+test("CORS exposes only explicitly allowed origins and all responses are non-cacheable", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const allowed = await call(env, "/health", { origin: "https://app.example.test" });
+  assert.equal(allowed.response.headers.get("access-control-allow-origin"), "https://app.example.test");
+  assert.equal(allowed.response.headers.get("cache-control"), "no-store");
+  const denied = await call(env, "/health", { origin: "https://evil.example.test" });
+  assert.equal(denied.response.headers.get("access-control-allow-origin"), null);
+});
