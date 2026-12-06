@@ -131,6 +131,23 @@ test("owner bootstrap is protected and one-time; login and session identity work
   assert.equal(badSession.response.status, 401);
 });
 
+test("only the owner can search active users and search results expose safe identity fields", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const ownerSearch = await call(env, "/admin/users?q=Test", { token: ownerToken });
+  assert.equal(ownerSearch.response.status, 200);
+  assert.equal(ownerSearch.data.users.length, 1);
+  assert.equal(ownerSearch.data.users[0].id, member.id);
+  assert.equal(ownerSearch.data.users[0].email, "member@example.test");
+  assert.equal(ownerSearch.data.users[0].password_hash, undefined);
+  assert.equal(ownerSearch.data.users[0].role, undefined);
+  const tooShort = await call(env, "/admin/users?q=x", { token: ownerToken });
+  assert.equal(tooShort.response.status, 400);
+  const forbidden = await call(env, "/admin/users?q=Test", { token: member.token });
+  assert.equal(forbidden.response.status, 403);
+});
+
 test("owner grants exact features, recipient sees complimentary access, and revocation is immediate", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
