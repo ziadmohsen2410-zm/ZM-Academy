@@ -1,4 +1,4 @@
-name = "zm-ai-control-room-staging"
+name = "zm-ai-control-room"
 main = "../backend/worker.js"
 compatibility_date = "2026-11-20"
 workers_dev = true
