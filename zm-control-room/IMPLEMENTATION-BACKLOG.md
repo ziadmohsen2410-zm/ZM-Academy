@@ -223,6 +223,16 @@ Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, fo
 
 ### EPIC 10A — Capability registry and safe research runtime
 
+**Implemented first limited slice (not completion of the full web-research epic):**
+- Added authenticated `POST /api/v1/research/search` using the public Wikipedia API (Arabic and English).
+- Added source title, canonical URL, plain-text extract, language, and retrieval timestamp to results.
+- Added owner/grant checks, catalog enablement, hard-deny/emergency disable checks, and an atomic five-requests-per-minute account limit.
+- Added repeat-safe backend and isolated D1 migrations plus integration coverage.
+- Capability and provider status is `limited`, never `tested`; the API response and capability metadata disclose Wikipedia-only coverage.
+- No API key, paid provider, billing setup, or automatic paid fallback is used.
+- Remaining gap: this is not general web search, source comparison, full-page retrieval, or claim-level citation validation. ZMA-1001 through ZMA-1012 remain open until those broader acceptance criteria are met.
+
+
 - [ ] ZMA-1007 Implement the server-owned capability/provider registry and status lifecycle.
   - Acceptance: planned/experimental/configured/tested/limited/unavailable are derived from evidence; mock tests never mark a live provider Tested; secrets are never returned to clients.
 - [ ] ZMA-1008 Implement provider routing policy and explicit cost/consent gates.
