@@ -14,6 +14,7 @@ void main() {
 
   testWidgets('shows the control room dashboard and navigation', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
     expect(find.text('ZM AI'), findsOneWidget);
     expect(find.text('أهلًا بك في غرفة التحكم'), findsOneWidget);
     expect(find.text('الرئيسية'), findsOneWidget);
