@@ -35,7 +35,8 @@ void main() {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('مساعد AI').last);
     await tester.pumpAndSettle();
-    expect(find.text('يمكن إرسال الرسائل بعد إعداد خادم ZM AI وتسجيل الدخول. لا يتم إنشاء ردود وهمية؛ وتُحفظ المحادثة محليًا على الجهاز.'), findsOneWidget);
+    expect(find.text('لا يتم إنشاء ردود وهمية. تُحفظ المحادثة محليًا، ويُرسل الطلب فقط عند تهيئة الخادم وتسجيل الدخول.'), findsOneWidget);
+    expect(find.text('عنوان خادم ZM AI غير مضبوط في هذا الإصدار.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'اختبار رسالة محلية');
     await tester.tap(find.byTooltip('حفظ كمسودة محلية'));
     await tester.pumpAndSettle();
