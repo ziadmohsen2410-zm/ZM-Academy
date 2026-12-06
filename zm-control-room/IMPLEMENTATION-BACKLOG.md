@@ -1,0 +1,153 @@
+# ZM AI — Implementation Backlog
+
+Status: approved execution backlog; planning artifact only. All implementation remains on `feat/zm-control-room-flutter` until separately reviewed.
+Product scope: see `PRODUCT-ROADMAP.md`.
+Current baseline: Flutter Control Room shell with local task history; no production backend, authentication, billing, provider gateway, or third-party OAuth connections are implemented.
+
+## Execution rules
+
+- Work in small, reviewable commits on the existing feature branch. Do not merge PR #145 or deploy without explicit owner approval.
+- Preserve the current Control Room and local task history. Every persistent-data change requires a versioned migration and upgrade regression test.
+- Never put OAuth client secrets, provider API keys, payment secrets, signing secrets, or admin credentials in the APK, repository, prompts, or logs.
+- Build server-side authorization before adding paid features or write-capable connectors.
+- Use sandbox/test accounts and payment sandbox environments until the owner explicitly approves live activation.
+- A feature is not complete because a screen exists. It must pass its acceptance tests and be labeled accurately in the app.
+- Keep free-tier-first behavior and paid-provider routing disabled by default.
+
+## Priority order
+
+### EPIC 00 — Baseline and delivery safety
+- [ ] ZMA-0001 Record the current Flutter/CI baseline and attach exact passing run evidence.
+  - Acceptance: analyze, widget tests, and debug APK build results are recorded; failures have reproducible logs.
+- [ ] ZMA-0002 Add CI checks for formatting, static analysis, widget tests, and Android debug build.
+  - Acceptance: workflow fails on any failed required check and uploads APK only as a test artifact.
+- [ ] ZMA-0003 Add migration/upgrade regression fixtures for the existing task-history schema.
+  - Acceptance: legacy v1 history survives app restart and a simulated app upgrade; unknown schema is preserved, not overwritten.
+- [ ] ZMA-0004 Add dependency and secret scanning to CI.
+  - Acceptance: CI flags committed credentials and known vulnerable dependencies; no real secrets are used in fixtures.
+
+### EPIC 01 — Backend contract and secure foundations
+- [ ] ZMA-0101 Define the backend service boundary and deployment environments (local/test/staging/production).
+  - Acceptance: documented service ownership, environment separation, health checks, and no production dependency in tests.
+- [ ] ZMA-0102 Define versioned API contracts and generated/client-safe DTOs.
+  - Acceptance: OpenAPI contract covers identity, profile, sessions, entitlements, usage, files, connectors, billing, providers, agents, and audit events; schema validation runs in CI.
+- [ ] ZMA-0103 Define tenant/user data model and isolation rules.
+  - Acceptance: every user-owned record has an owner/tenant boundary; automated tests prove cross-user reads and writes are denied.
+- [ ] ZMA-0104 Implement managed secret storage and key-rotation procedure.
+  - Acceptance: provider, OAuth, and payment secrets are server-only; secret scanning and log-redaction tests pass.
+- [ ] ZMA-0105 Add request IDs, structured safe telemetry, rate limits, request-size limits, and audit-safe error handling.
+  - Acceptance: no passwords, tokens, API keys, or full private prompts appear in logs.
+
+### EPIC 02 — Identity and account lifecycle
+- [ ] ZMA-0201 Implement email/password registration and login using a maintained identity provider or vetted auth framework.
+  - Acceptance: password hashing/credential handling is delegated to the vetted auth layer; verification, reset, expiry, and lockout/rate-limit flows pass.
+- [ ] ZMA-0202 Implement Google OIDC sign-in.
+  - Acceptance: issuer/audience/nonce/state/redirect validation, PKCE where applicable, invalid-token and replay tests pass.
+- [ ] ZMA-0203 Implement Apple sign-in for supported platforms.
+  - Acceptance: Apple identity token validation and platform-specific redirect/callback flows pass on eligible test devices.
+- [ ] ZMA-0204 Implement profile, session/device list, remote session revocation, and optional MFA.
+  - Acceptance: revoking a session invalidates subsequent API calls; MFA recovery behavior is tested.
+- [ ] ZMA-0205 Implement account export and deletion workflow with disclosed retention exceptions.
+  - Acceptance: export contains the user's permitted data; deletion removes or schedules removal of eligible data and records legally required exceptions.
+- [ ] ZMA-0206 Add offline-safe local drafts and authenticated cross-device sync.
+  - Acceptance: offline edits queue safely, sync conflicts are deterministic, and sign-out does not expose another user's cached data.
+
+### EPIC 03 — Roles, feature flags, plans, and entitlements
+- [ ] ZMA-0301 Define RBAC roles: owner, administrator, support, finance, provider operator, agent curator, organization admin, member.
+  - Acceptance: permission matrix is reviewed and enforced server-side.
+- [ ] ZMA-0302 Implement owner-only admin bootstrap and protected admin access.
+  - Acceptance: no client-side flag can grant owner privileges; MFA/re-authentication protects sensitive actions.
+- [ ] ZMA-0303 Implement server-side feature flags and plan catalog (Free, Pro, Business, Enterprise).
+  - Acceptance: plans/features can be configured without an APK update; changes are audited and versioned.
+- [ ] ZMA-0304 Implement entitlement checks and usage accounting.
+  - Acceptance: every protected endpoint checks plan, status, quota, and feature; tampering with client UI or requests cannot unlock a feature.
+- [ ] ZMA-0305 Build owner UI for feature access, plans, prices, users, providers, revenue, and agents.
+  - Acceptance: each control calls an authorized backend endpoint and shows audit-confirmed results; unavailable backend states are not faked.
+
+### EPIC 04 — Provider gateway and AI assistant
+- [ ] ZMA-0401 Define provider adapter contract and provider capability catalog.
+  - Acceptance: adapters expose normalized model/capability/limits/health metadata; unsupported features are explicit.
+- [ ] ZMA-0402 Implement authenticated AI gateway with free-only allowlist default.
+  - Acceptance: APK contains no provider key; no paid provider can be called unless owner enabled it and user is informed.
+- [ ] ZMA-0403 Pilot one provider using a server-side test credential and harmless test prompts.
+  - Acceptance: attribution, timeout, cancellation, 429/5xx, quota exhaustion, redaction, and outage states pass.
+- [ ] ZMA-0404 Build general Assistant chat and persistent conversation history.
+  - Acceptance: real responses only; provider/model attribution and errors are visible; conversations sync per authenticated user.
+- [ ] ZMA-0405 Implement policy-aware routing and bounded failover.
+  - Acceptance: route respects consent, entitlements, provider capability, privacy settings, and cost; no silent paid fallback.
+- [ ] ZMA-0406 Add usage/cost center.
+  - Acceptance: users see usage and applicable limits; owner sees separated inference/infrastructure/payment costs and gross/refund/net estimates.
+
+### EPIC 05 — Files and Office workspace
+- [ ] ZMA-0501 Implement secure upload/download pipeline and per-user storage isolation.
+  - Acceptance: MIME/extension validation, size caps, malware test fixtures, archive limits, signed URL expiry, deletion and access isolation pass.
+- [ ] ZMA-0502 Add PDF and text preview/analysis.
+  - Acceptance: unsupported or unprocessed files are never shown as analyzed.
+- [ ] ZMA-0503 Add DOCX import/export and document generation.
+  - Acceptance: source is preserved; generated output is downloadable; layout limitations are disclosed.
+- [ ] ZMA-0504 Add XLSX/CSV analysis and generation.
+  - Acceptance: formulas are preserved; unsupported formula recalculation is disclosed; no macro execution.
+- [ ] ZMA-0505 Add PPTX generation and preview.
+  - Acceptance: valid files open in compatible office software and preserve source/version history.
+- [ ] ZMA-0506 Add file versioning and import-copy-export flows.
+  - Acceptance: overwrite requires confirmation; restore/download previous versions works.
+
+### EPIC 06 — Connected Apps
+- [ ] ZMA-0601 Implement connector registry and capability/permission manifest.
+  - Acceptance: each connector declares official auth, scopes, read/write/delete operations, limits, pricing and tested status.
+- [ ] ZMA-0602 Pilot GitHub read-only OAuth connection.
+  - Acceptance: PKCE/state, least privilege, token refresh/revoke, repository isolation and audit tests pass.
+- [ ] ZMA-0603 Pilot one cloud-drive read-only connection (Google Drive or OneDrive after API review).
+  - Acceptance: user can select/import authorized files; revoke stops future access; no broad drive scope without justification.
+- [ ] ZMA-0604 Add Canva integration only for documented supported operations.
+  - Acceptance: capabilities are confirmed against official API and tested; unsupported editor-control assumptions are excluded.
+- [ ] ZMA-0605 Add write scopes and further connectors one at a time.
+  - Acceptance: separate read/write consent and immediate confirmation before send, publish, commit, overwrite, share, or delete.
+- [ ] ZMA-0606 Build Connected Apps management UI.
+  - Acceptance: connect, scope review, last sync, disconnect, revoke, error and limited/unavailable states are accurate.
+
+### EPIC 07 — Billing and subscription operations
+- [ ] ZMA-0701 Complete payment-provider and Egypt/platform-store due diligence.
+  - Acceptance: written comparison covers merchant eligibility, EGP/currencies, settlement, fees, recurring billing, refunds, webhooks, app-store rules and tax obligations.
+- [ ] ZMA-0702 Implement billing abstraction and sandbox checkout.
+  - Acceptance: payment provider can be changed without rewriting entitlement logic; no live charge occurs in tests.
+- [ ] ZMA-0703 Implement signed, idempotent billing webhooks and reconciliation.
+  - Acceptance: duplicate, delayed, out-of-order, invalid-signature, refund, chargeback and renewal events produce correct states.
+- [ ] ZMA-0704 Implement monthly/annual subscriptions, trials, coupons, cancellation, invoices/receipts, and refund workflow where supported.
+  - Acceptance: totals, currency, renewal date, cancellation terms and user consent are visible before charge.
+- [ ] ZMA-0705 Implement optional usage credits for metered costly tasks.
+  - Acceptance: cost estimate/credit use is shown before execution where practical; balances and ledger reconcile.
+- [ ] ZMA-0706 Enable live billing only after legal/platform review and explicit owner approval.
+  - Acceptance: separate approval record exists; rollback and customer-support process are ready.
+
+### EPIC 08 — Agents, teams, marketplace, developer API
+- [ ] ZMA-0801 Implement scoped agent runtime with sandbox, tool allowlists, budgets, timeouts and cancellation.
+  - Acceptance: agents cannot inherit all account connections; external/destructive actions require user confirmation.
+- [ ] ZMA-0802 Add agent catalog, versioning, review, rollback and reporting.
+  - Acceptance: publisher, dependencies, scopes, data use, cost, and test status are visible.
+- [ ] ZMA-0803 Add organization/team tenancy and invitations.
+  - Acceptance: tenant isolation and role boundaries pass automated security tests.
+- [ ] ZMA-0804 Add developer API keys, documentation, metering and revocation.
+  - Acceptance: scoped keys are hashed at rest, shown once, revocable, rate-limited and audited.
+
+### EPIC 09 — Release, scale, and operations
+- [ ] ZMA-0901 Run threat model and security review for identity, billing, connectors, files, and agents.
+- [ ] ZMA-0902 Run load tests with documented concurrency, latency, error-rate, and cost targets.
+- [ ] ZMA-0903 Test backup restore, data export/deletion, incident response, and service disable switches.
+- [ ] ZMA-0904 Test Android/iOS upgrades, accessibility, RTL/English, offline recovery, and device/session behavior.
+- [ ] ZMA-0905 Produce release candidate only after all required gates pass and owner approves.
+
+## Definition of Done
+
+A backlog item is complete only when:
+1. Implementation is committed to the feature branch with a focused diff.
+2. Automated tests cover success, failure, authorization, and relevant edge cases.
+3. Security/privacy and cost implications are documented.
+4. UI labels match actual backend capability and connection state.
+5. CI evidence is green and linked from the task/PR.
+6. Existing local task history and unrelated ZM Academy production systems remain intact.
+7. Any live account, paid service, production data, merge, or deployment action has the required explicit approval.
+
+## First implementation slice
+
+Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, followed by **ZMA-0201**. Do not begin live billing, broad OAuth scopes, or agent execution before identity, tenant isolation, secrets, and authorization foundations are in place.
