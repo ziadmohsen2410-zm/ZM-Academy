@@ -514,8 +514,8 @@ test("capability registry reports configured versus planned accurately and enfor
   const workerProvider = initial.data.providers.find((item) => item.id === "cloudflare-workers-ai");
   assert.equal(chat.status, "unavailable");
   assert.equal(chat.executable, false);
-  assert.equal(research.status, "planned");
-  assert.equal(research.executable, false);
+  assert.equal(research.status, "limited");
+  assert.equal(research.executable, true);
   assert.equal(workerProvider.status, "unavailable");
   assert.equal(workerProvider.executable, false);
 
@@ -558,9 +558,10 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
   let requestedUrl = "";
   globalThis.fetch = async (url) => {
     requestedUrl = String(url);
+    const language = new URL(requestedUrl).hostname.split(".")[0];
     return new Response(JSON.stringify({
       query: { pages: [
-        { pageid: 1, index: 1, title: "الذكاء الاصطناعي", fullurl: "https://ar.wikipedia.org/wiki/Artificial_intelligence", extract: "مقدمة مختصرة عن الذكاء الاصطناعي." },
+        { pageid: 1, index: 1, title: "الذكاء الاصطناعي", fullurl: `https://${language}.wikipedia.org/wiki/Artificial_intelligence`, extract: "مقدمة مختصرة عن الذكاء الاصطناعي." },
         { pageid: 2, index: 2, title: "صفحة غير موثوقة", fullurl: "https://example.invalid/fake", extract: "يجب استبعاد هذا الرابط." }
       ] }
     }), { status: 200, headers: { "content-type": "application/json" } });
