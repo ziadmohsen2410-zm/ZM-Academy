@@ -1,4 +1,18 @@
 const WORKERS_AI_ID = "cloudflare-workers-ai";
+
+export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
+  const status = Number(error && (error.status ?? error.statusCode));
+  const retryable = status === 408 || status === 425 || status === 429 || status >= 500;
+  const normalized = new Error(
+    retryable ? "The AI provider is temporarily unavailable." : "The AI provider rejected the request."
+  );
+  normalized.name = "ProviderExecutionError";
+  normalized.code = retryable ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED";
+  normalized.providerId = providerId;
+  normalized.retryable = retryable;
+  normalized.status = Number.isInteger(status) && status >= 400 && status <= 599 ? status : null;
+  return normalized;
+}
 const MODEL_PATTERN = /^@[a-z0-9][a-z0-9/._:-]+$/i;
 
 function validModel(value) {
@@ -31,11 +45,16 @@ export function createProviderRegistry(env = {}) {
       thirdPartyCostsMayApply: true
     },
     ...(configured ? {
-      generate: async ({ messages, systemPrompt, maxTokens = 1024 }) =>
-        env.AI.run(model, {
-          messages: [{ role: "system", content: systemPrompt }, ...messages],
-          max_tokens: maxTokens
-        })
+      generate: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+        try {
+          return await env.AI.run(model, {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            max_tokens: maxTokens
+          });
+        } catch (error) {
+          throw normalizeProviderError(error, WORKERS_AI_ID);
+        }
+      }
     } : {})
   };
 
