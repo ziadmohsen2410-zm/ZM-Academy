@@ -63,16 +63,11 @@ test("provider adapter invokes only its server-side binding with normalized disp
     systemPrompt: "system",
     maxTokens: 256
   });
-  assert.deepEqual(result, {
-    model: "@cf/test-model",
-    options: {
-      messages: [
-        { role: "system", content: "system" },
-        { role: "user", content: "hello" }
-      ],
-      max_tokens: 256
-    }
-  });
+  assert.deepEqual(result, { response: "generated" });
   assert.equal(received.model, "@cf/test-model");
+  assert.deepEqual(received.options.messages, [
+    { role: "system", content: "system" },
+    { role: "user", content: "hello" }
+  ]);
   assert.equal(received.options.max_tokens, 256);
 });
