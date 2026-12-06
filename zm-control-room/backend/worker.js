@@ -456,13 +456,13 @@ async function route(request, env) {
         limitations: item.item_key === "assistant.chat"
           ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
           : item.item_key === "research.search"
-            ? ["Current adapter searches Wikipedia only; it is not a general web search and does not cover the whole internet."]
+            ? ["Search covers Wikipedia reference pages and Crossref scholarly metadata only; it is not a general web search and does not cover the whole internet."]
             : ["No production-ready execution adapter is connected."]
       };
     });
     const providerItems = (providers.results || []).map((item) => {
       const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
-      const limited = item.item_key === "wikipedia-public-api" && typeof fetch === "function";
+      const limited = ["wikipedia-public-api", "crossref-public-api"].includes(item.item_key) && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
         isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
         emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
@@ -475,7 +475,7 @@ async function route(request, env) {
         verification: configured ? "live_smoke_test_pending" : limited ? "adapter_tests_passed_live_smoke_test_pending" : "not_configured",
         costApprovalRequired: !limited,
         constraints: limited
-          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: "Wikipedia only" }
+          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : "Crossref scholarly metadata" }
           : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
       };
     });
@@ -501,10 +501,11 @@ async function route(request, env) {
     const feature = await env.DB.prepare(
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
     ).first();
-    const provider = await env.DB.prepare(
-      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='wikipedia-public-api'"
-    ).first();
-    if (!feature || !feature.enabled || !provider || !provider.enabled) {
+    const providerRows = await env.DB.prepare(
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api')"
+    ).all();
+    const enabledProviders = new Set((providerRows.results || []).filter((item) => item.enabled).map((item) => item.item_key));
+    if (!feature || !feature.enabled || !enabledProviders.has("wikipedia-public-api")) {
       return error(request, env, "PROVIDER_UNAVAILABLE", "Research search is not enabled in the service catalog.", 503, {}, requestId);
     }
     const grants = await activeGrants(env, principal.id);
@@ -513,7 +514,7 @@ async function route(request, env) {
     );
     const entitlements = resolveEntitlements({
       isOwner: owner, grants: eligibleGrants,
-      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api"],
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api"],
       ...controlsState
     });
     if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
@@ -560,10 +561,53 @@ async function route(request, env) {
             language
           };
         }).filter((item) => item && item.title && item.url);
+      let academicResults = [];
+      const crossrefAvailable = enabledProviders.has("crossref-public-api") &&
+        entitlements.providers["crossref-public-api"] === true;
+      if (crossrefAvailable) {
+        try {
+          const crossrefUrl = new URL("https://api.crossref.org/works");
+          crossrefUrl.search = new URLSearchParams({
+            query: query, rows: "5",
+            select: "DOI,title,author,published-print,published-online,publisher,URL,type"
+          }).toString();
+          const crossrefResponse = await fetch(crossrefUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (mailto:research@zm-academy.example)" },
+            signal: AbortSignal.timeout(8000)
+          });
+          if (crossrefResponse.ok) {
+            const crossrefPayload = await crossrefResponse.json();
+            const items = crossrefPayload && crossrefPayload.message && crossrefPayload.message.items;
+            academicResults = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => {
+              const doi = clean(item && item.DOI, 180);
+              if (!/^10\.\d{4,9}\/[A-Za-z0-9._;()/:+-]+$/.test(doi)) return null;
+              const titles = Array.isArray(item.title) ? item.title : [];
+              const authors = Array.isArray(item.author) ? item.author : [];
+              const yearDate = item["published-print"] || item["published-online"];
+              const yearParts = yearDate && yearDate["date-parts"];
+              const year = Array.isArray(yearParts) && Array.isArray(yearParts[0]) ? yearParts[0][0] : null;
+              return {
+                title: clean(titles[0], 300),
+                url: "https://doi.org/" + encodeURIComponent(doi).replaceAll("%2F", "/"),
+                doi,
+                publisher: clean(item.publisher, 180),
+                author: clean(authors.slice(0, 3).map((author) => [author.given, author.family].filter(Boolean).join(" ")).filter(Boolean).join(", "), 240),
+                year: Number.isInteger(year) ? year : null,
+                type: clean(item.type, 80),
+                source: "Crossref"
+              };
+            }).filter((item) => item && item.title && item.url);
+          }
+        } catch {
+          // Wikipedia results remain useful when the independent academic metadata source is unavailable.
+        }
+      }
       return json(request, env, {
-        success: true, provider: "wikipedia-public-api", coverage: "limited",
-        limitation: "النتائج من ويكيبيديا فقط، وليست بحثًا شاملًا في الإنترنت. يجب مراجعة المصادر الأصلية قبل الاعتماد على المعلومات.",
-        retrievedAt: new Date().toISOString(), results
+        success: true, provider: "wikipedia-public-api", providersUsed: [
+          "wikipedia-public-api", ...(academicResults.length ? ["crossref-public-api"] : [])
+        ], coverage: "limited",
+        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات ببليوغرافية لأبحاث من Crossref عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل للأبحاث.",
+        retrievedAt: new Date().toISOString(), results, academicResults
       }, 200, requestId);
     } catch {
       return error(request, env, "UPSTREAM_ERROR", "The public knowledge source could not complete this request.", 502, {}, requestId);
