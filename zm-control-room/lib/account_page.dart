@@ -116,13 +116,13 @@ class _AccountPageState extends State<AccountPage> {
           Text((_user!['displayName'] ?? 'مستخدم ZM AI').toString(), style: const TextStyle(fontSize: 18, color: _gold)),
           Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
           const SizedBox(height: 8),
-          Text('وضع الوصول: \${_user!['accessMode'] ?? 'standard'}'),
+          Text('وضع الوصول: ${_user!['accessMode'] ?? 'standard'}'),
           if (_user!['accessMode'] == 'owner_full_access') const _InfoCard(
             icon: Icons.workspace_premium_outlined, title: 'Super Owner',
             body: 'كل ميزات ZM AI الخاضعة لسيطرة المنصة متاحة لهذا الحساب. حدود وتكاليف وشروط مزودي الخدمات الخارجيين تظل سارية.',
           ),
           if (_entitlements != null) Text(
-            'الميزات المتاحة: \${(_entitlements!['features'] is Map ? (_entitlements!['features'] as Map).length : 0)}',
+            'الميزات المتاحة: ${(_entitlements!['features'] is Map ? (_entitlements!['features'] as Map).length : 0)}',
             style: const TextStyle(color: Colors.white60, fontSize: 12)),
           const SizedBox(height: 14),
           OutlinedButton.icon(onPressed: _loading ? null : _logout, icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
