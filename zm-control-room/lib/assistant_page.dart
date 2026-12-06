@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,11 +20,16 @@ class AssistantPage extends StatefulWidget {
 class _AssistantPageState extends State<AssistantPage> {
   static const _storageKey = 'zm_ai.assistant_conversation';
   static const _schemaVersion = 2;
+  static const _cloudSyncKey = 'zm_ai.cloud_sync_enabled';
+  static const _conversationIdKey = 'zm_ai.conversation_id';
   final _composer = TextEditingController();
   final List<_LocalMessage> _messages = [];
   final ZmApiClient _api = ZmApiClient();
   bool _sending = false;
   bool _loading = true;
+  bool _cloudSyncEnabled = false;
+  bool _cloudSyncBusy = false;
+  String? _conversationId;
   String? _storageNotice;
   Map<String, dynamic>? _providerStatus;
   bool _providerStatusLoading = true;
@@ -44,8 +50,12 @@ class _AssistantPageState extends State<AssistantPage> {
   }
 
   Future<void> _loadConversation() async {
+    var cloudEnabled = false;
+    String? conversationId;
     try {
       final prefs = await SharedPreferences.getInstance();
+      cloudEnabled = prefs.getBool(_cloudSyncKey) ?? false;
+      conversationId = prefs.getString(_conversationIdKey);
       final raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
@@ -64,7 +74,135 @@ class _AssistantPageState extends State<AssistantPage> {
     } catch (_) {
       _storageNotice = 'تعذرت قراءة المحادثة المحفوظة؛ لم نستبدل الملف.';
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted) {
+      setState(() {
+        _cloudSyncEnabled = cloudEnabled;
+        _conversationId = conversationId;
+        _loading = false;
+      });
+    }
+    if (cloudEnabled) await _restoreOrSyncCloudConversation();
+  }
+
+  String _newConversationId() {
+    final random = math.Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _setCloudSyncEnabled(bool enabled) async {
+    if (enabled) {
+      if (!_api.isConfigured) {
+        setState(() => _storageNotice = 'لا يمكن تفعيل المزامنة قبل إعداد خادم ZM AI.');
+        return;
+      }
+      final token = await _api.readToken();
+      if (!mounted) return;
+      if (token == null || token.isEmpty) {
+        setState(() => _storageNotice = 'سجّل الدخول أولًا لتفعيل حفظ المحادثة على حسابك.');
+        return;
+      }
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_cloudSyncKey, enabled);
+    if (!mounted) return;
+    setState(() {
+      _cloudSyncEnabled = enabled;
+      _storageNotice = enabled
+          ? 'تم تفعيل المزامنة باختيارك. سيُرفع محتوى هذه المحادثة إلى حسابك.'
+          : 'تم إيقاف المزامنة. النسخة السحابية السابقة لن تُحذف تلقائيًا.';
+    });
+    if (enabled) await _restoreOrSyncCloudConversation();
+  }
+
+  Future<void> _restoreOrSyncCloudConversation() async {
+    if (!_cloudSyncEnabled || _cloudSyncBusy) return;
+    final token = await _api.readToken();
+    if (token == null || token.isEmpty) {
+      if (mounted) setState(() => _storageNotice = 'سجّل الدخول لمزامنة المحادثة مع حسابك.');
+      return;
+    }
+    setState(() => _cloudSyncBusy = true);
+    try {
+      Map<String, dynamic>? remote;
+      if (_conversationId != null) {
+        try {
+          remote = await _api.conversation(_conversationId!);
+        } on ZmApiException catch (error) {
+          if (error.statusCode != 404) rethrow;
+        }
+      }
+      if (remote == null && _messages.isEmpty) {
+        final conversations = await _api.conversations();
+        if (conversations.isNotEmpty && conversations.first['id'] is String) {
+          remote = await _api.conversation(conversations.first['id'] as String);
+        }
+      }
+      if (remote != null && _messages.isEmpty) {
+        final remoteMessages = remote['messages'];
+        if (remoteMessages is List) {
+          _messages
+            ..clear()
+            ..addAll(remoteMessages
+                .whereType<Map<String, dynamic>>()
+                .map(_LocalMessage.fromCloudJson));
+        }
+        _conversationId = remote['id']?.toString();
+        final prefs = await SharedPreferences.getInstance();
+        if (_conversationId != null) await prefs.setString(_conversationIdKey, _conversationId!);
+        if (mounted) setState(() {});
+        await _persistConversation();
+      } else if (_messages.isNotEmpty) {
+        _conversationId ??= _newConversationId();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_conversationIdKey, _conversationId!);
+        await _uploadConversation();
+      }
+      if (mounted) {
+        setState(() => _storageNotice = 'مزامنة المحادثة السحابية مفعّلة.');
+      }
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _storageNotice = 'تعذرت المزامنة؛ المحادثة المحلية محفوظة: ${error.message}');
+    } catch (_) {
+      if (mounted) setState(() => _storageNotice = 'تعذرت المزامنة حاليًا؛ المحادثة المحلية لم تُحذف.');
+    } finally {
+      if (mounted) setState(() => _cloudSyncBusy = false);
+    }
+  }
+
+  Future<void> _syncConversation() async {
+    if (!_cloudSyncEnabled || _cloudSyncBusy || _messages.isEmpty) return;
+    setState(() => _cloudSyncBusy = true);
+    try {
+      _conversationId ??= _newConversationId();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_conversationIdKey, _conversationId!);
+      await _uploadConversation();
+      if (mounted) setState(() => _storageNotice = 'تمت مزامنة المحادثة مع حسابك.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _storageNotice = 'فشلت المزامنة؛ النسخة المحلية ما زالت محفوظة: ${error.message}');
+    } catch (_) {
+      if (mounted) setState(() => _storageNotice = 'تعذرت المزامنة؛ النسخة المحلية ما زالت محفوظة.');
+    } finally {
+      if (mounted) setState(() => _cloudSyncBusy = false);
+    }
+  }
+
+  Future<void> _uploadConversation() async {
+    if (_conversationId == null || _messages.isEmpty) return;
+    final selected = <_LocalMessage>[];
+    var totalCharacters = 0;
+    for (final message in _messages.reversed) {
+      if (selected.length >= 40 || totalCharacters + message.text.length > 24000) break;
+      selected.add(message);
+      totalCharacters += message.text.length;
+    }
+    final messages = selected.reversed.map((message) => message.toCloudJson()).toList();
+    if (messages.isEmpty) return;
+    await _api.saveConversation(id: _conversationId!, messages: messages);
   }
 
   Future<void> _loadProviderStatus() async {
@@ -147,6 +285,7 @@ class _AssistantPageState extends State<AssistantPage> {
       _storageNotice = null;
     });
     await _persistConversation();
+    if (_cloudSyncEnabled) await _syncConversation();
     if (!mounted) return;
 
     final selected = <_LocalMessage>[];
@@ -183,6 +322,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _sending = false;
       });
       await _persistConversation();
+      if (_cloudSyncEnabled) await _syncConversation();
     } on ZmApiException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -214,6 +354,39 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+              const SizedBox(height: 10),
+              _AssistantSurface(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _cloudSyncEnabled,
+                      onChanged: _cloudSyncBusy ? null : _setCloudSyncEnabled,
+                      activeThumbColor: gold,
+                      title: const Text('مزامنة المحادثة سحابيًا',
+                          style: TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: const Text(
+                        'المحادثات لا تُرفع إلى حسابك إلا بعد تفعيل هذا الخيار. يمكنك إيقاف المزامنة في أي وقت.',
+                        style: TextStyle(color: Colors.white60, fontSize: 11),
+                      ),
+                    ),
+                    if (_cloudSyncEnabled)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: _cloudSyncBusy ? null : _syncConversation,
+                          icon: _cloudSyncBusy
+                              ? const SizedBox(width: 14, height: 14,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: gold))
+                              : const Icon(Icons.cloud_sync_outlined, size: 17),
+                          label: Text(_cloudSyncBusy ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
   Future<void> _saveMessage() async {
     final value = _composer.text.trim();
     if (value.isEmpty) return;
@@ -226,19 +399,8 @@ class _AssistantPageState extends State<AssistantPage> {
       _composer.clear();
       _storageNotice = null;
     });
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = await prefs.setString(_storageKey, jsonEncode({
-        'schemaVersion': _schemaVersion,
-        'messages': _messages.map((message) => message.toJson()).toList(),
-      }));
-      if (!saved) throw StateError('Local conversation write failed');
-    } catch (_) {
-      if (mounted) {
-        setState(() => _storageNotice =
-            'تعذر تأكيد حفظ الرسالة على الجهاز. لا تحذف التطبيق قبل نسخ بياناتك.');
-      }
-    }
+    await _persistConversation();
+    if (_cloudSyncEnabled) await _syncConversation();
   }
 
   @override
@@ -450,6 +612,23 @@ class _LocalMessage {
   final DateTime createdAt;
   final bool isAssistant;
   final String? attribution;
+
+  Map<String, dynamic> toCloudJson() => {
+    'role': isAssistant ? 'assistant' : 'user',
+    'content': text,
+    'createdAt': createdAt.toIso8601String(),
+    if (attribution != null) 'provider': attribution,
+  };
+
+  factory _LocalMessage.fromCloudJson(Map<String, dynamic> json) {
+    return _LocalMessage(
+      text: json['content'] is String ? json['content'] as String : '',
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
+          DateTime.now(),
+      isAssistant: json['role'] == 'assistant',
+      attribution: json['provider'] is String ? json['provider'] as String : null,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'text': text,
