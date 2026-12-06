@@ -81,7 +81,7 @@ async function createOwner(env) {
 }
 async function createMember(db, email = "member@example.test") {
   const id = crypto.randomUUID();
-  const token = "member-token-for-integration-test";
+  const token = "member-token-for-integration-test-" + id;
   const hash = await tokenHash(token);
   db.raw.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?, 'user','active')")
     .run(id, email, "Test Member", "unused");
