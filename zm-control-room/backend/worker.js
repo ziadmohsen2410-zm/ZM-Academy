@@ -1,5 +1,6 @@
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
+import { listProviderMetadata } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
@@ -424,8 +425,8 @@ async function route(request, env) {
       activeGrants(env, principal.id)
     ]);
     const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
-    const workerAiConfigured = Boolean(env.AI && typeof env.AI.run === "function" &&
-      typeof env.ZM_AI_MODEL === "string" && /^@[a-z0-9][a-z0-9/._:-]+$/i.test(env.ZM_AI_MODEL.trim()));
+    const workerAiConfigured = listProviderMetadata(env)
+      .some((provider) => provider.id === "cloudflare-workers-ai" && provider.configured);
     const capabilityStates = {
       "assistant.chat": workerAiConfigured ? "configured" : "unavailable",
       "assistant.reasoning": "planned",
@@ -615,20 +616,18 @@ async function route(request, env) {
   }
 
   if (method === "GET" && path === PREFIX + "/catalog/providers") {
-    const configured = Boolean(env.AI && typeof env.AI.run === "function" &&
-      typeof env.ZM_AI_MODEL === "string" && env.ZM_AI_MODEL.trim());
-    const provider = await env.DB.prepare(
-      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='cloudflare-workers-ai'"
-    ).first();
-    return json(request, env, { success: true, providers: [{
-      id: "cloudflare-workers-ai",
-      name: "Cloudflare Workers AI",
-      enabled: Boolean(provider && provider.enabled),
-      configured,
-      model: configured ? env.ZM_AI_MODEL.trim() : null,
-      secretStoredOnServer: true,
-      constraints: { providerQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
-    }] }, 200, requestId);
+    const configuredProviders = listProviderMetadata(env);
+    const rows = await env.DB.prepare(
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers'"
+    ).all();
+    const enabledById = new Map((rows.results || []).map((row) => [row.item_key, Boolean(row.enabled)]));
+    const providers = configuredProviders.map((provider) => ({
+      ...provider,
+      enabled: enabledById.get(provider.id) === true,
+      model: provider.configured ? env.ZM_AI_MODEL.trim() : null,
+      secretStoredOnServer: true
+    }));
+    return json(request, env, { success: true, providers }, 200, requestId);
   }
 
   if (method === "POST" && path === PREFIX + "/ai/responses") {
