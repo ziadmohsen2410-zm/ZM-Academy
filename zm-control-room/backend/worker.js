@@ -227,7 +227,7 @@ async function route(request, env) {
     const input = await readBody(request);
     const email = clean(input && input.email, 254).toLowerCase();
     const password = input && typeof input.password === "string" ? input.password : "";
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12 || password.length > 200) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 200) {
       return error(request, env, "VALIDATION_ERROR", "A valid owner email and a 12-200 character new password are required.", 400, {}, requestId);
     }
     const owner = await env.DB.prepare(
