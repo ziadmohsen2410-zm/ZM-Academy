@@ -43,8 +43,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('تخطيط'), findsOneWidget);
   });
-}
-
 
   testWidgets('persists task history when the app is recreated', (tester) async {
     SharedPreferences.setMockInitialValues({});
