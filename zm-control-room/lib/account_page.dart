@@ -136,8 +136,10 @@ class _AccountPageState extends State<AccountPage> {
       _ownerRecoveryPassword.clear();
       _ownerRecoverySecret.clear();
       _password.clear();
-      if (mounted) setState(() => _message =
-          'تم تحديث كلمة مرور المالك وإلغاء الجلسات القديمة. سجّل الدخول بكلمة المرور الجديدة.');
+      if (mounted) {
+        setState(() => _message =
+            'تم تحديث كلمة مرور المالك وإلغاء الجلسات القديمة. سجّل الدخول بكلمة المرور الجديدة.');
+      }
     } on ZmApiException catch (error) {
       if (mounted) {
         setState(() => _message = error.message);
