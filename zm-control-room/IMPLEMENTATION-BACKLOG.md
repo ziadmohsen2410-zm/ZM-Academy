@@ -151,3 +151,17 @@ A backlog item is complete only when:
 ## First implementation slice
 
 Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, followed by **ZMA-0201**. Do not begin live billing, broad OAuth scopes, or agent execution before identity, tenant isolation, secrets, and authorization foundations are in place.
+
+### EPIC 03A — Super Owner and complimentary user grants
+- [ ] ZMA-0310 Provision a single protected Super Owner identity through one-time server-side bootstrap.
+  - Acceptance: owner cannot be self-assigned, client role tampering fails, public registration cannot create owner, owner transfer requires a separately audited recovery procedure.
+- [ ] ZMA-0311 Implement owner full-access entitlement resolution.
+  - Acceptance: owner bypasses all ZM plan/subscription gates, ZM feature caps, and ZM product quotas; security/legal hard-denies, emergency stops, provider capability/quotas, third-party costs, and infrastructure limits remain enforced and visible.
+- [ ] ZMA-0312 Build Owner Access dashboard indicator and self-service feature/provider controls.
+  - Acceptance: owner is shown as Owner — Full Access; every ZM-controlled feature can be enabled for owner without purchasing a plan; actual external limitations are not hidden.
+- [ ] ZMA-0313 Implement complimentary grants for selected users.
+  - Acceptance: owner can grant all features or selected features/providers/connectors/agents and plan-equivalent access, with optional expiry or permanent-until-revoked status; no payment or paid subscription is created.
+- [ ] ZMA-0314 Implement grant review, audit, expiry, and immediate revocation.
+  - Acceptance: grant history includes grantor, recipient, scope, reason, created/expiry/revocation times; recipient sees complimentary status; revocation takes effect on the next authorized request.
+- [ ] ZMA-0315 Test entitlement precedence and privilege separation.
+  - Acceptance: security/legal/platform hard-deny and emergency stops override access; owner identity overrides commercial plan gates; explicit grants override ordinary plan gates for selected features; no grant can confer owner/admin privileges or cross-tenant data access.
