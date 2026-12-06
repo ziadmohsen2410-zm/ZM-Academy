@@ -1,3 +1,4 @@
+// Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
 import { listProviderMetadata } from "./provider_registry.js";
