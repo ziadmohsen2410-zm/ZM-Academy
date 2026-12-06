@@ -165,8 +165,11 @@ async function activeGrants(env, userId) {
     id: row.id,
     scope: JSON.parse(row.scope_json),
     revokedAt: row.revoked_at,
-    expired: Boolean(row.expires_at && Date.parse(row.expires_at) <= Date.now()),
-    notStarted: Date.parse(row.starts_at) > Date.now()
+    startsAt: row.starts_at,
+    expiresAt: row.expires_at,
+    status: grantStatus(row),
+    expired: grantStatus(row) === "expired",
+    notStarted: grantStatus(row) === "scheduled"
   }));
 }
 async function route(request, env) {
@@ -254,7 +257,12 @@ async function route(request, env) {
     const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
     const result = resolveEntitlements({ isOwner: owner, grants: eligibleGrants,
       catalogFeatures, catalogProviders, catalogConnectors, catalogAgents, ...controlsState });
-    const visibleGrants = owner ? [] : eligibleGrants;
+    const visibleGrants = owner ? [] : grants
+      .filter((grant) => grant.status === "active" || grant.status === "scheduled")
+      .map((grant) => ({
+        id: grant.id, scope: grant.scope, startsAt: grant.startsAt, expiresAt: grant.expiresAt,
+        complimentary: true, status: grant.status
+      }));
     return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
   }
 
