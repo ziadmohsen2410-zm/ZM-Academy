@@ -158,7 +158,10 @@ void main() {
     expect(fields, findsNWidgets(2));
     await tester.enterText(fields.at(0), 'فيديو تعليمي');
     await tester.enterText(fields.at(1), 'شرح مبسط عن التفكير المنطقي');
-    await tester.tap(find.text('حفظ المشروع كمسودة'));
+    final saveButton = find.text('حفظ المشروع كمسودة');
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
     expect(find.text('فيديو تعليمي'), findsOneWidget);
