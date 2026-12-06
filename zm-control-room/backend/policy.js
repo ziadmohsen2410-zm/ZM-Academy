@@ -17,7 +17,7 @@ export function normalizeGrantScope(input) {
     features: cleanList(input.features),
     providers: cleanList(input.providers),
     connectors: cleanList(input.connectors),
-    agents: cleanList(input.agents),
+    agents: cleanList(input.agents)
   };
   if (!scope.allFeatures && !SUPPORTED_GRANT_KINDS.some((kind) => scope[kind].length)) {
     throw new TypeError("grant scope must contain at least one entitlement");
@@ -39,21 +39,37 @@ export function isEntitlementAllowed(key, options = {}) {
   });
 }
 
-export function resolveEntitlements({ isOwner = false, grants = [], catalogFeatures = [], emergencyDisabled = [], hardDenied = [] } = {}) {
-  const features = {};
+function isScopedItemAllowed(kind, key, { isOwner = false, grants = [] } = {}) {
+  if (isOwner) return true;
+  return grants.some((grant) => {
+    if (grant.revokedAt || grant.expired || grant.notStarted) return false;
+    const scope = grant.scope || {};
+    return (scope[kind] || []).includes(key);
+  });
+}
+
+export function resolveEntitlements({
+  isOwner = false, grants = [], catalogFeatures = [], catalogProviders = [],
+  catalogConnectors = [], catalogAgents = [], emergencyDisabled = [], hardDenied = []
+} = {}) {
+  const mapFeatures = {};
+  const mapScoped = (kind, items) => Object.fromEntries(items.map((key) => [key, isScopedItemAllowed(kind, key, { isOwner, grants })]));
   for (const key of catalogFeatures) {
-    features[key] = isEntitlementAllowed(key, { isOwner, grants, emergencyDisabled, hardDenied });
+    mapFeatures[key] = isEntitlementAllowed(key, { isOwner, grants, emergencyDisabled, hardDenied });
   }
   return {
-    accessMode: isOwner ? "owner_full_access" : grants.length ? "complimentary_grant" : "free",
+    accessMode: isOwner ? "owner_full_access" : grants.some((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted) ? "complimentary_grant" : "free",
     isOwner,
-    features,
+    features: mapFeatures,
+    providers: mapScoped("providers", catalogProviders),
+    connectors: mapScoped("connectors", catalogConnectors),
+    agents: mapScoped("agents", catalogAgents),
     zmProductLimits: { unlimited: isOwner },
     externalConstraints: {
       upstreamProviderQuotasApply: true,
       providerTermsApply: true,
       realThirdPartyCostsMayApply: true,
-      infrastructureCapacityApplies: true,
-    },
+      infrastructureCapacityApplies: true
+    }
   };
 }
