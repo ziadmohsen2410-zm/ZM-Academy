@@ -647,6 +647,22 @@ class _AssistantPageState extends State<AssistantPage> {
             ),
             child: Column(
               children: [
+                if (_researchMode)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Icon(Icons.info_outline, color: gold, size: 16),
+                        SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            'بحث محدود بويكيبيديا فقط — لا يغطي كامل الإنترنت.',
+                            style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 TextField(
                   controller: _composer,
                   minLines: 1,
