@@ -46,3 +46,26 @@ test("grant scopes reject malformed identifiers and ambiguous all-feature combin
   assert.throws(() => normalizeGrantScope({ allFeatures: true, features: ["assistant.chat"] }));
   assert.throws(() => normalizeGrantScope({}));
 });
+
+test("provider, connector, and agent grants remain limited to their selected catalog IDs", () => {
+  const result = resolveEntitlements({
+    grants: [{ scope: { providers: ["openai"], connectors: ["github.read"], agents: [] } }],
+    catalogProviders: ["openai", "anthropic"],
+    catalogConnectors: ["github.read", "google.drive"],
+    catalogAgents: ["research-agent"]
+  });
+  assert.equal(result.providers.openai, true);
+  assert.equal(result.providers.anthropic, false);
+  assert.equal(result.connectors["github.read"], true);
+  assert.equal(result.connectors["google.drive"], false);
+  assert.equal(result.agents["research-agent"], false);
+});
+
+test("expired and revoked grants do not label an account as complimentary", () => {
+  const result = resolveEntitlements({
+    grants: [{ scope: { allFeatures: true }, expired: true }],
+    catalogFeatures: ["assistant.chat"]
+  });
+  assert.equal(result.accessMode, "free");
+  assert.equal(result.features["assistant.chat"], false);
+});
