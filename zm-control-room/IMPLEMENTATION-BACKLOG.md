@@ -219,3 +219,21 @@ Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, fo
   - Acceptance: each agent has a bounded role, explicit tools, least-privilege scopes, test cases, and a measurable handoff contract.
 - [ ] ZMA-1204 Implement independent output review and provenance.
   - Acceptance: reviewer identity/model, checks performed, unresolved issues, and source references are retained with the deliverable.
+
+
+### EPIC 10A — Capability registry and safe research runtime
+
+- [ ] ZMA-1007 Implement the server-owned capability/provider registry and status lifecycle.
+  - Acceptance: planned/experimental/configured/tested/limited/unavailable are derived from evidence; mock tests never mark a live provider Tested; secrets are never returned to clients.
+- [ ] ZMA-1008 Implement provider routing policy and explicit cost/consent gates.
+  - Acceptance: routing checks task capability, user choice, entitlement, privacy/region, provider health, and approved cost ceiling; no silent paid fallback.
+- [ ] ZMA-1009 Implement normalized web source records and claim-level citation validation.
+  - Acceptance: each material factual claim maps to a retrieved source record with canonical URL and retrieval time; fabricated source IDs are rejected.
+- [ ] ZMA-1010 Implement safe retrieval protections.
+  - Acceptance: block local/private-network targets, unsafe redirects, unsupported content types, oversized responses, and access-control bypass attempts; never execute retrieved scripts.
+- [ ] ZMA-1011 Add prompt-injection isolation for web/file/connector content.
+  - Acceptance: untrusted source instructions cannot expand scopes, reveal secrets, override policy, or trigger external side effects.
+- [ ] ZMA-1012 Add user-facing capability status and failure explanations.
+  - Acceptance: UI distinguishes missing setup, unsupported operation, consent required, entitlement denied, cost approval required, provider outage, and tested availability.
+
+Design reference: [Capability Registry and Research Runtime Design](CAPABILITY-REGISTRY-AND-RESEARCH-DESIGN.md). This is a proposed design; endpoints and providers remain unavailable until implemented and verified.
