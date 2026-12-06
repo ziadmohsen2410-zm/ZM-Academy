@@ -76,9 +76,13 @@ async function verifyPassword(password, stored) {
 }
 async function readBody(request) {
   if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > 32768) return null;
-  try { return await request.json(); } catch { return null; }
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > 32768) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 async function sessionFor(request, env) {
   const authorization = request.headers.get("Authorization") || "";
