@@ -21,6 +21,16 @@ void main() {
     expect(find.text('مهمة جديدة'), findsOneWidget);
   });
 
+  testWidgets('shows account screen as not configured until HTTPS backend is supplied', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('الحساب').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الخادم غير مُعدّ'), findsOneWidget);
+    expect(find.text('تسجيل الدخول'), findsOneWidget);
+    final loginButton = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'دخول'));
+    expect(loginButton.onPressed, isNull);
+  });
+
   testWidgets('shows honest provider status and role boundaries', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الاتصالات').last);
