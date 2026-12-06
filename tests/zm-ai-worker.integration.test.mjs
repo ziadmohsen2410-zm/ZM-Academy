@@ -214,6 +214,40 @@ test("future grants are scheduled and suspended recipients cannot receive grants
   assert.equal(blocked.response.status, 404);
 });
 
+test("owner grants provider, connector, and agent scopes and search treats wildcards literally", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  db.raw.prepare("INSERT INTO catalog_entries(kind,item_key,label,enabled) VALUES(?,?,?,1)")
+    .run("providers", "provider.free.test", "Free test provider");
+  db.raw.prepare("INSERT INTO catalog_entries(kind,item_key,label,enabled) VALUES(?,?,?,1)")
+    .run("connectors", "connector.github.read", "GitHub read-only");
+  db.raw.prepare("INSERT INTO catalog_entries(kind,item_key,label,enabled) VALUES(?,?,?,1)")
+    .run("agents", "agent.reviewer", "Code reviewer");
+
+  const created = await call(env, `/admin/users/${member.id}/grants`, {
+    method: "POST", token: ownerToken,
+    body: {
+      scope: {
+        providers: ["provider.free.test"],
+        connectors: ["connector.github.read"],
+        agents: ["agent.reviewer"]
+      },
+      reason: "Approved scoped integrations"
+    }
+  });
+  assert.equal(created.response.status, 201);
+  const access = await call(env, "/me/entitlements", { token: member.token });
+  assert.equal(access.data.providers["provider.free.test"], true);
+  assert.equal(access.data.connectors["connector.github.read"], true);
+  assert.equal(access.data.agents["agent.reviewer"], true);
+  assert.equal(access.data.providers["unknown.provider"], undefined);
+
+  const literalWildcard = await call(env, "/admin/users?q=Test%25", { token: ownerToken });
+  assert.equal(literalWildcard.response.status, 200);
+  assert.equal(literalWildcard.data.users.length, 0);
+});
+
 test("CORS exposes only explicitly allowed origins and all responses are non-cacheable", async () => {
   const db = makeDb(), env = makeEnv(db);
   const allowed = await call(env, "/health", { origin: "https://app.example.test" });
