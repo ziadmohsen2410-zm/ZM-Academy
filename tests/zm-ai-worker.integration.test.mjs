@@ -325,6 +325,7 @@ test("CORS exposes only explicitly allowed origins and all responses are non-cac
   const allowed = await call(env, "/health", { origin: "https://app.example.test" });
   assert.equal(allowed.response.headers.get("access-control-allow-origin"), "https://app.example.test");
   assert.equal(allowed.response.headers.get("cache-control"), "no-store");
+  assert.equal(allowed.data.aiConfigured, false, "backend health must not imply an AI model is configured");
   const denied = await call(env, "/health", { origin: "https://evil.example.test" });
   assert.equal(denied.response.headers.get("access-control-allow-origin"), null);
 });
