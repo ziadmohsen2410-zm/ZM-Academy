@@ -541,8 +541,8 @@ test("capability registry reports configured versus planned accurately and enfor
   assert.equal(grantedChat.entitled, true);
   assert.equal(grantedChat.executable, true);
 
-  db.raw.prepare("UPDATE system_config SET config_value=? WHERE config_key='emergency_disabled_features'")
-    .run(JSON.stringify(["assistant.chat"]));
+  db.raw.prepare("INSERT OR REPLACE INTO system_config(config_key,config_value) VALUES(?,?)")
+    .run("emergency_disabled_features", JSON.stringify(["assistant.chat"]));
   const disabledCatalog = await call(env, "/catalog/capabilities", { token: member.token });
   const disabledChat = disabledCatalog.data.capabilities.find((item) => item.id === "assistant.chat");
   assert.equal(disabledChat.enabled, false);
