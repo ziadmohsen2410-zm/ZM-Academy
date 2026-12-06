@@ -497,3 +497,53 @@ test("AI response gateway honors hard-deny and emergency-disable controls", asyn
   });
   assert.equal(result.response.status, 403);
 });
+
+
+test("capability registry reports configured versus planned accurately and enforces account entitlements", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const unauthenticated = await call(env, "/catalog/capabilities");
+  assert.equal(unauthenticated.response.status, 401);
+
+  const initial = await call(env, "/catalog/capabilities", { token: ownerToken });
+  assert.equal(initial.response.status, 200);
+  const chat = initial.data.capabilities.find((item) => item.id === "assistant.chat");
+  const research = initial.data.capabilities.find((item) => item.id === "research.search");
+  const workerProvider = initial.data.providers.find((item) => item.id === "cloudflare-workers-ai");
+  assert.equal(chat.status, "unavailable");
+  assert.equal(chat.executable, false);
+  assert.equal(research.status, "planned");
+  assert.equal(research.executable, false);
+  assert.equal(workerProvider.status, "unavailable");
+  assert.equal(workerProvider.executable, false);
+
+  env.AI = { run: async () => ({ response: "test only" }) };
+  env.ZM_AI_MODEL = "@cf/test-model";
+  const configured = await call(env, "/catalog/capabilities", { token: ownerToken });
+  const configuredChat = configured.data.capabilities.find((item) => item.id === "assistant.chat");
+  const configuredProvider = configured.data.providers.find((item) => item.id === "cloudflare-workers-ai");
+  assert.equal(configuredChat.status, "configured");
+  assert.equal(configuredChat.verification, "live_smoke_test_pending");
+  assert.equal(configuredChat.executable, true);
+  assert.equal(configuredProvider.status, "configured");
+  assert.equal(configuredProvider.costApprovalRequired, true);
+
+  const memberCatalog = await call(env, "/catalog/capabilities", { token: member.token });
+  const memberChat = memberCatalog.data.capabilities.find((item) => item.id === "assistant.chat");
+  assert.equal(memberChat.entitled, false);
+  assert.equal(memberChat.executable, false);
+
+  grantAiAccess(db, db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id, member.id);
+  const grantedCatalog = await call(env, "/catalog/capabilities", { token: member.token });
+  const grantedChat = grantedCatalog.data.capabilities.find((item) => item.id === "assistant.chat");
+  assert.equal(grantedChat.entitled, true);
+  assert.equal(grantedChat.executable, true);
+
+  db.raw.prepare("UPDATE system_config SET config_value=? WHERE config_key='emergency_disabled_features'")
+    .run(JSON.stringify(["assistant.chat"]));
+  const disabledCatalog = await call(env, "/catalog/capabilities", { token: member.token });
+  const disabledChat = disabledCatalog.data.capabilities.find((item) => item.id === "assistant.chat");
+  assert.equal(disabledChat.enabled, false);
+  assert.equal(disabledChat.executable, false);
+});
