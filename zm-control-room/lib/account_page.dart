@@ -139,7 +139,9 @@ class _AccountPageState extends State<AccountPage> {
       if (mounted) setState(() => _message =
           'تم تحديث كلمة مرور المالك وإلغاء الجلسات القديمة. سجّل الدخول بكلمة المرور الجديدة.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       _ownerRecoverySecret.clear();
       if (mounted) setState(() => _loading = false);
@@ -157,7 +159,9 @@ class _AccountPageState extends State<AccountPage> {
       await _refreshProfile();
       _password.clear();
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -176,7 +180,9 @@ class _AccountPageState extends State<AccountPage> {
       if (mounted) setState(() => _userMatches = users);
       if (mounted && users.isEmpty) setState(() => _message = 'لم يتم العثور على مستخدم نشط مطابق.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -188,7 +194,9 @@ class _AccountPageState extends State<AccountPage> {
       final grants = await _api.listUserGrants(_recipientId.text.trim());
       if (mounted) setState(() => _grants = grants);
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -264,7 +272,9 @@ class _AccountPageState extends State<AccountPage> {
       await _loadGrants();
       if (mounted) setState(() => _message = 'تم إنشاء المنحة المجانية.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -277,7 +287,9 @@ class _AccountPageState extends State<AccountPage> {
       await _loadGrants();
       if (mounted) setState(() => _message = 'تم إلغاء المنحة.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -297,7 +309,9 @@ class _AccountPageState extends State<AccountPage> {
       final sessions = await _api.sessions();
       if (mounted) setState(() => _sessions = sessions);
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -310,7 +324,9 @@ class _AccountPageState extends State<AccountPage> {
       await _loadSessions();
       if (mounted) setState(() => _message = 'تم إنهاء الجلسة المحددة.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -323,7 +339,9 @@ class _AccountPageState extends State<AccountPage> {
       await _loadSessions();
       if (mounted) setState(() => _message = 'تم إنهاء $count جلسة أخرى.');
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -335,7 +353,9 @@ class _AccountPageState extends State<AccountPage> {
       await _api.logout();
       if (mounted) setState(() { _user = null; _entitlements = null; _sessions = []; _message = 'تم إنهاء الجلسة على الخادم.'; });
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
