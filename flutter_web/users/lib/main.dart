@@ -23,7 +23,7 @@ class _UserLoginState extends State<UserLogin>{
  final user=TextEditingController(),pass=TextEditingController(); bool busy=false,hide=true; String? error;
  Future<void> signIn() async {
  if(user.text.trim().isEmpty||pass.text.isEmpty){setState(()=>error='اكتب اسم المستخدم وكلمة المرور.');return;}
- setState(()=>{busy=true,error=null});
+ setState(() { busy=true; error=null; });
  try{
  final endpoint=widget.role=='student'?'/api/students/login':widget.role=='parent'?'/api/parent/login':'/api/admin/login';
  final res=await http.post(Uri.parse(apiBase+endpoint),headers:{'content-type':'application/json'},body:jsonEncode({'username':user.text.trim(),'password':pass.text})).timeout(const Duration(seconds:25));
@@ -57,7 +57,7 @@ class _UserDashboardState extends State<UserDashboard>{
  ('المواد والفصول','/api/admin/platform/teacher-portal/subjects','subjects'),('طلاب فصولي','/api/admin/platform/teacher-portal/roster','students'),('إسناداتي','/api/admin/platform/teacher-portal/assignments','assignments'),('المحتوى المرسل','/api/admin/platform/teacher-portal/content','submissions')
  ];
  @override void initState(){super.initState();load();}
- Future<void> load()async{setState(()=>{loading=true,error=null});try{final r=await http.get(Uri.parse(apiBase+profile),headers:{'Authorization':'Bearer '+widget.token}).timeout(const Duration(seconds:25));final d=jsonDecode(r.body);if(r.statusCode<200||r.statusCode>=300||d['success']==false)throw Exception(d['error']??'تعذر تحميل الحساب');setState(()=>data=Map<String,dynamic>.from(d));}catch(e){setState(()=>error=e.toString().replaceFirst('Exception: ',''));}finally{setState(()=>loading=false);}}
+ Future<void> load()async{setState(() { loading=true; error=null; });try{final r=await http.get(Uri.parse(apiBase+profile),headers:{'Authorization':'Bearer '+widget.token}).timeout(const Duration(seconds:25));final d=jsonDecode(r.body);if(r.statusCode<200||r.statusCode>=300||d['success']==false)throw Exception(d['error']??'تعذر تحميل الحساب');setState(()=>data=Map<String,dynamic>.from(d));}catch(e){setState(()=>error=e.toString().replaceFirst('Exception: ',''));}finally{setState(()=>loading=false);}}
  Future<void> openModule((String,String,String) m)async{Navigator.push(context,MaterialPageRoute(builder:(_)=>ModuleView(title:m.$1,path:m.$2,keyName:m.$3,token:widget.token)));}
  Future<void> logout()async{final p=await SharedPreferences.getInstance();await p.remove('token');await p.remove('role');if(mounted)Navigator.pushAndRemoveUntil(context,MaterialPageRoute(builder:(_)=>const UserHome()),(_)=>false);}
  @override Widget build(BuildContext context){final u=data['student']??data['parent']??data['teacher']??data['user'];final name=u is Map?(u['name']??u['display_name']??u['username']??'').toString():'';return Scaffold(appBar:AppBar(title:Text('بوابة $roleName'),actions:[IconButton(onPressed:load,icon:const Icon(Icons.refresh)),IconButton(onPressed:logout,icon:const Icon(Icons.logout))]),body:ListView(padding:const EdgeInsets.all(18),children:[
