@@ -1,4 +1,5 @@
 name: ZM AI staging Android APK
+# Rebuild with the exact approved original ZM AI launcher artwork.
 
 on:
   workflow_dispatch:
