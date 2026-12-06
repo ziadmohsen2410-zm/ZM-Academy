@@ -430,7 +430,7 @@ async function route(request, env) {
       "assistant.chat": workerAiConfigured ? "configured" : "unavailable",
       "assistant.reasoning": "planned",
       "assistant.coding": "planned",
-      "research.search": "planned",
+      "research.search": "limited",
       "files.analyze": "planned",
       "files.office.export": "planned",
       "images.generate": "planned",
@@ -450,27 +450,33 @@ async function route(request, env) {
         id: item.item_key, name: item.label, status,
         enabled: Boolean(item.enabled) && !hardDenied && !emergencyDisabled,
         entitled: entitlement,
-        executable: Boolean(item.enabled) && entitlement && status === "configured" && !hardDenied && !emergencyDisabled,
-        verification: status === "configured" ? "live_smoke_test_pending" : "not_integrated",
+        executable: Boolean(item.enabled) && entitlement && ["configured", "limited"].includes(status) && !hardDenied && !emergencyDisabled,
+        verification: status === "configured" ? "live_smoke_test_pending"
+          : status === "limited" ? "adapter_tests_passed_live_smoke_test_pending" : "not_integrated",
         limitations: item.item_key === "assistant.chat"
           ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
-          : ["No production-ready execution adapter is connected."]
+          : item.item_key === "research.search"
+            ? ["Current adapter searches Wikipedia only; it is not a general web search and does not cover the whole internet."]
+            : ["No production-ready execution adapter is connected."]
       };
     });
     const providerItems = (providers.results || []).map((item) => {
       const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
+      const limited = item.item_key === "wikipedia-public-api" && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
         isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
         emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
       }).providers[item.item_key] === true;
       return {
         id: item.item_key, name: item.label,
-        status: configured ? "configured" : "unavailable",
+        status: configured ? "configured" : limited ? "limited" : "unavailable",
         enabled: Boolean(item.enabled), entitled: providerEntitlement,
-        executable: Boolean(item.enabled) && configured && providerEntitlement,
-        verification: configured ? "live_smoke_test_pending" : "not_configured",
-        costApprovalRequired: true,
-        constraints: { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
+        executable: Boolean(item.enabled) && (configured || limited) && providerEntitlement,
+        verification: configured ? "live_smoke_test_pending" : limited ? "adapter_tests_passed_live_smoke_test_pending" : "not_configured",
+        costApprovalRequired: !limited,
+        constraints: limited
+          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: "Wikipedia only" }
+          : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
       };
     });
     return json(request, env, {
@@ -478,6 +484,87 @@ async function route(request, env) {
       statusLegend: ["planned","experimental","configured","tested","limited","unavailable"],
       capabilities: capabilityItems, providers: providerItems
     }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/research/search") {
+    const input = await readBody(request, 8192);
+    const query = clean(input && input.query, 300);
+    const language = input && input.language === "ar" ? "ar" : "en";
+    if (query.length < 2) {
+      return error(request, env, "VALIDATION_ERROR", "Search query must contain at least 2 characters.", 400, {}, requestId);
+    }
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("research.search") ||
+        controlsState.emergencyDisabled.includes("research.search")) {
+      return error(request, env, "FORBIDDEN", "Research search is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
+    ).first();
+    const provider = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='wikipedia-public-api'"
+    ).first();
+    if (!feature || !feature.enabled || !provider || !provider.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Research search is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const eligibleGrants = grants.filter((grant) =>
+      !grant.revokedAt && !grant.expired && !grant.notStarted
+    );
+    const entitlements = resolveEntitlements({
+      isOwner: owner, grants: eligibleGrants,
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api"],
+      ...controlsState
+    });
+    if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
+      return error(request, env, "FORBIDDEN", "Research search access has not been granted to this account.", 403, {}, requestId);
+    }
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    const rate = await env.DB.prepare(
+      "INSERT INTO research_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 5) {
+      return error(request, env, "RATE_LIMITED", "Research search is limited to 5 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const endpoint = new URL("https://" + language + ".wikipedia.org/w/api.php");
+    endpoint.search = new URLSearchParams({
+      action: "query", generator: "search", gsrsearch: query, gsrnamespace: "0",
+      gsrlimit: "5", prop: "extracts|info", exintro: "1", explaintext: "1",
+      exsentences: "3", inprop: "url", format: "json", formatversion: "2"
+    }).toString();
+    try {
+      const upstream = await fetch(endpoint.toString(), {
+        headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (public knowledge search)" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!upstream.ok) {
+        return error(request, env, "UPSTREAM_ERROR", "The public knowledge source is temporarily unavailable.", 502, {}, requestId);
+      }
+      const payload = await upstream.json();
+      const pages = Array.isArray(payload && payload.query && payload.query.pages) ? payload.query.pages : [];
+      const results = pages
+        .sort((left, right) => Number(left.index || 0) - Number(right.index || 0))
+        .slice(0, 5)
+        .map((page) => {
+          const pageUrl = new URL(String(page.fullurl || ""));
+          if (pageUrl.protocol !== "https:" || pageUrl.hostname !== language + ".wikipedia.org") return null;
+          return {
+            title: clean(page.title, 200),
+            url: pageUrl.toString(),
+            snippet: clean(page.extract, 1200),
+            source: "Wikipedia",
+            language
+          };
+        }).filter((item) => item && item.title && item.url);
+      return json(request, env, {
+        success: true, provider: "wikipedia-public-api", coverage: "limited",
+        limitation: "النتائج من ويكيبيديا فقط، وليست بحثًا شاملًا في الإنترنت. يجب مراجعة المصادر الأصلية قبل الاعتماد على المعلومات.",
+        retrievedAt: new Date().toISOString(), results
+      }, 200, requestId);
+    } catch {
+      return error(request, env, "UPSTREAM_ERROR", "The public knowledge source could not complete this request.", 502, {}, requestId);
+    }
   }
 
   if (method === "GET" && path === PREFIX + "/catalog/providers") {
