@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   createProviderRegistry,
   getProviderAdapter,
-  listProviderMetadata
+  listProviderMetadata,
+  normalizeProviderError
 } from "../zm-control-room/backend/provider_registry.js";
 
 test("provider registry exposes only configured server-side adapters", () => {
@@ -70,4 +71,36 @@ test("provider adapter invokes only its server-side binding with normalized disp
     { role: "user", content: "hello" }
   ]);
   assert.equal(received.options.max_tokens, 256);
+});
+
+
+test("provider failures are normalized without leaking upstream messages", () => {
+  const temporary = normalizeProviderError(Object.assign(new Error("secret upstream payload"), { status: 503 }));
+  assert.equal(temporary.code, "PROVIDER_TEMPORARY_FAILURE");
+  assert.equal(temporary.retryable, true);
+  assert.equal(temporary.status, 503);
+  assert.equal(temporary.providerId, "cloudflare-workers-ai");
+  assert.equal(temporary.message.includes("secret upstream payload"), false);
+
+  for (const status of [408, 425, 429, 500, 502, 504]) {
+    assert.equal(normalizeProviderError({ status }).retryable, true);
+  }
+  for (const status of [400, 401, 403, 404, 422]) {
+    const rejected = normalizeProviderError({ status });
+    assert.equal(rejected.retryable, false);
+    assert.equal(rejected.code, "PROVIDER_REQUEST_FAILED");
+  }
+});
+
+test("provider adapter normalizes thrown upstream errors", async () => {
+  const env = {
+    AI: { run: async () => { throw Object.assign(new Error("private upstream detail"), { status: 429 }); } },
+    ZM_AI_MODEL: "@cf/test-model"
+  };
+  const adapter = getProviderAdapter(env, "cloudflare-workers-ai");
+  await assert.rejects(
+    adapter.generate({ messages: [{ role: "user", content: "hello" }], systemPrompt: "system" }),
+    (error) => error.code === "PROVIDER_TEMPORARY_FAILURE" &&
+      error.retryable === true && !error.message.includes("private upstream detail")
+  );
 });
