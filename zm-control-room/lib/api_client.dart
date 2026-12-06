@@ -81,6 +81,24 @@ class ZmApiClient {
 
   Future<Map<String, dynamic>> entitlements() =>
       _send('GET', '/me/entitlements', authenticated: true);
+  Future<List<Map<String, dynamic>>> sessions() async {
+    final data = await _send('GET', '/me/sessions', authenticated: true);
+    final values = data['sessions'];
+    if (values is! List) return <Map<String, dynamic>>[];
+    return values.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<void> revokeSession(String sessionId) async {
+    await _send('POST', '/me/sessions/$sessionId/revoke',
+        body: <String, dynamic>{}, authenticated: true);
+  }
+
+  Future<int> revokeOtherSessions() async {
+    final data = await _send('POST', '/me/sessions/revoke-others',
+        body: <String, dynamic>{}, authenticated: true);
+    return data['revokedCount'] is int ? data['revokedCount'] as int : 0;
+  }
+
 
   Future<void> logout() async {
     try {
