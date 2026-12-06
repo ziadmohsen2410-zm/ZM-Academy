@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+// This project currently targets Flutter's compatibility Material library.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
