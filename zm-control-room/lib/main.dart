@@ -2,9 +2,12 @@
 // Keep the standard Flutter Material API for Android compatibility while the SDK transition settles.
 // ignore_for_file: deprecated_member_use
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const gold = Color(0xFFD6AD58);
 const ink = Color(0xFF101010);
@@ -18,7 +21,7 @@ class ZmControlRoomApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'ZM Control Room',
+      title: 'ZM AI Control Room',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,
@@ -41,6 +44,55 @@ class ControlShell extends StatefulWidget {
 }
 
 class _ControlShellState extends State<ControlShell> {
+  static const _historyStorageKey = 'zm_control_room.task_history';
+  static const _historySchemaVersion = 1;
+  bool historyLoading = true;
+  String? historyStorageError;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_historyStorageKey);
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map<String, dynamic>) {
+          final version = decoded['schemaVersion'];
+          final records = decoded['tasks'];
+          if (version == _historySchemaVersion && records is List) {
+            history
+              ..clear()
+              ..addAll(records.whereType<Map<String, dynamic>>().map(TaskRecord.fromJson));
+          } else {
+            historyStorageError = 'صيغة سجل قديمة أو غير معروفة؛ لم نحذف الملف المحفوظ.';
+          }
+        }
+      }
+    } catch (_) {
+      historyStorageError = 'تعذر قراءة السجل المحفوظ؛ احتفظنا بالبيانات ولم نستبدلها.';
+    }
+    if (mounted) setState(() => historyLoading = false);
+  }
+
+  Future<void> _persistHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final payload = jsonEncode({
+        'schemaVersion': _historySchemaVersion,
+        'tasks': history.map((task) => task.toJson()).toList(),
+      });
+      final saved = await prefs.setString(_historyStorageKey, payload);
+      if (!saved) throw StateError('SharedPreferences did not confirm the write');
+      if (mounted) setState(() => historyStorageError = null);
+    } catch (_) {
+      if (mounted) setState(() => historyStorageError = 'تعذر حفظ آخر تغيير. لا تحذف التطبيق قبل أخذ نسخة احتياطية.');
+    }
+  }
   int selected = 0;
   final taskController = TextEditingController();
   final List<TaskRecord> history = [];
@@ -83,7 +135,8 @@ class _ControlShellState extends State<ControlShell> {
       taskController.clear();
       selected = 3;
     });
-    notify('أُضيفت إلى سجل هذه الجلسة');
+    _persistHistory();
+    notify('تم حفظ المهمة على هذا الجهاز');
   }
 
   @override
@@ -92,7 +145,10 @@ class _ControlShellState extends State<ControlShell> {
       Dashboard(onOpen: openLink, onNavigate: (i) => setState(() => selected = i)),
       TaskPage(controller: taskController, onCopy: copyTask, onSave: saveTask),
       ConnectionsPage(onOpen: openLink),
-      HistoryPage(items: history, onAdvance: (index) => setState(() => history[index].advance())),
+      HistoryPage(items: history, onAdvance: (index) {
+        setState(() => history[index].advance());
+        _persistHistory();
+      }),
     ];
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -103,13 +159,23 @@ class _ControlShellState extends State<ControlShell> {
             _BrandMark(),
             SizedBox(width: 11),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ZM ACADEMY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              Text('ZM AI', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
               Text('CONTROL ROOM', style: TextStyle(fontSize: 9, color: gold, letterSpacing: 1.5)),
             ]),
           ]),
           actions: [Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: Center(child: _FreePill()))],
         ),
-        body: SafeArea(child: IndexedStack(index: selected, children: pages)),
+        body: SafeArea(child: historyLoading
+          ? const Center(child: CircularProgressIndicator(color: gold))
+          : Column(children: [
+              if (historyStorageError != null)
+                MaterialBanner(
+                  content: Text(historyStorageError!, textDirection: TextDirection.rtl),
+                  leading: const Icon(Icons.warning_amber_rounded, color: gold),
+                  actions: [TextButton(onPressed: () => setState(() => historyStorageError = null), child: const Text('إغلاق'))],
+                ),
+              Expanded(child: IndexedStack(index: selected, children: pages)),
+            ])),
         bottomNavigationBar: NavigationBar(
           selectedIndex: selected,
           onDestinationSelected: (value) => setState(() => selected = value),
@@ -182,7 +248,7 @@ class Dashboard extends StatelessWidget {
       const SizedBox(width: 14),
       const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('ZM Control Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        SizedBox(height: 3), Text('نسخة Flutter تجريبية مستقلة', style: TextStyle(color: Colors.white60, fontSize: 12)),
+        SizedBox(height: 3), Text('مركز قيادة الذكاء الاصطناعي', style: TextStyle(color: Colors.white60, fontSize: 12)),
       ])),
     ])),
     const SizedBox(height: 18),
@@ -346,9 +412,9 @@ class HistoryPage extends StatelessWidget {
   final ValueChanged<int> onAdvance;
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-    const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'متابعة محلية مؤقتة لحالة كل مهمة. التقدم يدوي وليس تشغيلًا آليًا للوكلاء.'),
+    const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'سجل محفوظ على الجهاز. تحديث المراحل يدوي حاليًا وليس تشغيلًا آليًا للوكلاء.'),
     if (items.isEmpty)
-      const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: gold, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('المهام هنا مؤقتة وتُمسح عند إغلاق التطبيق.', style: TextStyle(color: Colors.white54, fontSize: 11))]))
+      const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: gold, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('لا توجد مهام محفوظة على هذا الجهاز بعد.', style: TextStyle(color: Colors.white54, fontSize: 11))]))
     else
       ...items.asMap().entries.map((entry) => Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
