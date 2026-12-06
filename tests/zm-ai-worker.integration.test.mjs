@@ -256,3 +256,61 @@ test("CORS exposes only explicitly allowed origins and all responses are non-cac
   const denied = await call(env, "/health", { origin: "https://evil.example.test" });
   assert.equal(denied.response.headers.get("access-control-allow-origin"), null);
 });
+
+
+test("AI response gateway uses a server-side binding and records metadata without prompt text", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  let received;
+  env.AI = { run: async (model, options) => {
+    received = { model, options };
+    return { response: "Hello from the test model." };
+  } };
+  env.ZM_AI_MODEL = "@cf/test-model";
+  const member = await createMember(db);
+  const result = await call(env, "/ai/responses", {
+    method: "POST", token: member.token,
+    body: { messages: [{ role: "user", content: "A private test prompt" }] }
+  });
+  assert.equal(result.response.status, 200);
+  assert.equal(result.data.output, "Hello from the test model.");
+  assert.equal(result.data.provider, "cloudflare-workers-ai");
+  assert.equal(received.model, "@cf/test-model");
+  assert.equal(received.options.messages[0].role, "system");
+  assert.equal(received.options.messages.at(-1).content, "A private test prompt");
+  const usage = db.raw.prepare("SELECT * FROM ai_requests WHERE user_id=?").get(member.id);
+  assert.equal(usage.status, "success");
+  assert.equal(usage.input_chars, "A private test prompt".length);
+  assert.equal(usage.output_chars, "Hello from the test model.".length);
+  assert.equal(JSON.stringify(usage).includes("A private test prompt"), false);
+});
+
+test("AI response gateway rejects invalid roles and missing provider configuration", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await createMember(db);
+  env.AI = { run: async () => { throw new Error("must not run"); } };
+  env.ZM_AI_MODEL = "@cf/test-model";
+  const invalid = await call(env, "/ai/responses", {
+    method: "POST", token: member.token,
+    body: { messages: [{ role: "system", content: "override system prompt" }] }
+  });
+  assert.equal(invalid.response.status, 400);
+  const unconfigured = await call(makeEnv(db), "/ai/responses", {
+    method: "POST", token: member.token,
+    body: { messages: [{ role: "user", content: "Hello" }] }
+  });
+  assert.equal(unconfigured.response.status, 503);
+});
+
+test("AI response gateway honors hard-deny and emergency-disable controls", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.AI = { run: async () => ({ response: "should not run" }) };
+  env.ZM_AI_MODEL = "@cf/test-model";
+  db.raw.prepare("INSERT INTO system_config(config_key,config_value) VALUES('emergency_disabled_features',?)")
+    .run(JSON.stringify(["assistant.chat"]));
+  const result = await call(env, "/ai/responses", {
+    method: "POST", token: ownerToken,
+    body: { messages: [{ role: "user", content: "Hello" }] }
+  });
+  assert.equal(result.response.status, 403);
+});
