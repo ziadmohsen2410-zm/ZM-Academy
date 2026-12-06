@@ -114,8 +114,8 @@ async function controls(env) {
   };
   return { emergencyDisabled: parse(values.emergency_disabled_features), hardDenied: parse(values.hard_denied_features) };
 }
-async function featureCatalog(env) {
-  const rows = await env.DB.prepare("SELECT item_key FROM catalog_entries WHERE kind='features' AND enabled=1 ORDER BY item_key").all();
+async function catalogItems(env, kind) {
+  const rows = await env.DB.prepare("SELECT item_key FROM catalog_entries WHERE kind=? AND enabled=1 ORDER BY item_key").bind(kind).all();
   return (rows.results || []).map((row) => row.item_key);
 }
 async function checkCatalog(env, scope) {
@@ -245,8 +245,14 @@ async function route(request, env) {
   if (method === "GET" && path === PREFIX + "/me/entitlements") {
     const grants = await activeGrants(env, principal.id);
     const controlsState = await controls(env);
-    const result = resolveEntitlements({ isOwner: owner, grants, catalogFeatures: await featureCatalog(env), ...controlsState });
-    const visibleGrants = owner ? [] : grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    const [catalogFeatures, catalogProviders, catalogConnectors, catalogAgents] = await Promise.all([
+      catalogItems(env, "features"), catalogItems(env, "providers"),
+      catalogItems(env, "connectors"), catalogItems(env, "agents")
+    ]);
+    const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    const result = resolveEntitlements({ isOwner: owner, grants: eligibleGrants,
+      catalogFeatures, catalogProviders, catalogConnectors, catalogAgents, ...controlsState });
+    const visibleGrants = owner ? [] : eligibleGrants;
     return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
   }
 
