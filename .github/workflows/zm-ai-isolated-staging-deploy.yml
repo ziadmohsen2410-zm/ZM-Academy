@@ -1,0 +1,79 @@
+name: ZM AI isolated staging deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-ai-isolated-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate deployment secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_ID: ${{ secrets.ZM_AI_D1_DATABASE_ID }}
+          OWNER_BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$D1_ID" || { echo "Missing ZM_AI_D1_DATABASE_ID"; exit 1; }
+          test -n "$OWNER_BOOTSTRAP" || { echo "Missing ZM_AI_OWNER_BOOTSTRAP_SECRET"; exit 1; }
+          [[ "$D1_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "D1 ID is not a UUID"; exit 1; }
+          [[ ${#OWNER_BOOTSTRAP} -ge 32 ]] || { echo "Owner bootstrap secret must be at least 32 characters"; exit 1; }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Prepare isolated Wrangler config
+        env:
+          D1_ID: ${{ secrets.ZM_AI_D1_DATABASE_ID }}
+        run: |
+          set -euo pipefail
+          sed "s/__ZM_AI_D1_DATABASE_ID__/$D1_ID/g" \
+            zm-control-room/worker-deploy/wrangler.toml \
+            > zm-control-room/worker-deploy/wrangler.deploy.toml
+          grep -q "$D1_ID" zm-control-room/worker-deploy/wrangler.deploy.toml
+
+      - name: Validate Worker bundle without deploying
+        run: |
+          npx --yes wrangler@4 deploy --dry-run --outdir /tmp/zm-ai-staging-dry-run \
+            --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Apply dedicated D1 migrations
+        run: |
+          npx --yes wrangler@4 d1 migrations apply zm-ai-control-room-staging --remote \
+            --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Upload owner bootstrap secret
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER_BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          printf '%s' "$OWNER_BOOTSTRAP" | npx --yes wrangler@4 secret put \
+            ZM_AI_OWNER_BOOTSTRAP_SECRET --config zm-control-room/worker-deploy/wrangler.deploy.toml
+
+      - name: Deploy isolated staging Worker
+        run: |
+          npx --yes wrangler@4 deploy --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
