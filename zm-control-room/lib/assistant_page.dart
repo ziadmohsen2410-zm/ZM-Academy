@@ -637,6 +637,47 @@ class _AssistantPageState extends State<AssistantPage> {
                   ),
                 )),
               ],
+              if (_academicResults.isNotEmpty) ...[
+                const _AssistantSurface(
+                  child: Row(
+                    children: [
+                      Icon(Icons.science_outlined, color: gold),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('أبحاث وبيانات أكاديمية — Crossref',
+                          style: TextStyle(fontWeight: FontWeight.w700))),
+                    ],
+                  ),
+                ),
+                ..._academicResults.map((result) => _AssistantSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(result['title']?.toString() ?? 'بحث بدون عنوان',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                      const SizedBox(height: 6),
+                      if ((result['author']?.toString() ?? '').isNotEmpty)
+                        Text('المؤلفون: ' + (result['author']?.toString() ?? ''),
+                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      if (result['year'] != null)
+                        Text('سنة النشر: ' + result['year'].toString(),
+                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      if ((result['publisher']?.toString() ?? '').isNotEmpty)
+                        Text('الناشر: ' + (result['publisher']?.toString() ?? ''),
+                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      const SizedBox(height: 5),
+                      Text('DOI: ' + (result['doi']?.toString() ?? 'غير متاح'),
+                          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                      TextButton.icon(
+                        onPressed: result['url'] is String
+                            ? () => _openResearchSource(result['url'] as String)
+                            : null,
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: const Text('فتح صفحة البحث / DOI'),
+                      ),
+                    ],
+                  ),
+                )),
+              ],
               const SizedBox(height: 8),
             ],
           ),
