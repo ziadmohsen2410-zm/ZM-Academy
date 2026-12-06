@@ -137,6 +137,17 @@ Current baseline: Flutter Control Room shell with local task history; no product
 - [ ] ZMA-0904 Test Android/iOS upgrades, accessibility, RTL/English, offline recovery, and device/session behavior.
 - [ ] ZMA-0905 Produce release candidate only after all required gates pass and owner approves.
 
+## Current AI gateway implementation snapshot (2026-12-06)
+
+The first server-side chat slice is present on the feature branch:
+- Added a Cloudflare Workers AI adapter behind the authenticated `POST /api/v1/ai/responses` route.
+- Added provider configuration status at `GET /api/v1/catalog/providers`.
+- Connected the Flutter assistant composer to the authenticated API and displayed provider/model attribution.
+- Added input bounds, a service-protection request limit, hard-deny/emergency-disable checks, and metadata-only usage records.
+- Added mock-binding integration tests and a D1 migration for the usage table/provider catalog entry.
+
+This is **partial progress**, not completion of ZMA-0401 through ZMA-0405. The live Cloudflare binding/model have not been configured or called; CI uses a mock only. Cloudflare Workers AI usage can incur account charges, so no live invocation or deployment is authorized by this implementation. Streaming, model selection, fallback, user-facing quota display, server-side conversation sync, and real provider outage/timeout verification remain open.
+
 ## Definition of Done
 
 A backlog item is complete only when:
