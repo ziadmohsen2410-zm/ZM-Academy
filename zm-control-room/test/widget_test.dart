@@ -43,7 +43,10 @@ void main() {
     await tester.tap(saveDraftButton);
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('اختبار رسالة محلية'), findsOneWidget);
+    final savedMessage = find.text('اختبار رسالة محلية');
+    await tester.ensureVisible(savedMessage);
+    await tester.pumpAndSettle();
+    expect(savedMessage, findsOneWidget);
     expect(find.text('رسالتك'), findsOneWidget);
   });
 
