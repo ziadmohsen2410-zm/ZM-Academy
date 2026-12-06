@@ -35,12 +35,12 @@ void main() {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('مساعد AI').last);
     await tester.pumpAndSettle();
-    expect(find.text('الاتصال بنموذج الذكاء الاصطناعي غير مفعّل بعد. الرسائل هنا تُحفظ محليًا فقط ولا يتم إرسالها أو توليد ردود وهمية.'), findsOneWidget);
+    expect(find.text('يمكن إرسال الرسائل بعد إعداد خادم ZM AI وتسجيل الدخول. لا يتم إنشاء ردود وهمية؛ وتُحفظ المحادثة محليًا على الجهاز.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'اختبار رسالة محلية');
-    await tester.tap(find.text('حفظ الرسالة محليًا'));
+    await tester.tap(find.byTooltip('حفظ كمسودة محلية'));
     await tester.pumpAndSettle();
     expect(find.text('اختبار رسالة محلية'), findsOneWidget);
-    expect(find.text('مسودة محفوظة على هذا الجهاز'), findsOneWidget);
+    expect(find.text('رسالتك'), findsOneWidget);
   });
 
   testWidgets('shows honest provider status and role boundaries', (tester) async {
