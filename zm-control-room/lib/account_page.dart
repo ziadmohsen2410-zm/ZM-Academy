@@ -28,6 +28,7 @@ class _AccountPageState extends State<AccountPage> {
   Map<String, dynamic>? _entitlements;
   Map<String, dynamic>? _ownerAccess;
   List<Map<String, dynamic>> _grants = [];
+  List<Map<String, dynamic>> _sessions = [];
   bool _grantAllFeatures = true;
   String _grantKind = 'features';
   bool _loading = false;
@@ -68,10 +69,11 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _refreshProfile() async {
     final user = await _api.me();
     final entitlements = await _api.entitlements();
+    final sessions = await _api.sessions();
     Map<String, dynamic>? ownerAccess;
     if (user['accessMode'] == 'owner_full_access') ownerAccess = await _api.ownerAccess();
     if (!mounted) return;
-    setState(() { _user = user; _entitlements = entitlements; _ownerAccess = ownerAccess; _message = null; });
+    setState(() { _user = user; _entitlements = entitlements; _ownerAccess = ownerAccess; _sessions = sessions; _message = null; });
   }
 
   Future<void> _bootstrapOwner() async {
@@ -247,11 +249,57 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+
+  String _sessionDate(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return 'تاريخ غير متاح';
+    final local = parsed.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} · ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _loadSessions() async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      final sessions = await _api.sessions();
+      if (mounted) setState(() => _sessions = sessions);
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _revokeSession(String sessionId) async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.revokeSession(sessionId);
+      await _loadSessions();
+      if (mounted) setState(() => _message = 'تم إنهاء الجلسة المحددة.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _revokeOtherSessions() async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      final count = await _api.revokeOtherSessions();
+      await _loadSessions();
+      if (mounted) setState(() => _message = 'تم إنهاء $count جلسة أخرى.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _logout() async {
     setState(() => _loading = true);
     try {
       await _api.logout();
-      if (mounted) setState(() { _user = null; _entitlements = null; _message = 'تم إنهاء الجلسة على الخادم.'; });
+      if (mounted) setState(() { _user = null; _entitlements = null; _sessions = []; _message = 'تم إنهاء الجلسة على الخادم.'; });
     } on ZmApiException catch (error) {
       if (mounted) setState(() => _message = error.message);
     } finally {
@@ -319,6 +367,54 @@ class _AccountPageState extends State<AccountPage> {
           Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
           const SizedBox(height: 8),
           Text('وضع الوصول: ${_user!['accessMode'] ?? 'standard'}'),
+          const SizedBox(height: 12),
+          const Divider(color: Colors.white12),
+          Row(
+            children: [
+              const Expanded(child: Text('الجلسات النشطة', style: TextStyle(fontWeight: FontWeight.bold))),
+              TextButton.icon(
+                onPressed: _loading ? null : _loadSessions,
+                icon: const Icon(Icons.refresh, size: 16),
+                label: const Text('تحديث'),
+              ),
+            ],
+          ),
+          const Text(
+            'يمكنك إنهاء جلسة أخرى عن بُعد. أسماء الأجهزة غير متاحة حاليًا، لذلك نعرض وقت إنشاء الجلسة فقط.',
+            style: TextStyle(color: Colors.white60, fontSize: 11),
+          ),
+          if (_sessions.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text('لا توجد جلسات نشطة معروضة.', style: TextStyle(color: Colors.white60)),
+            )
+          else
+            for (final session in _sessions)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  session['isCurrent'] == true ? Icons.phone_android : Icons.devices_other,
+                  color: _gold,
+                ),
+                title: Text(session['isCurrent'] == true ? 'الجلسة الحالية' : 'جلسة أخرى'),
+                subtitle: Text('بدأت: ${_sessionDate(session['createdAt'])}'),
+                trailing: session['isCurrent'] == true
+                    ? const Text('هذا الجهاز', style: TextStyle(color: _gold, fontSize: 11))
+                    : TextButton(
+                        onPressed: _loading ? null : () => _revokeSession(session['id'].toString()),
+                        child: const Text('إنهاء'),
+                      ),
+              ),
+          if (_sessions.any((session) => session['isCurrent'] != true))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _loading ? null : _revokeOtherSessions,
+                icon: const Icon(Icons.logout, size: 16),
+                label: const Text('إنهاء كل الجلسات الأخرى'),
+              ),
+            ),
+
           if (_user!['accessMode'] == 'owner_full_access') ...[
             const _InfoCard(
               icon: Icons.workspace_premium_outlined, title: 'Super Owner',
