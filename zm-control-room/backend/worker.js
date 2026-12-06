@@ -271,7 +271,7 @@ async function route(request, env) {
     if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can manage complimentary grants.", 403, {}, requestId);
     const recipientId = userGrants[1];
     const recipient = await env.DB.prepare("SELECT id,role,status FROM users WHERE id=?").bind(recipientId).first();
-    if (!recipient || recipient.role === "owner") return error(request, env, "RESOURCE_NOT_FOUND", "Eligible user was not found.", 404, {}, requestId);
+    if (!recipient || recipient.role === "owner" || recipient.status !== "active") return error(request, env, "RESOURCE_NOT_FOUND", "Eligible active user was not found.", 404, {}, requestId);
     if (method === "GET") {
       const rows = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE recipient_id=? ORDER BY created_at DESC").bind(recipientId).all();
       return json(request, env, { success: true, grants: (rows.results || []).map((row) => publicGrant(row)) }, 200, requestId);
