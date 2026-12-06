@@ -1,0 +1,69 @@
+name: ZM AI staging Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Exact HTTPS base URL of the deployed isolated ZM AI staging Worker (no /api path)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-ai-staging-apk
+  cancel-in-progress: false
+
+jobs:
+  build-staging-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zm-control-room
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate staging API URL
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "Provide only the exact HTTPS origin, for example https://worker.example.workers.dev"
+            exit 1
+          fi
+          echo "Building against the supplied HTTPS staging endpoint."
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform scaffold
+        run: flutter create --platforms=android --project-name zm_control_room .
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Widget tests
+        run: flutter test
+
+      - name: Build staging debug APK with API endpoint
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: |
+          flutter build apk --debug --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
+
+      - name: Upload staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-ai-staging-debug-apk
+          path: zm-control-room/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
