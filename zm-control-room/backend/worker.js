@@ -219,6 +219,31 @@ async function route(request, env) {
       owner: { id: ownerId, email, displayName, accessMode: "owner_full_access" } }, 201, requestId);
   }
 
+  if (method === "POST" && path === PREFIX + "/owner/recover-password") {
+    const expected = String(env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "");
+    const supplied = request.headers.get("X-ZM-Bootstrap-Secret") || "";
+    if (expected.length < 32) return error(request, env, "INTERNAL_ERROR", "Owner recovery is not configured.", 503, {}, requestId);
+    if (!safeEqual(supplied, expected)) return error(request, env, "FORBIDDEN", "Invalid recovery authorization.", 403, {}, requestId);
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const password = input && typeof input.password === "string" ? input.password : "";
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || password.length < 12 || password.length > 200) {
+      return error(request, env, "VALIDATION_ERROR", "A valid owner email and a 12-200 character new password are required.", 400, {}, requestId);
+    }
+    const owner = await env.DB.prepare(
+      "SELECT u.id,u.email FROM users u JOIN system_config c ON c.config_key='owner_user_id' AND c.config_value=u.id WHERE u.role='owner' AND u.status='active' AND u.email=? COLLATE NOCASE"
+    ).bind(email).first();
+    if (!owner) return error(request, env, "RESOURCE_NOT_FOUND", "No active owner matches that email.", 404, {}, requestId);
+    const passwordHash = await hashPassword(password);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='owner'").bind(passwordHash, owner.id),
+      env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND revoked_at IS NULL").bind(owner.id),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.password_recovered','user',?,'success',?)")
+        .bind(crypto.randomUUID(), owner.id, owner.id, JSON.stringify({ email: owner.email }))
+    ]);
+    return json(request, env, { success: true, message: "Owner password updated. Sign in with the new password." }, 200, requestId);
+  }
+
   if (method === "POST" && path === PREFIX + "/auth/login") {
     const input = await readBody(request);
     const email = clean(input && input.email, 254).toLowerCase();
