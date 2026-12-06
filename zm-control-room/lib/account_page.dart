@@ -16,8 +16,14 @@ class _AccountPageState extends State<AccountPage> {
   final _api = ZmApiClient();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _recipientId = TextEditingController();
+  final _featureId = TextEditingController();
+  final _grantReason = TextEditingController();
   Map<String, dynamic>? _user;
   Map<String, dynamic>? _entitlements;
+  Map<String, dynamic>? _ownerAccess;
+  List<Map<String, dynamic>> _grants = [];
+  bool _grantAllFeatures = true;
   bool _loading = false;
   bool _checking = true;
   String? _message;
@@ -32,6 +38,9 @@ class _AccountPageState extends State<AccountPage> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _recipientId.dispose();
+    _featureId.dispose();
+    _grantReason.dispose();
     _api.dispose();
     super.dispose();
   }
@@ -49,8 +58,10 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _refreshProfile() async {
     final user = await _api.me();
     final entitlements = await _api.entitlements();
+    Map<String, dynamic>? ownerAccess;
+    if (user['accessMode'] == 'owner_full_access') ownerAccess = await _api.ownerAccess();
     if (!mounted) return;
-    setState(() { _user = user; _entitlements = entitlements; _message = null; });
+    setState(() { _user = user; _entitlements = entitlements; _ownerAccess = ownerAccess; _message = null; });
   }
 
   Future<void> _login() async {
@@ -63,6 +74,58 @@ class _AccountPageState extends State<AccountPage> {
       await _api.login(email: _email.text, password: _password.text);
       await _refreshProfile();
       _password.clear();
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+
+  Future<void> _loadGrants() async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      final grants = await _api.listUserGrants(_recipientId.text.trim());
+      if (mounted) setState(() => _grants = grants);
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _createGrant() async {
+    final reason = _grantReason.text.trim();
+    if (reason.length < 3) {
+      setState(() => _message = 'اكتب سببًا واضحًا للمنحة (3 أحرف على الأقل).');
+      return;
+    }
+    if (!_grantAllFeatures && _featureId.text.trim().isEmpty) {
+      setState(() => _message = 'اكتب معرّف الميزة المطلوب منحها.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    try {
+      final scope = _grantAllFeatures
+          ? <String, dynamic>{'allFeatures': true}
+          : <String, dynamic>{'features': [_featureId.text.trim()]};
+      await _api.createGrant(userId: _recipientId.text.trim(), scope: scope, reason: reason);
+      _grantReason.clear();
+      await _loadGrants();
+      if (mounted) setState(() => _message = 'تم إنشاء المنحة المجانية.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _revokeGrant(String grantId) async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.revokeGrant(grantId);
+      await _loadGrants();
+      if (mounted) setState(() => _message = 'تم إلغاء المنحة.');
     } on ZmApiException catch (error) {
       if (mounted) setState(() => _message = error.message);
     } finally {
@@ -119,10 +182,45 @@ class _AccountPageState extends State<AccountPage> {
           Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
           const SizedBox(height: 8),
           Text('وضع الوصول: ${_user!['accessMode'] ?? 'standard'}'),
-          if (_user!['accessMode'] == 'owner_full_access') const _InfoCard(
-            icon: Icons.workspace_premium_outlined, title: 'Super Owner',
-            body: 'كل ميزات ZM AI الخاضعة لسيطرة المنصة متاحة لهذا الحساب. حدود وتكاليف وشروط مزودي الخدمات الخارجيين تظل سارية.',
-          ),
+          if (_user!['accessMode'] == 'owner_full_access') ...[
+            const _InfoCard(
+              icon: Icons.workspace_premium_outlined, title: 'Super Owner',
+              body: 'كل ميزات ZM AI الخاضعة لسيطرة المنصة متاحة لهذا الحساب. حدود وتكاليف وشروط مزودي الخدمات الخارجيين تظل سارية.',
+            ),
+            _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('إدارة المنح المجانية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+              Text('وضع المالك: ${_ownerAccess?['accessMode'] ?? 'غير متاح'}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              const Text('أدخل معرّف المستخدم UUID لإدارة منحه. البحث عن المستخدمين يحتاج مسارًا إداريًا منفصلًا.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              const SizedBox(height: 10),
+              TextField(controller: _recipientId, decoration: const InputDecoration(labelText: 'معرّف المستخدم UUID', border: OutlineInputBorder())),
+              OutlinedButton(onPressed: _loading ? null : _loadGrants, child: const Text('عرض منح المستخدم')),
+              const Divider(height: 24),
+              const Text('إنشاء منحة', style: TextStyle(fontWeight: FontWeight.bold)),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero, value: _grantAllFeatures,
+                onChanged: _loading ? null : (value) => setState(() => _grantAllFeatures = value),
+                title: const Text('فتح كل المميزات مجانًا'),
+              ),
+              if (!_grantAllFeatures) TextField(controller: _featureId, decoration: const InputDecoration(labelText: 'معرّف الميزة من الكتالوج', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _grantReason, maxLines: 2, decoration: const InputDecoration(labelText: 'سبب المنحة (مطلوب)', border: OutlineInputBorder())),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: FilledButton(onPressed: _loading ? null : _createGrant, child: const Text('منح المميزات مجانًا'))),
+              if (_grants.isNotEmpty) ...[
+                const Divider(height: 24),
+                const Text('المنح الحالية', style: TextStyle(fontWeight: FontWeight.bold)),
+                for (final grant in _grants)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('منحة ${grant['id'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                    subtitle: Text('الحالة: ${grant['status'] ?? 'غير محدد'}'),
+                    trailing: grant['revokedAt'] == null
+                        ? TextButton(onPressed: _loading ? null : () => _revokeGrant(grant['id'].toString()), child: const Text('إلغاء'))
+                        : const Text('ملغاة'),
+                  ),
+              ],
+            ])),
+          ],
           if (_entitlements != null) Text(
             'الميزات المتاحة: ${(_entitlements!['features'] is Map ? (_entitlements!['features'] as Map).length : 0)}',
             style: const TextStyle(color: Colors.white60, fontSize: 12)),
