@@ -1,4 +1,5 @@
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
+import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
@@ -264,6 +265,84 @@ async function route(request, env) {
         complimentary: true, status: grant.status
       }));
     return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/catalog/providers") {
+    const configured = Boolean(env.AI && typeof env.AI.run === "function" &&
+      typeof env.ZM_AI_MODEL === "string" && env.ZM_AI_MODEL.trim());
+    const provider = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='cloudflare-workers-ai'"
+    ).first();
+    return json(request, env, { success: true, providers: [{
+      id: "cloudflare-workers-ai",
+      name: "Cloudflare Workers AI",
+      enabled: Boolean(provider && provider.enabled),
+      configured,
+      model: configured ? env.ZM_AI_MODEL.trim() : null,
+      secretStoredOnServer: true,
+      constraints: { providerQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
+    }] }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/ai/responses") {
+    const input = await readBody(request);
+    let messages;
+    try {
+      messages = normalizeChatMessages(input && input.messages);
+    } catch (exception) {
+      return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
+    }
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("assistant.chat") ||
+        controlsState.emergencyDisabled.includes("assistant.chat")) {
+      return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='assistant.chat'"
+    ).first();
+    const provider = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='cloudflare-workers-ai'"
+    ).first();
+    if (!feature || !feature.enabled || !provider || !provider.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    if (!env.AI || typeof env.AI.run !== "function" ||
+        typeof env.ZM_AI_MODEL !== "string" || !env.ZM_AI_MODEL.trim()) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
+    }
+    const recent = await env.DB.prepare(
+      "SELECT COUNT(*) AS request_count FROM ai_requests WHERE user_id=? AND created_at >= datetime('now','-1 minute')"
+    ).bind(principal.id).first();
+    if (Number(recent && recent.request_count || 0) >= 10) {
+      return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const startedAt = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+    ).bind(requestId, principal.id, "cloudflare-workers-ai", env.ZM_AI_MODEL.trim(), messages.reduce((sum, message) => sum + message.content.length, 0)).run();
+    try {
+      const generated = await runWorkersAi(env, messages);
+      const latencyMs = Date.now() - startedAt;
+      await env.DB.prepare(
+        "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
+      ).bind(generated.text.length, latencyMs, requestId).run();
+      return json(request, env, {
+        success: true,
+        provider: "cloudflare-workers-ai",
+        model: generated.model,
+        output: generated.text,
+        latencyMs
+      }, 200, requestId);
+    } catch (exception) {
+      await env.DB.prepare(
+        "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+      ).bind(Date.now() - startedAt, requestId).run();
+      const code = exception && exception.code === "PROVIDER_NOT_CONFIGURED"
+        ? "PROVIDER_UNAVAILABLE" : "UPSTREAM_ERROR";
+      return error(request, env, code,
+        code === "PROVIDER_UNAVAILABLE" ? "The AI provider is not configured correctly." : "The AI provider could not complete this request.",
+        code === "PROVIDER_UNAVAILABLE" ? 503 : 502, {}, requestId);
+    }
   }
 
   if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {
