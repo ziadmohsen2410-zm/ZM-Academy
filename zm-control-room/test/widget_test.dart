@@ -50,6 +50,13 @@ void main() {
     expect(saveDraftButton, findsOneWidget);
     await tester.tap(saveDraftButton);
     await tester.pumpAndSettle();
+    // The saved message is appended below the heading and provider card in a lazy ListView.
+    // Scroll it into the built viewport before asserting its rendered text.
+    await tester.scrollUntilVisible(
+      find.text('اختبار رسالة محلية'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('اختبار رسالة محلية'), findsOneWidget);
     expect(find.text('رسالتك'), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
