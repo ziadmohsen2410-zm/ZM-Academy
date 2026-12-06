@@ -365,6 +365,7 @@ class _AssistantPageState extends State<AssistantPage> {
       _researchLoading = true;
       _storageNotice = null;
       _researchResults = [];
+      _academicResults = [];
     });
     try {
       final data = await _api.researchSearch(query: query, language: language);
@@ -610,7 +611,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     children: [
                       Icon(Icons.travel_explore, color: gold),
                       SizedBox(width: 8),
-                      Expanded(child: Text('نتائج البحث — ويكيبيديا فقط',
+                      Expanded(child: Text('نتائج مرجعية — ويكيبيديا',
                           style: TextStyle(fontWeight: FontWeight.w700))),
                     ],
                   ),
@@ -757,7 +758,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           : () => setState(() {
                                 _researchMode = !_researchMode;
                                 _storageNotice = _researchMode
-                                    ? 'وضع البحث محدود بويكيبيديا فقط، ولا يبحث في كامل الإنترنت.'
+                                    ? 'وضع البحث محدود بمصادر عامة وأكاديمية، ولا يغطي كامل الإنترنت.'
                                     : null;
                               }),
                       icon: Icon(Icons.travel_explore,
