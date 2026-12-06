@@ -17,29 +17,44 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate deployment secrets
+      - name: Validate Cloudflare secrets
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          D1_ID: ${{ secrets.ZM_AI_D1_DATABASE_ID }}
-          OWNER_BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
         run: |
           set -euo pipefail
           test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
-          test -n "$D1_ID" || { echo "Missing ZM_AI_D1_DATABASE_ID"; exit 1; }
-          test -n "$OWNER_BOOTSTRAP" || { echo "Missing ZM_AI_OWNER_BOOTSTRAP_SECRET"; exit 1; }
-          [[ "$D1_ID" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "D1 ID is not a UUID"; exit 1; }
-          [[ ${#OWNER_BOOTSTRAP} -ge 32 ]] || { echo "Owner bootstrap secret must be at least 32 characters"; exit 1; }
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
+      - name: Create or find the dedicated D1 database
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          existing="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api?per_page=100" | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          if [ -z "$existing" ]; then
+            existing="$(curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"zm-ai-control-room-staging"}' "$api" | jq -r '.result.uuid')"
+          fi
+          [[ "$existing" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Could not resolve dedicated D1 database ID"; exit 1; }
+          echo "database_id=$existing" >> "$GITHUB_OUTPUT"
+          echo "D1 database ready (ID masked)."
+
       - name: Prepare isolated Wrangler config
         env:
-          D1_ID: ${{ secrets.ZM_AI_D1_DATABASE_ID }}
+          D1_ID: ${{ steps.d1.outputs.database_id }}
         run: |
           set -euo pipefail
           sed "s/__ZM_AI_D1_DATABASE_ID__/$D1_ID/g" \
@@ -61,15 +76,6 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Upload owner bootstrap secret
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          OWNER_BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
-        run: |
-          printf '%s' "$OWNER_BOOTSTRAP" | npx --yes wrangler@4 secret put \
-            ZM_AI_OWNER_BOOTSTRAP_SECRET --config zm-control-room/worker-deploy/wrangler.deploy.toml
 
       - name: Deploy isolated staging Worker
         run: |
