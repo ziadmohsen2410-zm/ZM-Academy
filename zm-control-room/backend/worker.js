@@ -173,7 +173,7 @@ async function route(request, env) {
   const method = request.method.toUpperCase();
   const requestId = crypto.randomUUID();
 
-  if (method === "OPTIONS") return json(request, env, { success: true }, 204, requestId);
+  if (method === "OPTIONS") return json(request, env, { success: true }, 200, requestId);
   if (!env.DB) return error(request, env, "INTERNAL_ERROR", "Database is not configured.", 503, {}, requestId);
   if (method === "GET" && path === PREFIX + "/health") {
     await env.DB.prepare("SELECT 1").first();
