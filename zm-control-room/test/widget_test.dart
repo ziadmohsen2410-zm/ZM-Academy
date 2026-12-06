@@ -8,6 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zm_control_room/main.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('shows the control room dashboard and navigation', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     expect(find.text('ZM AI'), findsOneWidget);
