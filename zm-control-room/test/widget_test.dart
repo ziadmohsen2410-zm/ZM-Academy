@@ -19,6 +19,11 @@ void main() {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الاتصالات').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('FreeLLMAPI — مرشح تجريبي فقط'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
     expect(find.text('FreeLLMAPI — مرشح تجريبي فقط'), findsOneWidget);
     expect(find.text('الحالة: غير متصلين بالتطبيق. الأدوار أعلاه خطة توزيع وليست اتصالات فعلية.'), findsOneWidget);
     expect(find.text('Claude / المراجع'), findsOneWidget);
