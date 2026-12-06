@@ -152,6 +152,9 @@ jobs:
       - name: Build signed staging release APK
         env:
           API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ZM_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ZM_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ZM_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           flutter build apk --release --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
