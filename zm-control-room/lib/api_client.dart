@@ -131,7 +131,7 @@ class ZmApiClient {
     return decoded;
   }
 
-  Future<String> sendChat(List<Map<String, String>> messages) async {
+  Future<Map<String, dynamic>> sendChat(List<Map<String, String>> messages) async {
     final data = await _send(
       'POST',
       '/ai/responses',
@@ -142,7 +142,7 @@ class ZmApiClient {
     if (output is! String || output.trim().isEmpty) {
       throw const ZmApiException('لم يرجع نموذج الذكاء الاصطناعي ردًا صالحًا.');
     }
-    return output.trim();
+    return data;
   }
 
   Future<Map<String, dynamic>> ownerAccess() =>
