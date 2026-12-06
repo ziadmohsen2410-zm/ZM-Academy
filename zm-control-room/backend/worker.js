@@ -1,0 +1,333 @@
+import { normalizeGrantScope, resolveEntitlements } from "./policy.js";
+
+const PREFIX = "/api/v1";
+const SESSION_SECONDS = 604800;
+const PASSWORD_ITERATIONS = 150000;
+
+function json(request, env, data, status = 200, requestId = crypto.randomUUID()) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "Authorization, Content-Type, X-ZM-Bootstrap-Secret, Idempotency-Key",
+    "access-control-max-age": "86400"
+  };
+  if (allowed.includes(origin)) {
+    headers["access-control-allow-origin"] = origin;
+    headers.vary = "Origin";
+  }
+  return new Response(JSON.stringify({ ...data, requestId }), { status, headers });
+}
+
+function error(request, env, code, message, status = 400, details = {}, requestId = crypto.randomUUID()) {
+  return json(request, env, { error: { code, message, retryable: false, details } }, status, requestId);
+}
+function clean(value, max = 200) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+function encode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function decode(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  return Uint8Array.from(atob(normalized), (char) => char.charCodeAt(0));
+}
+function randomToken() {
+  return encode(crypto.getRandomValues(new Uint8Array(32)));
+}
+async function sha256(value) {
+  return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+function safeEqual(leftValue, rightValue) {
+  const left = String(leftValue || ""), right = String(rightValue || "");
+  if (!left || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PASSWORD_ITERATIONS }, key, 256);
+  return "pbkdf2$" + PASSWORD_ITERATIONS + "$" + encode(salt) + "$" + encode(new Uint8Array(bits));
+}
+async function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored || "").split("$");
+    const iterations = Number(parts[1]);
+    if (parts.length !== 4 || parts[0] !== "pbkdf2" || !Number.isInteger(iterations) || iterations < 100000 || iterations > 500000) return false;
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: decode(parts[2]), iterations }, key, decode(parts[3]).length * 8));
+    const expected = decode(parts[3]);
+    if (bits.length !== expected.length) return false;
+    let difference = 0;
+    for (let index = 0; index < bits.length; index++) difference |= bits[index] ^ expected[index];
+    return difference === 0;
+  } catch {
+    return false;
+  }
+}
+async function readBody(request) {
+  if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > 32768) return null;
+  try { return await request.json(); } catch { return null; }
+}
+async function sessionFor(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const tokenHash = await sha256(authorization.slice(7).trim());
+  return env.DB.prepare(
+    "SELECT u.id,u.email,u.display_name,u.role,u.status,s.id AS session_id " +
+    "FROM sessions s JOIN users u ON u.id=s.user_id " +
+    "WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>datetime('now') AND u.status='active'"
+  ).bind(tokenHash).first();
+}
+async function protectedOwner(env, principal) {
+  if (!principal || principal.role !== "owner") return false;
+  const row = await env.DB.prepare("SELECT config_value FROM system_config WHERE config_key='owner_user_id'").first();
+  return Boolean(row && safeEqual(row.config_value, principal.id));
+}
+async function newSession(env, userId) {
+  const token = randomToken();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now',?))")
+    .bind(crypto.randomUUID(), userId, await sha256(token), "+" + SESSION_SECONDS + " seconds").run();
+  return token;
+}
+async function audit(env, actorId, action, targetType, targetId, details) {
+  await env.DB.prepare(
+    "INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,?,?,?,'success',?)"
+  ).bind(crypto.randomUUID(), actorId, action, targetType, String(targetId), JSON.stringify(details || {})).run();
+}
+async function controls(env) {
+  const rows = await env.DB.prepare("SELECT config_key,config_value FROM system_config WHERE config_key IN ('emergency_disabled_features','hard_denied_features')").all();
+  const values = Object.fromEntries((rows.results || []).map((row) => [row.config_key, row.config_value]));
+  const parse = (value) => {
+    try { const result = JSON.parse(value || "[]"); return Array.isArray(result) ? result : []; } catch { return []; }
+  };
+  return { emergencyDisabled: parse(values.emergency_disabled_features), hardDenied: parse(values.hard_denied_features) };
+}
+async function featureCatalog(env) {
+  const rows = await env.DB.prepare("SELECT item_key FROM catalog_entries WHERE kind='features' AND enabled=1 ORDER BY item_key").all();
+  return (rows.results || []).map((row) => row.item_key);
+}
+async function checkCatalog(env, scope) {
+  for (const kind of ["features", "providers", "connectors", "agents"]) {
+    const keys = scope[kind];
+    if (!keys.length) continue;
+    const placeholders = keys.map(() => "?").join(",");
+    const result = await env.DB.prepare(
+      "SELECT item_key FROM catalog_entries WHERE kind=? AND enabled=1 AND item_key IN (" + placeholders + ")"
+    ).bind(kind, ...keys).all();
+    const available = new Set((result.results || []).map((row) => row.item_key));
+    const missing = keys.filter((key) => !available.has(key));
+    if (missing.length) return { kind, missing };
+  }
+  return null;
+}
+function isoDate(value, name, nullable = false) {
+  if ((value === null || value === undefined || value === "") && nullable) return null;
+  if (typeof value !== "string" || !value.includes("T") || !Number.isFinite(Date.parse(value))) {
+    throw new TypeError(name + " must be an ISO-8601 timestamp");
+  }
+  return new Date(value).toISOString();
+}
+function publicGrant(row, includeReason = true) {
+  return {
+    id: row.id,
+    grantorId: row.grantor_id,
+    recipientId: row.recipient_id,
+    scope: JSON.parse(row.scope_json),
+    ...(includeReason ? { reason: row.reason } : {}),
+    startsAt: row.starts_at,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+    revokedBy: row.revoked_by,
+    createdAt: row.created_at,
+    complimentary: true,
+    status: row.revoked_at ? "revoked" :
+      row.expires_at && Date.parse(row.expires_at) <= Date.now() ? "expired" :
+      Date.parse(row.starts_at) > Date.now() ? "scheduled" : "active"
+  };
+}
+async function activeGrants(env, userId) {
+  const rows = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE recipient_id=? ORDER BY created_at DESC").bind(userId).all();
+  return (rows.results || []).map((row) => ({
+    id: row.id,
+    scope: JSON.parse(row.scope_json),
+    revokedAt: row.revoked_at,
+    expired: Boolean(row.expires_at && Date.parse(row.expires_at) <= Date.now()),
+    notStarted: Date.parse(row.starts_at) > Date.now()
+  }));
+}
+async function route(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+  const requestId = crypto.randomUUID();
+
+  if (method === "OPTIONS") return json(request, env, { success: true }, 204, requestId);
+  if (!env.DB) return error(request, env, "INTERNAL_ERROR", "Database is not configured.", 503, {}, requestId);
+  if (method === "GET" && path === PREFIX + "/health") {
+    await env.DB.prepare("SELECT 1").first();
+    return json(request, env, { success: true, service: "zm-ai-identity-entitlements" }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/bootstrap/owner") {
+    const expected = String(env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "");
+    const supplied = request.headers.get("X-ZM-Bootstrap-Secret") || "";
+    if (expected.length < 32) return error(request, env, "INTERNAL_ERROR", "Owner bootstrap is not configured.", 503, {}, requestId);
+    if (!safeEqual(supplied, expected)) return error(request, env, "FORBIDDEN", "Invalid bootstrap authorization.", 403, {}, requestId);
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const displayName = clean(input && input.displayName, 100);
+    const password = input && typeof input.password === "string" ? input.password : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || displayName.length < 2 || password.length < 12 || password.length > 200) {
+      return error(request, env, "VALIDATION_ERROR", "Valid email, display name, and a 12-200 character password are required.", 400, {}, requestId);
+    }
+    if (await env.DB.prepare("SELECT id FROM users WHERE role='owner' LIMIT 1").first()) {
+      return error(request, env, "CONFLICT", "Owner bootstrap has already been completed.", 409, {}, requestId);
+    }
+    const ownerId = crypto.randomUUID();
+    try {
+      const passwordHash = await hashPassword(password);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,role) VALUES(?,?,?,?, 'owner')").bind(ownerId, email, displayName, passwordHash),
+        env.DB.prepare("INSERT INTO system_config(config_key,config_value) VALUES('owner_user_id',?)").bind(ownerId),
+        env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.bootstrap','user',?,'success',?)")
+          .bind(crypto.randomUUID(), ownerId, ownerId, JSON.stringify({ email }))
+      ]);
+    } catch {
+      return error(request, env, "CONFLICT", "Owner bootstrap has already been completed or the identity conflicts.", 409, {}, requestId);
+    }
+    const accessToken = await newSession(env, ownerId);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      owner: { id: ownerId, email, displayName, accessMode: "owner_full_access" } }, 201, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/auth/login") {
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const password = input && typeof input.password === "string" ? input.password : "";
+    const user = await env.DB.prepare("SELECT id,email,display_name,password_hash,role,status FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
+    if (!user || user.status !== "active" || !(await verifyPassword(password, user.password_hash))) {
+      return error(request, env, "UNAUTHENTICATED", "Email or password is incorrect.", 401, {}, requestId);
+    }
+    const accessToken = await newSession(env, user.id);
+    const owner = await protectedOwner(env, user);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      user: { id: user.id, email: user.email, displayName: user.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/auth/logout") {
+    const principal = await sessionFor(request, env);
+    if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);
+    await env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(principal.session_id).run();
+    return json(request, env, { success: true }, 200, requestId);
+  }
+
+  const principal = await sessionFor(request, env);
+  if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);
+  const owner = await protectedOwner(env, principal);
+
+  if (method === "GET" && path === PREFIX + "/me") {
+    return json(request, env, { success: true, user: { id: principal.id, email: principal.email,
+      displayName: principal.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/me/entitlements") {
+    const grants = await activeGrants(env, principal.id);
+    const controlsState = await controls(env);
+    const result = resolveEntitlements({ isOwner: owner, grants, catalogFeatures: await featureCatalog(env), ...controlsState });
+    const visibleGrants = owner ? [] : grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Super Owner access is required.", 403, {}, requestId);
+    return json(request, env, { success: true, accessMode: "owner_full_access",
+      zmProductLimits: { unlimited: true }, controls: await controls(env),
+      externalConstraints: { upstreamProviderQuotasApply: true, providerTermsApply: true,
+        realThirdPartyCostsMayApply: true, infrastructureCapacityApplies: true } }, 200, requestId);
+  }
+
+  const userGrants = path.match(/^\/api\/v1\/admin\/users\/([0-9a-f-]{36})\/grants$/i);
+  if (userGrants && (method === "GET" || method === "POST")) {
+    if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can manage complimentary grants.", 403, {}, requestId);
+    const recipientId = userGrants[1];
+    const recipient = await env.DB.prepare("SELECT id,role,status FROM users WHERE id=?").bind(recipientId).first();
+    if (!recipient || recipient.role === "owner") return error(request, env, "RESOURCE_NOT_FOUND", "Eligible user was not found.", 404, {}, requestId);
+    if (method === "GET") {
+      const rows = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE recipient_id=? ORDER BY created_at DESC").bind(recipientId).all();
+      return json(request, env, { success: true, grants: (rows.results || []).map((row) => publicGrant(row)) }, 200, requestId);
+    }
+
+    const input = await readBody(request);
+    let scope, startsAt, expiresAt;
+    try {
+      scope = normalizeGrantScope(input && input.scope);
+      const invalidCatalog = await checkCatalog(env, scope);
+      if (invalidCatalog) return error(request, env, "VALIDATION_ERROR", "Grant contains unavailable catalog items.", 400, invalidCatalog, requestId);
+      startsAt = isoDate(input && input.startsAt ? input.startsAt : new Date().toISOString(), "startsAt");
+      expiresAt = isoDate(input && input.expiresAt, "expiresAt", true);
+    } catch (exception) {
+      return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
+    }
+    if (expiresAt && Date.parse(expiresAt) <= Date.parse(startsAt)) {
+      return error(request, env, "VALIDATION_ERROR", "expiresAt must be later than startsAt.", 400, {}, requestId);
+    }
+    const reason = clean(input && input.reason, 500);
+    if (reason.length < 3) return error(request, env, "VALIDATION_ERROR", "A reason of at least 3 characters is required.", 400, {}, requestId);
+    const grantId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at,expires_at) VALUES(?,?,?,?,?,?,?)")
+        .bind(grantId, principal.id, recipientId, JSON.stringify(scope), reason, startsAt, expiresAt),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'grant.create','complimentary_grant',?,'success',?)")
+        .bind(crypto.randomUUID(), principal.id, grantId, JSON.stringify({ recipientId, scope, reason, startsAt, expiresAt, complimentary: true }))
+    ]);
+    return json(request, env, { success: true, grant: { id: grantId, grantorId: principal.id, recipientId,
+      scope, reason, startsAt, expiresAt, revokedAt: null, complimentary: true, status: "active" } }, 201, requestId);
+  }
+
+  const grantPath = path.match(/^\/api\/v1\/admin\/grants\/([0-9a-f-]{36})(?:\/(revoke))?$/i);
+  if (grantPath) {
+    const grantId = grantPath[1];
+    const grant = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE id=?").bind(grantId).first();
+    if (!grant) return error(request, env, "RESOURCE_NOT_FOUND", "Grant was not found.", 404, {}, requestId);
+    if (method === "GET" && (owner || grant.recipient_id === principal.id)) {
+      return json(request, env, { success: true, grant: publicGrant(grant, owner) }, 200, requestId);
+    }
+    if (method === "POST" && grantPath[2] === "revoke") {
+      if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can revoke a grant.", 403, {}, requestId);
+      if (grant.revoked_at) return json(request, env, { success: true, alreadyRevoked: true, grantId }, 200, requestId);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE complimentary_grants SET revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE id=? AND revoked_at IS NULL").bind(principal.id, grantId),
+        env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'grant.revoke','complimentary_grant',?,'success',?)")
+          .bind(crypto.randomUUID(), principal.id, grantId, JSON.stringify({ recipientId: grant.recipient_id }))
+      ]);
+      return json(request, env, { success: true, grantId, status: "revoked" }, 200, requestId);
+    }
+    return error(request, env, "FORBIDDEN", "You cannot access this grant.", 403, {}, requestId);
+  }
+
+  return error(request, env, "RESOURCE_NOT_FOUND", "Route was not found.", 404, {}, requestId);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (exception) {
+      const requestId = crypto.randomUUID();
+      console.error("ZM_AI_BACKEND_ERROR", { requestId, message: exception && exception.message ? exception.message : String(exception) });
+      return error(request, env, "INTERNAL_ERROR", "An internal error occurred.", 500, {}, requestId);
+    }
+  }
+};
