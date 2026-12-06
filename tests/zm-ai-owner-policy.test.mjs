@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isEntitlementAllowed, normalizeGrantScope, resolveEntitlements } from "../zm-control-room/backend/policy.js";
+import { grantStatus, isEntitlementAllowed, normalizeGrantScope, resolveEntitlements } from "../zm-control-room/backend/policy.js";
 
 test("owner bypasses ZM product limits but not emergency disables or hard denies", () => {
   const result = resolveEntitlements({
@@ -68,4 +68,13 @@ test("expired and revoked grants do not label an account as complimentary", () =
   });
   assert.equal(result.accessMode, "free");
   assert.equal(result.features["assistant.chat"], false);
+});
+
+
+test("grant status distinguishes scheduled, active, expired, and revoked records", () => {
+  const now = Date.parse("2026-12-06T12:00:00.000Z");
+  assert.equal(grantStatus({ startsAt: "2026-12-07T00:00:00.000Z" }, now), "scheduled");
+  assert.equal(grantStatus({ startsAt: "2026-12-06T00:00:00.000Z" }, now), "active");
+  assert.equal(grantStatus({ startsAt: "2026-12-01T00:00:00.000Z", expiresAt: "2026-12-06T11:59:59.000Z" }, now), "expired");
+  assert.equal(grantStatus({ revokedAt: "2026-12-05T00:00:00.000Z" }, now), "revoked");
 });
