@@ -131,6 +131,13 @@ class ZmApiClient {
     return decoded;
   }
 
+  Future<List<Map<String, dynamic>>> providerCatalog() async {
+    final data = await _send('GET', '/catalog/providers', authenticated: true);
+    final providers = data['providers'];
+    if (providers is! List) return <Map<String, dynamic>>[];
+    return providers.whereType<Map<String, dynamic>>().toList();
+  }
+
   Future<Map<String, dynamic>> sendChat(List<Map<String, String>> messages) async {
     final data = await _send(
       'POST',
