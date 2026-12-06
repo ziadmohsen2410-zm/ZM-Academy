@@ -1,0 +1,17 @@
+name = "zm-ai-control-room-staging"
+main = "../backend/worker.js"
+compatibility_date = "2026-11-20"
+workers_dev = true
+# Deployment workflow replaces this token with the dedicated D1 database ID.
+[[d1_databases]]
+binding = "DB"
+database_name = "zm-ai-control-room-staging"
+database_id = "__ZM_AI_D1_DATABASE_ID__"
+migrations_dir = "migrations"
+
+[ai]
+binding = "AI"
+
+[vars]
+ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io,https://localhost,capacitor://localhost"
+ZM_AI_MODEL = ""
