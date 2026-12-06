@@ -249,6 +249,110 @@ async function route(request, env) {
   }
 
 
+
+  if (method === "GET" && path === PREFIX + "/me/conversations") {
+    const rows = await env.DB.prepare(
+      "SELECT id,title,message_count,created_at,updated_at FROM user_conversations " +
+      "WHERE user_id=? ORDER BY updated_at DESC LIMIT 50"
+    ).bind(principal.id).all();
+    return json(request, env, {
+      success: true,
+      conversations: (rows.results || []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        messageCount: row.message_count,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }))
+    }, 200, requestId);
+  }
+
+  const conversationMatch = path.match(/^\/api\/v1\/me\/conversations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i);
+  if (conversationMatch && method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT id,title,messages_json,message_count,created_at,updated_at " +
+      "FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).first();
+    if (!row) return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    return json(request, env, {
+      success: true,
+      conversation: {
+        id: row.id,
+        title: row.title,
+        messages: JSON.parse(row.messages_json),
+        messageCount: row.message_count,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }
+    }, 200, requestId);
+  }
+
+  if (conversationMatch && method === "PUT") {
+    const input = await readBody(request);
+    const titleInput = input && typeof input.title === "string" ? input.title.trim() : "";
+    const title = titleInput.slice(0, 100);
+    const rawMessages = input && input.messages;
+    if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 40) {
+      return error(request, env, "VALIDATION_ERROR", "A conversation must contain 1 to 40 messages.", 400, {}, requestId);
+    }
+    const messages = [];
+    let totalCharacters = 0;
+    for (const item of rawMessages) {
+      if (!item || typeof item !== "object" || !["user", "assistant"].includes(item.role) ||
+          typeof item.content !== "string" || !item.content.trim() || item.content.length > 6000) {
+        return error(request, env, "VALIDATION_ERROR", "Each message must have a user/assistant role and 1-6000 characters.", 400, {}, requestId);
+      }
+      totalCharacters += item.content.length;
+      if (totalCharacters > 24000) {
+        return error(request, env, "VALIDATION_ERROR", "Conversation history is limited to 24000 characters.", 400, {}, requestId);
+      }
+      const createdAt = typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt))
+        ? new Date(item.createdAt).toISOString() : new Date().toISOString();
+      messages.push({
+        role: item.role,
+        content: item.content,
+        createdAt,
+        ...(typeof item.provider === "string" ? { provider: item.provider.slice(0, 100) } : {}),
+        ...(typeof item.model === "string" ? { model: item.model.slice(0, 120) } : {})
+      });
+    }
+    const firstUserMessage = messages.find((item) => item.role === "user")?.content || "";
+    const conversationTitle = title || firstUserMessage.slice(0, 80) || "محادثة جديدة";
+    const result = await env.DB.prepare(
+      "INSERT INTO user_conversations(id,user_id,title,messages_json,message_count) VALUES(?,?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET title=excluded.title,messages_json=excluded.messages_json," +
+      "message_count=excluded.message_count,updated_at=CURRENT_TIMESTAMP " +
+      "WHERE user_conversations.user_id=excluded.user_id"
+    ).bind(conversationMatch[1], principal.id, conversationTitle, JSON.stringify(messages), messages.length).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    }
+    const saved = await env.DB.prepare(
+      "SELECT created_at,updated_at FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).first();
+    return json(request, env, {
+      success: true,
+      conversation: {
+        id: conversationMatch[1],
+        title: conversationTitle,
+        messages,
+        messageCount: messages.length,
+        createdAt: saved.created_at,
+        updatedAt: saved.updated_at
+      }
+    }, 200, requestId);
+  }
+
+  if (conversationMatch && method === "DELETE") {
+    const result = await env.DB.prepare(
+      "DELETE FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    }
+    return json(request, env, { success: true, deletedId: conversationMatch[1] }, 200, requestId);
+  }
+
   if (method === "GET" && path === PREFIX + "/me/sessions") {
     const rows = await env.DB.prepare(
       "SELECT id,created_at,expires_at FROM sessions " +
