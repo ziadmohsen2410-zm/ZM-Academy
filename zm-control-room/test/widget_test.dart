@@ -88,7 +88,7 @@ void main() {
     await tester.tap(searchToggle);
     await tester.pumpAndSettle();
 
-    expect(find.text('وضع البحث محدود بويكيبيديا فقط، ولا يبحث في كامل الإنترنت.'), findsOneWidget);
+    expect(find.text('بحث محدود بويكيبيديا فقط — لا يغطي كامل الإنترنت.'), findsOneWidget);
     expect(find.text('ابحث في ويكيبيديا'), findsOneWidget);
     expect(find.text('اكتب موضوع البحث (ويكيبيديا فقط)...'), findsOneWidget);
 
