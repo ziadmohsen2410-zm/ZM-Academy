@@ -4,12 +4,19 @@ on:
   pull_request:
     paths:
       - "ai-control-room/**"
+      - "zm-control-room/backend/**"
+      - "tests/zm-ai-owner-policy.test.mjs"
+      - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
   push:
     branches:
       - "feat/zm-ai-control-room"
+      - "feat/zm-control-room-flutter"
     paths:
       - "ai-control-room/**"
+      - "zm-control-room/backend/**"
+      - "tests/zm-ai-owner-policy.test.mjs"
+      - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
 
 permissions:
@@ -26,6 +33,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Check JavaScript syntax
-        run: node --check ai-control-room/app.js
+        run: |
+          node --check ai-control-room/app.js
+          node --check zm-control-room/backend/worker.js
+          node --check zm-control-room/backend/policy.js
+      - name: Test owner and complimentary grant policy
+        run: node --test tests/zm-ai-owner-policy.test.mjs
       - name: Validate interface structure and secret hygiene
         run: python3 ai-control-room/validate.py
