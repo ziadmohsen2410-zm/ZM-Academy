@@ -2,6 +2,12 @@ name: ZM AI isolated staging deploy
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - "feat/zm-control-room-flutter"
+    paths:
+      - "zm-control-room/worker-deploy/**"
+      - ".github/workflows/zm-ai-isolated-staging-deploy.yml"
 
 permissions:
   contents: read
@@ -12,6 +18,9 @@ concurrency:
 
 jobs:
   deploy-staging:
+    # The feature branch can deploy without merging, but only with an explicit
+    # [deploy-staging] commit marker. Ordinary commits never deploy resources.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-staging]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
