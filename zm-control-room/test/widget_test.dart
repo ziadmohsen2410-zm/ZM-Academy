@@ -4,6 +4,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zm_control_room/main.dart';
 
 void main() {
@@ -43,3 +44,24 @@ void main() {
     expect(find.text('تخطيط'), findsOneWidget);
   });
 }
+
+
+  testWidgets('persists task history when the app is recreated', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('مهمة جديدة').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'مهمة يجب أن تبقى بعد إعادة الفتح');
+    await tester.tap(find.text('حفظ بالسجل'));
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('السجل').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('مهمة يجب أن تبقى بعد إعادة الفتح'), findsOneWidget);
+  });
