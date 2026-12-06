@@ -248,6 +248,51 @@ async function route(request, env) {
       displayName: principal.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
   }
 
+
+  if (method === "GET" && path === PREFIX + "/me/sessions") {
+    const rows = await env.DB.prepare(
+      "SELECT id,created_at,expires_at FROM sessions " +
+      "WHERE user_id=? AND revoked_at IS NULL AND expires_at>datetime('now') " +
+      "ORDER BY created_at DESC LIMIT 25"
+    ).bind(principal.id).all();
+    const sessions = (rows.results || []).map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      isCurrent: row.id === principal.session_id
+    }));
+    return json(request, env, { success: true, sessions }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/me/sessions/revoke-others") {
+    const result = await env.DB.prepare(
+      "UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP " +
+      "WHERE user_id=? AND id<>? AND revoked_at IS NULL AND expires_at>datetime('now')"
+    ).bind(principal.id, principal.session_id).run();
+    const revokedCount = Number(result.meta && result.meta.changes || 0);
+    await audit(env, principal.id, "session.revoke_others", "session", principal.id, { revokedCount });
+    return json(request, env, { success: true, revokedCount }, 200, requestId);
+  }
+
+  const sessionRevoke = path.match(/^\/api\/v1\/me\/sessions\/([0-9a-f-]{36})\/revoke$/i);
+  if (method === "POST" && sessionRevoke) {
+    const target = await env.DB.prepare(
+      "SELECT id FROM sessions WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>datetime('now')"
+    ).bind(sessionRevoke[1], principal.id).first();
+    if (!target) return error(request, env, "RESOURCE_NOT_FOUND", "Session was not found.", 404, {}, requestId);
+    if (target.id === principal.session_id) {
+      return error(request, env, "CONFLICT", "Use sign out to end the current session.", 409, {}, requestId);
+    }
+    const result = await env.DB.prepare(
+      "UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND revoked_at IS NULL"
+    ).bind(target.id, principal.id).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "CONFLICT", "Session state changed; refresh the session list.", 409, {}, requestId);
+    }
+    await audit(env, principal.id, "session.revoke", "session", target.id, {});
+    return json(request, env, { success: true, sessionId: target.id, status: "revoked" }, 200, requestId);
+  }
+
   if (method === "GET" && path === PREFIX + "/me/entitlements") {
     const grants = await activeGrants(env, principal.id);
     const controlsState = await controls(env);
