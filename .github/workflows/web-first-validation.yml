@@ -1,0 +1,60 @@
+name: ZM Academy web-first validation
+
+on:
+  pull_request:
+    paths:
+      - "*.html"
+      - "*.js"
+      - "*.css"
+      - "assets/**"
+      - "tests/**"
+      - "worker.js"
+      - "sw.js"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/web-first-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-validation:
+    name: Validate the website before any app packaging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run complete existing source and migration checks
+        run: npm run check:all
+
+  live-web-smoke:
+    name: Check the currently published website routes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check homepage, login, student, and admin routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://ziadmohsen2410-zm.github.io/ZM-Academy"
+          check_page() {
+            local path="$1"
+            local expected="$2"
+            local output
+            output="$(mktemp)"
+            code="$(curl --silent --show-error --location --retry 3 --retry-delay 2 --output "$output" --write-out '%{http_code}' "$BASE/$path")"
+            test "$code" = "200" || { echo "::error::/$path returned HTTP $code"; cat "$output"; exit 1; }
+            grep -Fqi "$expected" "$output" || { echo "::error::/$path did not contain expected marker: $expected"; exit 1; }
+            echo "PASS /$path (HTTP $code)"
+          }
+          check_page "" "ZM Academy"
+          check_page "login.html" "ZM Academy"
+          check_page "student.html" "ZM Academy"
+          check_page "admin.html" "ZM Academy"

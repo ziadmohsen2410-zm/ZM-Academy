@@ -1,10 +1,7 @@
 name: Flutter foundation
 on:
-  pull_request:
-    paths:
-      - "flutter_app/**"
-      - "assets/icon-512.png"
-      - ".github/workflows/flutter-foundation.yml"
+  # APK packaging is intentionally paused during the web-first validation phase.
+  # Run this workflow manually only when the website has passed its checks.
   push:
     branches:
       - "feat/flutter-native-full-app"
@@ -75,6 +72,12 @@ jobs:
           text, count = re.subn(r'android:label="[^"]+"', 'android:label="ZM Academy"', text, count=1)
           if count != 1:
               raise SystemExit("Could not set the ZM Academy launcher label")
+          permission = '    <uses-permission android:name="android.permission.INTERNET" />'
+          if "android.permission.INTERNET" not in text:
+              text = text.replace("<manifest", "<manifest", 1)
+              text = re.sub(r'(<manifest[^>]*>)', r'\1\n' + permission, text, count=1)
+          if "android.permission.INTERNET" not in text:
+              raise SystemExit("Could not add INTERNET permission to the main manifest")
           manifest.write_text(text)
           PY
       - name: Set Android library compileSdk as soon as plugin is applied
@@ -167,7 +170,7 @@ jobs:
       - name: Build user application
         run: |
           sed -i 's/android:label="zm_academy"/android:label="ZM Academy"/' android/app/src/main/AndroidManifest.xml
-          flutter build apk --debug --target lib/main.dart --verbose
+          flutter build apk --debug --build-number "$GITHUB_RUN_NUMBER" --target lib/main.dart --verbose
           mkdir -p build/outputs/flutter-apk
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-users-debug.apk
       - name: Build separate admin application
@@ -184,7 +187,7 @@ jobs:
           manifest = m.read_text()
           m.write_text(manifest.replace('android:label="ZM Academy"', 'android:label="ZM Academy Admin"'))
           PY
-          flutter build apk --debug --target lib/admin_main.dart --verbose
+          flutter build apk --debug --build-number "$GITHUB_RUN_NUMBER" --target lib/admin_main.dart --verbose
           cp build/app/outputs/flutter-apk/app-debug.apk build/outputs/flutter-apk/zm-academy-admin-debug.apk
       - name: Verify APK identities and separate Flutter entrypoints
         run: |
@@ -199,6 +202,10 @@ jobs:
           "$AAPT" dump badging "$USERS" | grep -Fq "application-label:'ZM Academy'"
           "$AAPT" dump badging "$ADMIN" | grep -Fq "package: name='com.zmacademy.admin'"
           "$AAPT" dump badging "$ADMIN" | grep -Fq "application-label:'ZM Academy Admin'"
+          "$AAPT" dump badging "$USERS" | grep -Fq "versionCode='$GITHUB_RUN_NUMBER'"
+          "$AAPT" dump badging "$ADMIN" | grep -Fq "versionCode='$GITHUB_RUN_NUMBER'"
+          "$AAPT" dump permissions "$USERS" | grep -Fq "android.permission.INTERNET"
+          "$AAPT" dump permissions "$ADMIN" | grep -Fq "android.permission.INTERNET"
           USERS_DART="$(unzip -p "$USERS" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
           ADMIN_DART="$(unzip -p "$ADMIN" assets/flutter_assets/kernel_blob.bin | sha256sum | cut -d' ' -f1)"
           test -n "$USERS_DART"
