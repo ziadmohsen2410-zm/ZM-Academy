@@ -15,6 +15,15 @@ Authentication: short-lived bearer access tokens issued by the identity service.
 - Do not return secrets, OAuth tokens, provider keys, internal stack traces, or private cross-tenant identifiers.
 - API versions are additive where possible. Breaking changes require a new version and a migration window.
 
+## AI chat gateway
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/catalog/providers` | List configured provider status without exposing credentials | Authenticated |
+| POST | `/ai/responses` | Generate one assistant response from a bounded message history | Authenticated; chat safety controls apply |
+
+The first adapter uses the Cloudflare Workers AI binding configured server-side as `AI`, with a model identifier in `ZM_AI_MODEL`. The mobile app never receives provider credentials. The request accepts 1–20 user/assistant text messages, up to 12,000 total characters, and the gateway caps generation at 1,024 tokens. A service-protection limit of 10 requests per account per minute applies; provider quotas, terms, account billing, and infrastructure limits also apply. Prompt and response contents are not written to the usage table; only request metadata and character counts are retained. The route is unavailable until the server binding and model are configured. No provider is silently substituted and no paid fallback is enabled.
+
 ## Common error envelope
 
 ```json
