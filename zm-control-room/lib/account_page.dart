@@ -118,6 +118,34 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _recoverOwnerPassword() async {
+    if (_email.text.trim().isEmpty ||
+        _ownerRecoveryPassword.text.length < 12 ||
+        _ownerRecoverySecret.text.length < 32) {
+      setState(() => _message =
+          'أدخل بريد المالك، وكلمة مرور جديدة من 12 حرفًا على الأقل، ومفتاح الاستعادة السري.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.recoverOwnerPassword(
+        email: _email.text,
+        newPassword: _ownerRecoveryPassword.text,
+        recoverySecret: _ownerRecoverySecret.text,
+      );
+      _ownerRecoveryPassword.clear();
+      _ownerRecoverySecret.clear();
+      _password.clear();
+      if (mounted) setState(() => _message =
+          'تم تحديث كلمة مرور المالك وإلغاء الجلسات القديمة. سجّل الدخول بكلمة المرور الجديدة.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      _ownerRecoverySecret.clear();
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _login() async {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
       setState(() => _message = 'اكتب البريد الإلكتروني وكلمة المرور.');
@@ -350,6 +378,9 @@ class _AccountPageState extends State<AccountPage> {
               TextField(controller: _ownerDisplayName,
                 decoration: const InputDecoration(labelText: 'اسم المالك', border: OutlineInputBorder())),
               const SizedBox(height: 8),
+              TextField(controller: _ownerBootstrapPassword, obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة مرور المالك (12 حرفًا على الأقل)', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
               TextField(controller: _bootstrapSecret, obscureText: true, autocorrect: false,
                 decoration: const InputDecoration(labelText: 'مفتاح التهيئة السري', border: OutlineInputBorder())),
               const SizedBox(height: 6),
@@ -361,6 +392,26 @@ class _AccountPageState extends State<AccountPage> {
               SizedBox(width: double.infinity, child: OutlinedButton(
                 onPressed: _loading || !configured ? null : _bootstrapOwner,
                 child: const Text('إنشاء حساب المالك الأول'),
+              )),
+            ],
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('استعادة كلمة مرور المالك'),
+            subtitle: const Text('تُستخدم فقط إذا تعذّر تسجيل الدخول إلى حساب المالك.'),
+            children: [
+              TextField(controller: _ownerRecoveryPassword, obscureText: true,
+                decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (12 حرفًا على الأقل)', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _ownerRecoverySecret, obscureText: true, autocorrect: false,
+                decoration: const InputDecoration(labelText: 'مفتاح الاستعادة السري', border: OutlineInputBorder())),
+              const SizedBox(height: 6),
+              const Text('يُرسل المفتاح للخادم في طلب الاستعادة فقط ولا يُحفظ على الجهاز. ستُلغى الجلسات القديمة.',
+                style: TextStyle(color: Colors.white60, fontSize: 11)),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: OutlinedButton(
+                onPressed: _loading || !configured ? null : _recoverOwnerPassword,
+                child: const Text('تحديث كلمة مرور المالك'),
               )),
             ],
           ),
