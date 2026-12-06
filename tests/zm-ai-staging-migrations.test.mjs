@@ -13,7 +13,8 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
   try {
     db.exec(migration("0001_initial.sql"));
     db.exec(migration("0002_ai_gateway.sql"));
-    db.exec(migration("0002_ai_gateway.sql"));
+    db.exec(migration("0003_atomic_ai_rate_limits.sql"));
+    db.exec(migration("0003_atomic_ai_rate_limits.sql"));
 
     const tables = new Set(db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table'"
@@ -21,7 +22,7 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
 
     for (const table of [
       "users", "system_config", "sessions", "catalog_entries",
-      "complimentary_grants", "audit_events", "ai_requests",
+      "complimentary_grants", "audit_events", "ai_requests", "ai_rate_limits",
     ]) {
       assert.ok(tables.has(table), `missing table: ${table}`);
     }
