@@ -89,8 +89,13 @@ class _AssistantPageState extends State<AssistantPage> {
       }
       final providers = await _api.providerCatalog();
       if (!mounted) return;
-      final provider = providers.where((item) =>
-          item['id'] == 'cloudflare-workers-ai').firstOrNull;
+      Map<String, dynamic>? provider;
+      for (final item in providers) {
+        if (item['id'] == 'cloudflare-workers-ai') {
+          provider = item;
+          break;
+        }
+      }
       setState(() {
         _providerStatus = provider;
         _providerStatusLoading = false;
