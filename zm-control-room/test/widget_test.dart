@@ -145,4 +145,25 @@ void main() {
 
     expect(find.text('مهمة يجب أن تبقى بعد إعادة الفتح'), findsOneWidget);
   });
+
+  testWidgets('Video Studio saves local drafts and never claims generation is live', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('استوديو الفيديو').last);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('محرك توليد الفيديو غير متصل حاليًا'), findsOneWidget);
+    expect(find.text('توليد الفيديو غير متاح بعد'), findsOneWidget);
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(2));
+    await tester.enterText(fields.at(0), 'فيديو تعليمي');
+    await tester.enterText(fields.at(1), 'شرح مبسط عن التفكير المنطقي');
+    await tester.tap(find.text('حفظ المشروع كمسودة'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('فيديو تعليمي'), findsOneWidget);
+    expect(find.text('مسودة محلية • لم يتم توليد فيديو'), findsOneWidget);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('zm_ai.video_studio.projects'), contains('شرح مبسط عن التفكير المنطقي'));
+  });
 }
