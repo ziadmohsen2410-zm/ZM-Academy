@@ -30,6 +30,23 @@ class ZmApiClient {
 
   Future<String?> readToken() => _storage.read(key: _tokenKey);
 
+  Future<Map<String, dynamic>> bootstrapOwner({
+    required String email,
+    required String displayName,
+    required String password,
+    required String bootstrapSecret,
+  }) =>
+      _send(
+        'POST',
+        '/bootstrap/owner',
+        body: {
+          'email': email.trim(),
+          'displayName': displayName.trim(),
+          'password': password,
+        },
+        extraHeaders: {'X-ZM-Bootstrap-Secret': bootstrapSecret},
+      );
+
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
@@ -73,6 +90,7 @@ class ZmApiClient {
     String path, {
     Map<String, dynamic>? body,
     bool authenticated = false,
+    Map<String, String>? extraHeaders,
     Duration timeout = const Duration(seconds: 20),
   }) async {
     _requireConfiguration();
@@ -80,6 +98,7 @@ class ZmApiClient {
     if (body != null) {
       headers['Content-Type'] = 'application/json';
     }
+    if (extraHeaders != null) headers.addAll(extraHeaders);
     if (authenticated) {
       final token = await readToken();
       if (token == null || token.isEmpty) {
