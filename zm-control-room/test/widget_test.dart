@@ -31,6 +31,18 @@ void main() {
     expect(loginButton.onPressed, isNull);
   });
 
+  testWidgets('assistant stores local drafts without pretending to call an AI provider', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('مساعد AI').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الاتصال بنموذج الذكاء الاصطناعي غير مفعّل بعد. الرسائل هنا تُحفظ محليًا فقط ولا يتم إرسالها أو توليد ردود وهمية.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'اختبار رسالة محلية');
+    await tester.tap(find.text('حفظ الرسالة محليًا'));
+    await tester.pumpAndSettle();
+    expect(find.text('اختبار رسالة محلية'), findsOneWidget);
+    expect(find.text('مسودة محفوظة على هذا الجهاز'), findsOneWidget);
+  });
+
   testWidgets('shows honest provider status and role boundaries', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الاتصالات').last);
