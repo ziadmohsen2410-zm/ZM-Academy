@@ -1,4 +1,5 @@
 name: ZM AI isolated staging deploy
+# Health smoke test uses a single-line curl command to keep shell parsing deterministic.
 
 on:
   workflow_dispatch:
