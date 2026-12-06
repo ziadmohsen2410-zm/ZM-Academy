@@ -43,8 +43,11 @@ void main() {
     await tester.enterText(composer, 'اختبار رسالة محلية');
     await tester.pump();
     expect(tester.widget<TextField>(composer).controller!.text, 'اختبار رسالة محلية');
+    // The composer is in the fixed bottom panel; dismiss the keyboard before tapping its save action.
+    tester.binding.focusManager.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
     final saveDraftButton = find.byTooltip('حفظ كمسودة محلية');
-    await tester.ensureVisible(saveDraftButton);
+    expect(saveDraftButton, findsOneWidget);
     await tester.tap(saveDraftButton);
     await tester.pumpAndSettle();
     expect(find.text('اختبار رسالة محلية'), findsOneWidget);
