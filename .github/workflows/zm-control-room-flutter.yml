@@ -7,6 +7,7 @@ on:
       - "tests/zm-ai-owner-policy.test.mjs"
       - "tests/zm-ai-worker.integration.test.mjs"
       - "tests/zm-ai-staging-migrations.test.mjs"
+      - "tests/zm-ai-provider-registry.test.mjs"
       - "zm-control-room/worker-deploy/**"
       - ".github/workflows/zm-control-room-flutter.yml"
       - ".github/workflows/zm-ai-staging-apk.yml"
@@ -18,6 +19,7 @@ on:
       - "tests/zm-ai-owner-policy.test.mjs"
       - "tests/zm-ai-worker.integration.test.mjs"
       - "tests/zm-ai-staging-migrations.test.mjs"
+      - "tests/zm-ai-provider-registry.test.mjs"
       - "zm-control-room/worker-deploy/**"
       - ".github/workflows/zm-control-room-flutter.yml"
       - ".github/workflows/zm-ai-staging-apk.yml"
@@ -44,6 +46,9 @@ jobs:
           node-version: 22
       - name: Backend policy tests
         run: node --test tests/zm-ai-owner-policy.test.mjs
+        working-directory: .
+      - name: Provider registry contract tests
+        run: node --test tests/zm-ai-provider-registry.test.mjs
         working-directory: .
       - name: Backend worker integration tests
         run: node --experimental-sqlite --test tests/zm-ai-worker.integration.test.mjs
