@@ -38,7 +38,10 @@ void main() {
     expect(find.text('لا يتم إنشاء ردود وهمية. تُحفظ المحادثة محليًا، ويُرسل الطلب فقط عند تهيئة الخادم وتسجيل الدخول.'), findsOneWidget);
     expect(find.text('عنوان خادم ZM AI غير مضبوط في هذا الإصدار.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'اختبار رسالة محلية');
-    await tester.tap(find.byTooltip('حفظ كمسودة محلية'));
+    final saveDraftButton = find.byTooltip('حفظ كمسودة محلية');
+    await tester.ensureVisible(saveDraftButton);
+    await tester.tap(saveDraftButton);
+    await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('اختبار رسالة محلية'), findsOneWidget);
     expect(find.text('رسالتك'), findsOneWidget);
