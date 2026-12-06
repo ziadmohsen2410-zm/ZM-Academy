@@ -144,6 +144,41 @@ test("owner bootstrap is protected and one-time; login and session identity work
   assert.equal(badSession.response.status, 401);
 });
 
+
+test("users can inspect and revoke only their own sessions without revoking the current session", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const otherToken = "second-member-session-token";
+  const otherSessionId = crypto.randomUUID();
+  db.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+1 day'))")
+    .run(otherSessionId, member.id, await tokenHash(otherToken));
+
+  const listed = await call(env, "/me/sessions", { token: member.token });
+  assert.equal(listed.response.status, 200);
+  assert.equal(listed.data.sessions.length, 2);
+  assert.equal(listed.data.sessions.filter((session) => session.isCurrent).length, 1);
+  const ownerSessions = await call(env, "/me/sessions", { token: ownerToken });
+  assert.equal(ownerSessions.response.status, 200);
+  assert.equal(ownerSessions.data.sessions.length, 1);
+
+  const current = listed.data.sessions.find((session) => session.isCurrent);
+  const currentRevoke = await call(env, "/me/sessions/" + current.id + "/revoke", {
+    method: "POST", token: member.token, body: {}
+  });
+  assert.equal(currentRevoke.response.status, 409);
+
+  const revoked = await call(env, "/me/sessions/" + otherSessionId + "/revoke", {
+    method: "POST", token: member.token, body: {}
+  });
+  assert.equal(revoked.response.status, 200);
+  const revokedToken = await call(env, "/me", { token: otherToken });
+  assert.equal(revokedToken.response.status, 401);
+  const remaining = await call(env, "/me/sessions", { token: member.token });
+  assert.equal(remaining.data.sessions.length, 1);
+  assert.equal(remaining.data.sessions[0].isCurrent, true);
+});
+
 test("only the owner can search active users and search results expose safe identity fields", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
