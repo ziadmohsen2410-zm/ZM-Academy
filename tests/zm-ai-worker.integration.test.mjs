@@ -467,6 +467,36 @@ test("AI response gateway rejects invalid roles and missing provider configurati
   assert.equal(unconfigured.response.status, 503);
 });
 
+test("AI response gateway exposes safe retryability for temporary provider failures", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.AI = { run: async () => {
+    throw Object.assign(new Error("private upstream response body"), { status: 429 });
+  } };
+  env.ZM_AI_MODEL = "@cf/test-model";
+
+  const temporary = await call(env, "/ai/responses", {
+    method: "POST", token: ownerToken,
+    body: { messages: [{ role: "user", content: "Please retry safely" }] }
+  });
+  assert.equal(temporary.response.status, 503);
+  assert.equal(temporary.data.error.code, "PROVIDER_TEMPORARY_FAILURE");
+  assert.equal(temporary.data.error.retryable, true);
+  assert.equal(JSON.stringify(temporary.data).includes("private upstream response body"), false);
+
+  env.AI = { run: async () => {
+    throw Object.assign(new Error("private invalid request detail"), { status: 400 });
+  } };
+  const rejected = await call(env, "/ai/responses", {
+    method: "POST", token: ownerToken,
+    body: { messages: [{ role: "user", content: "Do not retry this" }] }
+  });
+  assert.equal(rejected.response.status, 502);
+  assert.equal(rejected.data.error.code, "PROVIDER_REQUEST_FAILED");
+  assert.equal(rejected.data.error.retryable, false);
+  assert.equal(JSON.stringify(rejected.data).includes("private invalid request detail"), false);
+});
+
 test("AI response gateway blocks users without both chat and provider entitlements", async () => {
   const db = makeDb(), env = makeEnv(db);
   const member = await createMember(db);
