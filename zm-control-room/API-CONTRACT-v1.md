@@ -24,6 +24,17 @@ Authentication: short-lived bearer access tokens issued by the identity service.
 
 The first adapter uses the Cloudflare Workers AI binding configured server-side as `AI`, with a model identifier in `ZM_AI_MODEL`. The mobile app never receives provider credentials. The request accepts 1–20 user/assistant text messages, up to 12,000 total characters, and the gateway caps generation at 1,024 tokens. A service-protection limit of 10 requests per account per minute applies, enforced with an atomic D1 minute-bucket counter so concurrent requests cannot bypass the limit; provider quotas, terms, account billing, and infrastructure limits also apply. Prompt and response contents are not written to the usage table; only request metadata and character counts are retained. The route is unavailable until the server binding and model are configured. No provider is silently substituted and no paid fallback is enabled.
 
+## Cloud conversation history
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/me/conversations` | List the authenticated user's saved conversations | Authenticated |
+| GET | `/me/conversations/{conversationId}` | Read one conversation owned by the current account | Authenticated + ownership |
+| PUT | `/me/conversations/{conversationId}` | Create or replace one conversation | Authenticated + ownership |
+| DELETE | `/me/conversations/{conversationId}` | Delete one conversation owned by the current account | Authenticated + ownership |
+
+Cloud conversation storage is opt-in in the mobile client and remains disabled until the user enables sync. The client must explain that message content is uploaded to the account before enabling it. Disabling sync stops future uploads but does not delete existing cloud copies. A user may only read, replace, list, or delete their own conversations; cross-account IDs return `RESOURCE_NOT_FOUND`. Each conversation is limited to 40 messages and 24,000 total characters. Only `user` and `assistant` roles are accepted. Prompt content is stored only in this explicitly enabled conversation feature; AI usage telemetry continues to exclude prompt and response text.
+
 ## Common error envelope
 
 ```json
