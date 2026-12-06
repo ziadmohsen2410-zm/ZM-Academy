@@ -1,4 +1,4 @@
-import { normalizeGrantScope, resolveEntitlements } from "./policy.js";
+import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
@@ -156,9 +156,7 @@ function publicGrant(row, includeReason = true) {
     revokedBy: row.revoked_by,
     createdAt: row.created_at,
     complimentary: true,
-    status: row.revoked_at ? "revoked" :
-      row.expires_at && Date.parse(row.expires_at) <= Date.now() ? "expired" :
-      Date.parse(row.starts_at) > Date.now() ? "scheduled" : "active"
+    status: grantStatus(row)
   };
 }
 async function activeGrants(env, userId) {
@@ -303,7 +301,8 @@ async function route(request, env) {
         .bind(crypto.randomUUID(), principal.id, grantId, JSON.stringify({ recipientId, scope, reason, startsAt, expiresAt, complimentary: true }))
     ]);
     return json(request, env, { success: true, grant: { id: grantId, grantorId: principal.id, recipientId,
-      scope, reason, startsAt, expiresAt, revokedAt: null, complimentary: true, status: "active" } }, 201, requestId);
+      scope, reason, startsAt, expiresAt, revokedAt: null, complimentary: true,
+      status: grantStatus({ startsAt, expiresAt }) } }, 201, requestId);
   }
 
   const grantPath = path.match(/^\/api\/v1\/admin\/grants\/([0-9a-f-]{36})(?:\/(revoke))?$/i);
