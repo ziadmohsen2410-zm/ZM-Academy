@@ -61,6 +61,24 @@ test("provider, connector, and agent grants remain limited to their selected cat
   assert.equal(result.agents["research-agent"], false);
 });
 
+test("owner scoped provider, connector, and agent access still obeys emergency and hard denies", () => {
+  const result = resolveEntitlements({
+    isOwner: true,
+    catalogProviders: ["provider.safe", "provider.blocked"],
+    catalogConnectors: ["connector.read", "connector.disabled"],
+    catalogAgents: ["agent.safe", "agent.denied"],
+    hardDenied: ["provider.blocked", "agent.denied"],
+    emergencyDisabled: ["connector.disabled"]
+  });
+  assert.equal(result.providers["provider.safe"], true);
+  assert.equal(result.providers["provider.blocked"], false);
+  assert.equal(result.connectors["connector.read"], true);
+  assert.equal(result.connectors["connector.disabled"], false);
+  assert.equal(result.agents["agent.safe"], true);
+  assert.equal(result.agents["agent.denied"], false);
+  assert.equal(result.zmProductLimits.unlimited, true);
+});
+
 test("expired and revoked grants do not label an account as complimentary", () => {
   const result = resolveEntitlements({
     grants: [{ scope: { allFeatures: true }, expired: true }],
