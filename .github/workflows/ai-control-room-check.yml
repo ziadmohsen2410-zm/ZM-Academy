@@ -17,6 +17,7 @@ on:
     paths:
       - "ai-control-room/**"
       - "zm-control-room/backend/**"
+      - "zm-control-room/worker-deploy/**"
       - "tests/zm-ai-owner-policy.test.mjs"
       - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
@@ -51,7 +52,7 @@ jobs:
           migrations = sorted(folder.glob("*.sql"))
           versions = {}
           for path in migrations:
-              match = re.match(r"^(\\d+)_", path.name)
+              match = re.match(r"^([0-9]+)_", path.name)
               if not match:
                   raise SystemExit(f"Invalid migration filename: {path.name}")
               version = match.group(1)
