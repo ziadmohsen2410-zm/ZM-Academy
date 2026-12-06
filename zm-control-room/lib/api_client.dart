@@ -216,6 +216,18 @@ class ZmApiClient {
     await _send('DELETE', '/me/conversations/$id', authenticated: true);
   }
 
+  Future<Map<String, dynamic>> researchSearch({
+    required String query,
+    required String language,
+  }) =>
+      _send(
+        'POST',
+        '/research/search',
+        body: {'query': query.trim(), 'language': language == 'ar' ? 'ar' : 'en'},
+        authenticated: true,
+        timeout: const Duration(seconds: 20),
+      );
+
   Future<Map<String, dynamic>> sendChat(List<Map<String, String>> messages) async {
     final data = await _send(
       'POST',
