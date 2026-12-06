@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build-staging-apk:
-    # No APK is built on ordinary pushes; a marker explicitly requests a staging build.
+    # A marker explicitly requests a staging build on push; manual dispatch also builds.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-staging-apk]')
     runs-on: ubuntu-latest
     defaults:
@@ -43,7 +43,7 @@ jobs:
             echo "Provide only the exact HTTPS origin, for example https://worker.example.workers.dev"
             exit 1
           fi
-          echo "Building against the supplied HTTPS staging endpoint."
+          echo "Building against the isolated ZM AI staging endpoint."
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -54,19 +54,54 @@ jobs:
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
 
-      - name: Apply approved ZM AI launcher artwork
+      - name: Generate approved launcher icons for all Android densities
         run: |
+          set -euo pipefail
           mkdir -p android/app/src/main/res/drawable-nodpi
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
           cp tooling/zm_launcher_icon.jpg android/app/src/main/res/drawable-nodpi/zm_launcher_icon.jpg
+          python3 -m pip install --quiet Pillow
           python3 - <<'PY'
           from pathlib import Path
+          from PIL import Image
+
+          source = Path("tooling/zm_launcher_icon.jpg")
+          image = Image.open(source).convert("RGBA")
+          sizes = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192,
+          }
+          for density, size in sizes.items():
+              directory = Path(f"android/app/src/main/res/mipmap-{density}")
+              directory.mkdir(parents=True, exist_ok=True)
+              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher.png", optimize=True)
+              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher_round.png", optimize=True)
+
+          adaptive = Path("android/app/src/main/res/mipmap-anydpi-v26")
+          adaptive.mkdir(parents=True, exist_ok=True)
+          xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@drawable/zm_launcher_icon" />
+          </adaptive-icon>
+          """
+          (adaptive / "ic_launcher.xml").write_text(xml)
+          (adaptive / "ic_launcher_round.xml").write_text(xml)
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          content = manifest.read_text()
-          old = 'android:icon="@mipmap/ic_launcher"'
-          new = 'android:icon="@drawable/zm_launcher_icon"'
-          if old not in content:
-              raise SystemExit("Default Flutter launcher icon reference was not found")
-          manifest.write_text(content.replace(old, new, 1))
+          text = manifest.read_text()
+          import re
+          text, icon_count = re.subn(r'android:icon="@[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
+          if icon_count != 1:
+              raise SystemExit("Could not set Android launcher icon in manifest")
+          text, round_count = re.subn(r'android:roundIcon="@[^"]+"', 'android:roundIcon="@mipmap/ic_launcher_round"', text, count=1)
+          if round_count == 0:
+              text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', 1)
+          manifest.write_text(text)
+          print("Approved ZM AI artwork generated for all launcher densities and adaptive icons.")
           PY
 
       - name: Install packages
@@ -80,8 +115,9 @@ jobs:
 
       - name: Build staging debug APK with API endpoint
         env:
-          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL }}
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
         run: |
+          set -euo pipefail
           flutter build apk --debug --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
 
       - name: Upload staging APK
