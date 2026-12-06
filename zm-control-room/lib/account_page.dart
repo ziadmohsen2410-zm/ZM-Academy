@@ -17,6 +17,9 @@ class _AccountPageState extends State<AccountPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _recipientId = TextEditingController();
+  final _userQuery = TextEditingController();
+  final _grantExpiry = TextEditingController();
+  List<Map<String, dynamic>> _userMatches = [];
   final _featureId = TextEditingController();
   final _grantReason = TextEditingController();
   Map<String, dynamic>? _user;
@@ -39,6 +42,8 @@ class _AccountPageState extends State<AccountPage> {
     _email.dispose();
     _password.dispose();
     _recipientId.dispose();
+    _userQuery.dispose();
+    _grantExpiry.dispose();
     _featureId.dispose();
     _grantReason.dispose();
     _api.dispose();
@@ -82,6 +87,24 @@ class _AccountPageState extends State<AccountPage> {
   }
 
 
+  Future<void> _searchUsers() async {
+    final query = _userQuery.text.trim();
+    if (query.length < 2) {
+      setState(() => _message = 'اكتب حرفين على الأقل للبحث.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    try {
+      final users = await _api.searchUsers(query);
+      if (mounted) setState(() => _userMatches = users);
+      if (mounted && users.isEmpty) setState(() => _message = 'لم يتم العثور على مستخدم نشط مطابق.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _loadGrants() async {
     setState(() { _loading = true; _message = null; });
     try {
@@ -104,13 +127,27 @@ class _AccountPageState extends State<AccountPage> {
       setState(() => _message = 'اكتب معرّف الميزة المطلوب منحها.');
       return;
     }
+    DateTime? expiry;
+    if (_grantExpiry.text.trim().isNotEmpty) {
+      expiry = DateTime.tryParse(_grantExpiry.text.trim());
+      if (expiry == null || !expiry.isAfter(DateTime.now())) {
+        setState(() => _message = 'تاريخ الانتهاء غير صحيح أو يجب أن يكون في المستقبل. استخدم صيغة ISO مثل 2027-01-31T23:59:00Z.');
+        return;
+      }
+    }
     setState(() { _loading = true; _message = null; });
     try {
       final scope = _grantAllFeatures
           ? <String, dynamic>{'allFeatures': true}
           : <String, dynamic>{'features': [_featureId.text.trim()]};
-      await _api.createGrant(userId: _recipientId.text.trim(), scope: scope, reason: reason);
+      await _api.createGrant(
+        userId: _recipientId.text.trim(),
+        scope: scope,
+        reason: reason,
+        expiresAt: expiry?.toUtc().toIso8601String(),
+      );
       _grantReason.clear();
+      _grantExpiry.clear();
       await _loadGrants();
       if (mounted) setState(() => _message = 'تم إنشاء المنحة المجانية.');
     } on ZmApiException catch (error) {
@@ -190,10 +227,40 @@ class _AccountPageState extends State<AccountPage> {
             _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('إدارة المنح المجانية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
               Text('وضع المالك: ${_ownerAccess?['accessMode'] ?? 'غير متاح'}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-              const Text('أدخل معرّف المستخدم UUID لإدارة منحه. البحث عن المستخدمين يحتاج مسارًا إداريًا منفصلًا.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              const Text('ابحث بالبريد الإلكتروني أو اسم المستخدم، ثم اختر الحساب لإدارة منحته.', style: TextStyle(color: Colors.white60, fontSize: 12)),
               const SizedBox(height: 10),
-              TextField(controller: _recipientId, decoration: const InputDecoration(labelText: 'معرّف المستخدم UUID', border: OutlineInputBorder())),
-              OutlinedButton(onPressed: _loading ? null : _loadGrants, child: const Text('عرض منح المستخدم')),
+              Row(children: [
+                Expanded(child: TextField(
+                  controller: _userQuery,
+                  decoration: const InputDecoration(labelText: 'البريد أو الاسم', border: OutlineInputBorder()),
+                  onSubmitted: (_) { if (!_loading) _searchUsers(); },
+                )),
+                const SizedBox(width: 8),
+                IconButton(onPressed: _loading ? null : _searchUsers, icon: const Icon(Icons.search, color: _gold), tooltip: 'بحث'),
+              ]),
+              if (_userMatches.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                for (final match in _userMatches)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text((match['displayName'] ?? '').toString()),
+                    subtitle: Text((match['email'] ?? '').toString()),
+                    trailing: IconButton(
+                      tooltip: 'اختيار المستخدم',
+                      icon: const Icon(Icons.person_add_alt_1, color: _gold),
+                      onPressed: () {
+                        setState(() {
+                          _recipientId.text = (match['id'] ?? '').toString();
+                          _userMatches = [];
+                        });
+                      },
+                    ),
+                  ),
+              ],
+              if (_recipientId.text.isNotEmpty) ...[
+                Text('المستخدم المختار: ${_recipientId.text}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                OutlinedButton(onPressed: _loading ? null : _loadGrants, child: const Text('عرض منح المستخدم')),
+              ],
               const Divider(height: 24),
               const Text('إنشاء منحة', style: TextStyle(fontWeight: FontWeight.bold)),
               SwitchListTile(
@@ -204,6 +271,17 @@ class _AccountPageState extends State<AccountPage> {
               if (!_grantAllFeatures) TextField(controller: _featureId, decoration: const InputDecoration(labelText: 'معرّف الميزة من الكتالوج', border: OutlineInputBorder())),
               const SizedBox(height: 8),
               TextField(controller: _grantReason, maxLines: 2, decoration: const InputDecoration(labelText: 'سبب المنحة (مطلوب)', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _grantExpiry,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(
+                  labelText: 'تاريخ الانتهاء (اختياري)',
+                  hintText: '2027-01-31T23:59:00Z',
+                  helperText: 'اتركه فارغًا لمنحة دائمة حتى الإلغاء',
+                  border: OutlineInputBorder(),
+                ),
+              ),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: FilledButton(onPressed: _loading ? null : _createGrant, child: const Text('منح المميزات مجانًا'))),
               if (_grants.isNotEmpty) ...[
