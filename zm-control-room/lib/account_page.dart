@@ -96,7 +96,7 @@ class _AccountPageState extends State<AccountPage> {
       await _api.bootstrapOwner(
         email: _email.text,
         displayName: _ownerDisplayName.text,
-        password: _password.text,
+        password: _ownerBootstrapPassword.text,
         bootstrapSecret: _bootstrapSecret.text,
       );
       _password.clear();
