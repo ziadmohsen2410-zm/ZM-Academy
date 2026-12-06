@@ -35,17 +35,24 @@ class ZmApiClient {
     required String displayName,
     required String password,
     required String bootstrapSecret,
-  }) =>
-      _send(
-        'POST',
-        '/bootstrap/owner',
-        body: {
-          'email': email.trim(),
-          'displayName': displayName.trim(),
-          'password': password,
-        },
-        extraHeaders: {'X-ZM-Bootstrap-Secret': bootstrapSecret},
-      );
+  }) async {
+    final data = await _send(
+      'POST',
+      '/bootstrap/owner',
+      body: {
+        'email': email.trim(),
+        'displayName': displayName.trim(),
+        'password': password,
+      },
+      extraHeaders: {'X-ZM-Bootstrap-Secret': bootstrapSecret},
+    );
+    final token = data['accessToken'];
+    if (token is! String || token.isEmpty) {
+      throw const ZmApiException('لم يرجع الخادم رمز جلسة صالحًا بعد تهيئة المالك.');
+    }
+    await _storage.write(key: _tokenKey, value: token);
+    return data;
+  }
 
   Future<Map<String, dynamic>> login({
     required String email,
