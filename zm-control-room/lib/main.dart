@@ -1,0 +1,317 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+const gold = Color(0xFFD6AD58);
+const ink = Color(0xFF101010);
+const panel = Color(0xFF1B1B1B);
+
+void main() => runApp(const ZmControlRoomApp());
+
+class ZmControlRoomApp extends StatelessWidget {
+  const ZmControlRoomApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'ZM Control Room',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: ink,
+        colorScheme: ColorScheme.fromSeed(seedColor: gold, brightness: Brightness.dark),
+        useMaterial3: true,
+        fontFamily: 'Roboto',
+        appBarTheme: const AppBarTheme(backgroundColor: ink, foregroundColor: Colors.white),
+        cardTheme: CardThemeData(color: panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
+      ),
+      home: const ControlShell(),
+    );
+  }
+}
+
+class ControlShell extends StatefulWidget {
+  const ControlShell({super.key});
+  @override
+  State<ControlShell> createState() => _ControlShellState();
+}
+
+class _ControlShellState extends State<ControlShell> {
+  int selected = 0;
+  final taskController = TextEditingController();
+  final List<String> history = [];
+
+  @override
+  void dispose() {
+    taskController.dispose();
+    super.dispose();
+  }
+
+  void notify(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), behavior: SnackBarBehavior.floating));
+  }
+
+  Future<void> openLink(String value) async {
+    final uri = Uri.parse(value);
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      notify('تعذر فتح الرابط الآن');
+    }
+  }
+
+  Future<void> copyTask() async {
+    final value = taskController.text.trim();
+    if (value.isEmpty) {
+      notify('اكتب المهمة أولًا');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: value));
+    if (mounted) notify('تم نسخ المهمة');
+  }
+
+  void saveTask() {
+    final value = taskController.text.trim();
+    if (value.isEmpty) {
+      notify('اكتب المهمة أولًا');
+      return;
+    }
+    setState(() {
+      history.insert(0, value);
+      taskController.clear();
+      selected = 3;
+    });
+    notify('أُضيفت إلى سجل هذه الجلسة');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      Dashboard(onOpen: openLink, onNavigate: (i) => setState(() => selected = i)),
+      TaskPage(controller: taskController, onCopy: copyTask, onSave: saveTask),
+      ConnectionsPage(onOpen: openLink),
+      HistoryPage(items: history),
+    ];
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 18,
+          title: const Row(children: [
+            _BrandMark(),
+            SizedBox(width: 11),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('ZM ACADEMY', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              Text('CONTROL ROOM', style: TextStyle(fontSize: 9, color: gold, letterSpacing: 1.5)),
+            ]),
+          ]),
+          actions: [Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: Center(child: _FreePill()))],
+        ),
+        body: SafeArea(child: IndexedStack(index: selected, children: pages)),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: selected,
+          onDestinationSelected: (value) => setState(() => selected = value),
+          backgroundColor: const Color(0xFF171717),
+          indicatorColor: gold.withValues(alpha: .18),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'الرئيسية'),
+            NavigationDestination(icon: Icon(Icons.add_task_rounded), label: 'مهمة جديدة'),
+            NavigationDestination(icon: Icon(Icons.hub_rounded), label: 'الاتصالات'),
+            NavigationDestination(icon: Icon(Icons.history_rounded), label: 'السجل'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark();
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 42, height: 42, alignment: Alignment.center,
+    decoration: BoxDecoration(border: Border.all(color: gold), borderRadius: BorderRadius.circular(12)),
+    child: const Text('ZM', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 16)),
+  );
+}
+
+class _FreePill extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(color: const Color(0xFF263A2D), borderRadius: BorderRadius.circular(30)),
+    child: const Row(children: [Icon(Icons.circle, size: 7, color: Color(0xFF83D5A3)), SizedBox(width: 6), Text('مجاني فقط', style: TextStyle(fontSize: 11, color: Color(0xFFB6E8C7)))]),
+  );
+}
+
+class PageHeading extends StatelessWidget {
+  const PageHeading({required this.eyebrow, required this.title, this.subtitle, super.key});
+  final String eyebrow, title;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 18),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(eyebrow, style: const TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+      const SizedBox(height: 4),
+      Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+      if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: const TextStyle(color: Colors.white60, fontSize: 13))],
+    ]),
+  );
+}
+
+class Surface extends StatelessWidget {
+  const Surface({required this.child, this.padding = const EdgeInsets.all(16), super.key});
+  final Widget child;
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) => Card(child: Padding(padding: padding, child: child));
+}
+
+class Dashboard extends StatelessWidget {
+  const Dashboard({required this.onOpen, required this.onNavigate, super.key});
+  final Future<void> Function(String) onOpen;
+  final ValueChanged<int> onNavigate;
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 24), children: [
+    const PageHeading(eyebrow: 'مساحة العمل الموحدة', title: 'أهلًا بك في غرفة التحكم', subtitle: 'تابع مشروعك من مكان واحد، وبكل وضوح.'),
+    Surface(child: Row(children: [
+      Container(width: 54, height: 54, decoration: BoxDecoration(color: gold.withValues(alpha: .13), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.auto_awesome, color: gold, size: 28)),
+      const SizedBox(width: 14),
+      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('ZM Control Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        SizedBox(height: 3), Text('نسخة Flutter تجريبية مستقلة', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      ])),
+    ])),
+    const SizedBox(height: 18),
+    const Text('حالة الأدوات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    const _StatusTile(icon: Icons.code, title: 'GitHub', detail: 'الربط متاح في جلسة ChatGPT، وليس داخل التطبيق بعد', status: 'خارجي', color: gold),
+    const _StatusTile(icon: Icons.play_circle_outline, title: 'GitHub Actions', detail: 'تشغيل الفحوصات عند إعداد Workflow', status: 'حسب الإعداد', color: gold),
+    const _StatusTile(icon: Icons.smart_toy_outlined, title: 'OpenCode', detail: 'غير متصل — يحتاج مشغّل ونقطة نموذج فعلية', status: 'غير متصل', color: Colors.redAccent),
+    const _StatusTile(icon: Icons.psychology_outlined, title: 'Claude / Codex', detail: 'لا يوجد ربط فعلي أو استخدام API مفعّل', status: 'غير متصل', color: Colors.redAccent),
+    const SizedBox(height: 14),
+    const Text('اختصارات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 10),
+    Row(children: [
+      Expanded(child: _ActionCard(icon: Icons.add_task, label: 'اكتب مهمة', onTap: () => onNavigate(1))),
+      const SizedBox(width: 10),
+      Expanded(child: _ActionCard(icon: Icons.account_tree_outlined, label: 'حالة الاتصالات', onTap: () => onNavigate(2))),
+    ]),
+    const SizedBox(height: 18),
+    Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('طلبات المشروع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const SizedBox(height: 12),
+      _LinkRow(title: 'PR #144 — واجهة غرفة التحكم', onTap: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/144')),
+      const Divider(color: Colors.white12),
+      _LinkRow(title: 'PR #143 — بوابات Flutter', onTap: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/143')),
+    ])),
+  ]);
+}
+
+class _StatusTile extends StatelessWidget {
+  const _StatusTile({required this.icon, required this.title, required this.detail, required this.status, required this.color});
+  final IconData icon;
+  final String title, detail, status;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 9),
+    child: Surface(padding: const EdgeInsets.all(13), child: Row(children: [
+      Icon(icon, color: gold, size: 23), const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 3), Text(detail, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+      ])),
+      const SizedBox(width: 7),
+      Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(20)), child: Text(status, style: TextStyle(color: color, fontSize: 10))),
+    ])),
+  );
+}
+
+class _ActionCard extends StatelessWidget {
+  const _ActionCard({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap, borderRadius: BorderRadius.circular(16),
+    child: Surface(child: Column(children: [Icon(icon, color: gold, size: 27), const SizedBox(height: 8), Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))])),
+  );
+}
+
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.title, required this.onTap});
+  final String title;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 12))), const Icon(Icons.open_in_new, size: 16, color: gold)])));
+}
+
+class TaskPage extends StatelessWidget {
+  const TaskPage({required this.controller, required this.onCopy, required this.onSave, super.key});
+  final TextEditingController controller;
+  final VoidCallback onCopy, onSave;
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    const PageHeading(eyebrow: 'مركز المهام', title: 'مهمة جديدة', subtitle: 'اكتب المطلوب مرة واحدة، ثم انسخه وأرسله في المحادثة.'),
+    Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('تفاصيل المهمة', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 10),
+      TextField(controller: controller, minLines: 7, maxLines: 12, textAlign: TextAlign.right, decoration: InputDecoration(
+        hintText: 'مثال: راجع مشكلة تسجيل الدخول، وحدد السبب والحل وخطوات الاختبار...',
+        hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+        filled: true, fillColor: ink,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Colors.white12)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Colors.white12)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: gold)),
+      )),
+      const SizedBox(height: 14),
+      Row(children: [
+        Expanded(child: FilledButton.icon(onPressed: onCopy, icon: const Icon(Icons.copy), label: const Text('نسخ المهمة'), style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: ink))),
+        const SizedBox(width: 9),
+        Expanded(child: OutlinedButton.icon(onPressed: onSave, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('حفظ بالسجل'), style: OutlinedButton.styleFrom(foregroundColor: gold, side: const BorderSide(color: gold)))),
+      ]),
+    ])),
+    const SizedBox(height: 14),
+    const Surface(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(Icons.shield_outlined, color: gold), SizedBox(width: 10),
+      Expanded(child: Text('تنبيه: التطبيق حاليًا لا يرسل المهام إلى أي نموذج أو خدمة. لا تضع كلمات مرور أو بيانات طلاب أو مفاتيح سرية هنا.', style: TextStyle(color: Colors.white60, fontSize: 12))),
+    ])),
+  ]);
+}
+
+class ConnectionsPage extends StatelessWidget {
+  const ConnectionsPage({required this.onOpen, super.key});
+  final Future<void> Function(String) onOpen;
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    const PageHeading(eyebrow: 'الربط والتشغيل', title: 'الاتصالات', subtitle: 'نعرض الحالة الحقيقية فقط، دون ادعاء أن وكيلًا يعمل وهو غير متصل.'),
+    const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('GitHub Connector', style: TextStyle(fontWeight: FontWeight.bold)),
+      SizedBox(height: 6), Text('متاح من جلسة ChatGPT الحالية لإدارة المستودع. التطبيق المستقل لا يمتلك هذا الاتصال تلقائيًا.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+    ])),
+    const SizedBox(height: 10),
+    const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('OpenCode / Claude / Codex', style: TextStyle(fontWeight: FontWeight.bold)),
+      SizedBox(height: 6), Text('لم يتم توصيلها بعد. يلزم إعداد آمن لخدمة خلفية ونقطة نموذج. لن نستخدم API مدفوعًا أو نطلب منك إرسال Token في الدردشة.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+    ])),
+    const SizedBox(height: 12),
+    FilledButton.tonalIcon(onPressed: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/actions'), icon: const Icon(Icons.open_in_new), label: const Text('فتح اختبارات GitHub Actions')),
+  ]);
+}
+
+class HistoryPage extends StatelessWidget {
+  const HistoryPage({required this.items, super.key});
+  final List<String> items;
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'المهام التي تحفظها في الجلسة الحالية.'),
+    if (items.isEmpty)
+      const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: gold, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('المهام هنا مؤقتة وتُمسح عند إغلاق التطبيق.', style: TextStyle(color: Colors.white54, fontSize: 11))]))
+    else
+      ...items.asMap().entries.map((entry) => Surface(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${entry.key + 1}.', style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+        const SizedBox(width: 9), Expanded(child: SelectableText(entry.value, style: const TextStyle(fontSize: 13))),
+      ]))),
+  ]);
+}
