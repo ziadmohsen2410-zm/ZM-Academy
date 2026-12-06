@@ -143,7 +143,9 @@ test("owner grants exact features, recipient sees complimentary access, and revo
   assert.equal(entitlements.data.accessMode, "complimentary_grant");
   assert.equal(entitlements.data.features["assistant.chat"], true);
   assert.equal(entitlements.data.features["assistant.coding"], false);
-  assert.equal(entitlements.data.grants[0].complimentary, undefined);
+  assert.equal(entitlements.data.grants[0].complimentary, true);
+  assert.equal(entitlements.data.grants[0].status, "active");
+  assert.equal(entitlements.data.grants[0].expiresAt, null);
 
   const visibleGrant = await call(env, `/admin/grants/${grantId}`, { token: member.token });
   assert.equal(visibleGrant.response.status, 200);
