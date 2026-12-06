@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'api_client.dart';
 
 const gold = Color(0xFFD6AD58);
 const ink = Color(0xFF101010);
@@ -17,9 +18,11 @@ class AssistantPage extends StatefulWidget {
 
 class _AssistantPageState extends State<AssistantPage> {
   static const _storageKey = 'zm_ai.assistant_conversation';
-  static const _schemaVersion = 1;
+  static const _schemaVersion = 2;
   final _composer = TextEditingController();
   final List<_LocalMessage> _messages = [];
+  final ZmApiClient _api = ZmApiClient();
+  bool _sending = false;
   bool _loading = true;
   String? _storageNotice;
 
@@ -32,6 +35,7 @@ class _AssistantPageState extends State<AssistantPage> {
   @override
   void dispose() {
     _composer.dispose();
+    _api.dispose();
     super.dispose();
   }
 
@@ -42,7 +46,7 @@ class _AssistantPageState extends State<AssistantPage> {
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic> &&
-            decoded['schemaVersion'] == _schemaVersion &&
+            (decoded['schemaVersion'] == 1 || decoded['schemaVersion'] == _schemaVersion) &&
             decoded['messages'] is List) {
           _messages
             ..clear()
@@ -57,6 +61,96 @@ class _AssistantPageState extends State<AssistantPage> {
       _storageNotice = 'تعذرت قراءة المحادثة المحفوظة؛ لم نستبدل الملف.';
     }
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _sendMessage() async {
+    final value = _composer.text.trim();
+    if (value.isEmpty || _sending) return;
+    if (value.length > 5000) {
+      setState(() => _storageNotice = 'الحد الأقصى للرسالة 5000 حرف.');
+      return;
+    }
+    if (!_api.isConfigured) {
+      setState(() => _storageNotice =
+          'خادم ZM AI غير مضبوط بعد. لم يتم إرسال رسالتك؛ يمكنك حفظها كمسودة.');
+      return;
+    }
+    final token = await _api.readToken();
+    if (token == null || token.isEmpty) {
+      setState(() => _storageNotice =
+          'سجّل الدخول أولًا من تبويب الحساب حتى تتمكن من إرسال الرسائل.');
+      return;
+    }
+    setState(() {
+      _messages.add(_LocalMessage(
+        text: value,
+        createdAt: DateTime.now(),
+      ));
+      _composer.clear();
+      _sending = true;
+      _storageNotice = null;
+    });
+    await _persistConversation();
+    if (!mounted) return;
+
+    final selected = <_LocalMessage>[];
+    var totalCharacters = 0;
+    for (final message in _messages.reversed) {
+      if (selected.length >= 20) break;
+      final content = message.text.trim();
+      if (content.isEmpty || content.length > 6000 ||
+          totalCharacters + content.length > 12000) {
+        continue;
+      }
+      selected.add(message);
+      totalCharacters += content.length;
+    }
+    final requestMessages = selected.reversed.map((message) => {
+      'role': message.isAssistant ? 'assistant' : 'user',
+      'content': message.text,
+    }).toList();
+
+    try {
+      final answer = await _api.sendChat(requestMessages);
+      if (!mounted) return;
+      setState(() {
+        _messages.add(_LocalMessage(
+          text: answer,
+          createdAt: DateTime.now(),
+          isAssistant: true,
+        ));
+        _sending = false;
+      });
+      await _persistConversation();
+    } on ZmApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _storageNotice = 'لم يصل رد من ZM AI: ${error.message} رسالتك ما زالت محفوظة على الجهاز.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _sending = false;
+        _storageNotice = 'تعذر إكمال الطلب. رسالتك ما زالت محفوظة على الجهاز.';
+      });
+    }
+  }
+
+  Future<void> _persistConversation() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = await prefs.setString(_storageKey, jsonEncode({
+        'schemaVersion': _schemaVersion,
+        'messages': _messages.map((message) => message.toJson()).toList(),
+      }));
+      if (!saved) throw StateError('Local conversation write failed');
+    } catch (_) {
+      if (mounted) {
+        setState(() => _storageNotice =
+            'تعذر تأكيد حفظ المحادثة على الجهاز. لا تحذف التطبيق قبل نسخ بياناتك.');
+      }
+    }
   }
 
   Future<void> _saveMessage() async {
@@ -100,7 +194,7 @@ class _AssistantPageState extends State<AssistantPage> {
               const _AssistantHeading(
                 eyebrow: 'ZM AI ASSISTANT',
                 title: 'مساعدك الذكي',
-                subtitle: 'واجهة المحادثة الأساسية — جاهزة لربط مزود AI فعلي.',
+                subtitle: 'محادثة حقيقية عند إعداد الخادم وتسجيل الدخول.',
               ),
               const _AssistantSurface(
                 child: Row(
@@ -110,7 +204,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'الاتصال بنموذج الذكاء الاصطناعي غير مفعّل بعد. الرسائل هنا تُحفظ محليًا فقط ولا يتم إرسالها أو توليد ردود وهمية.',
+                        'يمكن إرسال الرسائل بعد إعداد خادم ZM AI وتسجيل الدخول. لا يتم إنشاء ردود وهمية؛ وتُحفظ المحادثة محليًا على الجهاز.',
                         style: TextStyle(color: Colors.white70, fontSize: 12),
                       ),
                     ),
@@ -134,7 +228,7 @@ class _AssistantPageState extends State<AssistantPage> {
                       Text('ابدأ محادثتك'),
                       SizedBox(height: 5),
                       Text(
-                        'اكتب رسالتك واحفظها كمسودة محلية إلى أن يتم توصيل مزود AI واختباره.',
+                        'اكتب رسالتك، ثم أرسلها إلى النموذج بعد تسجيل الدخول وإعداد الاتصال.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
@@ -143,13 +237,13 @@ class _AssistantPageState extends State<AssistantPage> {
                 )
               else
                 ..._messages.map((message) => Align(
-                  alignment: AlignmentDirectional.centerEnd,
+                  alignment: message.isAssistant ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 340),
                     margin: const EdgeInsets.only(bottom: 9),
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF29251D),
+                      color: message.isAssistant ? const Color(0xFF202A25) : const Color(0xFF29251D),
                       border: Border.all(color: gold.withValues(alpha: .35)),
                       borderRadius: BorderRadius.circular(15),
                     ),
@@ -158,8 +252,8 @@ class _AssistantPageState extends State<AssistantPage> {
                       children: [
                         Text(message.text),
                         const SizedBox(height: 5),
-                        const Text('مسودة محفوظة على هذا الجهاز',
-                            style: TextStyle(color: gold, fontSize: 10)),
+                        Text(message.isAssistant ? 'ZM AI' : 'رسالتك',
+                            style: const TextStyle(color: gold, fontSize: 10)),
                       ],
                     ),
                   ),
@@ -195,17 +289,32 @@ class _AssistantPageState extends State<AssistantPage> {
                   ),
                 ),
                 const SizedBox(height: 7),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: _saveMessage,
-                    icon: const Icon(Icons.save_outlined),
-                    label: const Text('حفظ الرسالة محليًا'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: gold,
-                      foregroundColor: ink,
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _sending ? null : _sendMessage,
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 17,
+                                height: 17,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.send_rounded),
+                        label: Text(_sending ? 'جاري الإرسال...' : 'إرسال إلى ZM AI'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: gold,
+                          foregroundColor: ink,
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 8),
+                    IconButton(
+                      tooltip: 'حفظ كمسودة محلية',
+                      onPressed: _sending ? null : _saveMessage,
+                      icon: const Icon(Icons.save_outlined, color: gold),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -217,14 +326,16 @@ class _AssistantPageState extends State<AssistantPage> {
 }
 
 class _LocalMessage {
-  _LocalMessage({required this.text, required this.createdAt});
+  _LocalMessage({required this.text, required this.createdAt, this.isAssistant = false});
 
   final String text;
   final DateTime createdAt;
+  final bool isAssistant;
 
   Map<String, dynamic> toJson() => {
     'text': text,
     'createdAt': createdAt.toIso8601String(),
+    'isAssistant': isAssistant,
   };
 
   factory _LocalMessage.fromJson(Map<String, dynamic> json) {
@@ -232,6 +343,7 @@ class _LocalMessage {
       text: json['text'] is String ? json['text'] as String : '',
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
+      isAssistant: json['isAssistant'] == true,
     );
   }
 }
