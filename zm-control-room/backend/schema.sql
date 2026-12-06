@@ -100,6 +100,8 @@ INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
 VALUES ('providers','cloudflare-workers-ai','Cloudflare Workers AI',1);
 INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
 VALUES ('providers','wikipedia-public-api','Wikipedia Public API',1);
+INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
+VALUES ('providers','crossref-public-api','Crossref Scholarly Metadata API',1);
 
 CREATE TABLE IF NOT EXISTS research_rate_limits (
   user_id TEXT NOT NULL,
