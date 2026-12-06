@@ -274,6 +274,23 @@ async function route(request, env) {
         realThirdPartyCostsMayApply: true, infrastructureCapacityApplies: true } }, 200, requestId);
   }
 
+  if (method === "GET" && path === PREFIX + "/admin/users") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can search users.", 403, {}, requestId);
+    const query = clean(url.searchParams.get("q"), 100);
+    if (query.length < 2) return error(request, env, "VALIDATION_ERROR", "Search query must contain at least 2 characters.", 400, {}, requestId);
+    const escaped = query.replace(/[\\%_]/g, (character) => "\\" + character);
+    const rows = await env.DB.prepare(
+      "SELECT id,email,display_name,status FROM users " +
+      "WHERE role='user' AND status='active' AND (email LIKE ? ESCAPE '\\\\' COLLATE NOCASE OR display_name LIKE ? ESCAPE '\\\\' COLLATE NOCASE) " +
+      "ORDER BY display_name COLLATE NOCASE LIMIT 25"
+    ).bind("%" + escaped + "%", "%" + escaped + "%").all();
+    const users = (rows.results || []).map((row) => ({
+      id: row.id, email: row.email, displayName: row.display_name, status: row.status
+    }));
+    await audit(env, principal.id, "user.search", "user_search", principal.id, { resultCount: users.length });
+    return json(request, env, { success: true, users, limit: 25 }, 200, requestId);
+  }
+
   const userGrants = path.match(/^\/api\/v1\/admin\/users\/([0-9a-f-]{36})\/grants$/i);
   if (userGrants && (method === "GET" || method === "POST")) {
     if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can manage complimentary grants.", 403, {}, requestId);
