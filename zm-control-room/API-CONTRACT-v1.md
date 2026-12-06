@@ -255,3 +255,24 @@ Grant request example:
 - A complimentary grant unlocks only its exact scopes, does not create a paid subscription or charge, and is visible to the recipient.
 - Expired/revoked grants stop authorizing new requests immediately; grant history remains auditable.
 - No grant can elevate its recipient to owner/admin or expose another tenant's resources.
+
+
+## Capability registry (implemented read-only slice)
+
+| Method | Route | Purpose | Access |
+|---|---|---|---|
+| GET | `/catalog/capabilities` | List capability/provider state, entitlement, execution readiness, and limitations | Authenticated |
+
+The response is derived from the server catalog and server-side configuration. It never returns provider credentials. Capability statuses are `planned`, `experimental`, `configured`, `tested`, `limited`, or `unavailable`.
+
+Current implementation deliberately does not mark any capability `tested`: a configured binding/model is only `configured` until a real live smoke test is recorded. A mock integration test is not live verification. Capabilities without a connected execution adapter remain `planned`. The response includes separate `enabled`, `entitled`, and `executable` values; a capability is executable only when its catalog entry is enabled, the account is entitled, the provider is configured, and no hard-deny or emergency disable applies.
+
+Provider status also exposes whether explicit cost approval is required and reiterates that upstream quotas, terms, and real provider costs may apply. This route is metadata only; it does not invoke a provider, perform web retrieval, or activate billing.
+
+### Capability registry contract tests
+- Unauthenticated requests are rejected.
+- Missing provider configuration is reported as unavailable.
+- Configured-but-unverified providers remain configured, never tested.
+- Planned capabilities cannot be executed.
+- Entitlement and emergency-disable states affect executable status.
+- No secrets or provider credentials are returned.
