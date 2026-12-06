@@ -36,7 +36,7 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _restoreSession() async {
     try {
-      if (await _api.readToken() != null) await _refreshProfile();
+      if (_api.isConfigured && await _api.readToken() != null) await _refreshProfile();
     } on ZmApiException catch (error) {
       _message = error.message;
     } finally {
