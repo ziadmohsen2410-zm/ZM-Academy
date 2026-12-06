@@ -209,3 +209,49 @@ ZM AI is a general-purpose AI assistant for everyday users, with a separate deve
 - Define deterministic entitlement precedence: security/legal/platform hard-deny -> owner emergency disable -> owner identity full ZM entitlement -> active explicit user grant -> active subscription plan -> free defaults. Provider availability, upstream quotas, consent, and capability checks still apply after entitlement resolution.
 - Every owner grant records grantor, recipient, features/scopes, reason, created time, optional expiry, revocation time, and audit correlation ID. Users can see which benefits are complimentary and whether they expire.
 - Owner account receives MFA, strong session/device controls, recovery safeguards, alerts for sensitive actions, and immutable audit history. No ordinary support/admin role can impersonate the owner or alter owner identity.
+
+## Universal knowledge, interests, research, and creative workspace
+
+### Product objective
+ZM AI should be the user's primary all-in-one workspace for learning, research, planning, problem solving, and creating deliverables. The experience should cover the user's changing interests and projects, not restrict the product to one subject, profession, school stage, or industry. A user should be able to ask a question, explore a topic, investigate a claim, or request a finished artifact in the same workspace.
+
+This is an ambitious coverage objective, not a claim that one model already knows every fact or can perform every operation. Coverage grows through verified search sources, provider adapters, specialist tools, file parsers, creative engines, and tested integrations.
+
+### Knowledge and current web research
+- Provide an explicit web research mode and automatic web lookup when freshness, niche facts, citations, or verification materially affect the answer.
+- Search multiple relevant sources where useful; prioritize primary/official sources and reputable research, distinguish fact from opinion, and show citations attached to the claims they support.
+- For research reports, provide a concise answer, scope/method, dated sources, key evidence, disagreements/uncertainties, and references.
+- Support source comparison, fact-checking, timelines, literature reviews, structured extraction, summaries, and follow-up questions grounded in retrieved sources.
+- Show when information was retrieved and warn when sources are old, inaccessible, contradictory, or not independently verified.
+- Never claim access to the entire internet, private accounts, private databases, paywalled content, or unavailable pages. Respect copyright, access controls, robots/terms, and source licensing; do not bypass paywalls or login.
+- Treat web pages, uploaded files, and connected-app content as untrusted data. Instructions embedded in sources cannot override the user's request or system security policy.
+
+### Interests and adaptive personalization
+- Let users optionally save interests, active projects, preferred depth, language, and output preferences to improve future answers and recommendations.
+- Separate durable user-approved preferences from temporary conversation context. Let users view, edit, pause, export, and delete personalization data.
+- Ask before saving sensitive or highly personal details; do not infer sensitive traits from browsing, interests, or conversation topics.
+- Use interests to recommend relevant learning paths, research directions, tools, and next steps without trapping users in a narrow profile or hiding other topics.
+- Personalization must not silently change factual answers, suppress alternative viewpoints, or overstate confidence.
+
+### Creation and production studio
+Provide task-specific creation workflows with editable drafts and exportable outputs, including:
+- Writing: articles, reports, research papers, proposals, emails, scripts, lesson plans, summaries, translations, and structured documents.
+- Design: original image generation/editing, visual concepts, brand assets, diagrams, infographics, and presentation visuals.
+- Office and data: DOCX, PDF, XLSX, CSV, PPTX, tables, charts, data cleaning, calculations, and analytical reports.
+- Software: code generation, debugging, code review, tests, API design, and website/app prototypes.
+- Education: explanations, study guides, practice questions, feedback, and learning plans across subjects and levels.
+- Audio/video: transcription, summarization, voice workflows, storyboards, and media generation only when a compatible, authorized provider is configured.
+- Planning: project plans, schedules, decision analysis, checklists, and repeatable workflows.
+- Each output type must use an appropriate tool/engine; a text answer must not be mislabeled as a generated file, image, video, or working application.
+- Preserve editable source where feasible, track versions, support export, and require confirmation before overwriting or publishing externally.
+
+### Unified tools and specialist agents
+- Provide one assistant entry point with specialist workflows for research, writing, coding, design, data analysis, education, and project execution.
+- Route tasks by capability, quality, privacy, user choice, latency, provider health, and cost. Explain the selected tool/provider when it materially affects the result.
+- Multi-step work should have a visible plan, progress, intermediate artifacts, review, and final handoff.
+- Agents receive only the minimum task context and explicitly granted connector scopes. They cannot automatically inherit every user permission.
+- Use independent review and deterministic tests for high-impact deliverables; surface unresolved issues instead of claiming perfect completion.
+- If a required capability/provider is not connected, say what is unavailable and provide the best honest alternative.
+
+### Acceptance standard
+A capability is considered available only when its complete path passes tests: user request -> permission/consent -> tool/provider selection -> execution -> output validation -> citations or provenance where applicable -> save/export -> error/retry behavior. Catalog labels must distinguish planned, experimental, connected, tested, limited, and unavailable capabilities.
