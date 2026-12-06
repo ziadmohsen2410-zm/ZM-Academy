@@ -72,3 +72,30 @@ ZM AI is a general-purpose AI assistant for everyday users, with a separate deve
 - No claim that an agent/provider is connected until a real end-to-end test passes.
 - No destructive migration or app update that intentionally wipes existing user data.
 - The app remains useful and honest when every AI provider is unavailable.
+
+## Broad AI ecosystem coverage and open-use policy
+
+### Provider and product compatibility
+- Design a provider adapter layer so the app can support multiple independent AI ecosystems rather than being locked to one vendor.
+- Target integrations, subject to each vendor's official API, terms, availability, and technical capability:
+  - OpenAI: ChatGPT-family models and supported API capabilities.
+  - Anthropic: Claude-family models and supported API capabilities.
+  - Google: Gemini models and supported API capabilities.
+  - Microsoft: Copilot-related services only where an official supported integration exists.
+  - xAI: Grok models and supported API capabilities.
+  - DeepSeek, Perplexity, Mistral, Meta AI/open models, and other providers that expose a supported integration.
+  - Open-weight and locally hosted models through compatible runtimes where hardware and licensing permit.
+- Keep a maintained provider catalog so newly released services can be evaluated and added without redesigning the app.
+- Distinguish consumer applications from developer APIs. A brand name appearing in the catalog does not mean its consumer app can be remotely controlled or embedded. Integrate only through documented, authorized interfaces; do not scrape, imitate private endpoints, or bypass subscriptions, login, quotas, or access controls.
+- Group capabilities by task: general chat, reasoning, coding, research/search, document analysis, image generation, audio/voice, video, and automation. Show only capabilities that have passed an actual integration test.
+- Let users select a provider/model where available, or use a transparent router that explains which provider handled the request.
+
+### Open-use / no artificial cap objective
+- Product goal: make ordinary use as open and generous as technically and legally possible, and avoid arbitrary app-imposed daily/monthly message caps when the configured provider permits broader use.
+- Do not advertise "unlimited AI" as an unconditional guarantee. Actual availability is bounded by upstream provider quotas, rate limits, context windows, fair-use rules, capacity, safety policies, and operating costs.
+- Display the selected provider's known limits and service status clearly; notify users when a provider is throttling, unavailable, or has exhausted its allowance.
+- Never silently route to a paid model, paid API, subscription, or metered service. Paid providers and paid fallback remain disabled unless the owner explicitly authorizes them and the user is clearly informed of any charge.
+- Prefer eligible free tiers, open-weight models, and user-controlled local inference where feasible. Free tiers may change or become unavailable; do not promise permanent free access or unlimited throughput.
+- Apply only necessary abuse-prevention, security, and infrastructure protections. Explain any app-side limits transparently rather than presenting them as provider limits.
+- If all configured providers are unavailable or their free quotas are exhausted, preserve chats and drafts, explain the reason, and offer a retry or offline/local option when configured. Do not fabricate a response.
+
