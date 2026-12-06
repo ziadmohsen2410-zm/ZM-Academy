@@ -43,7 +43,7 @@ class ControlShell extends StatefulWidget {
 class _ControlShellState extends State<ControlShell> {
   int selected = 0;
   final taskController = TextEditingController();
-  final List<String> history = [];
+  final List<TaskRecord> history = [];
 
   @override
   void dispose() {
@@ -79,7 +79,7 @@ class _ControlShellState extends State<ControlShell> {
       return;
     }
     setState(() {
-      history.insert(0, value);
+      history.insert(0, TaskRecord(title: value));
       taskController.clear();
       selected = 3;
     });
@@ -92,7 +92,7 @@ class _ControlShellState extends State<ControlShell> {
       Dashboard(onOpen: openLink, onNavigate: (i) => setState(() => selected = i)),
       TaskPage(controller: taskController, onCopy: copyTask, onSave: saveTask),
       ConnectionsPage(onOpen: openLink),
-      HistoryPage(items: history),
+      HistoryPage(items: history, onAdvance: (index) => setState(() => history[index].advance())),
     ];
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -296,26 +296,76 @@ class ConnectionsPage extends StatelessWidget {
     ])),
     const SizedBox(height: 10),
     const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('توزيع المسؤوليات المقترح', style: TextStyle(fontWeight: FontWeight.bold)),
+      SizedBox(height: 9),
+      _RoleLine(role: 'المنسّق', duty: 'تقسيم الطلب ومتابعة التسليمات'),
+      _RoleLine(role: 'Codex / المنفّذ', duty: 'تنفيذ التغييرات على فرع مستقل'),
+      _RoleLine(role: 'Claude / المراجع', duty: 'مراجعة مستقلة للفرق البرمجي'),
+      _RoleLine(role: 'GitHub Actions', duty: 'تشغيل التحليل والاختبارات والبناء'),
+    ])),
+    const SizedBox(height: 10),
+    const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('OpenCode / Claude / Codex', style: TextStyle(fontWeight: FontWeight.bold)),
-      SizedBox(height: 6), Text('لم يتم توصيلها بعد. يلزم إعداد آمن لخدمة خلفية ونقطة نموذج. لن نستخدم API مدفوعًا أو نطلب منك إرسال Token في الدردشة.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      SizedBox(height: 6), Text('الحالة: غير متصلين بالتطبيق. الأدوار أعلاه خطة توزيع وليست اتصالات فعلية.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+    ])),
+    const SizedBox(height: 10),
+    const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('FreeLLMAPI — مرشح تجريبي فقط', style: TextStyle(fontWeight: FontWeight.bold)),
+      SizedBox(height: 6), Text('غير مثبت وغير متصل. هو موجّه API وليس مصدرًا لنماذج مجانية بلا حدود. يحتاج تشغيلًا آمنًا ومفاتيح مزوّدي النماذج.', style: TextStyle(color: Colors.white60, fontSize: 12)),
     ])),
     const SizedBox(height: 12),
     FilledButton.tonalIcon(onPressed: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/actions'), icon: const Icon(Icons.open_in_new), label: const Text('فتح اختبارات GitHub Actions')),
   ]);
 }
 
+class _RoleLine extends StatelessWidget {
+  const _RoleLine({required this.role, required this.duty});
+  final String role, duty;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 7),
+    child: Row(children: [
+      SizedBox(width: 112, child: Text(role, style: const TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
+      Expanded(child: Text(duty, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+    ]),
+  );
+}
+
+class TaskRecord {
+  TaskRecord({required this.title});
+  final String title;
+  int stage = 0;
+  static const stages = ['مسودة', 'تخطيط', 'توزيع', 'تنفيذ', 'مراجعة مستقلة', 'اختبارات', 'مكتملة'];
+  String get status => stages[stage];
+  void advance() { if (stage < stages.length - 1) stage++; }
+}
+
 class HistoryPage extends StatelessWidget {
-  const HistoryPage({required this.items, super.key});
-  final List<String> items;
+  const HistoryPage({required this.items, required this.onAdvance, super.key});
+  final List<TaskRecord> items;
+  final ValueChanged<int> onAdvance;
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-    const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'المهام التي تحفظها في الجلسة الحالية.'),
+    const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'متابعة محلية مؤقتة لحالة كل مهمة. التقدم يدوي وليس تشغيلًا آليًا للوكلاء.'),
     if (items.isEmpty)
       const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: gold, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('المهام هنا مؤقتة وتُمسح عند إغلاق التطبيق.', style: TextStyle(color: Colors.white54, fontSize: 11))]))
     else
-      ...items.asMap().entries.map((entry) => Surface(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${entry.key + 1}.', style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
-        const SizedBox(width: 9), Expanded(child: SelectableText(entry.value, style: const TextStyle(fontSize: 13))),
+      ...items.asMap().entries.map((entry) => Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Text('${entry.key + 1}.', style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+          const SizedBox(width: 8),
+          Expanded(child: Text(entry.value.status, style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
+          Text('${entry.value.stage + 1}/${TaskRecord.stages.length}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+        ]),
+        const SizedBox(height: 9),
+        SelectableText(entry.value.title, style: const TextStyle(fontSize: 13)),
+        const SizedBox(height: 10),
+        ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: (entry.value.stage + 1) / TaskRecord.stages.length, minHeight: 5, backgroundColor: Colors.white12, color: gold)),
+        const SizedBox(height: 8),
+        Align(alignment: AlignmentDirectional.centerEnd, child: OutlinedButton(
+          onPressed: entry.value.stage == TaskRecord.stages.length - 1 ? null : () => onAdvance(entry.key),
+          child: Text(entry.value.stage == TaskRecord.stages.length - 1 ? 'اكتملت المتابعة' : 'تحديث الحالة يدويًا'),
+        )),
       ]))),
   ]);
 }
