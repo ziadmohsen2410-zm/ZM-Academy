@@ -198,6 +198,7 @@ Agent runtime must use tool allowlists, short-lived scoped grants, sandboxing, b
 | Method | Route | Purpose | Access |
 |---|---|---|---|
 | GET | `/admin/me/owner-access` | Read owner's effective full-access status and external constraints | Super Owner only |
+| GET | `/admin/users?q={query}` | Search active user accounts by email or display name (minimum 2 characters; maximum 25 results) | Super Owner only |
 | GET | `/admin/users/{userId}/grants` | List grants for a user | Super Owner / authorized admin |
 | POST | `/admin/users/{userId}/grants` | Grant complimentary feature/provider/connector/agent access | Super Owner only |
 | GET | `/admin/grants/{grantId}` | Read grant details and audit metadata | Super Owner / grant recipient (limited view) |
@@ -212,8 +213,7 @@ Grant request example:
     "features": ["assistant.chat", "files.office.export"],
     "providers": ["provider-id"],
     "connectors": ["github.read"],
-    "agents": ["agent-id"],
-    "planEquivalent": "pro"
+    "agents": ["agent-id"]
   },
   "reason": "Complimentary access approved by platform owner",
   "startsAt": "2026-12-06T00:00:00Z",
@@ -221,7 +221,7 @@ Grant request example:
 }
 ```
 
-- `expiresAt: null` means permanent until explicitly revoked. The server must validate scope IDs against the live catalog.
+- `expiresAt: null` means permanent until explicitly revoked. The server must validate scope IDs against the live catalog. The current v1 implementation supports `allFeatures` and explicit feature/provider/connector/agent IDs; plan-equivalent grant packaging remains a future extension and is not accepted by the current API.
 - Grants are complimentary entitlements, not subscriptions, invoices, payment records, or promises that an upstream service is free. They must never trigger a charge to the recipient.
 - Grant response and audit record include grant ID, grantor, recipient, exact scopes, reason, creation/start/expiry/revocation timestamps, and status. Never include connector tokens or provider secrets.
 - Grants cannot assign owner/admin roles, bypass legal/security controls, override an emergency provider disable, bypass user consent, or authorize cross-tenant access.
