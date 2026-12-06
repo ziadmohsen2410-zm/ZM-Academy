@@ -306,6 +306,23 @@ async function route(request, env) {
     if (!feature || !feature.enabled || !provider || !provider.enabled) {
       return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
     }
+    const grants = await activeGrants(env, principal.id);
+    const eligibleGrants = grants.filter((grant) =>
+      !grant.revokedAt && !grant.expired && !grant.notStarted
+    );
+    const entitlements = resolveEntitlements({
+      isOwner,
+      grants: eligibleGrants,
+      catalogFeatures: ["assistant.chat"],
+      catalogProviders: ["cloudflare-workers-ai"],
+      ...controlsState
+    });
+    if (!entitlements.features["assistant.chat"]) {
+      return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
+    }
+    if (!entitlements.providers["cloudflare-workers-ai"]) {
+      return error(request, env, "FORBIDDEN", "Access to this AI provider has not been granted to this account.", 403, {}, requestId);
+    }
     if (!env.AI || typeof env.AI.run !== "function" ||
         typeof env.ZM_AI_MODEL !== "string" || !env.ZM_AI_MODEL.trim()) {
       return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
