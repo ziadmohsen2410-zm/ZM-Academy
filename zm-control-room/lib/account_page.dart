@@ -99,7 +99,7 @@ class _AccountPageState extends State<AccountPage> {
         password: _ownerBootstrapPassword.text,
         bootstrapSecret: _bootstrapSecret.text,
       );
-      _password.clear();
+      _ownerBootstrapPassword.clear();
       _bootstrapSecret.clear();
       await _refreshProfile();
       if (mounted) {
