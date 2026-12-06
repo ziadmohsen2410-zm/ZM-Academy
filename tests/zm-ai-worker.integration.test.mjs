@@ -79,12 +79,12 @@ async function createOwner(env) {
   assert.equal(result.response.status, 201);
   return result.data.accessToken;
 }
-async function createMember(db) {
+async function createMember(db, email = "member@example.test") {
   const id = crypto.randomUUID();
   const token = "member-token-for-integration-test";
   const hash = await tokenHash(token);
   db.raw.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?, 'user','active')")
-    .run(id, "member@example.test", "Test Member", "unused");
+    .run(id, email, "Test Member", "unused");
   db.raw.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now','+1 day'))")
     .run(crypto.randomUUID(), id, hash);
   return { id, token };
@@ -311,7 +311,7 @@ test("cloud conversations are private to their account and support list, save, u
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
   const member = await createMember(db);
-  const other = await createMember(db);
+  const other = await createMember(db, "other-member@example.test");
   const id = crypto.randomUUID();
   const messages = [
     { role: "user", content: "A private cloud-synced question", createdAt: new Date().toISOString() },
