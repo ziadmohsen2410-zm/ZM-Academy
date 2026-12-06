@@ -709,10 +709,23 @@ async function route(request, env) {
         "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
       ).bind(Date.now() - startedAt, requestId).run();
       const code = exception && exception.code === "PROVIDER_NOT_CONFIGURED"
-        ? "PROVIDER_UNAVAILABLE" : "UPSTREAM_ERROR";
-      return error(request, env, code,
-        code === "PROVIDER_UNAVAILABLE" ? "The AI provider is not configured correctly." : "The AI provider could not complete this request.",
-        code === "PROVIDER_UNAVAILABLE" ? 503 : 502, {}, requestId);
+        ? "PROVIDER_UNAVAILABLE"
+        : exception && exception.code === "PROVIDER_TEMPORARY_FAILURE"
+          ? "PROVIDER_TEMPORARY_FAILURE"
+          : exception && exception.code === "PROVIDER_REQUEST_FAILED"
+            ? "PROVIDER_REQUEST_FAILED" : "UPSTREAM_ERROR";
+      const retryable = code === "PROVIDER_TEMPORARY_FAILURE";
+      const status = code === "PROVIDER_UNAVAILABLE" || retryable ? 503 : 502;
+      return json(request, env, {
+        error: {
+          code,
+          message: code === "PROVIDER_UNAVAILABLE"
+            ? "The AI provider is not configured correctly."
+            : "The AI provider could not complete this request.",
+          retryable,
+          details: {}
+        }
+      }, status, requestId);
     }
   }
 
