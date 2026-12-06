@@ -100,6 +100,5 @@ jobs:
         run: |
           set -euo pipefail
           response="$(curl --fail-with-body --silent --show-error --retry 8 --retry-delay 3 --retry-all-errors "$STAGING_URL/api/v1/health")"
-            "$STAGING_URL/api/v1/health")"
           echo "$response" | jq -e '.success == true and .service == "zm-ai-identity-entitlements"' >/dev/null
           echo "Isolated staging Worker health and D1 connectivity verified after deploy."
