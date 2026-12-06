@@ -35,7 +35,7 @@ jobs:
 
       - name: Validate staging API URL
         env:
-          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL }}
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
         run: |
           set -euo pipefail
           if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
@@ -52,6 +52,21 @@ jobs:
 
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
+
+      - name: Apply approved ZM AI launcher artwork
+        run: |
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          cp tooling/zm_launcher_icon.png android/app/src/main/res/drawable-nodpi/zm_launcher_icon.png
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          content = manifest.read_text()
+          old = 'android:icon="@mipmap/ic_launcher"'
+          new = 'android:icon="@drawable/zm_launcher_icon"'
+          if old not in content:
+              raise SystemExit("Default Flutter launcher icon reference was not found")
+          manifest.write_text(content.replace(old, new, 1))
+          PY
 
       - name: Install packages
         run: flutter pub get
