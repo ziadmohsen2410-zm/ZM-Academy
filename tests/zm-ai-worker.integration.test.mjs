@@ -103,6 +103,30 @@ function grantAiAccess(db, grantorId, recipientId) {
     "Approved AI gateway integration test", new Date().toISOString());
 }
 
+test("owner can recover password only with bootstrap secret and sign in with new password", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  await createOwner(env);
+  const denied = await call(env, "/owner/recover-password", {
+    method: "POST", secret: "incorrect-secret",
+    body: { email: "owner@example.test", password: "a-new-long-owner-password" }
+  });
+  assert.equal(denied.response.status, 403);
+  const recovered = await call(env, "/owner/recover-password", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "owner@example.test", password: "a-new-long-owner-password" }
+  });
+  assert.equal(recovered.response.status, 200);
+  const oldLogin = await call(env, "/auth/login", {
+    method: "POST", body: { email: "owner@example.test", password: "a-very-long-test-password" }
+  });
+  assert.equal(oldLogin.response.status, 401);
+  const newLogin = await call(env, "/auth/login", {
+    method: "POST", body: { email: "owner@example.test", password: "a-new-long-owner-password" }
+  });
+  assert.equal(newLogin.response.status, 200);
+  assert.equal(newLogin.data.user.accessMode, "owner_full_access");
+});
+
 test("owner bootstrap is protected and one-time; login and session identity work", async () => {
   const db = makeDb(), env = makeEnv(db);
   const denied = await call(env, "/bootstrap/owner", { method: "POST", secret: "wrong", body: {} });
