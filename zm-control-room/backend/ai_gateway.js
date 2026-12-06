@@ -1,3 +1,5 @@
+import { getProviderAdapter } from "./provider_registry.js";
+
 const SYSTEM_PROMPT = "You are ZM AI, a helpful, accurate assistant. Respond in the user's language. Be clear about uncertainty. Do not claim to have used tools, browsed, or changed external data unless that actually happened.";
 
 export function normalizeChatMessages(input) {
@@ -30,21 +32,14 @@ export function normalizeChatMessages(input) {
 }
 
 export async function runWorkersAi(env, messages) {
-  if (!env.AI || typeof env.AI.run !== "function") {
-    const error = new Error("Cloudflare Workers AI binding is not configured.");
+  const adapter = getProviderAdapter(env, "cloudflare-workers-ai", "assistant.chat");
+  if (!adapter) {
+    const error = new Error("Cloudflare Workers AI is not configured as an executable provider.");
     error.code = "PROVIDER_NOT_CONFIGURED";
     throw error;
   }
-  const model = typeof env.ZM_AI_MODEL === "string" ? env.ZM_AI_MODEL.trim() : "";
-  if (!model || model.length > 160 || !/^@[a-z0-9][a-z0-9/._:-]+$/i.test(model)) {
-    const error = new Error("A valid ZM_AI_MODEL binding value is required.");
-    error.code = "PROVIDER_NOT_CONFIGURED";
-    throw error;
-  }
-  const result = await env.AI.run(model, {
-    messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
-    max_tokens: 1024
-  });
+  const model = env.ZM_AI_MODEL.trim();
+  const result = await adapter.generate({ messages, systemPrompt: SYSTEM_PROMPT, maxTokens: 1024 });
   const text = typeof result === "string" ? result :
     typeof result?.response === "string" ? result.response :
     typeof result?.result?.response === "string" ? result.result.response :
