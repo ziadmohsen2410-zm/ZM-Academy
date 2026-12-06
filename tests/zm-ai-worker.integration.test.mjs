@@ -89,6 +89,19 @@ async function createMember(db) {
     .run(crypto.randomUUID(), id, hash);
   return { id, token };
 }
+function grantAiAccess(db, grantorId, recipientId) {
+  const scope = {
+    allFeatures: false,
+    features: ["assistant.chat"],
+    providers: ["cloudflare-workers-ai"],
+    connectors: [],
+    agents: []
+  };
+  db.raw.prepare(
+    "INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at) VALUES(?,?,?,?,?,?)"
+  ).run(crypto.randomUUID(), grantorId, recipientId, JSON.stringify(scope),
+    "Approved AI gateway integration test", new Date().toISOString());
+}
 
 test("owner bootstrap is protected and one-time; login and session identity work", async () => {
   const db = makeDb(), env = makeEnv(db);
@@ -260,6 +273,8 @@ test("CORS exposes only explicitly allowed origins and all responses are non-cac
 
 test("AI response gateway uses a server-side binding and records metadata without prompt text", async () => {
   const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
   let received;
   env.AI = { run: async (model, options) => {
     received = { model, options };
@@ -267,6 +282,7 @@ test("AI response gateway uses a server-side binding and records metadata withou
   } };
   env.ZM_AI_MODEL = "@cf/test-model";
   const member = await createMember(db);
+  grantAiAccess(db, ownerId, member.id);
   const result = await call(env, "/ai/responses", {
     method: "POST", token: member.token,
     body: { messages: [{ role: "user", content: "A private test prompt" }] }
@@ -287,7 +303,10 @@ test("AI response gateway uses a server-side binding and records metadata withou
 
 test("AI per-account minute limits are enforced by an atomic counter", async () => {
   const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
   const member = await createMember(db);
+  grantAiAccess(db, ownerId, member.id);
   let providerCalls = 0;
   env.AI = { run: async () => {
     providerCalls += 1;
@@ -319,6 +338,7 @@ test("AI per-account minute limits are enforced by an atomic counter", async () 
 
 test("AI response gateway rejects invalid roles and missing provider configuration", async () => {
   const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
   const member = await createMember(db);
   env.AI = { run: async () => { throw new Error("must not run"); } };
   env.ZM_AI_MODEL = "@cf/test-model";
@@ -328,10 +348,27 @@ test("AI response gateway rejects invalid roles and missing provider configurati
   });
   assert.equal(invalid.response.status, 400);
   const unconfigured = await call(makeEnv(db), "/ai/responses", {
-    method: "POST", token: member.token,
+    method: "POST", token: ownerToken,
     body: { messages: [{ role: "user", content: "Hello" }] }
   });
   assert.equal(unconfigured.response.status, 503);
+});
+
+test("AI response gateway blocks users without both chat and provider entitlements", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await createMember(db);
+  let providerCalls = 0;
+  env.AI = { run: async () => {
+    providerCalls += 1;
+    return { response: "must not run" };
+  } };
+  env.ZM_AI_MODEL = "@cf/test-model";
+  const denied = await call(env, "/ai/responses", {
+    method: "POST", token: member.token,
+    body: { messages: [{ role: "user", content: "Hello" }] }
+  });
+  assert.equal(denied.response.status, 403);
+  assert.equal(providerCalls, 0);
 });
 
 test("AI response gateway honors hard-deny and emergency-disable controls", async () => {
