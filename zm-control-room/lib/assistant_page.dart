@@ -102,7 +102,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 title: 'مساعدك الذكي',
                 subtitle: 'واجهة المحادثة الأساسية — جاهزة لربط مزود AI فعلي.',
               ),
-              const _Assistant_AssistantSurface(
+              const _AssistantSurface(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -126,7 +126,7 @@ class _AssistantPageState extends State<AssistantPage> {
               ],
               const SizedBox(height: 12),
               if (_messages.isEmpty)
-                const _Assistant_AssistantSurface(
+                const _AssistantSurface(
                   child: Column(
                     children: [
                       Icon(Icons.forum_outlined, color: gold, size: 38),
