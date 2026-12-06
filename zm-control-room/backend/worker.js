@@ -281,7 +281,7 @@ async function route(request, env) {
     const escaped = query.replace(/[\\%_]/g, (character) => "\\" + character);
     const rows = await env.DB.prepare(
       "SELECT id,email,display_name,status FROM users " +
-      "WHERE role='user' AND status='active' AND (email LIKE ? ESCAPE '\\\\' COLLATE NOCASE OR display_name LIKE ? ESCAPE '\\\\' COLLATE NOCASE) " +
+      "WHERE role='user' AND status='active' AND (email LIKE ? ESCAPE '\\' COLLATE NOCASE OR display_name LIKE ? ESCAPE '\\' COLLATE NOCASE) " +
       "ORDER BY display_name COLLATE NOCASE LIMIT 25"
     ).bind("%" + escaped + "%", "%" + escaped + "%").all();
     const users = (rows.results || []).map((row) => ({
