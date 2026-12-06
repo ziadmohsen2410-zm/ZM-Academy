@@ -9,6 +9,10 @@ This deployment is intentionally separate from the ZM Academy Worker and databas
 - Workers AI binding named `AI`, present but not usable until an approved model is selected.
 - No production traffic routing and no app release.
 
+## Important: do not use the Academy PR preview
+
+The repository's Cloudflare Git integration may display a preview for the existing `zm-academy-api` Worker when this pull request changes. That preview is **not** the isolated ZM AI staging Worker and must not be used for ZM AI testing. The Academy production D1 binding remains unchanged; its preview D1 binding has been removed from the feature-branch Wrangler config to prevent future PR previews from attaching to the Academy production database. Do not treat an older preview URL as safe or as a ZM AI endpoint. Use only the separately deployed `zm-ai-control-room-staging` Worker described below.
+
 ## Required GitHub repository configuration
 
 Add these Actions secrets in **GitHub → repository Settings → Secrets and variables → Actions**:
