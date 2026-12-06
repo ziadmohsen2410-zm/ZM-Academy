@@ -520,6 +520,9 @@ async function route(request, env) {
       return error(request, env, "FORBIDDEN", "Research search access has not been granted to this account.", 403, {}, requestId);
     }
     const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare(
+      "DELETE FROM research_rate_limits WHERE window_start < ?"
+    ).bind(minuteBucket - 3600).run();
     const rate = await env.DB.prepare(
       "INSERT INTO research_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
       "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 RETURNING request_count"
