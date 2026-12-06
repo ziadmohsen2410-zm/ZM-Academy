@@ -66,7 +66,8 @@ jobs:
             echo "::error::Missing signing secrets. Configure ZM_ANDROID_KEYSTORE_BASE64, ZM_ANDROID_KEYSTORE_PASSWORD, ZM_ANDROID_KEY_ALIAS, and ZM_ANDROID_KEY_PASSWORD in repository Actions secrets."
             exit 1
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/zm-academy-release.jks
+          # Remove accidental clipboard whitespace before decoding the one-line Base64 secret.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/zm-academy-release.jks
           test -s android/app/zm-academy-release.jks
           keytool -list -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           keytool -certreq -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -keypass "$KEY_PASSWORD" -file /tmp/zm-signing-check.csr >/dev/null
