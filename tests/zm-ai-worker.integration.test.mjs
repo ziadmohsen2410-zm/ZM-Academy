@@ -548,3 +548,73 @@ test("capability registry reports configured versus planned accurately and enfor
   assert.equal(disabledChat.enabled, false);
   assert.equal(disabledChat.executable, false);
 });
+
+
+test("limited Wikipedia research adapter enforces grants, citations, and emergency disable", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const member = await createMember(db);
+  const originalFetch = globalThis.fetch;
+  let requestedUrl = "";
+  globalThis.fetch = async (url) => {
+    requestedUrl = String(url);
+    return new Response(JSON.stringify({
+      query: { pages: [
+        { pageid: 1, index: 1, title: "الذكاء الاصطناعي", fullurl: "https://ar.wikipedia.org/wiki/Artificial_intelligence", extract: "مقدمة مختصرة عن الذكاء الاصطناعي." },
+        { pageid: 2, index: 2, title: "صفحة غير موثوقة", fullurl: "https://example.invalid/fake", extract: "يجب استبعاد هذا الرابط." }
+      ] }
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  try {
+    const catalog = await call(env, "/catalog/capabilities", { token: ownerToken });
+    const research = catalog.data.capabilities.find((item) => item.id === "research.search");
+    const provider = catalog.data.providers.find((item) => item.id === "wikipedia-public-api");
+    assert.equal(research.status, "limited");
+    assert.equal(research.executable, true);
+    assert.match(research.limitations[0], /Wikipedia only/i);
+    assert.equal(provider.status, "limited");
+    assert.equal(provider.constraints.thirdPartyCostsMayApply, false);
+
+    const denied = await call(env, "/research/search", {
+      method: "POST", token: member.token, body: { query: "الذكاء الاصطناعي", language: "ar" }
+    });
+    assert.equal(denied.response.status, 403);
+
+    const ownerSearch = await call(env, "/research/search", {
+      method: "POST", token: ownerToken, body: { query: "الذكاء الاصطناعي", language: "ar" }
+    });
+    assert.equal(ownerSearch.response.status, 200);
+    assert.equal(ownerSearch.data.provider, "wikipedia-public-api");
+    assert.equal(ownerSearch.data.coverage, "limited");
+    assert.equal(ownerSearch.data.results.length, 1);
+    assert.equal(ownerSearch.data.results[0].title, "الذكاء الاصطناعي");
+    assert.equal(ownerSearch.data.results[0].url, "https://ar.wikipedia.org/wiki/Artificial_intelligence");
+    assert.match(ownerSearch.data.limitation, /ليست بحثًا شاملًا/);
+    assert.match(requestedUrl, /ar\.wikipedia\.org\/w\/api\.php/);
+    assert.match(requestedUrl, /gsrsearch=/);
+
+    const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
+    const scope = {
+      allFeatures: false, features: ["research.search"], providers: ["wikipedia-public-api"],
+      connectors: [], agents: []
+    };
+    db.raw.prepare(
+      "INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at) VALUES(?,?,?,?,?,?)"
+    ).run(crypto.randomUUID(), ownerId, member.id, JSON.stringify(scope),
+      "Research adapter integration test", new Date().toISOString());
+    const memberSearch = await call(env, "/research/search", {
+      method: "POST", token: member.token, body: { query: "science", language: "en" }
+    });
+    assert.equal(memberSearch.response.status, 200);
+    assert.equal(memberSearch.data.results.length, 1);
+
+    db.raw.prepare("INSERT OR REPLACE INTO system_config(config_key,config_value) VALUES(?,?)")
+      .run("emergency_disabled_features", JSON.stringify(["research.search"]));
+    const disabled = await call(env, "/research/search", {
+      method: "POST", token: ownerToken, body: { query: "science", language: "en" }
+    });
+    assert.equal(disabled.response.status, 403);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
