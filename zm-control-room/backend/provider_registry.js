@@ -2,7 +2,11 @@ const WORKERS_AI_ID = "cloudflare-workers-ai";
 
 export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
   const status = Number(error && (error.status ?? error.statusCode));
-  const retryable = status === 408 || status === 425 || status === 429 || status >= 500;
+  const networkCodes = new Set(["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED"]);
+  const networkFailure = Boolean(error && (
+    error.name === "TypeError" || networkCodes.has(String(error.code || "").toUpperCase())
+  ));
+  const retryable = networkFailure || status === 408 || status === 425 || status === 429 || status >= 500;
   const normalized = new Error(
     retryable ? "The AI provider is temporarily unavailable." : "The AI provider rejected the request."
   );
