@@ -36,6 +36,9 @@ jobs:
       - name: Backend policy tests
         run: node --test tests/zm-ai-owner-policy.test.mjs
         working-directory: .
+      - name: Backend worker integration tests
+        run: node --experimental-sqlite --test tests/zm-ai-worker.integration.test.mjs
+        working-directory: .
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
