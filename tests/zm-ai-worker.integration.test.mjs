@@ -499,6 +499,7 @@ test("AI response gateway honors hard-deny and emergency-disable controls", asyn
 });
 
 
+// Regression coverage for the authenticated capability registry metadata route.
 test("capability registry reports configured versus planned accurately and enforces account entitlements", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
