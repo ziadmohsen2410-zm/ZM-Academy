@@ -54,6 +54,20 @@ class ZmApiClient {
     return data;
   }
 
+  Future<void> recoverOwnerPassword({
+    required String email,
+    required String newPassword,
+    required String recoverySecret,
+  }) async {
+    await _send(
+      'POST',
+      '/owner/recover-password',
+      body: {'email': email.trim(), 'password': newPassword},
+      extraHeaders: {'X-ZM-Bootstrap-Secret': recoverySecret},
+    );
+    await _storage.delete(key: _tokenKey);
+  }
+
   Future<Map<String, dynamic>> login({
     required String email,
     required String password,
