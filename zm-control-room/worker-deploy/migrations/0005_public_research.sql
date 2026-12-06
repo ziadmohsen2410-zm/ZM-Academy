@@ -1,7 +1,7 @@
 -- First no-key public research adapter: Wikipedia only.
 -- Safe to apply more than once; does not enable any paid provider.
 INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
-VALUES ('providers','wikipedia-public-api',1);
+VALUES ('providers','wikipedia-public-api','Wikipedia Public API',1);
 
 CREATE TABLE IF NOT EXISTS research_rate_limits (
   user_id TEXT NOT NULL,
