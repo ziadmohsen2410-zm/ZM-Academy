@@ -76,6 +76,7 @@ class _AssistantPageState extends State<AssistantPage> {
       return;
     }
     final token = await _api.readToken();
+    if (!mounted) return;
     if (token == null || token.isEmpty) {
       setState(() => _storageNotice =
           'سجّل الدخول أولًا من تبويب الحساب حتى تتمكن من إرسال الرسائل.');
