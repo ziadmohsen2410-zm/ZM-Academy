@@ -85,7 +85,7 @@ class _AccountPageState extends State<AccountPage> {
   Future<void> _bootstrapOwner() async {
     if (_email.text.trim().isEmpty ||
         _ownerDisplayName.text.trim().length < 2 ||
-        _password.text.length < 12 ||
+        _ownerBootstrapPassword.text.length < 12 ||
         _bootstrapSecret.text.length < 32) {
       setState(() => _message =
           'أدخل البريد والاسم، وكلمة مرور 12 حرفًا على الأقل، ومفتاح تهيئة لا يقل عن 32 حرفًا.');
