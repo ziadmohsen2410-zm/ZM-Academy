@@ -83,14 +83,14 @@ void main() {
     await tester.tap(find.text('مساعد AI').last);
     await tester.pumpAndSettle();
 
-    final searchToggle = find.byTooltip('بحث ويكيبيديا فقط');
+    final searchToggle = find.byTooltip('بحث المصادر العامة المحدود');
     expect(searchToggle, findsOneWidget);
     await tester.tap(searchToggle);
     await tester.pumpAndSettle();
 
-    expect(find.text('بحث محدود بويكيبيديا فقط — لا يغطي كامل الإنترنت.'), findsOneWidget);
-    expect(find.text('ابحث في ويكيبيديا'), findsOneWidget);
-    expect(find.text('اكتب موضوع البحث (ويكيبيديا فقط)...'), findsOneWidget);
+    expect(find.text('بحث محدود: ويكيبيديا + بيانات أبحاث Crossref — لا يغطي كامل الإنترنت.'), findsOneWidget);
+    expect(find.text('ابحث في المصادر العامة'), findsOneWidget);
+    expect(find.text('ابحث في المقالات المرجعية والأبحاث الأكاديمية...'), findsOneWidget);
 
     await tester.tap(find.byTooltip('العودة إلى المحادثة'));
     await tester.pumpAndSettle();
