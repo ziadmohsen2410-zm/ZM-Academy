@@ -16,8 +16,11 @@ class _AccountPageState extends State<AccountPage> {
   final _api = ZmApiClient();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _ownerBootstrapPassword = TextEditingController();
   final _ownerDisplayName = TextEditingController();
   final _bootstrapSecret = TextEditingController();
+  final _ownerRecoveryPassword = TextEditingController();
+  final _ownerRecoverySecret = TextEditingController();
   final _recipientId = TextEditingController();
   final _userQuery = TextEditingController();
   final _grantExpiry = TextEditingController();
