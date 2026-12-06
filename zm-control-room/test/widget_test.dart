@@ -78,6 +78,26 @@ void main() {
     expect(prefs.getString('zm_ai.assistant_conversation'), contains('اختبار رسالة محلية'));
   });
 
+  testWidgets('research mode is clearly limited and returns to normal chat', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.tap(find.text('مساعد AI').last);
+    await tester.pumpAndSettle();
+
+    final searchToggle = find.byTooltip('بحث ويكيبيديا فقط');
+    expect(searchToggle, findsOneWidget);
+    await tester.tap(searchToggle);
+    await tester.pumpAndSettle();
+
+    expect(find.text('وضع البحث محدود بويكيبيديا فقط، ولا يبحث في كامل الإنترنت.'), findsOneWidget);
+    expect(find.text('ابحث في ويكيبيديا'), findsOneWidget);
+    expect(find.text('اكتب موضوع البحث (ويكيبيديا فقط)...'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('العودة إلى المحادثة'));
+    await tester.pumpAndSettle();
+    expect(find.text('إرسال إلى ZM AI'), findsOneWidget);
+    expect(find.text('اكتب رسالتك هنا...'), findsOneWidget);
+  });
+
   testWidgets('shows honest provider status and role boundaries', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الاتصالات').last);
