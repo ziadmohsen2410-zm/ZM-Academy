@@ -21,21 +21,17 @@ async function tokenHash(token) {
 function makeDb() {
   const raw = new (globalThis.DatabaseSync || requireDatabaseSync())(":memory:");
   raw.exec(schema);
+  const statement = (sql, values = []) => ({
+    bind(...boundValues) { return statement(sql, boundValues); },
+    first: async () => raw.prepare(sql).get(...values) ?? null,
+    all: async () => ({ results: raw.prepare(sql).all(...values) }),
+    run: async () => {
+      const result = raw.prepare(sql).run(...values);
+      return { meta: { changes: Number(result.changes) } };
+    }
+  });
   const db = {
-    prepare(sql) {
-      return {
-        bind(...values) {
-          return {
-            first: async () => raw.prepare(sql).get(...values) ?? null,
-            all: async () => ({ results: raw.prepare(sql).all(...values) }),
-            run: async () => {
-              const result = raw.prepare(sql).run(...values);
-              return { meta: { changes: Number(result.changes) } };
-            }
-          };
-        }
-      };
-    },
+    prepare(sql) { return statement(sql); },
     async batch(statements) {
       raw.exec("BEGIN");
       try {
