@@ -73,3 +73,13 @@ export function resolveEntitlements({
     }
   };
 }
+
+
+export function grantStatus(grant, now = Date.now()) {
+  if (grant.revokedAt || grant.revoked_at) return "revoked";
+  const expiresAt = grant.expiresAt ?? grant.expires_at;
+  const startsAt = grant.startsAt ?? grant.starts_at;
+  if (expiresAt && Date.parse(expiresAt) <= now) return "expired";
+  if (startsAt && Date.parse(startsAt) > now) return "scheduled";
+  return "active";
+}
