@@ -131,6 +131,28 @@ class ZmApiClient {
     return decoded;
   }
 
+  Future<Map<String, dynamic>> ownerAccess() =>
+      _send('GET', '/admin/me/owner-access', authenticated: true);
+
+  Future<List<Map<String, dynamic>>> listUserGrants(String userId) async {
+    final data = await _send('GET', '/admin/users/$userId/grants', authenticated: true);
+    final grants = data['grants'];
+    if (grants is! List) return <Map<String, dynamic>>[];
+    return grants.whereType<Map<String, dynamic>>().toList();
+  }
+
+  Future<Map<String, dynamic>> createGrant({
+    required String userId,
+    required Map<String, dynamic> scope,
+    required String reason,
+  }) =>
+      _send('POST', '/admin/users/$userId/grants',
+          body: {'scope': scope, 'reason': reason}, authenticated: true);
+
+  Future<void> revokeGrant(String grantId) async {
+    await _send('POST', '/admin/grants/$grantId/revoke', authenticated: true);
+  }
+
   void _requireConfiguration() {
     if (!isConfigured) {
       throw const ZmApiException(
