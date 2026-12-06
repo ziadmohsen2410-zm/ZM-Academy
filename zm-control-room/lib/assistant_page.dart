@@ -111,13 +111,18 @@ class _AssistantPageState extends State<AssistantPage> {
     }).toList();
 
     try {
-      final answer = await _api.sendChat(requestMessages);
+      final result = await _api.sendChat(requestMessages);
+      final answer = result['output'] as String;
+      final provider = result['provider']?.toString() ?? 'ZM AI';
+      final model = result['model']?.toString() ?? '';
+      final attribution = model.isEmpty ? provider : '$provider · $model';
       if (!mounted) return;
       setState(() {
         _messages.add(_LocalMessage(
           text: answer,
           createdAt: DateTime.now(),
           isAssistant: true,
+          attribution: attribution,
         ));
         _sending = false;
       });
@@ -252,7 +257,7 @@ class _AssistantPageState extends State<AssistantPage> {
                       children: [
                         Text(message.text),
                         const SizedBox(height: 5),
-                        Text(message.isAssistant ? 'ZM AI' : 'رسالتك',
+                        Text(message.isAssistant ? (message.attribution ?? 'ZM AI') : 'رسالتك',
                             style: const TextStyle(color: gold, fontSize: 10)),
                       ],
                     ),
@@ -326,16 +331,18 @@ class _AssistantPageState extends State<AssistantPage> {
 }
 
 class _LocalMessage {
-  _LocalMessage({required this.text, required this.createdAt, this.isAssistant = false});
+  _LocalMessage({required this.text, required this.createdAt, this.isAssistant = false, this.attribution});
 
   final String text;
   final DateTime createdAt;
   final bool isAssistant;
+  final String? attribution;
 
   Map<String, dynamic> toJson() => {
     'text': text,
     'createdAt': createdAt.toIso8601String(),
     'isAssistant': isAssistant,
+    if (attribution != null) 'attribution': attribution,
   };
 
   factory _LocalMessage.fromJson(Map<String, dynamic> json) {
@@ -344,6 +351,7 @@ class _LocalMessage {
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       isAssistant: json['isAssistant'] == true,
+      attribution: json['attribution'] is String ? json['attribution'] as String : null,
     );
   }
 }
