@@ -134,6 +134,14 @@ class ZmApiClient {
   Future<Map<String, dynamic>> ownerAccess() =>
       _send('GET', '/admin/me/owner-access', authenticated: true);
 
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    final encoded = Uri.encodeQueryComponent(query.trim());
+    final data = await _send('GET', '/admin/users?q=$encoded', authenticated: true);
+    final users = data['users'];
+    if (users is! List) return <Map<String, dynamic>>[];
+    return users.whereType<Map<String, dynamic>>().toList();
+  }
+
   Future<List<Map<String, dynamic>>> listUserGrants(String userId) async {
     final data = await _send('GET', '/admin/users/$userId/grants', authenticated: true);
     final grants = data['grants'];
@@ -145,9 +153,16 @@ class ZmApiClient {
     required String userId,
     required Map<String, dynamic> scope,
     required String reason,
+    String? startsAt,
+    String? expiresAt,
   }) =>
       _send('POST', '/admin/users/$userId/grants',
-          body: {'scope': scope, 'reason': reason}, authenticated: true);
+          body: {
+            'scope': scope,
+            'reason': reason,
+            if (startsAt != null) 'startsAt': startsAt,
+            if (expiresAt != null) 'expiresAt': expiresAt,
+          }, authenticated: true);
 
   Future<void> revokeGrant(String grantId) async {
     await _send('POST', '/admin/grants/$grantId/revoke', authenticated: true);
