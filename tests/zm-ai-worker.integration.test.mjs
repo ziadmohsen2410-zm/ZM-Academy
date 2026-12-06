@@ -550,15 +550,27 @@ test("capability registry reports configured versus planned accurately and enfor
 });
 
 
-test("limited Wikipedia research adapter enforces grants, citations, and emergency disable", async () => {
+test("limited research combines Wikipedia references and Crossref scholarly metadata with grants and emergency controls", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);
   const member = await createMember(db);
   const originalFetch = globalThis.fetch;
-  let requestedUrl = "";
+  const requestedUrls = [];
   globalThis.fetch = async (url) => {
-    requestedUrl = String(url);
-    const language = new URL(requestedUrl).hostname.split(".")[0];
+    const requestedUrl = String(url);
+    requestedUrls.push(requestedUrl);
+    const parsed = new URL(requestedUrl);
+    if (parsed.hostname === "api.crossref.org") {
+      return new Response(JSON.stringify({
+        message: { items: [
+          { DOI: "10.1234/example.2026", title: ["A Study of Artificial Intelligence"],
+            author: [{ given: "Ada", family: "Example" }], publisher: "Example Press",
+            "published-print": { "date-parts": [[2026, 2, 1]] }, type: "journal-article" },
+          { DOI: "invalid-doi", title: ["Invalid result"] }
+        ] }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    const language = parsed.hostname.split(".")[0];
     return new Response(JSON.stringify({
       query: { pages: [
         { pageid: 1, index: 1, title: "الذكاء الاصطناعي", fullurl: `https://${language}.wikipedia.org/wiki/Artificial_intelligence`, extract: "مقدمة مختصرة عن الذكاء الاصطناعي." },
@@ -569,12 +581,14 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
   try {
     const catalog = await call(env, "/catalog/capabilities", { token: ownerToken });
     const research = catalog.data.capabilities.find((item) => item.id === "research.search");
-    const provider = catalog.data.providers.find((item) => item.id === "wikipedia-public-api");
+    const wikipedia = catalog.data.providers.find((item) => item.id === "wikipedia-public-api");
+    const crossref = catalog.data.providers.find((item) => item.id === "crossref-public-api");
     assert.equal(research.status, "limited");
     assert.equal(research.executable, true);
-    assert.match(research.limitations[0], /Wikipedia only/i);
-    assert.equal(provider.status, "limited");
-    assert.equal(provider.constraints.thirdPartyCostsMayApply, false);
+    assert.match(research.limitations[0], /Crossref scholarly metadata/i);
+    assert.equal(wikipedia.status, "limited");
+    assert.equal(crossref.status, "limited");
+    assert.equal(crossref.constraints.thirdPartyCostsMayApply, false);
 
     const denied = await call(env, "/research/search", {
       method: "POST", token: member.token, body: { query: "الذكاء الاصطناعي", language: "ar" }
@@ -586,13 +600,18 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
     });
     assert.equal(ownerSearch.response.status, 200);
     assert.equal(ownerSearch.data.provider, "wikipedia-public-api");
+    assert.deepEqual(ownerSearch.data.providersUsed, ["wikipedia-public-api", "crossref-public-api"]);
     assert.equal(ownerSearch.data.coverage, "limited");
     assert.equal(ownerSearch.data.results.length, 1);
     assert.equal(ownerSearch.data.results[0].title, "الذكاء الاصطناعي");
     assert.equal(ownerSearch.data.results[0].url, "https://ar.wikipedia.org/wiki/Artificial_intelligence");
-    assert.match(ownerSearch.data.limitation, /ليست بحثًا شاملًا/);
-    assert.match(requestedUrl, /ar\.wikipedia\.org\/w\/api\.php/);
-    assert.match(requestedUrl, /gsrsearch=/);
+    assert.equal(ownerSearch.data.academicResults.length, 1);
+    assert.equal(ownerSearch.data.academicResults[0].doi, "10.1234/example.2026");
+    assert.equal(ownerSearch.data.academicResults[0].url, "https://doi.org/10.1234/example.2026");
+    assert.equal(ownerSearch.data.academicResults[0].year, 2026);
+    assert.match(ownerSearch.data.limitation, /لا تمثل بحثًا شاملًا/);
+    assert.ok(requestedUrls.some((value) => /ar\.wikipedia\.org\/w\/api\.php/.test(value) && /gsrsearch=/.test(value)));
+    assert.ok(requestedUrls.some((value) => /api\.crossref\.org\/works/.test(value)));
 
     for (let attempt = 0; attempt < 4; attempt++) {
       const allowed = await call(env, "/research/search", {
@@ -607,7 +626,8 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
 
     const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
     const scope = {
-      allFeatures: false, features: ["research.search"], providers: ["wikipedia-public-api"],
+      allFeatures: false, features: ["research.search"],
+      providers: ["wikipedia-public-api", "crossref-public-api"],
       connectors: [], agents: []
     };
     db.raw.prepare(
@@ -619,6 +639,7 @@ test("limited Wikipedia research adapter enforces grants, citations, and emergen
     });
     assert.equal(memberSearch.response.status, 200);
     assert.equal(memberSearch.data.results.length, 1);
+    assert.equal(memberSearch.data.academicResults.length, 1);
 
     db.raw.prepare("INSERT OR REPLACE INTO system_config(config_key,config_value) VALUES(?,?)")
       .run("emergency_disabled_features", JSON.stringify(["research.search"]));
