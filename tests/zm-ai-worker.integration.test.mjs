@@ -284,6 +284,39 @@ test("AI response gateway uses a server-side binding and records metadata withou
   assert.equal(JSON.stringify(usage).includes("A private test prompt"), false);
 });
 
+
+test("AI per-account minute limits are enforced by an atomic counter", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await createMember(db);
+  let providerCalls = 0;
+  env.AI = { run: async () => {
+    providerCalls += 1;
+    return { response: "ok" };
+  } };
+  env.ZM_AI_MODEL = "@cf/test-model";
+
+  const responses = [];
+  for (let index = 0; index < 11; index += 1) {
+    responses.push(await call(env, "/ai/responses", {
+      method: "POST",
+      token: member.token,
+      body: { messages: [{ role: "user", content: "request " + index }] }
+    }));
+  }
+
+  assert.equal(responses.slice(0, 10).every((item) => item.response.status === 200), true);
+  assert.equal(responses[10].response.status, 429);
+  assert.equal(providerCalls, 10);
+  const bucket = db.raw.prepare(
+    "SELECT request_count FROM ai_rate_limits WHERE user_id=?"
+  ).get(member.id);
+  assert.equal(bucket.request_count, 11);
+  const logged = db.raw.prepare(
+    "SELECT COUNT(*) AS count FROM ai_requests WHERE user_id=?"
+  ).get(member.id);
+  assert.equal(logged.count, 10);
+});
+
 test("AI response gateway rejects invalid roles and missing provider configuration", async () => {
   const db = makeDb(), env = makeEnv(db);
   const member = await createMember(db);
