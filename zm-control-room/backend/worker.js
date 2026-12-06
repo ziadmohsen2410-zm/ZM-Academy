@@ -416,6 +416,70 @@ async function route(request, env) {
     return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
   }
 
+  if (method === "GET" && path === PREFIX + "/catalog/capabilities") {
+    const [features, providers, controlsState, grants] = await Promise.all([
+      env.DB.prepare("SELECT item_key,label,enabled FROM catalog_entries WHERE kind='features' ORDER BY item_key").all(),
+      env.DB.prepare("SELECT item_key,label,enabled FROM catalog_entries WHERE kind='providers' ORDER BY item_key").all(),
+      controls(env),
+      activeGrants(env, principal.id)
+    ]);
+    const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    const workerAiConfigured = Boolean(env.AI && typeof env.AI.run === "function" &&
+      typeof env.ZM_AI_MODEL === "string" && /^@[a-z0-9][a-z0-9/._:-]+$/i.test(env.ZM_AI_MODEL.trim()));
+    const capabilityStates = {
+      "assistant.chat": workerAiConfigured ? "configured" : "unavailable",
+      "assistant.reasoning": "planned",
+      "assistant.coding": "planned",
+      "research.search": "planned",
+      "files.analyze": "planned",
+      "files.office.export": "planned",
+      "images.generate": "planned",
+      "audio.voice": "planned",
+      "agents.run": "planned",
+      "connectors.manage": "planned"
+    };
+    const capabilityItems = (features.results || []).map((item) => {
+      const status = capabilityStates[item.item_key] || "unavailable";
+      const hardDenied = controlsState.hardDenied.includes(item.item_key);
+      const emergencyDisabled = controlsState.emergencyDisabled.includes(item.item_key);
+      const entitlement = resolveEntitlements({
+        isOwner: owner, grants: eligibleGrants, catalogFeatures: [item.item_key],
+        emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
+      }).features[item.item_key] === true;
+      return {
+        id: item.item_key, name: item.label, status,
+        enabled: Boolean(item.enabled) && !hardDenied && !emergencyDisabled,
+        entitled: entitlement,
+        executable: Boolean(item.enabled) && entitlement && status === "configured" && !hardDenied && !emergencyDisabled,
+        verification: status === "configured" ? "live_smoke_test_pending" : "not_integrated",
+        limitations: item.item_key === "assistant.chat"
+          ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
+          : ["No production-ready execution adapter is connected."]
+      };
+    });
+    const providerItems = (providers.results || []).map((item) => {
+      const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
+      const providerEntitlement = resolveEntitlements({
+        isOwner, grants: eligibleGrants, catalogProviders: [item.item_key],
+        emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
+      }).providers[item.item_key] === true;
+      return {
+        id: item.item_key, name: item.label,
+        status: configured ? "configured" : "unavailable",
+        enabled: Boolean(item.enabled), entitled: providerEntitlement,
+        executable: Boolean(item.enabled) && configured && providerEntitlement,
+        verification: configured ? "live_smoke_test_pending" : "not_configured",
+        costApprovalRequired: true,
+        constraints: { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
+      };
+    });
+    return json(request, env, {
+      success: true, generatedAt: new Date().toISOString(),
+      statusLegend: ["planned","experimental","configured","tested","limited","unavailable"],
+      capabilities: capabilityItems, providers: providerItems
+    }, 200, requestId);
+  }
+
   if (method === "GET" && path === PREFIX + "/catalog/providers") {
     const configured = Boolean(env.AI && typeof env.AI.run === "function" &&
       typeof env.ZM_AI_MODEL === "string" && env.ZM_AI_MODEL.trim());
