@@ -16,6 +16,8 @@ class _AccountPageState extends State<AccountPage> {
   final _api = ZmApiClient();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _ownerDisplayName = TextEditingController();
+  final _bootstrapSecret = TextEditingController();
   final _recipientId = TextEditingController();
   final _userQuery = TextEditingController();
   final _grantExpiry = TextEditingController();
@@ -42,6 +44,8 @@ class _AccountPageState extends State<AccountPage> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _ownerDisplayName.dispose();
+    _bootstrapSecret.dispose();
     _recipientId.dispose();
     _userQuery.dispose();
     _grantExpiry.dispose();
@@ -68,6 +72,35 @@ class _AccountPageState extends State<AccountPage> {
     if (user['accessMode'] == 'owner_full_access') ownerAccess = await _api.ownerAccess();
     if (!mounted) return;
     setState(() { _user = user; _entitlements = entitlements; _ownerAccess = ownerAccess; _message = null; });
+  }
+
+  Future<void> _bootstrapOwner() async {
+    if (_email.text.trim().isEmpty ||
+        _ownerDisplayName.text.trim().length < 2 ||
+        _password.text.length < 12 ||
+        _bootstrapSecret.text.length < 32) {
+      setState(() => _message =
+          'أدخل البريد والاسم، وكلمة مرور 12 حرفًا على الأقل، ومفتاح تهيئة لا يقل عن 32 حرفًا.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.bootstrapOwner(
+        email: _email.text,
+        displayName: _ownerDisplayName.text,
+        password: _password.text,
+        bootstrapSecret: _bootstrapSecret.text,
+      );
+      _password.clear();
+      _bootstrapSecret.clear();
+      await _refreshProfile();
+      if (mounted) setState(() => _message =
+          'تم إنشاء حساب المالك الأول وتسجيل الدخول. احتفظ ببيانات الحساب بأمان.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _login() async {
@@ -247,6 +280,29 @@ class _AccountPageState extends State<AccountPage> {
             onPressed: _loading || !configured ? null : _login,
             child: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('دخول'),
           )),
+          const SizedBox(height: 8),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('تهيئة أول مالك للنظام'),
+            subtitle: const Text('تُستخدم مرة واحدة فقط بمفتاح سري من إعدادات Cloudflare.'),
+            children: [
+              TextField(controller: _ownerDisplayName,
+                decoration: const InputDecoration(labelText: 'اسم المالك', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
+              TextField(controller: _bootstrapSecret, obscureText: true, autocorrect: false,
+                decoration: const InputDecoration(labelText: 'مفتاح التهيئة السري', border: OutlineInputBorder())),
+              const SizedBox(height: 6),
+              const Text(
+                'المفتاح لا يُحفظ على الجهاز؛ يُرسل إلى الخادم في طلب التهيئة فقط. لا تشاركه مع أي شخص.',
+                style: TextStyle(color: Colors.white60, fontSize: 11),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(width: double.infinity, child: OutlinedButton(
+                onPressed: _loading || !configured ? null : _bootstrapOwner,
+                child: const Text('إنشاء حساب المالك الأول'),
+              )),
+            ],
+          ),
         ])),
       ] else ...[
         _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
