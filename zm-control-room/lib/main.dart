@@ -1,3 +1,7 @@
+// Flutter's latest stable channel currently flags the standard Material import as deprecated.
+// Keep the standard Flutter Material API for Android compatibility while the SDK transition settles.
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
