@@ -311,7 +311,7 @@ async function route(request, env) {
       !grant.revokedAt && !grant.expired && !grant.notStarted
     );
     const entitlements = resolveEntitlements({
-      isOwner,
+      isOwner: owner,
       grants: eligibleGrants,
       catalogFeatures: ["assistant.chat"],
       catalogProviders: ["cloudflare-workers-ai"],
