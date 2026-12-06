@@ -27,6 +27,7 @@ class _AccountPageState extends State<AccountPage> {
   Map<String, dynamic>? _ownerAccess;
   List<Map<String, dynamic>> _grants = [];
   bool _grantAllFeatures = true;
+  String _grantKind = 'features';
   bool _loading = false;
   bool _checking = true;
   String? _message;
@@ -123,8 +124,14 @@ class _AccountPageState extends State<AccountPage> {
       setState(() => _message = 'اكتب سببًا واضحًا للمنحة (3 أحرف على الأقل).');
       return;
     }
-    if (!_grantAllFeatures && _featureId.text.trim().isEmpty) {
-      setState(() => _message = 'اكتب معرّف الميزة المطلوب منحها.');
+    final scopeIds = _featureId.text
+        .split(RegExp(r'[,\n\r]+'))
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toSet()
+        .toList();
+    if (!_grantAllFeatures && scopeIds.isEmpty) {
+      setState(() => _message = 'اكتب معرّفًا واحدًا على الأقل من الكتالوج.');
       return;
     }
     DateTime? expiry;
@@ -139,7 +146,7 @@ class _AccountPageState extends State<AccountPage> {
     try {
       final scope = _grantAllFeatures
           ? <String, dynamic>{'allFeatures': true}
-          : <String, dynamic>{'features': [_featureId.text.trim()]};
+          : <String, dynamic>{_grantKind: scopeIds};
       await _api.createGrant(
         userId: _recipientId.text.trim(),
         scope: scope,
@@ -252,6 +259,7 @@ class _AccountPageState extends State<AccountPage> {
                         setState(() {
                           _recipientId.text = (match['id'] ?? '').toString();
                           _userMatches = [];
+                          _grants = [];
                         });
                       },
                     ),
@@ -268,7 +276,32 @@ class _AccountPageState extends State<AccountPage> {
                 onChanged: _loading ? null : (value) => setState(() => _grantAllFeatures = value),
                 title: const Text('فتح كل المميزات مجانًا'),
               ),
-              if (!_grantAllFeatures) TextField(controller: _featureId, decoration: const InputDecoration(labelText: 'معرّف الميزة من الكتالوج', border: OutlineInputBorder())),
+              if (!_grantAllFeatures) ...[
+                DropdownButtonFormField<String>(
+                  value: _grantKind,
+                  decoration: const InputDecoration(labelText: 'نوع الصلاحية', border: OutlineInputBorder()),
+                  items: const [
+                    DropdownMenuItem(value: 'features', child: Text('ميزات التطبيق')),
+                    DropdownMenuItem(value: 'providers', child: Text('مزودو الذكاء الاصطناعي')),
+                    DropdownMenuItem(value: 'connectors', child: Text('التطبيقات والموصلات')),
+                    DropdownMenuItem(value: 'agents', child: Text('الوكلاء')),
+                  ],
+                  onChanged: _loading ? null : (value) {
+                    if (value != null) setState(() => _grantKind = value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _featureId,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'معرّفات من الكتالوج',
+                    hintText: 'assistant.chat, provider.example',
+                    helperText: 'اكتب معرّفًا واحدًا أو أكثر وافصل بينها بفاصلة أو سطر جديد',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               TextField(controller: _grantReason, maxLines: 2, decoration: const InputDecoration(labelText: 'سبب المنحة (مطلوب)', border: OutlineInputBorder())),
               const SizedBox(height: 8),
