@@ -94,12 +94,19 @@ class _AccountPageState extends State<AccountPage> {
       _password.clear();
       _bootstrapSecret.clear();
       await _refreshProfile();
-      if (mounted) setState(() => _message =
-          'تم إنشاء حساب المالك الأول وتسجيل الدخول. احتفظ ببيانات الحساب بأمان.');
+      if (mounted) {
+        setState(() => _message =
+            'تم إنشاء حساب المالك الأول وتسجيل الدخول. احتفظ ببيانات الحساب بأمان.');
+      }
     } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
+      if (mounted) {
+        setState(() => _message = error.message);
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      _bootstrapSecret.clear();
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
