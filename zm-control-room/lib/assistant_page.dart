@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
 
 const gold = Color(0xFFD6AD58);
@@ -34,6 +35,9 @@ class _AssistantPageState extends State<AssistantPage> {
   Map<String, dynamic>? _providerStatus;
   bool _providerStatusLoading = true;
   String? _providerStatusMessage;
+  bool _researchMode = false;
+  bool _researchLoading = false;
+  List<Map<String, dynamic>> _researchResults = [];
 
   @override
   void initState() {
@@ -338,6 +342,64 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  Future<void> _searchResearch() async {
+    final query = _composer.text.trim();
+    if (query.length < 2 || _researchLoading || _sending) return;
+    if (query.length > 300) {
+      setState(() => _storageNotice = 'بحث ويكيبيديا محدود بـ 300 حرف.');
+      return;
+    }
+    if (!_api.isConfigured) {
+      setState(() => _storageNotice = 'خادم ZM AI غير مضبوط؛ لم يتم إرسال البحث.');
+      return;
+    }
+    final token = await _api.readToken();
+    if (!mounted) return;
+    if (token == null || token.isEmpty) {
+      setState(() => _storageNotice = 'سجّل الدخول أولًا لاستخدام البحث.');
+      return;
+    }
+    final language = RegExp(r'[\\u0600-\\u06FF]').hasMatch(query) ? 'ar' : 'en';
+    setState(() {
+      _researchLoading = true;
+      _storageNotice = null;
+      _researchResults = [];
+    });
+    try {
+      final data = await _api.researchSearch(query: query, language: language);
+      final values = data['results'];
+      if (!mounted) return;
+      setState(() {
+        _researchResults = values is List
+            ? values.whereType<Map<String, dynamic>>().toList()
+            : <Map<String, dynamic>>[];
+        _composer.clear();
+        _storageNotice = data['limitation']?.toString() ??
+            'هذه نتائج من ويكيبيديا فقط وليست بحثًا شاملًا في الإنترنت.';
+      });
+    } on ZmApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _storageNotice = 'تعذر البحث: ${error.message}');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _storageNotice = 'تعذر إكمال البحث الآن.');
+    } finally {
+      if (mounted) setState(() => _researchLoading = false);
+    }
+  }
+
+  Future<void> _openResearchSource(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' ||
+        !{'ar.wikipedia.org', 'en.wikipedia.org'}.contains(uri.host)) {
+      if (mounted) setState(() => _storageNotice = 'تم رفض رابط مصدر غير موثوق.');
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      setState(() => _storageNotice = 'تعذر فتح المصدر.');
+    }
+  }
+
   Future<void> _persistConversation() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -539,6 +601,38 @@ class _AssistantPageState extends State<AssistantPage> {
                     ),
                   ),
                 )),
+              if (_researchResults.isNotEmpty) ...[
+                const _AssistantSurface(
+                  child: Row(
+                    children: [
+                      Icon(Icons.travel_explore, color: gold),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('نتائج البحث — ويكيبيديا فقط',
+                          style: TextStyle(fontWeight: FontWeight.w700))),
+                    ],
+                  ),
+                ),
+                ..._researchResults.map((result) => _AssistantSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(result['title']?.toString() ?? 'مصدر بدون عنوان',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                      const SizedBox(height: 6),
+                      Text(result['snippet']?.toString() ?? '',
+                          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 5),
+                      TextButton.icon(
+                        onPressed: result['url'] is String
+                            ? () => _openResearchSource(result['url'] as String)
+                            : null,
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: const Text('فتح المصدر الأصلي'),
+                      ),
+                    ],
+                  ),
+                )),
+              ],
               const SizedBox(height: 8),
             ],
           ),
@@ -560,7 +654,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   maxLength: 5000,
                   textInputAction: TextInputAction.newline,
                   decoration: InputDecoration(
-                    hintText: 'اكتب رسالتك هنا...',
+                    hintText: _researchMode ? 'اكتب موضوع البحث (ويكيبيديا فقط)...' : 'اكتب رسالتك هنا...',
                     counterText: '',
                     filled: true,
                     fillColor: ink,
@@ -574,25 +668,44 @@ class _AssistantPageState extends State<AssistantPage> {
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        onPressed: _sending ? null : _sendMessage,
-                        icon: _sending
+                        onPressed: _sending || _researchLoading
+                            ? null
+                            : (_researchMode ? _searchResearch : _sendMessage),
+                        icon: _sending || _researchLoading
                             ? const SizedBox(
                                 width: 17,
                                 height: 17,
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
-                            : const Icon(Icons.send_rounded),
-                        label: Text(_sending ? 'جاري الإرسال...' : 'إرسال إلى ZM AI'),
+                            : Icon(_researchMode ? Icons.search_rounded : Icons.send_rounded),
+                        label: Text(_sending
+                            ? 'جاري الإرسال...'
+                            : _researchLoading
+                                ? 'جاري البحث...'
+                                : _researchMode ? 'ابحث في ويكيبيديا' : 'إرسال إلى ZM AI'),
                         style: FilledButton.styleFrom(
                           backgroundColor: gold,
                           foregroundColor: ink,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: _researchMode ? 'العودة إلى المحادثة' : 'بحث ويكيبيديا فقط',
+                      onPressed: _sending || _researchLoading
+                          ? null
+                          : () => setState(() {
+                                _researchMode = !_researchMode;
+                                _storageNotice = _researchMode
+                                    ? 'وضع البحث محدود بويكيبيديا فقط، ولا يبحث في كامل الإنترنت.'
+                                    : null;
+                              }),
+                      icon: Icon(Icons.travel_explore,
+                          color: _researchMode ? gold : Colors.white70),
+                    ),
                     IconButton(
                       tooltip: 'حفظ كمسودة محلية',
-                      onPressed: _sending ? null : _saveMessage,
+                      onPressed: _sending || _researchLoading ? null : _saveMessage,
                       icon: const Icon(Icons.save_outlined, color: gold),
                     ),
                   ],
