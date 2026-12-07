@@ -77,6 +77,60 @@ async function verifyPassword(password, stored) {
     return false;
   }
 }
+
+let firebasePublicKeyCache = null;
+
+async function firebasePublicKeys() {
+  if (firebasePublicKeyCache && firebasePublicKeyCache.expiresAt > Date.now()) return firebasePublicKeyCache.keys;
+  const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
+    headers: { Accept: "application/json" },
+    cf: { cacheTtl: 300, cacheEverything: true }
+  });
+  if (!response.ok) throw new Error("FIREBASE_KEYS_UNAVAILABLE");
+  const payload = await response.json();
+  if (!Array.isArray(payload.keys) || payload.keys.length === 0) throw new Error("FIREBASE_KEYS_INVALID");
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number((cacheControl.match(/max-age=(\\d+)/i) || [])[1] || 3600);
+  firebasePublicKeyCache = { keys: payload.keys, expiresAt: Date.now() + Math.max(300, Math.min(maxAge, 86400)) * 1000 };
+  return firebasePublicKeyCache.keys;
+}
+
+async function verifyFirebaseIdToken(idToken, projectId) {
+  if (typeof idToken !== "string" || idToken.length < 100 || idToken.length > 8192) return null;
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(decode(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(decode(parts[1])));
+  } catch { return null; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) return null;
+  const keys = await firebasePublicKeys();
+  const jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
+  if (!jwk) return null;
+  let validSignature = false;
+  try {
+    const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    validSignature = await crypto.subtle.verify(
+      { name: "RSASSA-PKCS1-v1_5" }, publicKey, decode(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch { return null; }
+  if (!validSignature) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const expectedIssuer = "https://securetoken.google.com/" + projectId;
+  if (claims.aud !== projectId || claims.iss !== expectedIssuer ||
+      typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128 ||
+      !Number.isFinite(claims.exp) || claims.exp <= now ||
+      !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
+      !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60 ||
+      typeof claims.email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(claims.email) ||
+      claims.email_verified !== true) return null;
+  const provider = claims.firebase && claims.firebase.sign_in_provider;
+  if (!["password", "google.com", "apple.com"].includes(provider)) return null;
+  return { ...claims, provider };
+}
+
 async function readBody(request, maxBytes = 32768) {
   if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
   try {
@@ -244,6 +298,47 @@ async function route(request, env) {
         .bind(crypto.randomUUID(), owner.id, owner.id, JSON.stringify({ email: owner.email }))
     ]);
     return json(request, env, { success: true, message: "Owner password updated. Sign in with the new password." }, 200, requestId);
+  }
+
+
+  if (method === "POST" && path === PREFIX + "/auth/firebase") {
+    const projectId = clean(env.ZM_AI_FIREBASE_PROJECT_ID, 128);
+    if (!projectId) return error(request, env, "INTERNAL_ERROR", "Firebase authentication is not configured.", 503, {}, requestId);
+    const input = await readBody(request, 16384);
+    const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
+    if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
+    const email = claims.email.trim().toLowerCase();
+    const identity = await env.DB.prepare(
+      "SELECT u.id,u.email,u.display_name,u.role,u.status FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='firebase' AND i.provider_uid=?"
+    ).bind(claims.sub).first();
+    let user = identity;
+    if (!user) {
+      const existingEmail = await env.DB.prepare("SELECT id FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
+      if (existingEmail) {
+        return error(request, env, "CONFLICT", "This email already belongs to an account. Sign in to that account before linking another sign-in method.", 409, {}, requestId);
+      }
+      const userId = crypto.randomUUID();
+      const displayName = clean(claims.name || (input && input.displayName), 100) || email.split("@")[0].slice(0, 80);
+      const unusablePasswordHash = await hashPassword(randomToken() + randomToken());
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?,'user','active')")
+            .bind(userId, email, displayName, unusablePasswordHash),
+          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,1)")
+            .bind(claims.sub, userId, email),
+          env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'auth.firebase_signup','user',?,'success',?)")
+            .bind(crypto.randomUUID(), userId, userId, JSON.stringify({ provider: claims.provider, emailVerified: true }))
+        ]);
+      } catch {
+        return error(request, env, "CONFLICT", "The account could not be created because this identity or email is already registered.", 409, {}, requestId);
+      }
+      user = { id: userId, email, display_name: displayName, role: "user", status: "active" };
+    }
+    if (user.status !== "active") return error(request, env, "FORBIDDEN", "This account is not active.", 403, {}, requestId);
+    const accessToken = await newSession(env, user.id);
+    const isOwner = await protectedOwner(env, user);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      user: { id: user.id, email: user.email, displayName: user.display_name, accessMode: isOwner ? "owner_full_access" : "standard" } }, 200, requestId);
   }
 
   if (method === "POST" && path === PREFIX + "/auth/login") {
