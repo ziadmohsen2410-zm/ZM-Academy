@@ -101,6 +101,10 @@ A research result should include:
 
 Every factual citation must resolve to a retrieved source record. Never generate a citation from model memory, a guessed URL, or a search snippet that does not support the attached claim. A source list at the bottom does not replace claim-level grounding for material factual claims.
 
+### News discovery adapter — limited implementation
+
+The feature branch also queries the GDELT DOC 2.0 ArtList endpoint for up to five recent monitored news articles. It validates HTTPS article URLs, normalizes publisher/language/country/date metadata, deduplicates URLs, checks JSON content type, and isolates upstream failures and throttling from reference and scholarly results. GDELT monitors a rolling news corpus and is not exhaustive; it must not be presented as all news or all websites.
+
 ### Current limited implementation note
 
 The current branch implements a limited research endpoint using:
