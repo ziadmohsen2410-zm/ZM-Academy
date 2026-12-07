@@ -40,7 +40,6 @@ class _AssistantPageState extends State<AssistantPage> {
   List<Map<String, dynamic>> _researchResults = [];
   List<Map<String, dynamic>> _academicResults = [];
   List<Map<String, dynamic>> _newsResults = [];
-  List<Map<String, dynamic>> _webResults = [];
 
   @override
   void initState() {
@@ -369,22 +368,21 @@ class _AssistantPageState extends State<AssistantPage> {
       _researchResults = [];
       _academicResults = [];
       _newsResults = [];
-      _webResults = [];
     });
     try {
       final data = await _api.researchSearch(query: query, language: language);
       final values = data['results'];
       if (!mounted) return;
       setState(() {
-        _researchResults = values is List
-            ? values.whereType<Map<String, dynamic>>().toList()
-            : <Map<String, dynamic>>[];
+        final web = data['generalWebResults'];
+        _researchResults = [
+          if (values is List) ...values.whereType<Map<String, dynamic>>(),
+          if (web is List) ...web.whereType<Map<String, dynamic>>(),
+        ];
         final academic = data['academicResults'];
         _academicResults = academic is List ? academic.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
         final news = data['newsResults'];
         _newsResults = news is List ? news.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
-        final web = data['generalWebResults'];
-        _webResults = web is List ? web.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
         _composer.clear();
         _storageNotice = data['limitation']?.toString() ??
             'هذه نتائج محدودة من ويكيبيديا وCrossref وOpenAlex وGDELT؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
@@ -627,45 +625,13 @@ class _AssistantPageState extends State<AssistantPage> {
                     ),
                   ),
                 )),
-              if (_webResults.isNotEmpty) ...[
-                const _AssistantSurface(
-                  child: Row(
-                    children: [
-                      Icon(Icons.public, color: gold),
-                      SizedBox(width: 8),
-                      Expanded(child: Text('نتائج بحث الويب العام — Tavily',
-                          style: TextStyle(fontWeight: FontWeight.w700))),
-                    ],
-                  ),
-                ),
-                ..._webResults.map((result) => _AssistantSurface(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(result['title']?.toString() ?? 'نتيجة بدون عنوان',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
-                      const SizedBox(height: 6),
-                      Text(result['snippet']?.toString() ?? '',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                      const SizedBox(height: 5),
-                      TextButton.icon(
-                        onPressed: result['url'] is String
-                            ? () => _openResearchSource(result['url'] as String)
-                            : null,
-                        icon: const Icon(Icons.open_in_new, size: 16),
-                        label: const Text('فتح صفحة الويب'),
-                      ),
-                    ],
-                  ),
-                )),
-              ],
               if (_researchResults.isNotEmpty) ...[
                 const _AssistantSurface(
                   child: Row(
                     children: [
                       Icon(Icons.travel_explore, color: gold),
                       SizedBox(width: 8),
-                      Expanded(child: Text('نتائج مرجعية — ويكيبيديا',
+                      Expanded(child: Text('نتائج بحث الويب والمصادر المرجعية',
                           style: TextStyle(fontWeight: FontWeight.w700))),
                     ],
                   ),
