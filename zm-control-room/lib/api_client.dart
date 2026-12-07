@@ -127,26 +127,33 @@ class ZmApiClient {
 
   Future<Map<String, dynamic>> loginWithGoogle() async {
     try {
-      // Use Firebase's native provider flow on Android instead of the separate
-      // GoogleSignIn activity. This avoids the legacy plugin's activity/result
-      // hand-off and keeps the OAuth exchange inside Firebase Authentication.
-      final provider = GoogleAuthProvider()
-        ..addScope('email');
-      final result = await FirebaseAuth.instance.signInWithProvider(provider);
+      // Mirror linkGoogleAccount: google_sign_in plus signInWithCredential.
+      // FirebaseAuth.signInWithProvider answers an opaque
+      // "An internal error occurred" on Android, while this path returns real
+      // error codes and is proven on this device by the account-linking flow.
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        throw const ZmApiException('تم إلغاء تسجيل الدخول بحساب Google.');
+      }
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
       return await _exchangeFirebaseUser(result.user);
     } on PlatformException catch (error) {
       final detail = error.message?.trim();
       final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
       throw ZmApiException(
-        'تعذر تشغيل تسجيل Google على Android. رمز الخطأ: ${error.code}$suffix',
+        'تعذر تشغيل Google Sign-In على Android. رمز الخطأ: ${error.code}$suffix',
       );
     } on FirebaseAuthException catch (error) {
       final detail = error.message?.trim();
       final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
-      throw ZmApiException(
-        'فشل تسجيل Google داخل Firebase. رمز الخطأ: ${error.code}$suffix',
-        statusCode: 401,
-      );
+      final message = _firebaseMessage(error.code);
+      final codeSuffix = message.contains(error.code) ? '' : ' رمز الخطأ: ${error.code}.';
+      throw ZmApiException('$message$codeSuffix$suffix', statusCode: 401);
     }
   }
 
