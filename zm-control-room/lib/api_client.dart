@@ -403,11 +403,17 @@ class ZmApiClient {
         timeout: const Duration(seconds: 20),
       );
 
-  Future<Map<String, dynamic>> sendChat(List<Map<String, String>> messages) async {
+  Future<Map<String, dynamic>> sendChat(
+    List<Map<String, String>> messages, {
+    List<Map<String, dynamic>> sources = const [],
+  }) async {
     final data = await _send(
       'POST',
       '/ai/responses',
-      body: {'messages': messages},
+      body: {
+        'messages': messages,
+        if (sources.isNotEmpty) 'sources': sources,
+      },
       authenticated: true,
       timeout: const Duration(seconds: 60),
     );

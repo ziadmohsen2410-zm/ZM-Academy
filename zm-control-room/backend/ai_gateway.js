@@ -57,3 +57,37 @@ export async function runProvider(env, providerId, messages, options = {}) {
 export async function runWorkersAi(env, messages) {
   return runProvider(env, DEFAULT_PROVIDER_ID, messages);
 }
+
+/**
+ * Numbered web sources for the model, with a citation requirement and one
+ * optional page fetch. The model asks for a page by replying with a single
+ * FETCH line; the caller fetches it once and answers again with the text.
+ */
+export function buildSourcedSystemPrompt(sources, options = {}) {
+  const lines = [
+    SYSTEM_PROMPT,
+    "",
+    "Web search results are provided below as numbered sources. Use them when they are relevant and cite them inline as [1], [2] and so on. Never cite a source you were not given and never invent a URL. If the sources do not answer the question, say so plainly and answer from general knowledge without citations.",
+    ""
+  ];
+  for (const source of sources) {
+    lines.push(`[${source.index}] ${source.title}`);
+    lines.push(`URL: ${source.url}`);
+    lines.push(source.snippet);
+    lines.push("");
+  }
+  if (options.pageUrl && options.pageText) {
+    lines.push(`Full text of ${options.pageUrl}, already fetched. Use it and do not ask for another page.`);
+    lines.push(options.pageText);
+    lines.push("");
+    lines.push("Answer now, citing the sources you used.");
+  } else {
+    lines.push("If these snippets are not enough and you need the full text of exactly one listed source, reply with a single line and nothing else: FETCH: <url of that source>");
+  }
+  return lines.join("\n");
+}
+
+export function parseFetchDirective(text) {
+  const match = String(text || "").trim().match(/^FETCH:\s*(\S+)$/);
+  return match ? match[1] : null;
+}

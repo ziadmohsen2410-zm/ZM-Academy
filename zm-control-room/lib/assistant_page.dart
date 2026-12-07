@@ -40,6 +40,8 @@ class _AssistantPageState extends State<AssistantPage> {
   List<Map<String, dynamic>> _researchResults = [];
   List<Map<String, dynamic>> _academicResults = [];
   List<Map<String, dynamic>> _newsResults = [];
+  List<Map<String, dynamic>> _answerSources = [];
+  String? _answerFetchedUrl;
 
   @override
   void initState() {
@@ -262,6 +264,21 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  /// Search results already on screen, as numbered sources for the answer.
+  List<Map<String, dynamic>> _answerSourcePayload() {
+    final payload = <Map<String, dynamic>>[];
+    for (final result in [..._researchResults, ..._newsResults]) {
+      final url = result['url'];
+      final title = result['title'];
+      final snippet = result['snippet'];
+      if (url is! String || title is! String || snippet is! String) continue;
+      if (title.trim().isEmpty || snippet.trim().isEmpty) continue;
+      payload.add({'title': title, 'url': url, 'snippet': snippet});
+      if (payload.length >= 8) break;
+    }
+    return payload;
+  }
+
   Future<void> _sendMessage() async {
     final value = _composer.text.trim();
     if (value.isEmpty || _sending) return;
@@ -312,13 +329,19 @@ class _AssistantPageState extends State<AssistantPage> {
     }).toList();
 
     try {
-      final result = await _api.sendChat(requestMessages);
+      final result = await _api.sendChat(requestMessages, sources: _answerSourcePayload());
       final answer = result['output'] as String;
       final provider = result['provider']?.toString() ?? 'ZM AI';
       final model = result['model']?.toString() ?? '';
       final attribution = model.isEmpty ? provider : '$provider · $model';
+      final usedSources = result['sourcesUsed'];
+      final fetchedUrl = result['fetchedUrl'];
       if (!mounted) return;
       setState(() {
+        _answerSources = usedSources is List
+            ? usedSources.whereType<Map<String, dynamic>>().toList()
+            : <Map<String, dynamic>>[];
+        _answerFetchedUrl = fetchedUrl is String ? fetchedUrl : null;
         _messages.add(_LocalMessage(
           text: answer,
           createdAt: DateTime.now(),
@@ -630,6 +653,42 @@ class _AssistantPageState extends State<AssistantPage> {
                     ),
                   ),
                 )),
+              if (_answerSources.isNotEmpty) ...[
+                const _AssistantSurface(
+                  child: Row(
+                    children: [
+                      Icon(Icons.format_quote, color: gold),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('المصادر المستخدمة في الإجابة',
+                          style: TextStyle(fontWeight: FontWeight.w700))),
+                    ],
+                  ),
+                ),
+                _AssistantSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final source in _answerSources)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: TextButton(
+                            onPressed: source['url'] is String
+                                ? () => _openResearchSource(source['url'] as String)
+                                : null,
+                            child: Text(
+                              '[${source['index'] ?? ''}] ${source['title'] ?? ''}',
+                              style: const TextStyle(color: gold, fontSize: 12),
+                              textAlign: TextAlign.start,
+                            ),
+                          ),
+                        ),
+                      if (_answerFetchedUrl != null)
+                        Text('تم فتح النص الكامل: $_answerFetchedUrl',
+                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ],
               if (_researchResults.isNotEmpty) ...[
                 const _AssistantSurface(
                   child: Row(

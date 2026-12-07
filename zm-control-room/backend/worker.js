@@ -1,7 +1,7 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
-import { normalizeChatMessages, runProvider } from "./ai_gateway.js";
+import { buildSourcedSystemPrompt, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, resolveProviderModel } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
@@ -34,6 +34,38 @@ function error(request, env, code, message, status = 400, details = {}, requestI
 }
 function clean(value, max = 200) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+
+// One validation for every public URL this Worker fetches or shows: https only,
+// no credentials in the URL, port 443 only, no IP literals or private hosts.
+function publicHttpsUrl(value) {
+  let parsed;
+  try { parsed = new URL(String(value || "")); } catch { return null; }
+  const host = parsed.hostname.toLowerCase();
+  const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
+  if (parsed.protocol !== "https:" || !parsed.hostname ||
+      parsed.username || parsed.password ||
+      (parsed.port && parsed.port !== "443") || ipLiteral ||
+      host === "localhost" || host.endsWith(".localhost") ||
+      host.endsWith(".local") || host.endsWith(".internal")) return null;
+  return parsed;
+}
+
+// The single page fetch allowed per answer, through the public reader proxy.
+async function fetchPublicPage(pageUrl) {
+  const safe = publicHttpsUrl(pageUrl);
+  if (!safe) return null;
+  try {
+    const response = await fetch("https://r.jina.ai/" + safe.toString(), {
+      headers: { accept: "text/plain", "user-agent": "ZM-AI/1.0 (page fetch)" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return null;
+    const text = await response.text();
+    return text && text.trim() ? text.slice(0, 20000) : null;
+  } catch {
+    return null;
+  }
 }
 function describeError(err) {
   const message = err && err.message ? String(err.message) : String(err || "unknown error");
@@ -926,15 +958,8 @@ async function route(request, env) {
             const payload = await tavilyResponse.json();
             const items = Array.isArray(payload && payload.results) ? payload.results : [];
             generalWebResults = items.slice(0, 5).map((item) => {
-              let resultUrl;
-              try { resultUrl = new URL(String(item && item.url || "")); } catch { return null; }
-              const host = resultUrl.hostname.toLowerCase();
-              const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
-              if (resultUrl.protocol !== "https:" || !resultUrl.hostname ||
-                  resultUrl.username || resultUrl.password ||
-                  (resultUrl.port && resultUrl.port !== "443") || ipLiteral ||
-                  host === "localhost" || host.endsWith(".localhost") ||
-                  host.endsWith(".local") || host.endsWith(".internal")) return null;
+              const resultUrl = publicHttpsUrl(item && item.url);
+              if (!resultUrl) return null;
               const title = clean(item && item.title, 300);
               if (!title) return null;
               return {
@@ -995,12 +1020,25 @@ async function route(request, env) {
   }
 
   if (method === "POST" && path === PREFIX + "/ai/responses") {
-    const input = await readBody(request);
+    const input = await readBody(request, 49152);
     let messages;
     try {
       messages = normalizeChatMessages(input && input.messages);
     } catch (exception) {
       return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
+    }
+    const rawSources = Array.isArray(input && input.sources) ? input.sources.slice(0, 8) : [];
+    const sources = [];
+    let sourceCharacters = 0;
+    for (const item of rawSources) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const sourceUrl = publicHttpsUrl(item.url);
+      const title = clean(item.title, 300);
+      const snippet = clean(item.snippet, 800);
+      if (!sourceUrl || !title || !snippet) continue;
+      if (sourceCharacters + title.length + snippet.length > 6000) break;
+      sourceCharacters += title.length + snippet.length;
+      sources.push({ index: sources.length + 1, title, url: sourceUrl.toString(), snippet });
     }
     const controlsState = await controls(env);
     if (controlsState.hardDenied.includes("assistant.chat") ||
@@ -1062,7 +1100,28 @@ async function route(request, env) {
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
     ).bind(requestId, principal.id, requestedProviderId, requestedModel, messages.reduce((sum, message) => sum + message.content.length, 0)).run();
     try {
-      const generated = await runProvider(env, requestedProviderId, messages);
+      let generated = await runProvider(env, requestedProviderId, messages, {
+        systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined
+      });
+      let fetchedUrl = null;
+      if (sources.length) {
+        const requestedUrl = parseFetchDirective(generated.text);
+        const allowed = requestedUrl ? sources.find((source) => source.url === requestedUrl) : null;
+        if (allowed) {
+          const pageText = await fetchPublicPage(allowed.url);
+          if (pageText) {
+            fetchedUrl = allowed.url;
+            generated = await runProvider(env, requestedProviderId, messages, {
+              systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText })
+            });
+            if (parseFetchDirective(generated.text)) {
+              const fetchLoop = new Error("The AI provider asked for a second page fetch.");
+              fetchLoop.code = "EMPTY_PROVIDER_RESPONSE";
+              throw fetchLoop;
+            }
+          }
+        }
+      }
       const latencyMs = Date.now() - startedAt;
       await env.DB.prepare(
         "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
@@ -1072,7 +1131,9 @@ async function route(request, env) {
         provider: requestedProviderId,
         model: generated.model,
         output: generated.text,
-        latencyMs
+        latencyMs,
+        sourcesUsed: sources.map((source) => ({ index: source.index, title: source.title, url: source.url })),
+        fetchedUrl
       }, 200, requestId);
     } catch (exception) {
       await env.DB.prepare(
