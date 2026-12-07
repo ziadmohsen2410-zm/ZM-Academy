@@ -157,7 +157,7 @@ Future<String> _pdfToText(Uint8List bytes) async {
 /// Read a Word file into text. A docx is a zip of XML; the words live in
 /// word/document.xml, one `w:p` element per paragraph.
 String _docxToText(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes, verify: false);
+  final archive = ZipDecoder().decodeBytes(bytes);
   final entry = archive.files.firstWhere(
     (file) => file.name == 'word/document.xml',
     orElse: () => throw const FormatException('no document.xml'),
@@ -179,7 +179,7 @@ String _docxToText(Uint8List bytes) {
 /// Read an Excel file into text, one block per sheet, marked with the sheet
 /// name so answers can cite it.
 String _xlsxToText(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes, verify: false);
+  final archive = ZipDecoder().decodeBytes(bytes);
   final shared = <String>[];
   final sharedMatches =
       archive.files.where((file) => file.name == 'xl/sharedStrings.xml');
