@@ -110,16 +110,16 @@ class _SearchPageState extends State<SearchPage> {
           controller: _query,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _run(),
-          style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body),
+          style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
           decoration: InputDecoration(
             hintText: 'دوّر عن إيه؟',
-            hintStyle: const TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
+            hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
             filled: true,
             fillColor: ZmColors.base,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: ZmColors.hairline),
+              borderSide: BorderSide(color: ZmColors.hairline),
             ),
           ),
         ),
@@ -136,7 +136,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
         if (_busy) ...[
           const SizedBox(height: 20),
-          const Center(child: CircularProgressIndicator(color: ZmColors.brand)),
+          Center(child: CircularProgressIndicator(color: ZmColors.brand)),
         ],
         if (_answer != null) ...[
           const SizedBox(height: 20),
@@ -147,20 +147,20 @@ class _SearchPageState extends State<SearchPage> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: ZmColors.brand.withValues(alpha: .25)),
             ),
-            child: Text(_answer!, style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+            child: Text(_answer!, style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
           ),
         ],
         if (_notice != null) ...[
           const SizedBox(height: 16),
-          Text(_notice!, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+          Text(_notice!, style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
         ],
         if (_sources.isNotEmpty) ...[
           const SizedBox(height: 20),
-          const Text('المصادر',
+          Text('المصادر',
               style: TextStyle(
                   color: ZmColors.text, fontSize: ZmType.title, fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          const Text('من مواقع وأبحاث على النت.',
+          Text('من مواقع وأبحاث على النت.',
               style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
           const SizedBox(height: 8),
           for (final source in _sources)
@@ -169,14 +169,14 @@ class _SearchPageState extends State<SearchPage> {
               title: Text(source['title'].toString(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+                  style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
               subtitle: Text(
                 [source['site'], source['date']]
                     .where((value) => value.toString().isNotEmpty)
                     .join(' · '),
-                style: const TextStyle(color: ZmColors.faint, fontSize: ZmType.micro),
+                style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro),
               ),
-              trailing: const Icon(Icons.open_in_new, size: 16, color: ZmColors.brand),
+              trailing: Icon(Icons.open_in_new, size: 16, color: ZmColors.brand),
               onTap: () => _open(source['url'].toString()),
             ),
         ],

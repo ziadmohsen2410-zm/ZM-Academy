@@ -139,16 +139,16 @@ class _ImagePageState extends State<ImagePage> {
           maxLines: 3,
           textInputAction: TextInputAction.done,
           onSubmitted: (_) => _generate(),
-          style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body),
+          style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
           decoration: InputDecoration(
             hintText: 'اوصف الصورة اللي عايزها',
-            hintStyle: const TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
+            hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
             filled: true,
             fillColor: ZmColors.base,
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(24),
-              borderSide: const BorderSide(color: ZmColors.hairline),
+              borderSide: BorderSide(color: ZmColors.hairline),
             ),
           ),
         ),
@@ -168,16 +168,16 @@ class _ImagePageState extends State<ImagePage> {
         FilledButton(onPressed: _busy ? null : _generate, child: const Text('اعمل الصورة')),
         if (_busy) ...[
           const SizedBox(height: 24),
-          const Center(child: CircularProgressIndicator(color: ZmColors.brand)),
+          Center(child: CircularProgressIndicator(color: ZmColors.brand)),
           const SizedBox(height: 10),
-          const Center(
+          Center(
             child: Text('بجهّز الصورة…',
                 style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
           ),
         ],
         if (_notice != null) ...[
           const SizedBox(height: 16),
-          Text(_notice!, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+          Text(_notice!, style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
         ],
         if (_bytes != null) ...[
           const SizedBox(height: 18),
@@ -203,7 +203,7 @@ class _ImagePageState extends State<ImagePage> {
           ),
           const SizedBox(height: 10),
           if (_clipBusy)
-            const Row(
+            Row(
               children: [
                 SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
                 SizedBox(width: 10),
@@ -217,7 +217,7 @@ class _ImagePageState extends State<ImagePage> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('الفيديو جاهز.',
+                Text('الفيديو جاهز.',
                     style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
                 const SizedBox(height: 8),
                 FilledButton.tonal(

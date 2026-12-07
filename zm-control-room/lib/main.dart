@@ -12,20 +12,54 @@ import 'zm_theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+  await loadZmMode();
   runApp(const ZmControlRoomApp());
 }
 
-class ZmControlRoomApp extends StatelessWidget {
+/// The app root. Resolves the appearance choice against the phone's own
+/// setting, paints the matching palette, and rebuilds when either changes.
+class ZmControlRoomApp extends StatefulWidget {
   const ZmControlRoomApp({super.key});
 
   @override
+  State<ZmControlRoomApp> createState() => _ZmControlRoomAppState();
+}
+
+class _ZmControlRoomAppState extends State<ZmControlRoomApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'ZM AI',
-      debugShowCheckedModeBanner: false,
-      theme: zmTheme(),
-      builder: zmBackdrop,
-      home: const HomeShell(),
+    return ValueListenableBuilder<ZmMode>(
+      valueListenable: zmMode,
+      builder: (context, mode, _) {
+        final platform =
+            WidgetsBinding.instance.platformDispatcher.platformBrightness;
+        setZmPalette(zmPaletteFor(zmBrightnessFor(mode, platform)));
+        return MaterialApp(
+          title: 'ZM AI',
+          debugShowCheckedModeBanner: false,
+          theme: zmTheme(),
+          builder: zmBackdrop,
+          home: const HomeShell(),
+        );
+      },
     );
   }
 }

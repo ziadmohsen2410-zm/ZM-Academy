@@ -15,6 +15,29 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: const Text('الإعدادات')),
       body: ListView(
         children: [
+          ValueListenableBuilder<ZmMode>(
+            valueListenable: zmMode,
+            builder: (context, mode, _) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('المظهر', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+                  const SizedBox(height: 8),
+                  SegmentedButton<ZmMode>(
+                    segments: const [
+                      ButtonSegment(value: ZmMode.system, label: Text('النظام')),
+                      ButtonSegment(value: ZmMode.light, label: Text('فاتح')),
+                      ButtonSegment(value: ZmMode.dark, label: Text('غامق')),
+                    ],
+                    selected: {mode},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (next) => setZmMode(next.first),
+                  ),
+                ],
+              ),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.person_outline),
             title: const Text('حسابي'),
@@ -154,13 +177,13 @@ class _AccountScreenState extends State<AccountScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           if (!_api.isConfigured)
-            const Text('محتاج نت الأول.', style: TextStyle(color: ZmColors.muted)),
+            Text('محتاج نت الأول.', style: TextStyle(color: ZmColors.muted)),
           if (_signedIn) ...[
             Text((_profile['displayName'] ?? 'حسابي').toString(),
-                style: const TextStyle(color: ZmColors.text, fontSize: ZmType.title)),
+                style: TextStyle(color: ZmColors.text, fontSize: ZmType.title)),
             const SizedBox(height: 4),
             Text((_profile['email'] ?? '').toString(),
-                style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+                style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
             const SizedBox(height: 20),
             OutlinedButton(onPressed: _signOut, child: const Text('خروج')),
           ] else ...[
@@ -187,7 +210,7 @@ class _AccountScreenState extends State<AccountScreen> {
             ],
             if (_notice != null) ...[
               const SizedBox(height: 14),
-              Text(_notice!, style: const TextStyle(color: ZmColors.fail, fontSize: ZmType.meta)),
+              Text(_notice!, style: TextStyle(color: ZmColors.fail, fontSize: ZmType.meta)),
             ],
           ],
         ],

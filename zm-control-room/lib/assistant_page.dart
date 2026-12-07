@@ -183,13 +183,13 @@ class _AssistantPageState extends State<AssistantPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!isUser)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.only(bottom: 4),
                   child: Text('ZM AI',
                       style: TextStyle(color: ZmColors.brand, fontSize: ZmType.micro)),
                 ),
               Text(message['content'] ?? '',
-                  style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+                  style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
             ],
           ),
         ),
@@ -209,7 +209,7 @@ class _AssistantPageState extends State<AssistantPage> {
           children: [
             Expanded(
               child: Text(_notice ?? 'مش قادر أرد دلوقتي.',
-                  style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
+                  style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
             ),
             TextButton(onPressed: _send, child: const Text('جرّب تاني')),
           ],
@@ -220,33 +220,33 @@ class _AssistantPageState extends State<AssistantPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
       children: [
-        const Text('إزيك 👋',
+        Text('إزيك 👋',
             style: TextStyle(
                 color: ZmColors.text, fontSize: ZmType.display, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
-        const Text('اسألني أي حاجة.',
+        Text('اسألني أي حاجة.',
             style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
         const SizedBox(height: 24),
-        const Text('آخر محادثاتك',
+        Text('آخر محادثاتك',
             style: TextStyle(
                 color: ZmColors.text, fontSize: ZmType.title, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         if (_recent.isEmpty)
-          const Text('لسه مفيش محادثات. اكتب سؤالك فوق وابدأ.',
+          Text('لسه مفيش محادثات. اكتب سؤالك فوق وابدأ.',
               style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta))
         else
           for (final item in _recent)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.chat_bubble_outline, color: ZmColors.brand, size: 20),
+              leading: Icon(Icons.chat_bubble_outline, color: ZmColors.brand, size: 20),
               title: Text(
                 (item['title'] ?? 'محادثة').toString(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body),
+                style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
               ),
               subtitle: Text((item['updatedAt'] ?? '').toString(),
-                  style: const TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
+                  style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
               onTap: () => _openConversation(item['id'].toString()),
             ),
       ],
@@ -267,16 +267,16 @@ class _AssistantPageState extends State<AssistantPage> {
                 maxLines: 4,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => _send(),
-                style: const TextStyle(color: ZmColors.text, fontSize: ZmType.body),
+                style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
                 decoration: InputDecoration(
                   hintText: 'اكتب سؤالك هنا…',
-                  hintStyle: const TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
+                  hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
                   filled: true,
                   fillColor: ZmColors.base,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(24),
-                    borderSide: const BorderSide(color: ZmColors.hairline),
+                    borderSide: BorderSide(color: ZmColors.hairline),
                   ),
                 ),
               ),
