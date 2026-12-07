@@ -61,27 +61,31 @@ jobs:
 
           path = Path("android/build.gradle.kts")
           text = path.read_text()
-          if "compileSdkVersion(36)" not in text:
-              text += '''
-
-          // Every plugin in the build must compile against a modern Android API,
+          marker = "// Every plugin in the build must compile against a modern Android API"
+          if marker not in text:
+              block = """// Every plugin in the build must compile against a modern Android API,
           // otherwise the AAR metadata check fails on whichever plugin is oldest.
+          // This is registered before Flutter's own subprojects block forces :app to
+          // evaluate, because afterEvaluate() throws once a project is evaluated.
           subprojects {
               afterEvaluate {
                   val androidExtension = extensions.findByName("android")
                   if (androidExtension != null) {
-                      val setter = androidExtension.javaClass.methods.firstOrNull { method ->
-                          method.name == "compileSdkVersion" &&
-                              method.parameterTypes.size == 1 &&
-                              method.parameterTypes[0] == Integer.TYPE
-                      }
-                      setter?.invoke(androidExtension, 36)
+                      androidExtension.javaClass.methods
+                          .filter { method ->
+                              method.name == "compileSdkVersion" &&
+                                  method.parameterTypes.size == 1 &&
+                                  method.parameterTypes[0] == Integer.TYPE
+                          }
+                          .forEach { it.invoke(androidExtension, 36) }
                   }
               }
           }
-          '''
-              path.write_text(text)
+
+          """
+              path.write_text(block + text)
           PY
+          head -4 android/build.gradle.kts
           grep -q "compileSdkVersion" android/build.gradle.kts
           echo "Every Android module now compiles against API 36."
       - name: Inject the on-device clip encoder
@@ -331,6 +335,18 @@ jobs:
       - name: Widget tests
         run: flutter test
 
+      - name: Lift plugin compile SDKs inside the pub cache
+        run: |
+          set -euo pipefail
+          cache="${PUB_CACHE:-$HOME/.pub-cache}"
+          find "$cache" -type f -path "*/android/*" -name "build.gradle*" -print0 2>/dev/null |
+            xargs -0 -r sed -i -E \
+              -e 's/compileSdkVersion\(([0-9]+)\)/compileSdkVersion(36)/g' \
+              -e 's/compileSdkVersion[[:space:]]*=[[:space:]]*([0-9]+)/compileSdkVersion = 36/g' \
+              -e 's/compileSdkVersion[[:space:]]+([0-9]+)/compileSdkVersion 36/g' \
+              -e 's/compileSdk[[:space:]]*=[[:space:]]*([0-9]+)/compileSdk = 36/g'
+          grep -rhoE 'compileSdk(Version)?[[:space:]]*[=(]?[[:space:]]*[0-9]+' "$cache" --include='build.gradle*' | sort | uniq -c || true
+          echo "Plugin modules now target API 36."
       - name: Build signed staging release APK
         env:
           API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
