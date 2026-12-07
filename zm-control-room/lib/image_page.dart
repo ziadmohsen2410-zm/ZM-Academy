@@ -25,14 +25,12 @@ class ImagePage extends StatefulWidget {
 }
 
 class _ImagePageState extends State<ImagePage> {
-  static const _shapes = {'portrait': 'طولي', 'square': 'مربع', 'landscape': 'عريض'};
   final ZmApiClient _api = ZmApiClient();
   final ZmImageStore _store = ZmImageStore();
   final TextEditingController _prompt = TextEditingController();
   final Map<String, String> _clips = {};
   final Set<String> _clipBusy = {};
   List<ZmImageTurn> _turns = const [];
-  String _shape = 'portrait';
   bool _busy = false;
   String? _notice;
   ZmAttachment? _reference;
@@ -118,7 +116,9 @@ class _ImagePageState extends State<ImagePage> {
       _notice = null;
     });
     try {
-      final result = await _api.generateImage(prompt: text, shape: _shape);
+      // Every picture comes back square, so the tab asks for one shape and does
+      // not offer a control that would change nothing.
+      final result = await _api.generateImage(prompt: text, shape: 'square');
       final encoded = result['image'];
       if (encoded is! String || encoded.isEmpty) {
         throw const ZmApiException('empty');
@@ -389,22 +389,6 @@ class _ImagePageState extends State<ImagePage> {
                   icon: const Icon(Icons.auto_awesome),
                   tooltip: 'اعمل الصورة',
                 ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-            child: Row(
-              children: [
-                for (final entry in _shapes.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8),
-                    child: ChoiceChip(
-                      label: Text(entry.value),
-                      selected: _shape == entry.key,
-                      onSelected: (_) => setState(() => _shape = entry.key),
-                    ),
-                  ),
               ],
             ),
           ),

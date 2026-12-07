@@ -39,9 +39,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('اوصف الصورة اللي عايزها'), findsOneWidget);
     expect(find.text('صوّر أي حاجة'), findsOneWidget);
-    expect(find.text('طولي'), findsOneWidget);
-    expect(find.text('عريض'), findsOneWidget);
     expect(find.byTooltip('اعمل الصورة'), findsOneWidget);
+    // No shape control: every picture comes back square, so the tab does not
+    // offer a choice that would change nothing.
+    expect(find.text('طولي'), findsNothing);
+    expect(find.text('عريض'), findsNothing);
   });
 
   testWidgets('settings holds account, advanced and about only', (tester) async {

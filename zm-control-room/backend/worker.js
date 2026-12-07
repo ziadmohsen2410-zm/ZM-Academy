@@ -1442,11 +1442,13 @@ async function route(request, env) {
       square: { width: 1024, height: 1024 }
     };
     const size = sizes[shape];
-    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-2-klein-9b";
+    // Only one free image model here answers a plain prompt: the newer one wants
+    // a multipart upload and the older shape model was deprecated, so the picture
+    // comes back square and the app no longer offers a shape it cannot deliver.
+    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
     const attempts = [
-      { model: primaryImageModel, params: { prompt, width: size.width, height: size.height, num_steps: 6 } },
-      { model: "@cf/black-forest-labs/flux-1-schnell", params: { prompt, steps: 4 } }
-    ].filter((attempt, index, all) => all.findIndex((item) => item.model === attempt.model) === index);
+      { model: primaryImageModel, params: { prompt, steps: 4 } }
+    ];
     const startedAt = Date.now();
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
@@ -1564,11 +1566,25 @@ async function route(request, env) {
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
     ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, visionModel, bytes.length).run();
     try {
-      // A gated model answers with a licence notice until the caller submits
-      // "agree" once, so that happens first and its own failure is ignored: a
-      // model that is already accepted just answers.
-      try { await env.AI.run(visionModel, { prompt: "agree" }); } catch { /* already accepted, or not gated */ }
-      const result = await env.AI.run(visionModel, { prompt, image: bytes });
+      // Two ways to hand a picture over, because the models disagree: an object
+      // with a data URL, and the raw bytes. The first that answers wins, and the
+      // user still sees one plain line whatever happens underneath.
+      const dataUrl = "data:image/jpeg;base64," + base64;
+      const attempts = [
+        { prompt, image: { url: dataUrl } },
+        { prompt, image: bytes }
+      ];
+      let result = null;
+      let lastError = null;
+      for (const attempt of attempts) {
+        try {
+          result = await env.AI.run(visionModel, attempt);
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!result && lastError) throw lastError;
       const output = typeof result?.response === "string" ? result.response.trim()
         : typeof result?.result?.response === "string" ? result.result.response.trim() : "";
       if (!output) {

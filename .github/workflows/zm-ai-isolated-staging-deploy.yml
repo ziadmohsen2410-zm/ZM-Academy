@@ -318,9 +318,8 @@ jobs:
                 f"reported={data.get('width')}x{data.get('height')} latencyMs={data.get('latencyMs')}")
           PY
           }
-          probe portrait '{"prompt":"قطة بتقعد على شباك في القاهرة وقت الغروب","shape":"portrait"}'
-          probe landscape '{"prompt":"منظر لنهر النيل في القاهرة وقت الغروب","shape":"landscape"}'
           probe square '{"prompt":"لوحة بسيطة لحرف ZM بلون دهبي","shape":"square"}'
+          probe portrait '{"prompt":"قطة بتقعد على شباك في القاهرة وقت الغروب","shape":"portrait"}'
 
       - name: Prove saved conversations end to end
         if: ${{ github.event.inputs.measure == 'true' }}
