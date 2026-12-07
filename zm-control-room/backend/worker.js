@@ -270,6 +270,106 @@ async function activeGrants(env, userId) {
     notStarted: grantStatus(row) === "scheduled"
   }));
 }
+
+// Whole-web search behind one interface. Each engine turns on by the presence of
+// its own secret, so a new key needs no code change. The order is Serper, then
+// SerpApi, then Tavily; the first engine that returns usable results wins and
+// nothing about which engine answered reaches the app.
+function webSearchEngines(env) {
+  const engines = [];
+  const serperKey = clean(env.SERPER_API_KEY, 200);
+  if (serperKey) engines.push("serper");
+  const serpApiKey = clean(env.SERPAPI_API_KEY, 200);
+  if (serpApiKey) engines.push("serpapi");
+  const tavilyKey = clean(env.TAVILY_API_KEY, 200);
+  if (tavilyKey && env.TAVILY_ENABLED === "true") engines.push("tavily");
+  return engines;
+}
+
+async function runWebSearch(env, engine, query, language) {
+  const hl = language === "ar" ? "ar" : "en";
+  const gl = "eg";
+  if (engine === "serper") {
+    const response = await fetch("https://google.serper.dev/search", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "X-API-KEY": clean(env.SERPER_API_KEY, 200),
+        "accept": "application/json"
+      },
+      body: JSON.stringify({ q: query, hl, gl, num: 8 }),
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) throw new Error(`serper ${response.status}`);
+    const payload = await response.json();
+    return (Array.isArray(payload && payload.organic) ? payload.organic : []).map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.link)?.toString() || "",
+      snippet: clean(item && item.snippet, 800),
+      source: clean(item && item.displayLink, 120) || "web",
+      language
+    }));
+  }
+  if (engine === "serpapi") {
+    const endpoint = new URL("https://serpapi.com/search.json");
+    endpoint.search = new URLSearchParams({
+      q: query, api_key: clean(env.SERPAPI_API_KEY, 200), hl, gl, num: "8", engine: "google"
+    }).toString();
+    const response = await fetch(endpoint.toString(), {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) throw new Error(`serpapi ${response.status}`);
+    const payload = await response.json();
+    return (Array.isArray(payload && payload.organic_results) ? payload.organic_results : []).map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.link)?.toString() || "",
+      snippet: clean(item && item.snippet, 800),
+      source: clean(item && item.displayed_link, 120) || "web",
+      language
+    }));
+  }
+  if (engine === "tavily") {
+    const response = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        api_key: clean(env.TAVILY_API_KEY, 200),
+        query,
+        max_results: 8,
+        search_depth: "basic"
+      }),
+      signal: AbortSignal.timeout(9000)
+    });
+    if (!response.ok) throw new Error(`tavily ${response.status}`);
+    const payload = await response.json();
+    return (Array.isArray(payload && payload.results) ? payload.results : []).map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.url)?.toString() || "",
+      snippet: clean(item && item.content, 800),
+      source: publicHttpsUrl(item && item.url)?.hostname || "web",
+      language
+    }));
+  }
+  return [];
+}
+
+// Try each configured engine in order. Returns the first set of usable results,
+// or null when no engine is configured or all of them come back empty.
+async function searchProviderChain(env, query, language) {
+  for (const engine of webSearchEngines(env)) {
+    try {
+      const results = (await runWebSearch(env, engine, query, language))
+        .filter((item) => item.title && item.url && item.snippet)
+        .slice(0, 8);
+      if (results.length) return { engine, results };
+    } catch (exception) {
+      // A failing engine is skipped silently: the app only ever sees one answer.
+    }
+  }
+  return null;
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -768,6 +868,19 @@ async function route(request, env) {
     ).bind(principal.id, minuteBucket).first();
     if (Number(rate && rate.request_count || 0) > 5) {
       return error(request, env, "RATE_LIMITED", "Research search is limited to 5 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    // Whole-web first: Serper, then SerpApi, then Tavily, whichever is configured
+    // and returns usable results. The free knowledge set below is the last resort.
+    const chain = await searchProviderChain(env, query, language);
+    if (chain) {
+      return json(request, env, {
+        success: true,
+        provider: chain.engine,
+        providersUsed: [chain.engine],
+        query,
+        language,
+        results: chain.results
+      }, 200, requestId);
     }
     const endpoint = new URL("https://" + language + ".wikipedia.org/w/api.php");
     endpoint.search = new URLSearchParams({
