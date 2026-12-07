@@ -490,7 +490,7 @@ async function route(request, env) {
     });
     const providerItems = (providers.results || []).map((item) => {
       const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
-      const limited = ["wikipedia-public-api", "crossref-public-api"].includes(item.item_key) && typeof fetch === "function";
+      const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"].includes(item.item_key) && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
         isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
         emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
@@ -503,7 +503,7 @@ async function route(request, env) {
         verification: configured ? "live_smoke_test_pending" : limited ? "adapter_tests_passed_live_smoke_test_pending" : "not_configured",
         costApprovalRequired: !limited,
         constraints: limited
-          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : "Crossref scholarly metadata" }
+          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : item.item_key === "crossref-public-api" ? "Crossref scholarly metadata" : "OpenAlex scholarly works metadata" }
           : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
       };
     });
@@ -530,7 +530,7 @@ async function route(request, env) {
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
     ).first();
     const providerRows = await env.DB.prepare(
-      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api')"
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api')"
     ).all();
     const enabledProviders = new Set((providerRows.results || []).filter((item) => item.enabled).map((item) => item.item_key));
     if (!feature || !feature.enabled || !enabledProviders.has("wikipedia-public-api")) {
@@ -542,7 +542,7 @@ async function route(request, env) {
     );
     const entitlements = resolveEntitlements({
       isOwner: owner, grants: eligibleGrants,
-      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api"],
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"],
       ...controlsState
     });
     if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
@@ -630,9 +630,62 @@ async function route(request, env) {
           // Wikipedia results remain useful when the independent academic metadata source is unavailable.
         }
       }
+      let openAlexResults = [];
+      const openAlexAvailable = enabledProviders.has("openalex-public-api") &&
+        entitlements.providers["openalex-public-api"] === true;
+      if (openAlexAvailable) {
+        try {
+          const openAlexUrl = new URL("https://api.openalex.org/works");
+          openAlexUrl.search = new URLSearchParams({
+            search: query, per_page: "5",
+            select: "id,doi,title,publication_year,type,authorships,primary_location,open_access"
+          }).toString();
+          const openAlexResponse = await fetch(openAlexUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (scholarly discovery)" },
+            signal: AbortSignal.timeout(8000)
+          });
+          if (openAlexResponse.ok) {
+            const openAlexPayload = await openAlexResponse.json();
+            const items = openAlexPayload && openAlexPayload.results;
+            openAlexResults = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => {
+              const id = clean(item && item.id, 180);
+              if (!/^https:\/\/openalex\.org\/W\d+$/.test(id)) return null;
+              const title = clean(item && item.title, 300);
+              const doiValue = clean(item && item.doi, 220);
+              const doiMatch = doiValue.match(/^https:\/\/doi\.org\/(10\.\d{4,9}\/.+)$/i);
+              const authorships = Array.isArray(item && item.authorships) ? item.authorships : [];
+              const authorNames = authorships.slice(0, 3).map((entry) =>
+                clean(entry && entry.author && entry.author.display_name, 100)
+              ).filter(Boolean);
+              const sourceName = clean(item && item.primary_location && item.primary_location.source &&
+                item.primary_location.source.display_name, 180);
+              return {
+                title, url: doiMatch ? "https://doi.org/" + doiMatch[1] : id,
+                openAlexId: id, doi: doiMatch ? doiMatch[1] : null,
+                publisher: sourceName || "OpenAlex", author: authorNames.join(", ") || null,
+                year: Number.isInteger(item && item.publication_year) ? item.publication_year : null,
+                type: clean(item && item.type, 80),
+                openAccess: Boolean(item && item.open_access && item.open_access.is_oa),
+                source: "OpenAlex"
+              };
+            }).filter((item) => item && item.title && item.url);
+          }
+        } catch {
+          // Other research sources remain available when OpenAlex is unavailable.
+        }
+      }
+      const seenAcademicUrls = new Set();
+      academicResults = [...academicResults, ...openAlexResults].filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenAcademicUrls.has(key)) return false;
+        seenAcademicUrls.add(key);
+        return true;
+      });
       return json(request, env, {
         success: true, provider: "wikipedia-public-api", providersUsed: [
-          "wikipedia-public-api", ...(academicResults.length ? ["crossref-public-api"] : [])
+          "wikipedia-public-api",
+          ...(academicResults.some((item) => item.source === "Crossref") ? ["crossref-public-api"] : []),
+          ...(openAlexResults.length ? ["openalex-public-api"] : [])
         ], coverage: "limited",
         limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات ببليوغرافية لأبحاث من Crossref عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل للأبحاث.",
         retrievedAt: new Date().toISOString(), results, academicResults
