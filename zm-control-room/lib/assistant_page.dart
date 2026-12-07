@@ -379,7 +379,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _academicResults = academic is List ? academic.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
         _composer.clear();
         _storageNotice = data['limitation']?.toString() ??
-            'هذه نتائج محدودة من ويكيبيديا وبيانات Crossref الأكاديمية؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
+            'هذه نتائج محدودة من ويكيبيديا وبيانات Crossref وOpenAlex الأكاديمية؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
       });
     } on ZmApiException catch (error) {
       if (!mounted) return;
@@ -395,7 +395,7 @@ class _AssistantPageState extends State<AssistantPage> {
   Future<void> _openResearchSource(String value) async {
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https' ||
-        !{'ar.wikipedia.org', 'en.wikipedia.org', 'doi.org'}.contains(uri.host)) {
+        !{'ar.wikipedia.org', 'en.wikipedia.org', 'doi.org', 'openalex.org'}.contains(uri.host)) {
       if (mounted) setState(() => _storageNotice = 'تم رفض رابط مصدر غير موثوق.');
       return;
     }
@@ -643,7 +643,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     children: [
                       Icon(Icons.science_outlined, color: gold),
                       SizedBox(width: 8),
-                      Expanded(child: Text('أبحاث وبيانات أكاديمية — Crossref',
+                      Expanded(child: Text('أبحاث وبيانات أكاديمية — Crossref وOpenAlex',
                           style: TextStyle(fontWeight: FontWeight.w700))),
                     ],
                   ),
@@ -701,7 +701,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'بحث محدود: ويكيبيديا + بيانات أبحاث Crossref — لا يغطي كامل الإنترنت.',
+                            'بحث محدود: ويكيبيديا + بيانات Crossref وOpenAlex — لا يغطي كامل الإنترنت.',
                             style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
                           ),
                         ),
