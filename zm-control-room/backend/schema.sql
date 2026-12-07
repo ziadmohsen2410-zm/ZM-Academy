@@ -141,3 +141,6 @@ VALUES ('providers','openalex-public-api','OpenAlex Scholarly Works API',1);
 
 INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
 VALUES ('providers','gdelt-doc-api','GDELT News Search API',1);
+
+INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
+VALUES ('providers','tavily-web-search','Tavily General Web Search',1);
