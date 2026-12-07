@@ -790,6 +790,24 @@ async function route(request, env) {
     return json(request, env, { success: true, code: DIAG_CODE, prompt, promptChars: systemPrompt.length, results }, 200, requestId);
   }
 
+  // Owner-side measurement: a short-lived session for the owner account so the
+  // deploy workflow can drive real authenticated routes (image generation, saved
+  // conversations) against staging and print what actually came back. Gated by
+  // the bootstrap secret, audited, and scoped to the owner's own account.
+  if (method === "POST" && path === PREFIX + "/diag/session") {
+    if (!safeEqual(request.headers.get("X-ZM-Bootstrap-Secret") || "", env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "")) {
+      return error(request, env, "FORBIDDEN", "Diagnostics require the bootstrap secret.", 403, {}, requestId);
+    }
+    const ownerRow = await env.DB.prepare(
+      "SELECT u.id FROM users u JOIN system_config c ON c.config_key='owner_user_id' AND c.config_value=u.id " +
+      "WHERE u.role='owner' AND u.status='active' LIMIT 1"
+    ).first();
+    if (!ownerRow) return error(request, env, "RESOURCE_NOT_FOUND", "No active owner account exists yet.", 404, {}, requestId);
+    const accessToken = await newSession(env, ownerRow.id);
+    await audit(env, ownerRow.id, "diag.session_minted", "user", ownerRow.id, { purpose: "staging_measurement" });
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS }, 200, requestId);
+  }
+
 
   const principal = await sessionFor(request, env);
   if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);

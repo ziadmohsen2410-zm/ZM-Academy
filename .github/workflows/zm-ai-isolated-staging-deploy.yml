@@ -265,3 +265,125 @@ jobs:
           query '{"sql":"SELECT created_at, model_id, difficulty, streamed, first_token_ms, total_ms, output_chars FROM ai_latency_samples ORDER BY created_at DESC LIMIT 25"}'
           echo "== ai_requests, newest first =="
           query '{"sql":"SELECT created_at, model_id, status, latency_ms, input_chars, output_chars FROM ai_requests ORDER BY created_at DESC LIMIT 25"}' 
+
+      - name: Prove image generation on the free stack
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          token="$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/diag/session" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" | jq -r '.accessToken')"
+          test -n "$token" || { echo "no owner session token"; exit 1; }
+          probe() {
+            label="$1"; body="$2"
+            printf '%s' "$body" > "/tmp/image-$label.json"
+            code="$(curl --silent --show-error --max-time 180 -o "/tmp/image-$label.out" -w '%{http_code}' \
+              -X POST "$STAGING_URL/api/v1/ai/images" \
+              -H "Authorization: Bearer $token" -H "content-type: application/json" \
+              --data "@/tmp/image-$label.json")"
+            echo "== $label http=$code =="
+            python3 - "/tmp/image-$label.out" <<'PY'
+          import base64, json, struct, sys
+          raw = open(sys.argv[1], "rb").read()
+          try:
+              data = json.loads(raw)
+          except Exception:
+              print("  not json:", raw[:200].decode("utf-8", "replace")); raise SystemExit(0)
+          if not data.get("success"):
+              print("  error:", json.dumps(data.get("error", {}), ensure_ascii=False)[:300]); raise SystemExit(0)
+          img = base64.b64decode(data["image"])
+          def dims(buf):
+              if buf[:8] == b"\x89PNG\r\n\x1a\n":
+                  return ("png",) + struct.unpack(">II", buf[16:24])
+              if buf[:2] == b"\xff\xd8":
+                  i = 2
+                  while i < len(buf) - 9:
+                      if buf[i] != 0xFF:
+                          i += 1; continue
+                      marker = buf[i + 1]
+                      if marker in (0xC0, 0xC1, 0xC2):
+                          h, w = struct.unpack(">HH", buf[i + 5:i + 9])
+                          return ("jpeg", w, h)
+                      length = struct.unpack(">H", buf[i + 2:i + 4])[0]
+                      i += 2 + length
+                  return ("jpeg", 0, 0)
+              if buf[:4] == b"RIFF" and buf[8:12] == b"WEBP":
+                  return ("webp", 0, 0)
+              return ("unknown", 0, 0)
+          kind, width, height = dims(img)
+          print(f"  format={kind} {width}x{height} bytes={len(img)} shape={data.get('shape')} latencyMs={data.get('latencyMs')}")
+          PY
+          }
+          probe portrait '{"prompt":"قطة بتقعد على شباك في القاهرة وقت الغروب","shape":"portrait"}'
+          probe landscape '{"prompt":"منظر لنهر النيل في القاهرة وقت الغروب","shape":"landscape"}'
+          probe square '{"prompt":"لوحة بسيطة لحرف ZM بلون دهبي","shape":"square"}'
+
+      - name: Prove saved conversations end to end
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          token="$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/diag/session" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" | jq -r '.accessToken')"
+          test -n "$token" || { echo "no owner session token"; exit 1; }
+          conv_id="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+          cat > /tmp/conversation.json <<'JSON'
+          {"title":"","messages":[{"role":"user","content":"ازيك يا ZM"},{"role":"assistant","content":"أهلاً بيك. أقدر أساعدك في إيه النهاردة؟"}]}
+          JSON
+          echo "== save =="
+          curl --fail-with-body --silent --show-error --max-time 60 -X PUT \
+            "$STAGING_URL/api/v1/me/conversations/$conv_id" \
+            -H "Authorization: Bearer $token" -H "content-type: application/json" \
+            --data @/tmp/conversation.json | jq -c '{ok:.success, title:.conversation.title, count:.conversation.messageCount, id:.conversation.id}'
+          echo "== list =="
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            "$STAGING_URL/api/v1/me/conversations" -H "Authorization: Bearer $token" \
+            | jq -c --arg id "$conv_id" '{total:(.conversations|length), found:(.conversations|map(select(.id==$id))|length)}'
+          echo "== read back =="
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            "$STAGING_URL/api/v1/me/conversations/$conv_id" -H "Authorization: Bearer $token" \
+            | jq -c '{ok:.success, count:.conversation.messageCount, first:.conversation.messages[0].content, last:.conversation.messages[-1].content}'
+          echo "== delete =="
+          curl --fail-with-body --silent --show-error --max-time 60 -X DELETE \
+            "$STAGING_URL/api/v1/me/conversations/$conv_id" -H "Authorization: Bearer $token" \
+            | jq -c '{deleted:.success, id:.deletedId}'
+
+      - name: Check whether email and password sign-in is enabled
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+          raw = os.environ.get("FIREBASE_CONFIG_JSON", "")
+          try:
+              config = json.loads(raw)
+              api_key = config["client"][0]["api_key"][0]["current_key"]
+              project = config["project_info"]["project_id"]
+          except Exception as exc:
+              raise SystemExit(f"could not read the Firebase config: {exc}")
+          url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key
+          body = json.dumps({"email": "zmai-probe@example.com", "password": "not-a-real-password", "returnSecureToken": True}).encode()
+          request = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
+          try:
+              urllib.request.urlopen(request, timeout=30)
+              print("unexpected: a sign-in with a fake account succeeded")
+          except urllib.error.HTTPError as error:
+              payload = json.loads(error.read().decode())
+              message = str(payload.get("error", {}).get("message", ""))
+              print("project:", project)
+              print("error message:", message)
+              if "PASSWORD_LOGIN_DISABLED" in message or "OPERATION_NOT_ALLOWED" in message:
+                  print("result: email and password sign-in is DISABLED in this Firebase project")
+              elif "INVALID_LOGIN_CREDENTIALS" in message or "EMAIL_NOT_FOUND" in message:
+                  print("result: email and password sign-in is ENABLED (the fake account was rejected as expected)")
+              else:
+                  print("result: inconclusive, read the message above")
+          PY

@@ -38,9 +38,10 @@ void main() {
     await tester.tap(find.text('صوّر'));
     await tester.pumpAndSettle();
     expect(find.text('اوصف الصورة اللي عايزها'), findsOneWidget);
-    expect(find.text('اعمل الصورة'), findsOneWidget);
+    expect(find.text('صوّر أي حاجة'), findsOneWidget);
     expect(find.text('طولي'), findsOneWidget);
     expect(find.text('عريض'), findsOneWidget);
+    expect(find.byTooltip('اعمل الصورة'), findsOneWidget);
   });
 
   testWidgets('settings holds account, advanced and about only', (tester) async {

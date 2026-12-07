@@ -14,6 +14,7 @@ import 'api_client.dart';
 import 'plain_text.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
+import 'ids.dart';
 import 'zm_theme.dart';
 
 /// The ask tab: one input, bubbles, and the last few conversations.
@@ -363,7 +364,7 @@ class _AssistantPageState extends State<AssistantPage> {
   Future<void> _persist() async {
     if (!_api.isConfigured || _messages.isEmpty) return;
     try {
-      final id = _conversationId ?? 'conv-${DateTime.now().millisecondsSinceEpoch}';
+      final id = _conversationId ?? newUuidV4();
       final first = _messages.first['content'] ?? '';
       await _api.saveConversation(
         id: id,
@@ -378,6 +379,51 @@ class _AssistantPageState extends State<AssistantPage> {
     } catch (_) {
       // Saving is best effort; the conversation on screen is unaffected.
     }
+  }
+
+  /// Start a fresh chat. The one on screen is already saved, so nothing is lost.
+  void _newChat() {
+    setState(() {
+      _messages.clear();
+      _conversationId = null;
+      _notice = null;
+      _attachment = null;
+    });
+    _loadRecent();
+  }
+
+  Future<void> _deleteConversation(String id) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('تمسح المحادثة دي؟'),
+        content: const Text('هتتشال من حسابك على السيرفر.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('لا'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('امسح'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _api.deleteConversation(id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _notice = 'مقدرتش أمسح المحادثة. جرّب تاني.');
+      return;
+    }
+    if (!mounted) return;
+    if (_conversationId == id) {
+      _messages.clear();
+      _conversationId = null;
+    }
+    _loadRecent();
   }
 
   @override
@@ -511,6 +557,7 @@ class _AssistantPageState extends State<AssistantPage> {
               subtitle: Text((item['updatedAt'] ?? '').toString(),
                   style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
               onTap: () => _openConversation(item['id'].toString()),
+              onLongPress: () => _deleteConversation(item['id'].toString()),
             ),
       ],
     );
@@ -535,6 +582,11 @@ class _AssistantPageState extends State<AssistantPage> {
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Row(
           children: [
+            IconButton(
+              onPressed: _messages.isEmpty ? null : _newChat,
+              tooltip: 'محادثة جديدة',
+              icon: Icon(Icons.add_comment_outlined, color: ZmColors.brand),
+            ),
             IconButton(
               onPressed: (_sending || _reading) ? null : _attach,
               tooltip: 'إرفاق',
