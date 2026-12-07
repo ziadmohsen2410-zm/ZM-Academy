@@ -161,9 +161,20 @@ class _AccountPageState extends State<AccountPage> {
     try {
       try {
         await _api.login(email: _email.text, password: _password.text);
-      } on ZmApiException catch (error) {
-        if (error.statusCode != 401) rethrow;
-        await _api.loginWithFirebaseEmail(email: _email.text, password: _password.text);
+      } on ZmApiException catch (apiError) {
+        if (apiError.statusCode != 401) rethrow;
+        // Firebase fallback is for Firebase-created accounts only. If Firebase
+        // rejects the operation (for example operation-not-allowed), preserve
+        // the original ZM AI API response instead of masking it with a
+        // misleading Firebase provider error for owner credentials.
+        try {
+          await _api.loginWithFirebaseEmail(
+            email: _email.text,
+            password: _password.text,
+          );
+        } on ZmApiException {
+          rethrow apiError;
+        }
       }
       await _refreshProfile();
       _password.clear();
