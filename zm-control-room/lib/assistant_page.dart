@@ -1,7 +1,16 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
@@ -25,6 +34,7 @@ class _AssistantPageState extends State<AssistantPage> {
   String? _conversationId;
   ZmAttachment? _attachment;
   bool _reading = false;
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -82,6 +92,87 @@ class _AssistantPageState extends State<AssistantPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _notice = _plainError(error));
+    }
+  }
+
+  /// Save the last answer as a PDF and hand it to the share sheet.
+  ///
+  /// The answer is drawn by Flutter itself into a picture first, so Arabic comes
+  /// out joined and in the right order; the PDF then carries that page image.
+  Future<void> _exportPdf() async {
+    if (_exporting) return;
+    String? answer;
+    for (var index = _messages.length - 1; index >= 0; index -= 1) {
+      if (_messages[index]['role'] == 'assistant') {
+        answer = _messages[index]['content'];
+        break;
+      }
+    }
+    if (answer == null || answer.trim().isEmpty) return;
+    setState(() => _exporting = true);
+    OverlayEntry? entry;
+    try {
+      final key = GlobalKey();
+      entry = OverlayEntry(
+        builder: (_) => Positioned(
+          left: -4000,
+          top: 0,
+          child: Material(
+            color: const Color(0xFFFFFFFF),
+            child: SizedBox(
+              width: 700,
+              child: RepaintBoundary(
+                key: key,
+                child: Padding(
+                  padding: const EdgeInsets.all(28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('ZM AI',
+                          style: TextStyle(color: Color(0xFF0A76B8), fontSize: 13, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 10),
+                      Text(answer,
+                          style: const TextStyle(color: Color(0xFF0B1C27), fontSize: 16, height: 1.7)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Overlay.of(context, rootOverlay: true).insert(entry);
+      await Future<void>.delayed(const Duration(milliseconds: 140));
+      final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final picture = await boundary?.toImage(pixelRatio: 2);
+      if (picture == null) throw StateError('no picture');
+      final data = await picture.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('no bytes');
+      final png = data.buffer.asUint8List();
+      final document = pw.Document();
+      final image = pw.MemoryImage(png);
+      final pageWidth = PdfPageFormat.a4.width;
+      final rawHeight = pageWidth * image.height / image.width;
+      final pageHeight = rawHeight.clamp(200.0, 14000.0);
+      document.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat(pageWidth, pageHeight),
+          margin: pw.EdgeInsets.zero,
+          build: (_) => pw.Image(image, fit: pw.BoxFit.contain),
+        ),
+      );
+      final directory = await getTemporaryDirectory();
+      final file = File('${directory.path}/zm-ai-answer.pdf');
+      await file.writeAsBytes(await document.save());
+      await Share.shareXFiles([XFile(file.path)], text: 'من ZM AI');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر حفظ الرد. جرّب تاني.'), behavior: SnackBarBehavior.floating),
+      );
+    } finally {
+      entry?.remove();
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -218,7 +309,26 @@ class _AssistantPageState extends State<AssistantPage> {
                   itemCount: _messages.length + (_notice == null ? 0 : 1),
                   itemBuilder: (context, index) {
                     if (index == _messages.length) return _errorCard();
-                    return _bubble(_messages[index]);
+                    final message = _messages[index];
+                    final isLastAnswer = index == _messages.length - 1 &&
+                        message['role'] == 'assistant' &&
+                        _notice == null;
+                    if (!isLastAnswer) return _bubble(message);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _bubble(message),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: TextButton.icon(
+                            onPressed: _exporting ? null : _exportPdf,
+                            icon: Icon(Icons.picture_as_pdf_outlined,
+                                size: 18, color: ZmColors.brand),
+                            label: const Text('احفظ الرد كـ PDF'),
+                          ),
+                        ),
+                      ],
+                    );
                   },
                 )
               : _emptyState(),
