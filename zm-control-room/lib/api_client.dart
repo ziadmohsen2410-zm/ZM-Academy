@@ -117,7 +117,7 @@ class ZmApiClient {
         email: email.trim(),
         password: password,
       );
-      return _exchangeFirebaseUser(credential.user);
+      return await _exchangeFirebaseUser(credential.user);
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
     }
@@ -135,7 +135,7 @@ class ZmApiClient {
         idToken: googleAuth.idToken,
       );
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
-      return _exchangeFirebaseUser(result.user);
+      return await _exchangeFirebaseUser(result.user);
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
     }
