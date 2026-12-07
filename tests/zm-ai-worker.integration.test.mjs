@@ -525,7 +525,9 @@ test("AI response gateway uses a server-side binding and records metadata withou
   });
   assert.equal(result.response.status, 200);
   assert.equal(result.data.output, "Hello from the test model.");
-  assert.equal(result.data.provider, "cloudflare-workers-ai");
+  // No provider or model field reaches the app: it only ever sees ZM AI.
+  assert.equal("provider" in result.data, false);
+  assert.equal("model" in result.data, false);
   assert.equal(received.model, "@cf/test-model");
   assert.equal(received.options.messages[0].role, "system");
   assert.equal(received.options.messages.at(-1).content, "A private test prompt");

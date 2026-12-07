@@ -1641,18 +1641,20 @@ async function route(request, env) {
         if (Date.now() - startedAt > 45000) break;
       }
     }
-    const exhausted = !lastFailure ||
-      (lastFailure.code !== "FORBIDDEN" && lastFailure.code !== "UNAUTHORIZED");
+    // Retrying only helps when the last failure was temporary. A hard rejection
+    // (a 4xx from the provider) is reported as a request problem, not as an
+    // outage, so the user is not told to wait for something that will not pass.
+    const retryable = !lastFailure || lastFailure.retryable === true;
     return json(request, env, {
       error: {
-        code: exhausted ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED",
-        message: exhausted
+        code: retryable ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED",
+        message: retryable
           ? "تعذر الحصول على إجابة من ZM AI الآن. جرّب مرة أخرى بعد قليل."
           : "تعذر إكمال هذا الطلب. جرّب صياغة أقصر أو أعد المحاولة.",
-        retryable: exhausted,
+        retryable,
         details: {}
       }
-    }, exhausted ? 503 : 502, requestId);
+    }, retryable ? 503 : 502, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {

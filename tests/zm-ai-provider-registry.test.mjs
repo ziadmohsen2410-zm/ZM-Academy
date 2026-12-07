@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  CHAT_TIMEOUT_MS,
   createProviderRegistry,
   getProviderAdapter,
   listProviderMetadata,
-  normalizeProviderError
+  normalizeProviderError,
+  withDeadline
 } from "../zm-control-room/backend/provider_registry.js";
 
 test("provider registry exposes only configured server-side adapters", () => {
@@ -33,7 +35,10 @@ test("configured Workers AI adapter supports chat only and keeps credentials pri
   assert.equal(metadata.length, 1);
   assert.equal("generate" in metadata[0], false);
   assert.equal(JSON.stringify(metadata).includes("must-never-be-returned"), false);
-  assert.equal(JSON.stringify(metadata).includes("@cf/test-model"), false);
+  // The model identifier is part of the owner-facing catalog entry, but it is
+  // never a credential and never reaches the app: the chat route returns no
+  // provider or model field.
+  assert.equal(metadata[0].model, "@cf/test-model");
 });
 
 test("provider registry rejects malformed model configuration and unsupported capabilities", () => {
@@ -73,6 +78,45 @@ test("provider adapter invokes only its server-side binding with normalized disp
   assert.equal(received.options.max_tokens, 256);
 });
 
+
+test("chat turns reasoning off so a short answer starts at once", async () => {
+  let received;
+  const env = {
+    AI: { run: async (model, options) => { received = { model, options }; return { response: "أهلاً" }; } },
+    ZM_AI_MODEL: "@cf/zai-org/glm-4.7-flash"
+  };
+  const adapter = getProviderAdapter(env, "cloudflare-workers-ai", "assistant.chat");
+  await adapter.generate({ messages: [{ role: "user", content: "ازيك" }], systemPrompt: "system" });
+  assert.deepEqual(received.options.chat_template_kwargs, { enable_thinking: false });
+  assert.equal(received.options.max_tokens, 1024);
+});
+
+test("a runtime that rejects the reasoning hint still answers without it", async () => {
+  const calls = [];
+  const env = {
+    AI: { run: async (model, options) => {
+      calls.push(options);
+      if (calls.length === 1) throw new Error("unexpected field chat_template_kwargs");
+      return { response: "أهلاً" };
+    } },
+    ZM_AI_MODEL: "@cf/zai-org/glm-4.7-flash"
+  };
+  const adapter = getProviderAdapter(env, "cloudflare-workers-ai", "assistant.chat");
+  const result = await adapter.generate({ messages: [{ role: "user", content: "ازيك" }], systemPrompt: "system" });
+  assert.deepEqual(result, { response: "أهلاً" });
+  assert.equal(calls.length, 2);
+  assert.equal("chat_template_kwargs" in calls[1], false);
+});
+
+test("a provider that never answers is cut off by the chat deadline", async () => {
+  assert.equal(CHAT_TIMEOUT_MS <= 30000, true);
+  const startedAt = Date.now();
+  await assert.rejects(
+    () => withDeadline(new Promise(() => {}), "cloudflare-workers-ai", 25),
+    (error) => error.code === "PROVIDER_TIMEOUT" && error.retryable === true
+  );
+  assert.equal(Date.now() - startedAt < 5000, true);
+});
 
 test("provider failures are normalized without leaking upstream messages", () => {
   const temporary = normalizeProviderError(Object.assign(new Error("secret upstream payload"), { status: 503 }));

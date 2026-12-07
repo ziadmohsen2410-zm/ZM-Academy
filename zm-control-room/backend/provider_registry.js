@@ -23,6 +23,27 @@ export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
   normalized.status = Number.isInteger(status) && status >= 400 && status <= 599 ? status : null;
   return normalized;
 }
+// A chat reply must never sit on the wire for a minute. When the model has not
+// answered inside this window the attempt fails and the route reports it in
+// Arabic instead of leaving the user watching a spinner.
+export const CHAT_TIMEOUT_MS = 25000;
+
+export function withDeadline(promise, providerId = WORKERS_AI_ID, timeoutMs = CHAT_TIMEOUT_MS) {
+  let timer = null;
+  const deadline = new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error("The AI provider did not answer within the deadline.");
+      error.code = "PROVIDER_TIMEOUT";
+      error.providerId = providerId;
+      error.retryable = true;
+      reject(error);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, deadline]).finally(() => {
+    if (timer !== null) clearTimeout(timer);
+  });
+}
+
 const MODEL_PATTERN = /^@[a-z0-9][a-z0-9/._:-]+$/i;
 
 function validModel(value) {
@@ -74,12 +95,33 @@ export function createProviderRegistry(env = {}) {
     },
     ...(configured ? {
       generate: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+        const conversation = [{ role: "system", content: systemPrompt }, ...messages];
+        // This model reasons before it answers. Left on, a short greeting spends
+        // most of the wait in hidden chain-of-thought tokens before a single
+        // visible word, which is what made simple replies take a minute.
+        // Thinking is off so the answer starts at once; the prompt still carries
+        // the sources and the citation rules, so the answer itself is unchanged.
         try {
-          return await env.AI.run(model, {
-            messages: [{ role: "system", content: systemPrompt }, ...messages],
-            max_tokens: maxTokens
-          });
+          return await withDeadline(env.AI.run(model, {
+            messages: conversation,
+            max_tokens: maxTokens,
+            chat_template_kwargs: { enable_thinking: false }
+          }), WORKERS_AI_ID);
         } catch (error) {
+          if (error && error.code === "PROVIDER_TIMEOUT") throw error;
+          const text = String((error && (error.message || error.error || error.detail)) || "");
+          // A runtime that rejects the tuning hint instead of ignoring it must not
+          // cost us chat: retry once without it.
+          if (/chat_template|unexpected|unknown|invalid/i.test(text)) {
+            try {
+              return await withDeadline(env.AI.run(model, {
+                messages: conversation,
+                max_tokens: maxTokens
+              }), WORKERS_AI_ID);
+            } catch (retryError) {
+              throw normalizeProviderError(retryError, WORKERS_AI_ID);
+            }
+          }
           throw normalizeProviderError(error, WORKERS_AI_ID);
         }
       }
