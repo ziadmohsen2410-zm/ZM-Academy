@@ -314,7 +314,8 @@ jobs:
                   return ("webp", 0, 0)
               return ("unknown", 0, 0)
           kind, width, height = dims(img)
-          print(f"  format={kind} {width}x{height} bytes={len(img)} shape={data.get('shape')} latencyMs={data.get('latencyMs')}")
+          print(f"  format={kind} {width}x{height} bytes={len(img)} shape={data.get('shape')} "
+                f"reported={data.get('width')}x{data.get('height')} latencyMs={data.get('latencyMs')}")
           PY
           }
           probe portrait '{"prompt":"قطة بتقعد على شباك في القاهرة وقت الغروب","shape":"portrait"}'
@@ -387,3 +388,49 @@ jobs:
               else:
                   print("result: inconclusive, read the message above")
           PY
+
+      - name: Prove reading pictures, PDFs and documents
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          token="$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/diag/session" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" | jq -r '.accessToken')"
+          test -n "$token" || { echo "no owner session token"; exit 1; }
+          post() {
+            route="$1"; payload="$2"; out="$3"
+            code="$(curl --silent --show-error --max-time 180 -o "$out" -w '%{http_code}' \
+              -X POST "$STAGING_URL/api/v1/$route" \
+              -H "Authorization: Bearer $token" -H "content-type: application/json" \
+              --data @"$payload")"
+            echo "http=$code"
+            jq -c 'if .success then {ok:true, latencyMs, output:(.output|tostring|.[0:400])} else {ok:false, error:.error} end' "$out"
+          }
+          echo "== picture with printed digits =="
+          python3 - > /tmp/vision.json <<'PY'
+          import base64, json
+          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-test.png", "rb").read()).decode()
+          print(json.dumps({"image": data, "question": "ايه الأرقام والكلام المكتوب في الصورة؟ اكتبه زي ما هو."}))
+          PY
+          post ai/vision /tmp/vision.json /tmp/vision.out
+          echo "== pdf with printed digits =="
+          python3 - > /tmp/pdf.json <<'PY'
+          import base64, json
+          data = base64.b64encode(open("zm-control-room/tooling/fixtures/pdf-test.pdf", "rb").read()).decode()
+          print(json.dumps({"pdf": data, "name": "pdf-test.pdf", "question": "ايه الكلام المكتوب في الملف؟ اكتبه زي ما هو."}))
+          PY
+          post ai/documents /tmp/pdf.json /tmp/pdf.out
+          echo "== document text with page markers =="
+          python3 - > /tmp/doc.json <<'PY'
+          import json
+          text = "\n".join([
+              "صفحة 1: العقد بين الطرفين يبدأ في أول يناير وينتهي في 31 ديسمبر.",
+              "صفحة 2: قيمة الإيجار الشهري 4500 جنيه وتزيد 5% كل سنة.",
+              "صفحة 3: الإخطار قبل الإنهاء 60 يومًا.",
+          ])
+          print(json.dumps({"text": text, "name": "عقد.txt", "question": "كام قيمة الإيجار الشهري وجاي في أي صفحة؟"}))
+          PY
+          post ai/documents /tmp/doc.json /tmp/doc.out

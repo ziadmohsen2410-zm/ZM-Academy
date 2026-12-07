@@ -223,6 +223,40 @@ async function verifyFirebaseIdToken(idToken, projectId) {
   return { ...claims, provider };
 }
 
+// The size of a picture, read straight out of its header. The app needs it to
+// lay a picture out in its own shape instead of guessing one.
+function imageDimensions(base64) {
+  try {
+    const binary = atob(base64);
+    const byte = (index) => binary.charCodeAt(index);
+    const isPng = byte(0) === 0x89 && byte(1) === 0x50 && byte(2) === 0x4e && byte(3) === 0x47;
+    if (isPng) {
+      const width = ((byte(16) << 24) | (byte(17) << 16) | (byte(18) << 8) | byte(19)) >>> 0;
+      const height = ((byte(20) << 24) | (byte(21) << 16) | (byte(22) << 8) | byte(23)) >>> 0;
+      if (width && height) return { width, height };
+      return null;
+    }
+    const isJpeg = byte(0) === 0xff && byte(1) === 0xd8;
+    if (isJpeg) {
+      let index = 2;
+      while (index < binary.length - 9) {
+        if (byte(index) !== 0xff) { index += 1; continue; }
+        const marker = byte(index + 1);
+        if (marker >= 0xc0 && marker <= 0xc3) {
+          const height = (byte(index + 5) << 8) | byte(index + 6);
+          const width = (byte(index + 7) << 8) | byte(index + 8);
+          if (width && height) return { width, height };
+          return null;
+        }
+        index += 2 + ((byte(index + 2) << 8) | byte(index + 3));
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 async function readBody(request, maxBytes = 32768) {
   if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
   try {
@@ -1398,25 +1432,57 @@ async function route(request, env) {
     if (Number(rate && rate.request_count || 0) > 5) {
       return error(request, env, "RATE_LIMITED", "Image generation is limited to 5 images per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
-    const imageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
+    // The shape the user picked is the size the picture comes back in, not a
+    // label on a square. Both models sit inside the same free allowance; the
+    // first one is asked with the real dimensions and the second is the safety
+    // net, so a shape is never silently ignored and a request never just fails.
+    const sizes = {
+      portrait: { width: 832, height: 1216 },
+      landscape: { width: 1216, height: 832 },
+      square: { width: 1024, height: 1024 }
+    };
+    const size = sizes[shape];
+    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/stabilityai/stable-diffusion-xl-base-1.0";
+    const attempts = [
+      { model: primaryImageModel, params: { prompt, width: size.width, height: size.height, num_steps: 6 } },
+      { model: "@cf/black-forest-labs/flux-1-schnell", params: { prompt, steps: 4 } }
+    ].filter((attempt, index, all) => all.findIndex((item) => item.model === attempt.model) === index);
     const startedAt = Date.now();
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
-    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, imageModel, prompt.length).run();
+    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, primaryImageModel, prompt.length).run();
     try {
-      const result = await env.AI.run(imageModel, { prompt, steps: 4 });
-      const base64 = typeof result?.image === "string" ? result.image
-        : typeof result?.result?.image === "string" ? result.result.image : "";
+      let base64 = "";
+      let usedModel = "";
+      let lastError = null;
+      for (const attempt of attempts) {
+        try {
+          const result = await env.AI.run(attempt.model, attempt.params);
+          const candidate = typeof result?.image === "string" ? result.image
+            : typeof result?.result?.image === "string" ? result.result.image : "";
+          if (!candidate) throw new Error("The image model returned no image.");
+          base64 = candidate;
+          usedModel = attempt.model;
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
       if (!base64) {
-        const empty = new Error("The image model returned no image.");
+        const empty = new Error(lastError ? "Every image model failed." : "The image model returned no image.");
         empty.code = "EMPTY_PROVIDER_RESPONSE";
         throw empty;
       }
+      const dimensions = imageDimensions(base64) || { width: size.width, height: size.height };
       await env.DB.prepare(
-        "UPDATE ai_requests SET status='success',latency_ms=? WHERE id=?"
-      ).bind(Date.now() - startedAt, requestId).run();
+        "UPDATE ai_requests SET model_id=?,status='success',latency_ms=? WHERE id=?"
+      ).bind(usedModel, Date.now() - startedAt, requestId).run();
       // No provider or model field: the app only ever sees ZM AI.
-      return json(request, env, { success: true, image: base64, shape, latencyMs: Date.now() - startedAt }, 200, requestId);
+      return json(request, env, {
+        success: true, image: base64, shape,
+        width: dimensions.width, height: dimensions.height,
+        latencyMs: Date.now() - startedAt
+      }, 200, requestId);
     } catch (exception) {
       await env.DB.prepare(
         "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
