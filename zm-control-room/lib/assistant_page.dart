@@ -226,7 +226,7 @@ class _AssistantPageState extends State<AssistantPage> {
     if (_sending || _reading) return;
     setState(() => _reading = true);
     try {
-      final picked = await pickAttachment(context);
+      final picked = await pickAttachment(context, allowPhotos: false);
       if (!mounted) return;
       setState(() {
         _reading = false;

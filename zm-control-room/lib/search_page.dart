@@ -46,7 +46,7 @@ class _SearchPageState extends State<SearchPage> {
     if (_busy || _reading) return;
     setState(() => _reading = true);
     try {
-      final picked = await pickAttachment(context);
+      final picked = await pickAttachment(context, allowPhotos: false);
       if (!mounted) return;
       setState(() {
         _reading = false;

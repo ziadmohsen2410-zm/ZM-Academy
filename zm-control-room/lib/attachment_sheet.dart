@@ -10,7 +10,11 @@ import 'attachments.dart';
 import 'zm_theme.dart';
 
 /// Ask what to attach, then read it. Returns null when the user backs out.
-Future<ZmAttachment?> pickAttachment(BuildContext context) async {
+///
+/// `allowPhotos` is false until a vision model that actually reads pictures is
+/// chosen: a button that always ends in "مقدرتش أقرأ الصورة" is worse than no
+/// button. The photo code is still here, behind the flag.
+Future<ZmAttachment?> pickAttachment(BuildContext context, {bool allowPhotos = true}) async {
   final choice = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: ZmColors.surfaceHi,
@@ -22,16 +26,18 @@ Future<ZmAttachment?> pickAttachment(BuildContext context) async {
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 8),
-          ListTile(
-            leading: Icon(Icons.photo_camera_outlined, color: ZmColors.brand),
-            title: const Text('صورة من الكاميرا'),
-            onTap: () => Navigator.of(sheetContext).pop('camera'),
-          ),
-          ListTile(
-            leading: Icon(Icons.photo_library_outlined, color: ZmColors.brand),
-            title: const Text('صورة من المعرض'),
-            onTap: () => Navigator.of(sheetContext).pop('gallery'),
-          ),
+          if (allowPhotos) ...[
+            ListTile(
+              leading: Icon(Icons.photo_camera_outlined, color: ZmColors.brand),
+              title: const Text('صورة من الكاميرا'),
+              onTap: () => Navigator.of(sheetContext).pop('camera'),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: ZmColors.brand),
+              title: const Text('صورة من المعرض'),
+              onTap: () => Navigator.of(sheetContext).pop('gallery'),
+            ),
+          ],
           ListTile(
             leading: Icon(Icons.attach_file, color: ZmColors.brand),
             title: const Text('ملف PDF أو Word أو Excel'),

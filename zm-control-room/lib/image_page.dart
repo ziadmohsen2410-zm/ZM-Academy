@@ -66,7 +66,10 @@ class _ImagePageState extends State<ImagePage> {
 
   /// Attach a picture to work from: it is read on the server, and the Arabic
   /// description it returns becomes the prompt, ready to edit.
-  Future<void> _attach() async {
+  ///
+  /// Not shown while pictures cannot be read. Kept, and public, so the button
+  /// comes back with one line once a working vision model is chosen.
+  Future<void> attachReference() async {
     if (_busy || _reading) return;
     setState(() => _reading = true);
     try {
@@ -351,17 +354,6 @@ class _ImagePageState extends State<ImagePage> {
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
             child: Row(
               children: [
-                IconButton(
-                  onPressed: (_busy || _reading) ? null : _attach,
-                  tooltip: 'صورة مرجعية',
-                  icon: _reading
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
-                        )
-                      : Icon(Icons.add_circle_outline, color: ZmColors.brand),
-                ),
                 Expanded(
                   child: TextField(
                     controller: _prompt,
