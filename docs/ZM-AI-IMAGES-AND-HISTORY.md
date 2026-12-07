@@ -51,3 +51,24 @@ screen is already saved), and a long press on a recent conversation deletes it.
   delete) are called for real and their answers printed.
 
 Not proven from here: how the tab looks and scrolls on his phone.
+
+## What the free image and vision stack actually gave us
+
+Learned the hard way tonight, from the account's own answers rather than from
+notes, and worth not re-learning:
+
+- `@cf/stabilityai/stable-diffusion-xl-base-1.0` was **deprecated on 2026-11-20**.
+  Calls come back 5028 "see the model catalog for alternatives".
+- `@cf/black-forest-labs/flux-2-klein-9b` answers only a multipart upload
+  ("required properties at '/' are 'multipart'"), so a plain prompt does not work.
+- `@cf/black-forest-labs/flux-1-schnell` works, is free, and **returns a square
+  picture**; it treats a size argument as an internal error.
+- `@cf/meta/llama-3.2-11b-vision-instruct` is gated behind a licence ("submit the
+  prompt 'agree'") and, once past it, invented colours and text on a picture with
+  large printed digits.
+- `@cf/moondream/moondream3.1-9B-A2B` rejects a bare base64 string as the image
+  ("Type mismatch of '/image', 'string' not in 'object'"), so the route now hands
+  the picture over both ways and takes whichever answers.
+
+Consequence in the app: pictures are square, so the shape control is gone rather
+than decorative. Reading a picture is the one path still unproven end to end.
