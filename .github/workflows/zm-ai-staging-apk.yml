@@ -232,4 +232,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Rebuild staging APK with the latest private Firebase configuration.
+# Rebuild staging APK with the latest private Firebase configuration. [build-staging-apk] [verify-web-oauth-client]
