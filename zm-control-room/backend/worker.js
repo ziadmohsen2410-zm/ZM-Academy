@@ -708,21 +708,30 @@ async function route(request, env) {
     if (!safeEqual(request.headers.get("X-ZM-Bootstrap-Secret") || "", env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "")) {
       return error(request, env, "FORBIDDEN", "Diagnostics require the bootstrap secret.", 403, {}, requestId);
     }
-    const input = (await readBody(request, 8192)) || {};
+    const input = (await readBody(request, 16384)) || {};
     const prompt = clean(input.prompt, 400) || "ازيك";
     const requested = Array.isArray(input.models) ? input.models.slice(0, 6) : [];
     const models = requested
       .map((value) => clean(value, 160))
       .filter((value) => /^@[a-z0-9][a-z0-9/._:-]+$/i.test(value));
     if (!models.length) models.push(resolveProviderModel(env, DEFAULT_PROVIDER_ID));
+    // A caller can bench a different system prompt without a deploy, which is how
+    // prompt length is compared against first-token time instead of guessed at.
+    const systemPrompt = clean(input.systemPrompt, 2000) || SYSTEM_PROMPT;
+    const runs = Math.min(Math.max(Number(input.runs) || 1, 1), 4);
+    const wanted = Array.isArray(input.variants)
+      ? input.variants.map((value) => clean(value, 40)).filter((value) => value === "reasoning-off" || value === "default")
+      : ["reasoning-off", "default"];
+    const variants = wanted.length ? [...new Set(wanted)] : ["reasoning-off", "default"];
     const results = [];
     for (const model of models) {
-      for (const thinkingOff of [true, false]) {
-        const variant = thinkingOff ? "reasoning-off" : "default";
+      for (const variant of variants) {
+        const thinkingOff = variant === "reasoning-off";
+        for (let run = 1; run <= runs; run += 1) {
         const startedAt = Date.now();
         const payload = {
           messages: [
-            { role: "system", content: SYSTEM_PROMPT },
+            { role: "system", content: systemPrompt },
             { role: "user", content: prompt }
           ],
           max_tokens: 400,
@@ -734,7 +743,7 @@ async function route(request, env) {
           stream = await env.AI.run(model, payload);
         } catch (exception) {
           results.push({
-            model, variant, ok: false,
+            model, variant, run, ok: false,
             error: clean(String((exception && exception.message) || exception), 200)
           });
           continue;
@@ -765,6 +774,8 @@ async function route(request, env) {
         results.push({
           model,
           variant,
+          run,
+          promptChars: systemPrompt.length,
           ok: Boolean(text.trim()),
           firstTokenMs,
           totalMs: Date.now() - startedAt,
@@ -773,9 +784,10 @@ async function route(request, env) {
           rawSample: clean(rawSample, 300),
           ...(errorText ? { error: errorText } : {})
         });
+        }
       }
     }
-    return json(request, env, { success: true, code: DIAG_CODE, prompt, results }, 200, requestId);
+    return json(request, env, { success: true, code: DIAG_CODE, prompt, promptChars: systemPrompt.length, results }, 200, requestId);
   }
 
 

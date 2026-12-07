@@ -193,27 +193,54 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/zm-ai-control-room/deployments?per_page=2" \
             | jq -c ".result" | head -c 900 || echo "deployment listing unavailable"
 
-      - name: Time the models on a short Arabic greeting
+      - name: Compare prompt length on a short Arabic greeting
         if: ${{ github.event.inputs.measure == 'true' }}
         env:
           STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
           BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
         run: |
           set -euo pipefail
-          cat > /tmp/bench.json <<'JSON'
-          {"prompt":"ازيك، إزيك؟ عامل ايه النهاردة","models":["@cf/zai-org/glm-4.7-flash","@cf/meta/llama-3.1-8b-instruct-fast","@cf/qwen/qwen2.5-7b-instruct","@cf/google/gemma-3-12b-it"]}
-          JSON
-          curl --fail-with-body --silent --show-error --max-time 900 \
-            -X POST "$STAGING_URL/api/v1/diag/latency" \
-            -H "content-type: application/json" \
-            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" \
-            --data @/tmp/bench.json > /tmp/latency.json
-          jq -r '.code' /tmp/latency.json
-          jq -r '.results[] | "\(.model) | \(.variant) | ok=\(.ok) | first=\(.firstTokenMs)ms | total=\(.totalMs)ms | chars=\(.chars) | \(.error // "")"' /tmp/latency.json
-          echo "--- raw stream samples ---"
-          jq -r '.results[] | "\(.model) \(.variant): \(.rawSample)"' /tmp/latency.json
-          echo "--- answers ---"
-          jq -r '.results[] | "\(.model) \(.variant): \(.text)"' /tmp/latency.json
+          cat > /tmp/short_prompt.txt <<'TXT'
+          You are ZM AI, the assistant inside the ZM AI app. Never name another AI tool, model or company; if asked what powers you, say you are ZM AI. Reply in the user's language, in plain text with no markdown. The app has three tabs: صوّر makes and edits images, ابحث searches the web and answers with sources, اسأل is this chat and its + button reads photos and files. When a request belongs in another tab, say so in one short sentence. Never claim to have done something that did not happen.
+          TXT
+          run_variant() {
+            label="$1"; shift
+            python3 - "$@" > /tmp/bench.json <<'PY'
+          import json, sys
+          system_prompt = sys.argv[1]
+          body = {
+            "prompt": "ازيك، إزيك؟ عامل ايه النهاردة",
+            "models": ["@cf/zai-org/glm-4.7-flash"],
+            "variants": ["reasoning-off"],
+            "runs": 3,
+          }
+          if system_prompt:
+              body["systemPrompt"] = system_prompt
+          print(json.dumps(body, ensure_ascii=False))
+          PY
+            curl --fail-with-body --silent --show-error --max-time 300 \
+              -X POST "$STAGING_URL/api/v1/diag/latency" \
+              -H "content-type: application/json" \
+              -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" \
+              --data @/tmp/bench.json > "/tmp/latency-$label.json"
+            echo "== $label (system prompt chars: $(jq -r '.promptChars' "/tmp/latency-$label.json")) =="
+            jq -r '.results[] | "run \(.run): first=\(.firstTokenMs)ms total=\(.totalMs)ms chars=\(.chars) | \(.text)"' "/tmp/latency-$label.json"
+          }
+          run_variant current ""
+          run_variant short "$(cat /tmp/short_prompt.txt)"
+          echo "== medians =="
+          for label in current short; do
+            python3 - "/tmp/latency-$label.json" "$label" <<'PY'
+          import json, statistics, sys
+          data = json.load(open(sys.argv[1]))
+          first = [r["firstTokenMs"] for r in data["results"] if r.get("firstTokenMs")]
+          total = [r["totalMs"] for r in data["results"] if r.get("totalMs")]
+          if first:
+              print(f'{sys.argv[2]}: promptChars={data["promptChars"]} median first={int(statistics.median(first))}ms median total={int(statistics.median(total))}ms n={len(first)}')
+          else:
+              print(f'{sys.argv[2]}: no usable runs')
+          PY
+          done
 
       - name: Read the latency rows the live app wrote
         if: ${{ github.event.inputs.measure == 'true' }}
