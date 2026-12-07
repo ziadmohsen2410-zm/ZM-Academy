@@ -223,14 +223,16 @@ Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, fo
 
 ### EPIC 10A — Capability registry and safe research runtime
 
-**Implemented first limited slice (not completion of the full web-research epic):**
-- Added authenticated `POST /api/v1/research/search` using the public Wikipedia API (Arabic and English).
-- Added source title, canonical URL, plain-text extract, language, and retrieval timestamp to results.
-- Added owner/grant checks, catalog enablement, hard-deny/emergency disable checks, and an atomic five-requests-per-minute account limit.
-- Added repeat-safe backend and isolated D1 migrations plus integration coverage.
-- Capability and provider status is `limited`, never `tested`; the API response and capability metadata disclose Wikipedia-only coverage.
-- No API key, paid provider, billing setup, or automatic paid fallback is used.
-- Remaining gap: this is not general web search, source comparison, full-page retrieval, or claim-level citation validation. ZMA-1001 through ZMA-1012 remain open until those broader acceptance criteria are met.
+**Implemented limited research slice (not completion of the full web-research epic):**
+- Added authenticated `POST /api/v1/research/search` with Arabic/English Wikipedia reference results.
+- Added Crossref scholarly metadata lookup and an independent OpenAlex scholarly works lookup; results are normalized into academic metadata records with DOI/OpenAlex links, titles, authors, publication year, source, and open-access indicator where supplied.
+- Added canonical-link deduplication and validation of OpenAlex work identifiers and DOI links.
+- OpenAlex failure is isolated: Wikipedia and Crossref results remain available when that upstream is unavailable.
+- Added owner/grant checks, catalog enablement, hard-deny/emergency-disable checks, and an atomic five-requests-per-minute account limit.
+- Added repeat-safe D1 migration `0006_openalex_research.sql` and integration tests for combined results, source validation, and granted access.
+- Provider status remains `limited`, not `tested`; CI uses mocked upstream responses and does not prove live upstream availability.
+- No paid provider, API key, billing setup, or automatic paid fallback is used.
+- Remaining gap: this is not general web search across search engines/sites, full-page retrieval, news/media search, source comparison, or claim-level citation validation. ZMA-1001 through ZMA-1012 remain open until their broader acceptance criteria are met.
 
 
 - [ ] ZMA-1007 Implement the server-owned capability/provider registry and status lifecycle.
