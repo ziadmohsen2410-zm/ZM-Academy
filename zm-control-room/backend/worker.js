@@ -125,7 +125,8 @@ async function firebasePublicKeys() {
   if (firebasePublicKeyCache && firebasePublicKeyCache.expiresAt > Date.now()) return firebasePublicKeyCache.keys;
   const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
     headers: { Accept: "application/json" },
-    cf: { cacheTtl: 300, cacheEverything: true }
+    cf: { cacheTtl: 300, cacheEverything: true },
+    signal: AbortSignal.timeout(8000)
   });
   if (!response.ok) throw new Error("FIREBASE_KEYS_UNAVAILABLE");
   const payload = await response.json();
@@ -292,7 +293,7 @@ function webSearchEngines(env) {
   return engines;
 }
 
-async function runWebSearch(env, engine, query, language) {
+async function runWebSearch(env, engine, query, language, timeoutMs = 10000) {
   const hl = language === "ar" ? "ar" : "en";
   const gl = "eg";
   if (engine === "serper") {
@@ -304,7 +305,7 @@ async function runWebSearch(env, engine, query, language) {
         "accept": "application/json"
       },
       body: JSON.stringify({ q: query, hl, gl, num: 8 }),
-      signal: AbortSignal.timeout(9000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`serper ${response.status}`);
     const payload = await response.json();
@@ -323,7 +324,7 @@ async function runWebSearch(env, engine, query, language) {
     }).toString();
     const response = await fetch(endpoint.toString(), {
       headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(9000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`serpapi ${response.status}`);
     const payload = await response.json();
@@ -345,7 +346,7 @@ async function runWebSearch(env, engine, query, language) {
         max_results: 8,
         search_depth: "basic"
       }),
-      signal: AbortSignal.timeout(9000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`tavily ${response.status}`);
     const payload = await response.json();
@@ -366,7 +367,7 @@ async function runWebSearch(env, engine, query, language) {
         accept: "application/json"
       },
       body: JSON.stringify({ query, limit: 8, lang: language === "ar" ? "ar" : "en", country: "eg" }),
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`firecrawl ${response.status}`);
     const payload = await response.json();
@@ -394,7 +395,7 @@ async function runWebSearch(env, engine, query, language) {
         type: "auto",
         contents: { text: { maxCharacters: 900 } }
       }),
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`exa ${response.status}`);
     const payload = await response.json();
@@ -414,7 +415,7 @@ async function runWebSearch(env, engine, query, language) {
         authorization: `Bearer ${clean(env.JINA_API_KEY, 200)}`,
         "x-respond-with": "json"
       },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(timeoutMs)
     });
     if (!response.ok) throw new Error(`jina ${response.status}`);
     const payload = await response.json();
@@ -432,9 +433,14 @@ async function runWebSearch(env, engine, query, language) {
 // Try each configured engine in order. Returns the first set of usable results,
 // or null when no engine is configured or all of them come back empty.
 async function searchProviderChain(env, query, language) {
+  // One budget for the whole chain, so a run of slow engines cannot hold the
+  // request open. Each engine gets whatever is left, capped at ten seconds.
+  const deadline = Date.now() + 20000;
   for (const engine of webSearchEngines(env)) {
+    const remaining = deadline - Date.now();
+    if (remaining < 2000) break;
     try {
-      const results = (await runWebSearch(env, engine, query, language))
+      const results = (await runWebSearch(env, engine, query, language, Math.min(remaining, 10000)))
         .filter((item) => item.title && item.url && item.snippet)
         .slice(0, 8);
       if (results.length) return { engine, results };
@@ -969,7 +975,7 @@ async function route(request, env) {
         signal: AbortSignal.timeout(8000)
       });
       if (!upstream.ok) {
-        return error(request, env, "UPSTREAM_ERROR", "The public knowledge source is temporarily unavailable.", 502, {}, requestId);
+        return error(request, env, "UPSTREAM_ERROR", "مقدرتش أدوّر دلوقتي. جرّب تاني بعد شوية.", 502, {}, requestId);
       }
       const payload = await upstream.json();
       const pages = Array.isArray(payload && payload.query && payload.query.pages) ? payload.query.pages : [];
@@ -1359,15 +1365,35 @@ async function route(request, env) {
   // A document the user attached, already read into text on the phone. The
   // answer cites the page or sheet it came from, in Arabic.
   if (method === "POST" && path === PREFIX + "/ai/documents") {
-    const input = await readBody(request, 300000);
-    const documentText = typeof (input && input.text) === "string" ? input.text : "";
+    const input = await readBody(request, 9000000);
+    let documentText = typeof (input && input.text) === "string" ? input.text : "";
     const documentName = clean(input && input.name, 200) || "الملف";
     const question = clean(input && input.question, 400);
+    const pdfBase64 = typeof (input && input.pdf) === "string"
+      ? input.pdf.replace(/^data:[^,]+,/, "") : "";
+    if (!documentText.trim() && pdfBase64) {
+      if (pdfBase64.length > 8000000) {
+        return error(request, env, "VALIDATION_ERROR", "الملف كبير أوي. جرّب ملف أصغر.", 413, {}, requestId);
+      }
+      if (!env.AI || typeof env.AI.toMarkdown !== "function") {
+        return error(request, env, "PROVIDER_UNAVAILABLE", "قراءة ملفات PDF مش متاحة دلوقتي.", 503, {}, requestId);
+      }
+      try {
+        const binary = atob(pdfBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+        const converted = await env.AI.toMarkdown([{ name: documentName, blob: bytes }]);
+        const first = Array.isArray(converted) ? converted[0] : converted;
+        documentText = typeof first?.data === "string" ? first.data : "";
+      } catch (exception) {
+        return error(request, env, "PROVIDER_TEMPORARY_FAILURE", "مقدرتش أقرأ الملف ده. جرّب ملف تاني.", 422, {}, requestId);
+      }
+    }
     if (documentText.trim().length < 20) {
-      return error(request, env, "VALIDATION_ERROR", "The attached file has no readable text.", 400, {}, requestId);
+      return error(request, env, "VALIDATION_ERROR", "الملف مش فيه كلام مقروء.", 400, {}, requestId);
     }
     if (documentText.length > 60000) {
-      return error(request, env, "VALIDATION_ERROR", "The attached file is too long.", 413, {}, requestId);
+      return error(request, env, "VALIDATION_ERROR", "الملف طويل أوي.", 413, {}, requestId);
     }
     const controlsState = await controls(env);
     if (controlsState.hardDenied.includes("assistant.chat") ||
@@ -1607,14 +1633,16 @@ async function route(request, env) {
         ).bind(Date.now() - startedAt, attemptId).run();
         lastFailure = exception;
         const code = exception && exception.code;
-        const canFailover = code === "PROVIDER_TEMPORARY_FAILURE" ||
-          code === "PROVIDER_NOT_CONFIGURED" ||
-          code === "EMPTY_PROVIDER_RESPONSE";
-        if (!canFailover) break;
+        // Only an outright refusal stops the chain. Anything else — a timeout,
+        // a non-200, an empty body, a malformed body, an unknown code — moves on
+        // to the next provider, and the request is capped so it cannot run long.
+        const hardStop = code === "FORBIDDEN" || code === "UNAUTHORIZED";
+        if (hardStop) break;
+        if (Date.now() - startedAt > 45000) break;
       }
     }
-    const exhausted = !lastFailure || lastFailure.code === "PROVIDER_TEMPORARY_FAILURE" ||
-      lastFailure.code === "PROVIDER_NOT_CONFIGURED" || lastFailure.code === "EMPTY_PROVIDER_RESPONSE";
+    const exhausted = !lastFailure ||
+      (lastFailure.code !== "FORBIDDEN" && lastFailure.code !== "UNAUTHORIZED");
     return json(request, env, {
       error: {
         code: exhausted ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED",
