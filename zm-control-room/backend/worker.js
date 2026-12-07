@@ -1,4 +1,5 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
+// Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
 import { listProviderMetadata } from "./provider_registry.js";
