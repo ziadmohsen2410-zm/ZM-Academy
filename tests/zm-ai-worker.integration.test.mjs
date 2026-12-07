@@ -682,7 +682,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     assert.equal(gdelt.constraints.thirdPartyCostsMayApply, false);
     assert.equal(research.status, "limited");
     assert.equal(research.executable, true);
-    assert.match(research.limitations[0], /Crossref and OpenAlex scholarly metadata/i);
+    assert.match(research.limitations[0], /Crossref\/OpenAlex scholarly metadata/i);
     assert.equal(wikipedia.status, "limited");
     assert.equal(crossref.status, "limited");
     assert.equal(crossref.constraints.thirdPartyCostsMayApply, false);
