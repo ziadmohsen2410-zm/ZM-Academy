@@ -484,7 +484,7 @@ async function route(request, env) {
         limitations: item.item_key === "assistant.chat"
           ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
           : item.item_key === "research.search"
-            ? ["Search covers Wikipedia reference pages and Crossref scholarly metadata only; it is not a general web search and does not cover the whole internet."]
+            ? ["Search currently covers Wikipedia reference pages plus Crossref and OpenAlex scholarly metadata; it is not a general web search and does not cover the whole internet."]
             : ["No production-ready execution adapter is connected."]
       };
     });
@@ -687,7 +687,7 @@ async function route(request, env) {
           ...(academicResults.some((item) => item.source === "Crossref") ? ["crossref-public-api"] : []),
           ...(openAlexResults.length ? ["openalex-public-api"] : [])
         ], coverage: "limited",
-        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات ببليوغرافية لأبحاث من Crossref عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل للأبحاث.",
+        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات أبحاث من Crossref وOpenAlex عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل للأبحاث.",
         retrievedAt: new Date().toISOString(), results, academicResults
       }, 200, requestId);
     } catch {
