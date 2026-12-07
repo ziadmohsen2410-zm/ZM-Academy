@@ -34,11 +34,13 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          FIREBASE_PROJECT_ID: ${{ vars.ZM_AI_FIREBASE_PROJECT_ID }}
         run: |
           set -euo pipefail
           test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           test "${#BOOTSTRAP_SECRET}" -ge 32 || { echo "Missing or too-short ZM_AI_OWNER_BOOTSTRAP_SECRET repository secret"; exit 1; }
+          [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "Missing or invalid ZM_AI_FIREBASE_PROJECT_ID repository variable"; exit 1; }
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
