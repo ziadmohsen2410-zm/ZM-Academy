@@ -1566,12 +1566,15 @@ async function route(request, env) {
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
     ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, visionModel, bytes.length).run();
     try {
-      // Two ways to hand a picture over, because the models disagree: an object
-      // with a data URL, and the raw bytes. The first that answers wins, and the
-      // user still sees one plain line whatever happens underneath.
+      // Ways to hand a picture over, because the models disagree about the shape
+      // they accept. The first that answers wins, and the user still sees one
+      // plain line whatever happens underneath.
       const dataUrl = "data:image/jpeg;base64," + base64;
       const attempts = [
+        { prompt, image: new Blob([bytes], { type: "image/png" }) },
         { prompt, image: { url: dataUrl } },
+        { prompt, image: { data: dataUrl } },
+        { prompt, image: { base64 } },
         { prompt, image: bytes }
       ];
       let result = null;
