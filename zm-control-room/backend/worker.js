@@ -2,7 +2,7 @@
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 import { buildSourcedSystemPrompt, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
-import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, resolveProviderModel } from "./provider_registry.js";
+import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
@@ -1071,7 +1071,7 @@ async function route(request, env) {
       isOwner: owner,
       grants: eligibleGrants,
       catalogFeatures: ["assistant.chat"],
-      catalogProviders: [requestedProviderId],
+      catalogProviders: [...new Set([requestedProviderId, ...providerChain(env)])],
       ...controlsState
     });
     if (!entitlements.features["assistant.chat"]) {
@@ -1096,68 +1096,86 @@ async function route(request, env) {
       return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
     const startedAt = Date.now();
-    await env.DB.prepare(
-      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
-    ).bind(requestId, principal.id, requestedProviderId, requestedModel, messages.reduce((sum, message) => sum + message.content.length, 0)).run();
-    try {
-      let generated = await runProvider(env, requestedProviderId, messages, {
-        systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined
-      });
-      let fetchedUrl = null;
-      if (sources.length) {
-        const requestedUrl = parseFetchDirective(generated.text);
-        const allowed = requestedUrl ? sources.find((source) => source.url === requestedUrl) : null;
-        if (allowed) {
-          const pageText = await fetchPublicPage(allowed.url);
-          if (pageText) {
-            fetchedUrl = allowed.url;
-            generated = await runProvider(env, requestedProviderId, messages, {
-              systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText })
-            });
-            if (parseFetchDirective(generated.text)) {
-              const fetchLoop = new Error("The AI provider asked for a second page fetch.");
-              fetchLoop.code = "EMPTY_PROVIDER_RESPONSE";
-              throw fetchLoop;
+    const inputChars = messages.reduce((sum, message) => sum + message.content.length, 0);
+    // Silent failover: the chosen provider first, then the AI_PROVIDER_CHAIN
+    // order, filtered to providers that are executable, enabled in the catalog
+    // and granted to this account. Nothing about this reaches the app.
+    const enabledProviderIds = new Set(
+      ((await env.DB.prepare(
+        "SELECT item_key FROM catalog_entries WHERE kind='providers' AND enabled=1"
+      ).all()).results || []).map((row) => row.item_key)
+    );
+    const orderedIds = [...new Set([requestedProviderId, ...providerChain(env)])]
+      .filter((id) => enabledProviderIds.has(id) && entitlements.providers[id]);
+    const attempts = orderedIds.length ? orderedIds : [requestedProviderId];
+    let lastFailure = null;
+    for (let index = 0; index < attempts.length; index += 1) {
+      const providerId = attempts[index];
+      const attemptId = index === 0 ? requestId : `${requestId}-a${index + 1}`;
+      const attemptModel = resolveProviderModel(env, providerId);
+      await env.DB.prepare(
+        "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+      ).bind(attemptId, principal.id, providerId, attemptModel, inputChars).run();
+      try {
+        let generated = await runProvider(env, providerId, messages, {
+          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined
+        });
+        let fetchedUrl = null;
+        if (sources.length) {
+          const requestedUrl = parseFetchDirective(generated.text);
+          const allowed = requestedUrl ? sources.find((source) => source.url === requestedUrl) : null;
+          if (allowed) {
+            const pageText = await fetchPublicPage(allowed.url);
+            if (pageText) {
+              fetchedUrl = allowed.url;
+              generated = await runProvider(env, providerId, messages, {
+                systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText })
+              });
+              if (parseFetchDirective(generated.text)) {
+                const fetchLoop = new Error("The AI provider asked for a second page fetch.");
+                fetchLoop.code = "EMPTY_PROVIDER_RESPONSE";
+                throw fetchLoop;
+              }
             }
           }
         }
+        const latencyMs = Date.now() - startedAt;
+        await env.DB.prepare(
+          "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
+        ).bind(generated.text.length, latencyMs, attemptId).run();
+        // No provider or model field on purpose: the app only ever sees ZM AI.
+        // Which provider and model answered stays in ai_requests for the owner.
+        return json(request, env, {
+          success: true,
+          output: generated.text,
+          latencyMs,
+          sourcesUsed: sources.map((source) => ({ index: source.index, title: source.title, url: source.url })),
+          fetchedUrl
+        }, 200, requestId);
+      } catch (exception) {
+        await env.DB.prepare(
+          "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+        ).bind(Date.now() - startedAt, attemptId).run();
+        lastFailure = exception;
+        const code = exception && exception.code;
+        const canFailover = code === "PROVIDER_TEMPORARY_FAILURE" ||
+          code === "PROVIDER_NOT_CONFIGURED" ||
+          code === "EMPTY_PROVIDER_RESPONSE";
+        if (!canFailover) break;
       }
-      const latencyMs = Date.now() - startedAt;
-      await env.DB.prepare(
-        "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
-      ).bind(generated.text.length, latencyMs, requestId).run();
-      return json(request, env, {
-        success: true,
-        provider: requestedProviderId,
-        model: generated.model,
-        output: generated.text,
-        latencyMs,
-        sourcesUsed: sources.map((source) => ({ index: source.index, title: source.title, url: source.url })),
-        fetchedUrl
-      }, 200, requestId);
-    } catch (exception) {
-      await env.DB.prepare(
-        "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
-      ).bind(Date.now() - startedAt, requestId).run();
-      const code = exception && exception.code === "PROVIDER_NOT_CONFIGURED"
-        ? "PROVIDER_UNAVAILABLE"
-        : exception && exception.code === "PROVIDER_TEMPORARY_FAILURE"
-          ? "PROVIDER_TEMPORARY_FAILURE"
-          : exception && exception.code === "PROVIDER_REQUEST_FAILED"
-            ? "PROVIDER_REQUEST_FAILED" : "UPSTREAM_ERROR";
-      const retryable = code === "PROVIDER_TEMPORARY_FAILURE";
-      const status = code === "PROVIDER_UNAVAILABLE" || retryable ? 503 : 502;
-      return json(request, env, {
-        error: {
-          code,
-          message: code === "PROVIDER_UNAVAILABLE"
-            ? "The AI provider is not configured correctly."
-            : "The AI provider could not complete this request.",
-          retryable,
-          details: {}
-        }
-      }, status, requestId);
     }
+    const exhausted = !lastFailure || lastFailure.code === "PROVIDER_TEMPORARY_FAILURE" ||
+      lastFailure.code === "PROVIDER_NOT_CONFIGURED" || lastFailure.code === "EMPTY_PROVIDER_RESPONSE";
+    return json(request, env, {
+      error: {
+        code: exhausted ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED",
+        message: exhausted
+          ? "تعذر الحصول على إجابة من ZM AI الآن. جرّب مرة أخرى بعد قليل."
+          : "تعذر إكمال هذا الطلب. جرّب صياغة أقصر أو أعد المحاولة.",
+        retryable: exhausted,
+        details: {}
+      }
+    }, exhausted ? 503 : 502, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {

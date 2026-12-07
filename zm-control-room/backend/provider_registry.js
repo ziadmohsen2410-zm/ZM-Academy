@@ -8,7 +8,11 @@ export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
   const networkFailure = Boolean(error && (
     error.name === "TypeError" || networkCodes.has(String(error.code || "").toUpperCase())
   ));
-  const retryable = networkFailure || status === 408 || status === 425 || status === 429 || status >= 500;
+  const message = String((error && (error.message || error.error || error.detail)) || "");
+  // Providers signal an exhausted free tier in the body, not only in the status:
+  // Workers AI reports daily Neuron quota, others report their own limit text.
+  const quotaFailure = /quota|rate.?limit|too many requests|exceeded|insufficient|neurons|capacity|limit reached/i.test(message);
+  const retryable = networkFailure || quotaFailure || status === 408 || status === 425 || status === 429 || status >= 500;
   const normalized = new Error(
     retryable ? "The AI provider is temporarily unavailable." : "The AI provider rejected the request."
   );
@@ -94,4 +98,27 @@ export function getProviderAdapter(env, providerId, capability = "assistant.chat
 
 export function listProviderMetadata(env) {
   return createProviderRegistry(env).map(({ generate, ...metadata }) => metadata);
+}
+
+/**
+ * Ordered provider chain for automatic failover.
+ *
+ * The order comes from the AI_PROVIDER_CHAIN Worker var (comma separated), so
+ * it can change without a deploy. Any executable provider that is not named in
+ * the var is appended, so a newly configured provider is never silently
+ * skipped. Only adapters that are executable on this deployment are returned.
+ */
+export function providerChain(env = {}) {
+  const executable = createProviderRegistry(env)
+    .filter((provider) => provider.executable)
+    .map((provider) => provider.id);
+  const listed = String((env && env.AI_PROVIDER_CHAIN) || "")
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  const chain = [];
+  for (const id of [...listed, ...executable]) {
+    if (executable.includes(id) && !chain.includes(id)) chain.push(id);
+  }
+  return chain;
 }

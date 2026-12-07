@@ -227,7 +227,7 @@ class _AssistantPageState extends State<AssistantPage> {
       if (token == null || token.isEmpty) {
         setState(() {
           _providerStatusLoading = false;
-          _providerStatusMessage = 'سجّل الدخول لعرض حالة مزودي الذكاء الاصطناعي.';
+          _providerStatusMessage = 'سجّل الدخول لعرض حالة ZM AI.';
         });
         return;
       }
@@ -244,7 +244,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _providerStatus = provider;
         _providerStatusLoading = false;
         _providerStatusMessage = provider == null
-            ? 'لم يُضف مزود AI إلى كتالوج الخادم.'
+            ? 'ZM AI غير مفعّل على الخادم.'
             : null;
       });
     } on ZmApiException catch (error) {
@@ -257,7 +257,7 @@ class _AssistantPageState extends State<AssistantPage> {
       if (!mounted) return;
       setState(() {
         _providerStatusLoading = false;
-        _providerStatusMessage = 'تعذر قراءة حالة مزود AI من الخادم.';
+        _providerStatusMessage = 'تعذر قراءة حالة ZM AI من الخادم.';
       });
     }
   }
@@ -329,9 +329,8 @@ class _AssistantPageState extends State<AssistantPage> {
     try {
       final result = await _api.sendChat(requestMessages, sources: _answerSourcePayload());
       final answer = result['output'] as String;
-      final provider = result['provider']?.toString() ?? 'ZM AI';
-      final model = result['model']?.toString() ?? '';
-      final attribution = model.isEmpty ? provider : '$provider · $model';
+      // ZM AI only: the server never reports which provider or model answered.
+      const attribution = 'ZM AI';
       final usedSources = result['sourcesUsed'];
       final fetchedUrl = result['fetchedUrl'];
       if (!mounted) return;
@@ -523,7 +522,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         const Icon(Icons.cloud_outlined, color: ZmColors.brand, size: 18),
                         const SizedBox(width: 8),
                         const Expanded(
-                          child: Text('حالة مزود الذكاء الاصطناعي',
+                          child: Text('حالة ZM AI',
                               style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
                         if (_providerStatusLoading)
@@ -549,19 +548,14 @@ class _AssistantPageState extends State<AssistantPage> {
                     const SizedBox(height: 6),
                     Text(
                       _providerStatusLoading
-                          ? 'جارٍ التحقق من إعداد الخادم...'
+                          ? 'جارٍ التحقق من جاهزية ZM AI...'
                           : _providerStatusMessage ??
                               (_providerStatus?['enabled'] != true
-                                  ? 'المزود معطّل من كتالوج الخدمة.'
+                                  ? 'ZM AI غير مفعّل في كتالوج الخدمة.'
                                   : _providerStatus?['configured'] != true
-                                      ? 'المزود مضاف، لكن الربط الفعلي غير مكتمل.'
-                                      : 'المزود مضبوط على الخادم: ${_providerStatus?['model'] ?? 'موديل غير محدد'}'),
+                                      ? 'ZM AI غير مكتمل الإعداد على الخادم.'
+                                      : 'ZM AI جاهز.'),
                       style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta),
-                    ),
-                    const SizedBox(height: 5),
-                    const Text(
-                      'قد تنطبق حصص المزود ورسومه وشروط استخدامه؛ لا يعني ظهوره هنا أنه مجاني أو غير محدود.',
-                      style: TextStyle(color: ZmColors.run, fontSize: ZmType.meta),
                     ),
                     TextButton.icon(
                       onPressed: _providerStatusLoading ? null : _loadProviderStatus,
