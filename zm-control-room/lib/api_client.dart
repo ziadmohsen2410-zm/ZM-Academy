@@ -2,6 +2,8 @@
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
 const String zmAiApiBaseUrl = String.fromEnvironment('ZM_AI_API_BASE_URL');
@@ -85,6 +87,95 @@ class ZmApiClient {
     }
     await _storage.write(key: _tokenKey, value: token);
     return data;
+  }
+
+
+  Future<void> registerWithEmail({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    _requireConfiguration();
+    try {
+      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      await credential.user?.updateDisplayName(displayName.trim());
+      await credential.user?.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code));
+    }
+  }
+
+  Future<Map<String, dynamic>> loginWithFirebaseEmail({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
+      return _exchangeFirebaseUser(credential.user);
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
+    }
+  }
+
+  Future<Map<String, dynamic>> loginWithGoogle() async {
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        throw const ZmApiException('تم إلغاء تسجيل الدخول عبر Google.');
+      }
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      return _exchangeFirebaseUser(result.user);
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
+    }
+  }
+
+  Future<Map<String, dynamic>> _exchangeFirebaseUser(User? user) async {
+    if (user == null) {
+      throw const ZmApiException('لم يتم العثور على حساب Firebase صالح.');
+    }
+    await user.reload();
+    final current = FirebaseAuth.instance.currentUser;
+    if (current == null || !current.emailVerified) {
+      throw const ZmApiException('أكد بريدك الإلكتروني من رسالة Firebase أولًا، ثم سجّل الدخول مرة أخرى.');
+    }
+    final idToken = await current.getIdToken(true);
+    if (idToken == null || idToken.isEmpty) {
+      throw const ZmApiException('تعذر الحصول على رمز تحقق صالح من Firebase.');
+    }
+    final data = await _send('POST', '/auth/firebase', body: {'idToken': idToken});
+    final token = data['accessToken'];
+    if (token is! String || token.isEmpty) {
+      throw const ZmApiException('لم يرجع الخادم رمز جلسة صالحًا.');
+    }
+    await _storage.write(key: _tokenKey, value: token);
+    return data;
+  }
+
+  String _firebaseMessage(String code) {
+    switch (code) {
+      case 'email-already-in-use': return 'هذا البريد مسجل بالفعل. سجّل الدخول بدل إنشاء حساب جديد.';
+      case 'invalid-email': return 'صيغة البريد الإلكتروني غير صحيحة.';
+      case 'weak-password': return 'كلمة المرور ضعيفة؛ استخدم كلمة مرور أقوى.';
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential': return 'البريد أو كلمة المرور غير صحيحة.';
+      case 'too-many-requests': return 'محاولات كثيرة؛ انتظر قليلًا ثم حاول مجددًا.';
+      case 'network-request-failed': return 'تعذر الاتصال بخدمة تسجيل الدخول؛ تحقق من الإنترنت.';
+      case 'account-exists-with-different-credential': return 'هذا البريد مرتبط بطريقة دخول أخرى؛ استخدم الطريقة الأصلية.';
+      default: return 'تعذر تسجيل الدخول عبر Firebase ($code).';
+    }
   }
 
   Future<Map<String, dynamic>> me() async {
