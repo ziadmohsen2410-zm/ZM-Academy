@@ -34,6 +34,13 @@ function error(request, env, code, message, status = 400, details = {}, requestI
 function clean(value, max = 200) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
+function describeError(err) {
+  const message = err && err.message ? String(err.message) : String(err || "unknown error");
+  const nested = err && err.cause ? String((err.cause && err.cause.message) || err.cause) : "";
+  const text = (nested ? `${message} | cause: ${nested}` : message).slice(0, 400);
+  const code = text.match(/SQLITE_[A-Z_]+/);
+  return { text, sqliteCode: code ? code[0] : null };
+}
 function encode(bytes) {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -268,8 +275,12 @@ async function route(request, env) {
         env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.bootstrap','user',?,'success',?)")
           .bind(crypto.randomUUID(), ownerId, ownerId, JSON.stringify({ email }))
       ]);
-    } catch {
-      return error(request, env, "CONFLICT", "Owner bootstrap has already been completed or the identity conflicts.", 409, {}, requestId);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error("owner.bootstrap write failed", detail.text);
+      return error(request, env, "CONFLICT",
+        `Owner bootstrap has already been completed or the identity conflicts. [${detail.text}]`,
+        409, { cause: detail.text, sqliteCode: detail.sqliteCode }, requestId);
     }
     const accessToken = await newSession(env, ownerId);
     return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
@@ -290,14 +301,30 @@ async function route(request, env) {
     const owner = await env.DB.prepare(
       "SELECT u.id,u.email FROM users u JOIN system_config c ON c.config_key='owner_user_id' AND c.config_value=u.id WHERE u.role='owner' AND u.status='active' AND u.email=? COLLATE NOCASE"
     ).bind(email).first();
-    if (!owner) return error(request, env, "RESOURCE_NOT_FOUND", "No active owner matches that email.", 404, {}, requestId);
+    if (!owner) {
+      const ownerRow = await env.DB.prepare("SELECT id FROM users WHERE role='owner' LIMIT 1").first();
+      const binding = await env.DB.prepare("SELECT config_value FROM system_config WHERE config_key='owner_user_id'").first();
+      const state = `ownerRow=${ownerRow ? "present" : "absent"}, binding=${binding ? "present" : "absent"}`;
+      console.error("owner.recover_password not found", state);
+      return error(request, env, "RESOURCE_NOT_FOUND",
+        `No active owner matches that email. [${state}]`,
+        404, { ownerRowPresent: Boolean(ownerRow), bindingPresent: Boolean(binding) }, requestId);
+    }
     const passwordHash = await hashPassword(password);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='owner'").bind(passwordHash, owner.id),
-      env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND revoked_at IS NULL").bind(owner.id),
-      env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.password_recovered','user',?,'success',?)")
-        .bind(crypto.randomUUID(), owner.id, owner.id, JSON.stringify({ email: owner.email }))
-    ]);
+    try {
+      await env.DB.batch([
+        env.DB.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='owner'").bind(passwordHash, owner.id),
+        env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND revoked_at IS NULL").bind(owner.id),
+        env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.password_recovered','user',?,'success',?)")
+          .bind(crypto.randomUUID(), owner.id, owner.id, JSON.stringify({ email: owner.email }))
+      ]);
+    } catch (err) {
+      const detail = describeError(err);
+      console.error("owner.recover_password write failed", detail.text);
+      return error(request, env, "INTERNAL_ERROR",
+        `Owner password update failed. [${detail.text}]`,
+        500, { cause: detail.text, sqliteCode: detail.sqliteCode }, requestId);
+    }
     return json(request, env, { success: true, message: "Owner password updated. Sign in with the new password." }, 200, requestId);
   }
 
