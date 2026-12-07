@@ -165,7 +165,7 @@ jobs:
           # default empty taskAffinity can close that tab during the OAuth
           # hand-off and prevent returning to the app. Keep the activity in
           # the normal task so Firebase can complete the provider flow.
-          text, affinity_count = re.subn(r'\\s+android:taskAffinity=""', '', text)
+          text, affinity_count = re.subn(r'\s+android:taskAffinity=""', '', text)
           print(f"Removed {affinity_count} empty taskAffinity attribute(s) for Firebase OAuth hand-off.")
           text, icon_count = re.subn(r'android:icon="@[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
           if icon_count != 1:
