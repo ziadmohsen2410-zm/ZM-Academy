@@ -66,5 +66,5 @@ The staging Wrangler config currently sets `ZM_AI_MODEL` to `@cf/zai-org/glm-4.7
 ## Verify
 
 - `GET https://zm-ai-control-room.<account-subdomain>.workers.dev/api/v1/health`
-- Log in and check the provider catalog; it should report not configured until a model is explicitly selected.
+- Log in and check the provider catalog. A configured model/binding is not the same as a verified live inference path; the capability must remain untested until an approved live smoke test succeeds.
 - Never regard a successful deploy or health response as proof that model inference works.
