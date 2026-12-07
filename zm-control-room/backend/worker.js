@@ -1,8 +1,8 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
-import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
-import { listProviderMetadata } from "./provider_registry.js";
+import { normalizeChatMessages, runProvider } from "./ai_gateway.js";
+import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, resolveProviderModel } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
@@ -623,8 +623,10 @@ async function route(request, env) {
       activeGrants(env, principal.id)
     ]);
     const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
-    const workerAiConfigured = listProviderMetadata(env)
-      .some((provider) => provider.id === "cloudflare-workers-ai" && provider.configured);
+    const providerMetadata = listProviderMetadata(env);
+    const configuredProviderIds = new Set(providerMetadata.filter((provider) => provider.configured).map((provider) => provider.id));
+    const workerAiConfigured = providerMetadata
+      .some((provider) => provider.capabilities.includes("assistant.chat") && provider.configured);
     const tavilyConfigured = env.TAVILY_ENABLED === "true" &&
       typeof env.TAVILY_API_KEY === "string" && env.TAVILY_API_KEY.trim().length >= 12;
     const capabilityStates = {
@@ -662,7 +664,7 @@ async function route(request, env) {
       };
     });
     const providerItems = (providers.results || []).map((item) => {
-      const configured = (item.item_key === "cloudflare-workers-ai" && workerAiConfigured) ||
+      const configured = configuredProviderIds.has(item.item_key) ||
         (item.item_key === "tavily-web-search" && tavilyConfigured);
       const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"].includes(item.item_key) && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
@@ -986,7 +988,7 @@ async function route(request, env) {
     const providers = configuredProviders.map((provider) => ({
       ...provider,
       enabled: enabledById.get(provider.id) === true,
-      model: provider.configured ? env.ZM_AI_MODEL.trim() : null,
+      model: provider.model || null,
       secretStoredOnServer: true
     }));
     return json(request, env, { success: true, providers }, 200, requestId);
@@ -1005,12 +1007,21 @@ async function route(request, env) {
         controlsState.emergencyDisabled.includes("assistant.chat")) {
       return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
     }
+    const requestedProviderId = clean(input && input.providerId, 80) || DEFAULT_PROVIDER_ID;
+    const knownProviderIds = listProviderIds(env);
+    if (!knownProviderIds.includes(requestedProviderId)) {
+      return error(request, env, "VALIDATION_ERROR", "Unknown AI provider.", 400, { providers: knownProviderIds }, requestId);
+    }
+    const providerAdapter = getProviderAdapter(env, requestedProviderId, "assistant.chat");
+    if (!providerAdapter) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
+    }
     const feature = await env.DB.prepare(
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='assistant.chat'"
     ).first();
     const provider = await env.DB.prepare(
-      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='cloudflare-workers-ai'"
-    ).first();
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key=?"
+    ).bind(requestedProviderId).first();
     if (!feature || !feature.enabled || !provider || !provider.enabled) {
       return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
     }
@@ -1022,19 +1033,16 @@ async function route(request, env) {
       isOwner: owner,
       grants: eligibleGrants,
       catalogFeatures: ["assistant.chat"],
-      catalogProviders: ["cloudflare-workers-ai"],
+      catalogProviders: [requestedProviderId],
       ...controlsState
     });
     if (!entitlements.features["assistant.chat"]) {
       return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
     }
-    if (!entitlements.providers["cloudflare-workers-ai"]) {
+    if (!entitlements.providers[requestedProviderId]) {
       return error(request, env, "FORBIDDEN", "Access to this AI provider has not been granted to this account.", 403, {}, requestId);
     }
-    if (!env.AI || typeof env.AI.run !== "function" ||
-        typeof env.ZM_AI_MODEL !== "string" || !env.ZM_AI_MODEL.trim()) {
-      return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
-    }
+    const requestedModel = resolveProviderModel(env, requestedProviderId);
     // Atomic per-account minute bucket: unlike COUNT-then-INSERT, this remains
     // correct when multiple requests arrive concurrently.
     const minuteBucket = Math.floor(Date.now() / 60000) * 60;
@@ -1052,16 +1060,16 @@ async function route(request, env) {
     const startedAt = Date.now();
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
-    ).bind(requestId, principal.id, "cloudflare-workers-ai", env.ZM_AI_MODEL.trim(), messages.reduce((sum, message) => sum + message.content.length, 0)).run();
+    ).bind(requestId, principal.id, requestedProviderId, requestedModel, messages.reduce((sum, message) => sum + message.content.length, 0)).run();
     try {
-      const generated = await runWorkersAi(env, messages);
+      const generated = await runProvider(env, requestedProviderId, messages);
       const latencyMs = Date.now() - startedAt;
       await env.DB.prepare(
         "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
       ).bind(generated.text.length, latencyMs, requestId).run();
       return json(request, env, {
         success: true,
-        provider: "cloudflare-workers-ai",
+        provider: requestedProviderId,
         model: generated.model,
         output: generated.text,
         latencyMs
