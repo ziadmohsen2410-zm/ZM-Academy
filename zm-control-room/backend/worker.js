@@ -484,13 +484,13 @@ async function route(request, env) {
         limitations: item.item_key === "assistant.chat"
           ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
           : item.item_key === "research.search"
-            ? ["Search currently covers Wikipedia reference pages plus Crossref and OpenAlex scholarly metadata; it is not a general web search and does not cover the whole internet."]
+            ? ["Search currently covers Wikipedia reference pages, Crossref/OpenAlex scholarly metadata, and GDELT monitored news articles; it is not a general web search and does not cover the whole internet."]
             : ["No production-ready execution adapter is connected."]
       };
     });
     const providerItems = (providers.results || []).map((item) => {
       const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
-      const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"].includes(item.item_key) && typeof fetch === "function";
+      const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"].includes(item.item_key) && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
         isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
         emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
@@ -503,7 +503,7 @@ async function route(request, env) {
         verification: configured ? "live_smoke_test_pending" : limited ? "adapter_tests_passed_live_smoke_test_pending" : "not_configured",
         costApprovalRequired: !limited,
         constraints: limited
-          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : item.item_key === "crossref-public-api" ? "Crossref scholarly metadata" : "OpenAlex scholarly works metadata" }
+          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : item.item_key === "crossref-public-api" ? "Crossref scholarly metadata" : item.item_key === "openalex-public-api" ? "OpenAlex scholarly works metadata" : "GDELT monitored online news articles" }
           : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
       };
     });
@@ -530,7 +530,7 @@ async function route(request, env) {
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
     ).first();
     const providerRows = await env.DB.prepare(
-      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api')"
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api','gdelt-doc-api')"
     ).all();
     const enabledProviders = new Set((providerRows.results || []).filter((item) => item.enabled).map((item) => item.item_key));
     if (!feature || !feature.enabled || !enabledProviders.has("wikipedia-public-api")) {
@@ -542,7 +542,7 @@ async function route(request, env) {
     );
     const entitlements = resolveEntitlements({
       isOwner: owner, grants: eligibleGrants,
-      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"],
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"],
       ...controlsState
     });
     if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
@@ -681,14 +681,65 @@ async function route(request, env) {
         seenAcademicUrls.add(key);
         return true;
       });
+      let newsResults = [];
+      const gdeltAvailable = enabledProviders.has("gdelt-doc-api") &&
+        entitlements.providers["gdelt-doc-api"] === true;
+      if (gdeltAvailable) {
+        try {
+          const newsUrl = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
+          newsUrl.search = new URLSearchParams({
+            query, mode: "ArtList", format: "json", maxrecords: "5",
+            timespan: "3m", sort: "DateDesc"
+          }).toString();
+          const newsResponse = await fetch(newsUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (news discovery)" },
+            signal: AbortSignal.timeout(8000)
+          });
+          const contentType = newsResponse.headers.get("content-type") || "";
+          if (newsResponse.ok && contentType.toLowerCase().includes("json")) {
+            const newsPayload = await newsResponse.json();
+            const articles = Array.isArray(newsPayload && newsPayload.articles) ? newsPayload.articles : [];
+            newsResults = articles.slice(0, 5).map((article) => {
+              let articleUrl;
+              try { articleUrl = new URL(String(article && article.url || "")); } catch { return null; }
+              if (articleUrl.protocol !== "https:" || !articleUrl.hostname ||
+                  articleUrl.hostname === "localhost" || articleUrl.hostname.endsWith(".localhost")) return null;
+              const title = clean(article && article.title, 300);
+              if (!title) return null;
+              const rawDate = clean(article && article.seendate, 30);
+              const match = rawDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+              const publishedAt = match
+                ? match[1] + "-" + match[2] + "-" + match[3] + "T" + match[4] + ":" + match[5] + ":" + match[6] + "Z"
+                : null;
+              return {
+                title, url: articleUrl.toString(),
+                publisher: clean(article && article.domain, 180) || articleUrl.hostname,
+                language: clean(article && article.language, 30) || null,
+                sourceCountry: clean(article && article.sourcecountry, 60) || null,
+                publishedAt, source: "GDELT"
+              };
+            }).filter(Boolean);
+          }
+        } catch {
+          // GDELT errors and throttling do not discard other research results.
+        }
+      }
+      const seenNewsUrls = new Set();
+      newsResults = newsResults.filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenNewsUrls.has(key)) return false;
+        seenNewsUrls.add(key);
+        return true;
+      });
       return json(request, env, {
         success: true, provider: "wikipedia-public-api", providersUsed: [
           "wikipedia-public-api",
           ...(academicResults.some((item) => item.source === "Crossref") ? ["crossref-public-api"] : []),
-          ...(openAlexResults.length ? ["openalex-public-api"] : [])
+          ...(openAlexResults.length ? ["openalex-public-api"] : []),
+          ...(newsResults.length ? ["gdelt-doc-api"] : [])
         ], coverage: "limited",
-        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات أبحاث من Crossref وOpenAlex عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل للأبحاث.",
-        retrievedAt: new Date().toISOString(), results, academicResults
+        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات أبحاث من Crossref وOpenAlex وأخبار يرصدها GDELT عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل لكل صفحة أو بحث.",
+        retrievedAt: new Date().toISOString(), results, academicResults, newsResults
       }, 200, requestId);
     } catch {
       return error(request, env, "UPSTREAM_ERROR", "The public knowledge source could not complete this request.", 502, {}, requestId);
