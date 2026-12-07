@@ -436,6 +436,41 @@ class ZmApiClient {
         timeout: const Duration(seconds: 90),
       );
 
+  /// Send a photo the user attached and get the answer back in Arabic.
+  Future<Map<String, dynamic>> askAboutPhoto({
+    required String image,
+    String question = '',
+  }) =>
+      _send(
+        'POST',
+        '/ai/vision',
+        body: {
+          'image': image,
+          if (question.trim().isNotEmpty) 'question': question.trim(),
+        },
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
+  /// Send the text read from an attached document on the phone and get the
+  /// answer back with page or sheet citations.
+  Future<Map<String, dynamic>> askAboutDocument({
+    required String text,
+    required String name,
+    String question = '',
+  }) =>
+      _send(
+        'POST',
+        '/ai/documents',
+        body: {
+          'text': text,
+          'name': name,
+          if (question.trim().isNotEmpty) 'question': question.trim(),
+        },
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
   Future<Map<String, dynamic>> ownerAccess() =>
       _send('GET', '/admin/me/owner-access', authenticated: true);
 
