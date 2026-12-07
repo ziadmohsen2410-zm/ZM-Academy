@@ -141,6 +141,42 @@ class ZmApiClient {
     }
   }
 
+  Future<void> linkGoogleAccount() async {
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        throw const ZmApiException('تم إلغاء ربط حساب Google.');
+      }
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      final user = result.user;
+      if (user == null) {
+        throw const ZmApiException('لم يتم العثور على حساب Google صالح.');
+      }
+      await user.reload();
+      final current = FirebaseAuth.instance.currentUser;
+      if (current == null || !current.emailVerified) {
+        throw const ZmApiException('يجب أن يكون بريد Google مؤكدًا قبل الربط.');
+      }
+      final idToken = await current.getIdToken(true);
+      if (idToken == null || idToken.isEmpty) {
+        throw const ZmApiException('تعذر الحصول على رمز تحقق صالح من Google.');
+      }
+      await _send(
+        'POST',
+        '/auth/firebase/link',
+        body: {'idToken': idToken},
+        authenticated: true,
+      );
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
+    }
+  }
+
   Future<Map<String, dynamic>> _exchangeFirebaseUser(User? user) async {
     if (user == null) {
       throw const ZmApiException('لم يتم العثور على حساب Firebase صالح.');
@@ -154,7 +190,18 @@ class ZmApiClient {
     if (idToken == null || idToken.isEmpty) {
       throw const ZmApiException('تعذر الحصول على رمز تحقق صالح من Firebase.');
     }
-    final data = await _send('POST', '/auth/firebase', body: {'idToken': idToken});
+    late final Map<String, dynamic> data;
+    try {
+      data = await _send('POST', '/auth/firebase', body: {'idToken': idToken});
+    } on ZmApiException catch (error) {
+      if (error.statusCode == 409) {
+        throw const ZmApiException(
+          'هذا البريد مرتبط بالفعل بحساب ZM AI. سجّل الدخول أولًا بالبريد وكلمة المرور، ثم استخدم زر ربط Google داخل الحساب لتفعيل الدخول به لاحقًا.',
+          statusCode: 409,
+        );
+      }
+      rethrow;
+    }
     final token = data['accessToken'];
     if (token is! String || token.isEmpty) {
       throw const ZmApiException('لم يرجع الخادم رمز جلسة صالحًا.');
