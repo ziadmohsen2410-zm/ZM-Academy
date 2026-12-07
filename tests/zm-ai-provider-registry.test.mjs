@@ -8,6 +8,7 @@ import {
   normalizeProviderError,
   withDeadline
 } from "../zm-control-room/backend/provider_registry.js";
+import { SYSTEM_PROMPT } from "../zm-control-room/backend/ai_gateway.js";
 
 test("provider registry exposes only configured server-side adapters", () => {
   const registry = createProviderRegistry({});
@@ -78,6 +79,17 @@ test("provider adapter invokes only its server-side binding with normalized disp
   assert.equal(received.options.max_tokens, 256);
 });
 
+
+test("the chat prompt keeps the assistant to ZM AI, plain text and its own three tabs", () => {
+  assert.match(SYSTEM_PROMPT, /ZM AI/);
+  assert.match(SYSTEM_PROMPT, /Never name, compare, recommend or suggest any other AI tool/);
+  assert.match(SYSTEM_PROMPT, /No markdown at all/);
+  assert.match(SYSTEM_PROMPT, /صوّر/);
+  assert.match(SYSTEM_PROMPT, /ابحث/);
+  assert.match(SYSTEM_PROMPT, /اسأل/);
+  // Every request carries this prompt, so it has to stay short.
+  assert.equal(SYSTEM_PROMPT.length < 1400, true);
+});
 
 test("chat turns reasoning off so a short answer starts at once", async () => {
   let received;

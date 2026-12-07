@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
+import 'plain_text.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
 import 'zm_theme.dart';
@@ -236,7 +237,8 @@ class _SearchPageState extends State<SearchPage> {
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: ZmColors.brand.withValues(alpha: .25)),
             ),
-            child: Text(_answer!, style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+            child: Text(withoutMarkdown(_answer!),
+                style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
           ),
         ],
         if (_notice != null) ...[

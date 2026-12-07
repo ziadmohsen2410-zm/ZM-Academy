@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
+import 'plain_text.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
 import 'zm_theme.dart';
@@ -75,7 +76,7 @@ class _AssistantPageState extends State<AssistantPage> {
           if (item is Map && item['content'] is String) {
             loaded.add({
               'role': item['role'] == 'assistant' ? 'assistant' : 'user',
-              'content': item['content'] as String,
+              'content': withoutMarkdown(item['content'] as String),
             });
           }
         }
@@ -327,7 +328,7 @@ class _AssistantPageState extends State<AssistantPage> {
         setState(() {
           _messages[_messages.length - 1] = {
             'role': 'assistant',
-            'content': answer.toString(),
+            'content': withoutMarkdown(answer.toString()),
           };
         });
       }
@@ -338,7 +339,7 @@ class _AssistantPageState extends State<AssistantPage> {
       setState(() {
         _messages[_messages.length - 1] = {
           'role': 'assistant',
-          'content': answer.toString().trim(),
+          'content': withoutMarkdown(answer.toString().trim()),
         };
         _sending = false;
       });
