@@ -1,4 +1,4 @@
-import { getProviderAdapter } from "./provider_registry.js";
+import { DEFAULT_PROVIDER_ID, getProviderAdapter, resolveProviderModel } from "./provider_registry.js";
 
 const SYSTEM_PROMPT = "You are ZM AI, a helpful, accurate assistant. Respond in the user's language. Be clear about uncertainty. Do not claim to have used tools, browsed, or changed external data unless that actually happened.";
 
@@ -31,15 +31,17 @@ export function normalizeChatMessages(input) {
   return messages;
 }
 
-export async function runWorkersAi(env, messages) {
-  const adapter = getProviderAdapter(env, "cloudflare-workers-ai", "assistant.chat");
+export async function runProvider(env, providerId, messages, options = {}) {
+  const systemPrompt = typeof options.systemPrompt === "string" ? options.systemPrompt : SYSTEM_PROMPT;
+  const maxTokens = Number.isInteger(options.maxTokens) ? options.maxTokens : 1024;
+  const adapter = getProviderAdapter(env, providerId, "assistant.chat");
   if (!adapter) {
-    const error = new Error("Cloudflare Workers AI is not configured as an executable provider.");
+    const error = new Error(`${providerId} is not configured as an executable provider.`);
     error.code = "PROVIDER_NOT_CONFIGURED";
     throw error;
   }
-  const model = env.ZM_AI_MODEL.trim();
-  const result = await adapter.generate({ messages, systemPrompt: SYSTEM_PROMPT, maxTokens: 1024 });
+  const model = resolveProviderModel(env, providerId);
+  const result = await adapter.generate({ messages, systemPrompt, maxTokens });
   const text = typeof result === "string" ? result :
     typeof result?.response === "string" ? result.response :
     typeof result?.result?.response === "string" ? result.result.response :
@@ -49,5 +51,9 @@ export async function runWorkersAi(env, messages) {
     error.code = "EMPTY_PROVIDER_RESPONSE";
     throw error;
   }
-  return { text: text.trim(), model };
+  return { text: text.trim(), model, providerId };
+}
+
+export async function runWorkersAi(env, messages) {
+  return runProvider(env, DEFAULT_PROVIDER_ID, messages);
 }

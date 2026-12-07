@@ -1,5 +1,7 @@
 const WORKERS_AI_ID = "cloudflare-workers-ai";
 
+export const DEFAULT_PROVIDER_ID = WORKERS_AI_ID;
+
 export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
   const status = Number(error && (error.status ?? error.statusCode));
   const networkCodes = new Set(["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED"]);
@@ -23,6 +25,23 @@ function validModel(value) {
   return typeof value === "string" && value.length <= 160 && MODEL_PATTERN.test(value.trim());
 }
 
+// Provider -> model resolver. Adding a provider means adding one entry here and
+// one adapter below; nothing else in the route has to change.
+const PROVIDER_MODELS = {
+  [WORKERS_AI_ID]: (env) => env.ZM_AI_MODEL
+};
+
+export function resolveProviderModel(env, providerId) {
+  const resolver = PROVIDER_MODELS[providerId];
+  if (typeof resolver !== "function") return "";
+  const model = resolver(env || {});
+  return validModel(model) ? String(model).trim() : "";
+}
+
+export function listProviderIds(env = {}) {
+  return createProviderRegistry(env).map((provider) => provider.id);
+}
+
 /**
  * Server-side provider registry.
  *
@@ -32,8 +51,8 @@ function validModel(value) {
  * before being added to this registry.
  */
 export function createProviderRegistry(env = {}) {
-  const model = typeof env.ZM_AI_MODEL === "string" ? env.ZM_AI_MODEL.trim() : "";
-  const configured = Boolean(env.AI && typeof env.AI.run === "function" && validModel(model));
+  const model = resolveProviderModel(env, WORKERS_AI_ID);
+  const configured = Boolean(env.AI && typeof env.AI.run === "function" && model);
 
   const workersAi = {
     id: WORKERS_AI_ID,
@@ -42,6 +61,7 @@ export function createProviderRegistry(env = {}) {
     configured,
     executable: configured,
     capabilities: ["assistant.chat"],
+    model: configured ? model : null,
     costApprovalRequired: true,
     constraints: {
       upstreamQuotasApply: true,
