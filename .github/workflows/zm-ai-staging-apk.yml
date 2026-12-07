@@ -69,12 +69,12 @@ jobs:
           settings = Path("android/settings.gradle.kts")
           content = settings.read_text()
           if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\\s*\\{)', r'\\1\\n    id("com.google.gms.google-services") version "4.4.4" apply false', content, count=1)
+              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services") version "4.4.4" apply false', content, count=1)
           settings.write_text(content)
           app = Path("android/app/build.gradle.kts")
           content = app.read_text()
           if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\\s*\\{)', r'\\1\\n    id("com.google.gms.google-services")', content, count=1)
+              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services")', content, count=1)
           app.write_text(content)
           config = Path("android/app/google-services.json")
           if not config.is_file() or config.stat().st_size == 0:
