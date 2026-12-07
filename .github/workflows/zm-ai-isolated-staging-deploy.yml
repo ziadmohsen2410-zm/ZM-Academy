@@ -412,14 +412,14 @@ jobs:
           python3 - > /tmp/vision.json <<'PY'
           import base64, json
           data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-photo.jpg", "rb").read()).decode()
-          print(json.dumps({"image": data, "question": "الصورة فيها إيه؟ قولي الألوان الأساسية اللي شايفها والكلام اللي مكتوب لو فيه كلام."}))
+          print(json.dumps({"image": data, "question": "Describe this image in one short English sentence: main colours and any letters you can see."}))
           PY
           post ai/vision /tmp/vision.json /tmp/vision.out
           echo "== picture, background colour =="
           python3 - > /tmp/vision2.json <<'PY'
           import base64, json
           data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-photo.jpg", "rb").read()).decode()
-          print(json.dumps({"image": data, "question": "لون الخلفية في الصورة إيه؟ كلمة واحدة بس."}))
+          print(json.dumps({"image": data, "question": "Answer in English with one word: what is the background colour?"}))
           PY
           post ai/vision /tmp/vision2.json /tmp/vision2.out
           echo "== pdf with printed digits =="
