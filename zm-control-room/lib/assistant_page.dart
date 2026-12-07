@@ -655,7 +655,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 const _AssistantSurface(
                   child: Row(
                     children: [
-                      Icon(Icons.format_quote, color: gold),
+                      Icon(Icons.format_quote, color: ZmColors.run),
                       SizedBox(width: 8),
                       Expanded(child: Text('المصادر المستخدمة في الإجابة',
                           style: TextStyle(fontWeight: FontWeight.w700))),
@@ -675,14 +675,14 @@ class _AssistantPageState extends State<AssistantPage> {
                                 : null,
                             child: Text(
                               '[${source['index'] ?? ''}] ${source['title'] ?? ''}',
-                              style: const TextStyle(color: gold, fontSize: 12),
+                              style: const TextStyle(color: ZmColors.run, fontSize: ZmType.meta),
                               textAlign: TextAlign.start,
                             ),
                           ),
                         ),
                       if (_answerFetchedUrl != null)
                         Text('تم فتح النص الكامل: $_answerFetchedUrl',
-                            style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                            style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.micro)),
                     ],
                   ),
                 ),
