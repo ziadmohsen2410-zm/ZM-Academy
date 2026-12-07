@@ -6,14 +6,12 @@
 // names a model, a provider or a file format to the user.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:pdf_text/pdf_text.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 
 /// What kind of thing the user attached.
@@ -139,45 +137,21 @@ Future<ZmAttachment?> pickDocument() async {
 /// Read a PDF into text, one block per page, marked so answers can cite the
 /// page number.
 Future<String> _pdfToText(Uint8List bytes) async {
-  // The reader works from a file, so the bytes land in the cache directory for
-  // the length of the read and are removed straight after.
-  final directory = await getTemporaryDirectory();
-  final file = File('${directory.path}/zm-ai-attachment.pdf');
-  await file.writeAsBytes(bytes, flush: true);
-  String raw;
+  final document = await PdfDocument.openData(bytes);
   try {
-    final document = await PDFDoc.fromFile(file);
-    raw = await document.text;
-    try {
-      document.deleteFile();
-    } catch (_) {
-      // Leaving the cache file behind costs nothing but space.
+    final buffer = StringBuffer();
+    for (var index = 0; index < document.pages.length; index += 1) {
+      final page = document.pages[index];
+      final pageText = await page.loadText();
+      final content = pageText.fullText.trim();
+      if (content.isEmpty) continue;
+      buffer.writeln('[[صفحة ${index + 1}]]');
+      buffer.writeln(content);
     }
+    return buffer.toString().trim();
   } finally {
-    if (await file.exists()) {
-      try {
-        await file.delete();
-      } catch (_) {
-        // Same: a leftover cache file is harmless.
-      }
-    }
+    await document.dispose();
   }
-  // The extractor separates pages with a blank line. Number them in order so a
-  // citation can point at a page rather than at the whole file.
-  final blocks = raw
-      .split(RegExp(r'\n\s*\n'))
-      .map((block) => block.trim())
-      .where((block) => block.isNotEmpty)
-      .toList();
-  if (blocks.length <= 1) {
-    return '[[صفحة 1]]\n${raw.trim()}';
-  }
-  final buffer = StringBuffer();
-  for (var index = 0; index < blocks.length; index += 1) {
-    buffer.writeln('[[صفحة ${index + 1}]]');
-    buffer.writeln(blocks[index]);
-  }
-  return buffer.toString();
 }
 
 /// Read a Word file into text. A docx is a zip of XML; the words live in

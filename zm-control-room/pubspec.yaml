@@ -18,16 +18,10 @@ dependencies:
   share_plus: ^10.1.4
   image_picker: ^1.1.2
   file_picker: ^8.1.7
-  pdf_text: ^0.5.0
+  pdfrx: ^3.4.2
   archive: ^3.6.1
   xml: ^6.5.0
   pdf: ^3.11.1
-# pdf_text pins http ^0.13.0, but the rest of the app is on http 1.x. The
-# extractor only uses http for remote PDFs, which we never do: every PDF is read
-# from bytes already on the phone. One http version for the whole app.
-dependency_overrides:
-  http: ^1.2.2
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
