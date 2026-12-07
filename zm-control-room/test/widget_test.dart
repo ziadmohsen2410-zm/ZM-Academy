@@ -35,6 +35,7 @@ void main() {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الحساب').last);
     await tester.pumpAndSettle();
+    // The owner setup card is below the fold on the default test viewport.
     final ownerSetup = find.text('تهيئة أول مالك للنظام');
     await tester.ensureVisible(ownerSetup);
     await tester.pumpAndSettle();
