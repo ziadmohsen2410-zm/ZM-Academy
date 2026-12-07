@@ -19,7 +19,7 @@ Add these Actions secrets in **GitHub → repository Settings → Secrets and va
 
 - `CLOUDFLARE_API_TOKEN`: token scoped to Workers Scripts edit and D1 edit for the intended Cloudflare account.
 - `CLOUDFLARE_ACCOUNT_ID`: Cloudflare account ID.
-- `ZM_AI_OWNER_BOOTSTRAP_SECRET`: a high-entropy bootstrap secret (at least 32 characters). The workflow validates it and stores it as a secret on the isolated ZM AI Worker.
+- `ZM_AI_OWNER_BOOTSTRAP_SECRET`: a high-entropy bootstrap secret (at least 32 characters). The workflow validates it and stores it as a secret on the isolated ZM AI Worker.\n\nAdd this Actions **variable** (not a secret) under Settings → Secrets and variables → Actions → Variables:\n- `ZM_AI_FIREBASE_PROJECT_ID`: the Firebase project's Project ID from Firebase Console → Project settings → General. The deploy workflow stores it on the isolated Worker for ID-token audience/issuer verification.
 
 The workflow creates/reuses the dedicated D1 database by its staging-only name. It does not reuse the Academy database. Never paste any secret into chat, source control, or an issue.
 
@@ -27,7 +27,7 @@ The workflow creates/reuses the dedicated D1 database by its staging-only name. 
 
 Use the workflow's manual dispatch from this feature branch, or make a commit whose message contains `[deploy-staging]`. Ordinary commits do not deploy. The deployment trigger is restricted to this isolated staging workflow and this feature branch. The deploy creates/reuses the dedicated D1 database, applies versioned migrations, and deploys the backend to `zm-ai-control-room`. It does not configure a model, create an owner, or deploy the mobile app.
 
-The deploy workflow writes `ZM_AI_OWNER_BOOTSTRAP_SECRET` from the GitHub Actions repository secret to the isolated Worker. Do not add it to source control or paste it into chat.
+The deploy workflow writes `ZM_AI_OWNER_BOOTSTRAP_SECRET` from the GitHub Actions repository secret and `ZM_AI_FIREBASE_PROJECT_ID` from the repository variable to the isolated Worker. Do not add credentials to source control or paste them into chat.
 
 After deployment, copy the exact `workers.dev` origin shown for this Worker. In GitHub → repository Settings → Secrets and variables → Actions → Variables, create `ZM_AI_API_BASE_URL` with that HTTPS origin only (no `/api/v1` suffix).
 
