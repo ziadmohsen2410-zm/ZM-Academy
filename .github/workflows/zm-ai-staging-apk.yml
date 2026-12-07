@@ -192,6 +192,9 @@ jobs:
           // default_web_client_id comes straight from the Web OAuth client in the
           // private Firebase JSON, so the APK always carries it.
           android {
+              buildFeatures {
+                  resValues = true
+              }
               defaultConfig {
                   (project.findProperty("webClientId") as String?)?.let { webClientId ->
                       resValue("string", "default_web_client_id", webClientId)
