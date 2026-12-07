@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
+import 'clip_encoder.dart';
 import 'zm_theme.dart';
 
 /// Image tab: describe it, get it, save it.
@@ -26,6 +27,8 @@ class _ImagePageState extends State<ImagePage> {
   bool _busy = false;
   String? _notice;
   Uint8List? _bytes;
+  String? _clipPath;
+  bool _clipBusy = false;
 
   @override
   void dispose() {
@@ -60,6 +63,7 @@ class _ImagePageState extends State<ImagePage> {
       setState(() {
         _busy = false;
         _bytes = base64Decode(encoded);
+        _clipPath = null;
       });
     } catch (error) {
       if (!mounted) return;
@@ -67,6 +71,42 @@ class _ImagePageState extends State<ImagePage> {
         _busy = false;
         _notice = _plainError(error);
       });
+    }
+  }
+
+  Future<void> _makeClip() async {
+    final bytes = _bytes;
+    if (bytes == null || _clipBusy) return;
+    setState(() {
+      _clipBusy = true;
+      _notice = null;
+    });
+    try {
+      final path = await renderImageClip(bytes);
+      if (!mounted) return;
+      setState(() {
+        _clipBusy = false;
+        _clipPath = path;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _clipBusy = false;
+        _notice = 'تعذر عمل الفيديو على الجهاز ده. جرّب تاني.';
+      });
+    }
+  }
+
+  Future<void> _saveClip() async {
+    final path = _clipPath;
+    if (path == null) return;
+    try {
+      await Share.shareXFiles([XFile(path)], text: 'من ZM AI');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر الحفظ. جرّب تاني.'), behavior: SnackBarBehavior.floating),
+      );
     }
   }
 
@@ -161,6 +201,29 @@ class _ImagePageState extends State<ImagePage> {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          if (_clipBusy)
+            const Row(
+              children: [
+                SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                SizedBox(width: 10),
+                Text('بجهّز الفيديو…',
+                    style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+              ],
+            )
+          else if (_clipPath == null)
+            FilledButton.tonal(onPressed: _makeClip, child: const Text('اعمل فيديو'))
+          else
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('الفيديو جاهز.',
+                    style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
+                const SizedBox(height: 8),
+                FilledButton.tonal(
+                    onPressed: _saveClip, child: const Text('احفظ الفيديو في الموبايل')),
+              ],
+            ),
         ],
       ],
     );

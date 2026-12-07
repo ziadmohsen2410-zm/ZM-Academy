@@ -53,6 +53,17 @@ jobs:
 
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
+      - name: Inject the on-device clip encoder
+        run: |
+          set -euo pipefail
+          DEST=android/app/src/main/kotlin/com/example/zm_control_room
+          mkdir -p "$DEST"
+          cp android_inject/ClipEncoderPlugin.kt "$DEST/ClipEncoderPlugin.kt"
+          cp android_inject/MainActivity.kt "$DEST/MainActivity.kt"
+          test -s "$DEST/ClipEncoderPlugin.kt"
+          test -s "$DEST/MainActivity.kt"
+          grep -q 'ClipEncoderPlugin.register' "$DEST/MainActivity.kt"
+          echo "Injected the on-device clip encoder into the generated Android tree."
       - name: Configure Firebase for Android (private Actions secret)
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
