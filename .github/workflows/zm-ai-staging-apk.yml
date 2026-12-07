@@ -189,16 +189,12 @@ jobs:
           cat >> android/app/build.gradle.kts <<'KOTLIN'
 
           // Stable signing identity: keep this keystore unchanged for every future update.
-          // default_web_client_id comes straight from the Web OAuth client in the
-          // private Firebase JSON, so the APK always carries it.
+          // AGP only keeps the google-services plugin's resource values when the
+          // resValues build feature is on; without it default_web_client_id is
+          // generated but dropped before it reaches the APK.
           android {
               buildFeatures {
                   resValues = true
-              }
-              defaultConfig {
-                  (project.findProperty("webClientId") as String?)?.let { webClientId ->
-                      resValue("string", "default_web_client_id", webClientId)
-                  }
               }
           }
 
@@ -298,6 +294,12 @@ jobs:
           test -s "$APK"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
+          RESXML="build/app/generated/res/processReleaseGoogleServices/values/values.xml"
+          if [ -f "$RESXML" ]; then
+            echo "plugin values.xml defines default_web_client_id: $(grep -c 'name=\"default_web_client_id\"' "$RESXML")"
+          else
+            echo "plugin values.xml not found at $RESXML"
+          fi
           echo "--- Firebase resources found in the compiled APK ---"
           grep -E 'default_web_client_id|google_app_id|gcm_defaultSenderId|google_api_key|project_id' /tmp/zm-apk-resources.txt || echo "(no Firebase resources found)"
           echo "--- end Firebase resources ---"
