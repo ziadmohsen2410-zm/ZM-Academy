@@ -19,14 +19,15 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
     db.exec(migration("0006_openalex_research.sql"));
     db.exec(migration("0007_gdelt_news_search.sql"));
     db.exec(migration("0008_tavily_web_search.sql"));
-    db.exec(migration("0008_tavily_web_search.sql"));
+    db.exec(migration("0009_firebase_auth_identities.sql"));
+    db.exec(migration("0009_firebase_auth_identities.sql"));
 
     const tables = new Set(db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table'"
     ).all().map((row) => row.name));
 
     for (const table of [
-      "users", "system_config", "sessions", "catalog_entries",
+      "users", "system_config", "sessions", "auth_identities", "catalog_entries",
       "complimentary_grants", "audit_events", "ai_requests", "ai_rate_limits", "user_conversations", "research_rate_limits",
     ]) {
       assert.ok(tables.has(table), `missing table: ${table}`);
