@@ -18,7 +18,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 # Android adaptive icon geometry, in dp.
 CANVAS_DP = 108
@@ -63,13 +63,20 @@ def artwork_extent(image: Image.Image) -> float:
 # The glowing frame is a rounded square whose corner arcs reach almost to the
 # corners of the file, so its outer radius is about half the artwork's side.
 # That is what has to stay inside the guaranteed-visible circle.
-# Measured against the rendered masks, not guessed: at 0.57 of the 108dp canvas a
-# single bright frame pixel crosses the safe circle, so 0.55 leaves a margin.
-ADAPTIVE_SCALE = 0.55
-# The legacy square icon is unmasked and can fill more of its tile; the legacy
-# round icon is cut by a full-size circle, which is clean up to 0.92.
+# Measured, not guessed. The frame line's outermost point sits about 0.52 of the
+# artwork's side from its centre, so the side has to stay inside the 66dp safe
+# circle of the 108dp canvas: 0.52 * S * 108 <= 33 gives S <= 0.587. Rendered and
+# tested pixel by pixel, 0.56 is the last clean scale; 0.57 puts one frame pixel
+# across the rim. Shipped at 0.56, a hair under.
+ADAPTIVE_SCALE = 0.56
+# The legacy square icon is unmasked and fills its tile; the legacy round icon is
+# cut by a full-size circle, clean up to 0.92, shipped at 0.90.
 LEGACY_SQUARE_SCALE = 0.92
 LEGACY_ROUND_SCALE = 0.90
+# The background layer is the same artwork, filled to the tile and blurred, so the
+# margin behind the mark carries the artwork's own glow instead of a flat colour.
+BACKGROUND_BLUR = 0.12
+BACKGROUND_DARKEN = 0.35
 
 
 def safe_scale(extent: float, circle_dp: float = SAFE_CIRCLE_DP, canvas_dp: float = CANVAS_DP) -> float:
@@ -109,6 +116,39 @@ def feathered_artwork(image: Image.Image, side: int, scale: float) -> Image.Imag
     return canvas
 
 
+def blurred_background(image: Image.Image, side: int) -> Image.Image:
+    """The artwork filled to the whole tile and blurred.
+
+    This is what shows through the mask around the mark, so the icon keeps the
+    artwork's own dark blue glow right up to the mask edge, with no visible seam
+    between the two layers.
+    """
+    scaled = image.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
+    blurred = scaled.filter(ImageFilter.GaussianBlur(radius=max(1, side * BACKGROUND_BLUR)))
+    array = np.asarray(blurred).astype(np.float32) * BACKGROUND_DARKEN
+    return Image.fromarray(np.clip(array, 0, 255).astype(np.uint8))
+
+
+def keyed_artwork(image: Image.Image, side: int, scale: float) -> Image.Image:
+    """The artwork centred on a transparent canvas, with its dark background keyed out.
+
+    The layer behind it is the same artwork blurred, so a luminance key leaves the
+    frame, the letters and their glow and drops the near-black surround. The two
+    layers then share the same colours and no seam is possible at any scale.
+    """
+    inner = max(1, int(round(side * scale)))
+    art = image.convert("RGBA").resize((inner, inner), Image.Resampling.LANCZOS)
+    array = np.asarray(art).astype(np.float32)
+    luminance = array[:, :, :3].mean(axis=2)
+    low, high = 8.0, 90.0
+    alpha = np.clip((luminance - low) / (high - low), 0.0, 1.0)
+    array[:, :, 3] = alpha * 255.0
+    art = Image.fromarray(array.astype(np.uint8))
+    canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+    canvas.alpha_composite(art, ((side - inner) // 2, (side - inner) // 2))
+    return canvas
+
+
 def flatten(background: tuple[int, int, int], art: Image.Image) -> Image.Image:
     base = Image.new("RGBA", art.size, background + (255,))
     base.alpha_composite(art)
@@ -143,19 +183,14 @@ def build(source: Path, res: Path, preview_dir: Path | None) -> dict:
     extent = artwork_extent(image)
     scale = ADAPTIVE_SCALE
 
-    (res / "values").mkdir(parents=True, exist_ok=True)
-    (res / "values" / "ic_launcher_background.xml").write_text(
-        '<?xml version="1.0" encoding="utf-8"?>\n'
-        "<resources>\n"
-        f'    <color name="ic_launcher_background">#{background[0]:02X}{background[1]:02X}{background[2]:02X}</color>\n'
-        "</resources>\n",
-        encoding="utf-8",
-    )
+    # The sampled edge colour is still used behind the legacy square icon, where
+    # there is no mask to carry the artwork's glow.
 
     for density, side in ADAPTIVE_SIZES.items():
         directory = res / f"mipmap-{density}"
         directory.mkdir(parents=True, exist_ok=True)
-        feathered_artwork(image, side, scale).save(directory / "ic_launcher_foreground.png", optimize=True)
+        keyed_artwork(image, side, scale).save(directory / "ic_launcher_foreground.png", optimize=True)
+        blurred_background(image, side).save(directory / "ic_launcher_background.png", optimize=True)
 
     # Legacy icons are not masked, so they can use the whole square. The round
     # variant is masked by a circle and keeps the same safe geometry.
@@ -174,7 +209,7 @@ def build(source: Path, res: Path, preview_dir: Path | None) -> dict:
     adaptive = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@color/ic_launcher_background" />\n'
+        '    <background android:drawable="@mipmap/ic_launcher_background" />\n'
         '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
         "</adaptive-icon>\n"
     )
@@ -184,14 +219,14 @@ def build(source: Path, res: Path, preview_dir: Path | None) -> dict:
     if preview_dir is not None:
         preview_dir.mkdir(parents=True, exist_ok=True)
         side = 432
-        composed = flatten(background, feathered_artwork(image, side, scale))
+        composed = blurred_background(image, side).convert("RGBA")
+        composed.alpha_composite(keyed_artwork(image, side, scale))
         for name, mask in (("circle", circle_mask(side)), ("squircle", squircle_mask(side))):
             masked_preview(composed, mask).save(preview_dir / f"adaptive-{name}.png")
-        # The same artwork at 72% of the canvas, to show what a larger scale does
-        # to the glowing frame under a mask.
-        at_72 = flatten(background, feathered_artwork(image, side, 0.72))
-        for name, mask in (("circle", circle_mask(side)), ("squircle", squircle_mask(side))):
-            masked_preview(at_72, mask).save(preview_dir / f"at72-{name}.png")
+        # The 48px legacy icon as a launcher would draw it, blown up without
+        # smoothing so the small size can be judged honestly.
+        small = flatten(background, feathered_artwork(image, 48, square_scale)).convert("RGB")
+        small.resize((384, 384), Image.Resampling.NEAREST).save(preview_dir / "legacy-48px.png")
 
     return {
         "background": background,
