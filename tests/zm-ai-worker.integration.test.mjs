@@ -628,7 +628,8 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
   const member = await createMember(db);
   const originalFetch = globalThis.fetch;
   const requestedUrls = [];
-  globalThis.fetch = async (url) => {
+  let tavilyAuthorization = "";
+  globalThis.fetch = async (url, options = {}) => {
     const requestedUrl = String(url);
     requestedUrls.push(requestedUrl);
     const parsed = new URL(requestedUrl);
@@ -651,6 +652,19 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
             primary_location: { source: { display_name: "Open Research Journal" } },
             open_access: { is_oa: true } },
           { id: "https://evil.example/W1", title: "Untrusted result", publication_year: 2026 }
+        ]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (parsed.hostname === "api.tavily.com") {
+      tavilyAuthorization = options.headers && options.headers.authorization || "";
+      const requestBody = JSON.parse(options.body || "{}");
+      assert.equal(requestBody.query, "الذكاء الاصطناعي");
+      assert.equal(requestBody.topic, "general");
+      return new Response(JSON.stringify({
+        results: [
+          { title: "General web result", url: "https://www.example.org/overview",
+            content: "A short public web summary.", score: 0.91 },
+          { title: "Unsafe result", url: "http://localhost/private", content: "must be rejected" }
         ]
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
@@ -678,6 +692,9 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     const wikipedia = catalog.data.providers.find((item) => item.id === "wikipedia-public-api");
     const crossref = catalog.data.providers.find((item) => item.id === "crossref-public-api");
     const gdelt = catalog.data.providers.find((item) => item.id === "gdelt-doc-api");
+    const tavily = catalog.data.providers.find((item) => item.id === "tavily-web-search");
+    assert.equal(tavily.status, "unavailable");
+    assert.equal(tavily.executable, false);
     assert.equal(gdelt.status, "limited");
     assert.equal(gdelt.constraints.thirdPartyCostsMayApply, false);
     assert.equal(research.status, "limited");
@@ -686,6 +703,14 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     assert.equal(wikipedia.status, "limited");
     assert.equal(crossref.status, "limited");
     assert.equal(crossref.constraints.thirdPartyCostsMayApply, false);
+
+    env.TAVILY_API_KEY = "test-only-tavily-secret-value";
+    env.TAVILY_ENABLED = "true";
+    const configuredCatalog = await call(env, "/catalog/capabilities", { token: ownerToken });
+    const configuredTavily = configuredCatalog.data.providers.find((item) => item.id === "tavily-web-search");
+    assert.equal(configuredTavily.status, "configured");
+    assert.equal(configuredTavily.costApprovalRequired, true);
+    assert.equal(configuredTavily.constraints.thirdPartyCostsMayApply, true);
 
     const denied = await call(env, "/research/search", {
       method: "POST", token: member.token, body: { query: "الذكاء الاصطناعي", language: "ar" }
@@ -697,13 +722,18 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     });
     assert.equal(ownerSearch.response.status, 200);
     assert.equal(ownerSearch.data.provider, "wikipedia-public-api");
-    assert.deepEqual(ownerSearch.data.providersUsed, ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"]);
+    assert.deepEqual(ownerSearch.data.providersUsed, ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api", "tavily-web-search"]);
     assert.equal(ownerSearch.data.coverage, "limited");
     assert.equal(ownerSearch.data.results.length, 1);
     assert.equal(ownerSearch.data.results[0].title, "الذكاء الاصطناعي");
     assert.equal(ownerSearch.data.results[0].url, "https://ar.wikipedia.org/wiki/Artificial_intelligence");
     assert.equal(ownerSearch.data.academicResults.length, 2);
     assert.equal(ownerSearch.data.newsResults.length, 1);
+    assert.equal(ownerSearch.data.generalWebResults.length, 1);
+    assert.equal(ownerSearch.data.generalWebResults[0].title, "General web result");
+    assert.equal(ownerSearch.data.generalWebResults[0].url, "https://www.example.org/overview");
+    assert.equal(tavilyAuthorization, "Bearer test-only-tavily-secret-value");
+    assert.equal(JSON.stringify(ownerSearch.data).includes("test-only-tavily-secret-value"), false);
     assert.equal(ownerSearch.data.newsResults[0].title, "Latest AI Research News");
     assert.equal(ownerSearch.data.newsResults[0].publishedAt, "2026-12-07T10:15:00Z");
     assert.equal(ownerSearch.data.academicResults[0].doi, "10.1234/example.2026");
@@ -735,7 +765,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
     const scope = {
       allFeatures: false, features: ["research.search"],
-      providers: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"],
+      providers: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api", "tavily-web-search"],
       connectors: [], agents: []
     };
     db.raw.prepare(
