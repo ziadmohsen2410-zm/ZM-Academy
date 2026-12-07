@@ -210,6 +210,8 @@ jobs:
             --data @/tmp/bench.json > /tmp/latency.json
           jq -r '.code' /tmp/latency.json
           jq -r '.results[] | "\(.model) | \(.variant) | ok=\(.ok) | first=\(.firstTokenMs)ms | total=\(.totalMs)ms | chars=\(.chars) | \(.error // "")"' /tmp/latency.json
+          echo "--- raw stream samples ---"
+          jq -r '.results[] | "\(.model) \(.variant): \(.rawSample)"' /tmp/latency.json
           echo "--- answers ---"
           jq -r '.results[] | "\(.model) \(.variant): \(.text)"' /tmp/latency.json
 
@@ -230,6 +232,8 @@ jobs:
               -X POST "$api/$uuid/query" --data "$1" \
               | jq -r '.result[0].results[] | @json'
           }
+          echo "== row counts =="
+          query '{"sql":"SELECT (SELECT COUNT(*) FROM ai_latency_samples) AS samples, (SELECT COUNT(*) FROM ai_requests) AS requests"}'
           echo "== ai_latency_samples, newest first =="
           query '{"sql":"SELECT created_at, model_id, difficulty, streamed, first_token_ms, total_ms, output_chars FROM ai_latency_samples ORDER BY created_at DESC LIMIT 25"}'
           echo "== ai_requests, newest first =="

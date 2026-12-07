@@ -101,6 +101,23 @@ function streamTextOf(event) {
   return "";
 }
 
+// Stream lines arrive either as SSE ("data: {...}") or, from some models, as
+// bare JSON objects. Both are read here so one model's shape never decides
+// whether the user sees text.
+function streamPayloadOf(line) {
+  const trimmed = String(line || "").trim();
+  if (!trimmed) return null;
+  const body = trimmed.startsWith("data:") ? trimmed.slice(5).trim() : trimmed;
+  if (!body) return null;
+  if (body === "[DONE]") return "[DONE]";
+  if (!body.startsWith("{")) return null;
+  try {
+    return JSON.parse(body);
+  } catch (exception) {
+    return null;
+  }
+}
+
 // Measurement must never break an answer, so a failed insert is swallowed.
 async function recordLatency(env, sample) {
   try {
@@ -727,22 +744,19 @@ async function route(request, env) {
         let firstTokenMs = 0;
         let text = "";
         let errorText = "";
+        let rawSample = "";
         try {
           for (;;) {
             const step = await reader.read();
             if (step.done) break;
             const chunk = decoder.decode(step.value, { stream: true });
+            if (rawSample.length < 300) rawSample += chunk;
             if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
             for (const line of chunk.split("\n")) {
-              const match = line.match(/^data:\s*(.+)$/);
-              if (!match) continue;
-              const raw = match[1].trim();
-              if (!raw || raw === "[DONE]") continue;
-              try {
-                const event = JSON.parse(raw);
-                text += streamTextOf(event);
-                if (typeof event.error === "string") errorText = event.error;
-              } catch (exception) { /* a line split across chunks */ }
+              const event = streamPayloadOf(line);
+              if (event === null || event === "[DONE]") continue;
+              text += streamTextOf(event);
+              if (typeof event.error === "string") errorText = event.error;
             }
           }
         } catch (exception) {
@@ -756,6 +770,7 @@ async function route(request, env) {
           totalMs: Date.now() - startedAt,
           chars: text.length,
           text: clean(text, 240),
+          rawSample: clean(rawSample, 300),
           ...(errorText ? { error: errorText } : {})
         });
       }
@@ -1785,21 +1800,13 @@ async function route(request, env) {
             const lines = pending.split("\n");
             pending = lines.pop() ?? "";
             for (const line of lines) {
-              const trimmed = line.trim();
-              if (!trimmed.startsWith("data:")) continue;
-              const raw = trimmed.slice(5).trim();
-              if (!raw) continue;
-              if (raw === "[DONE]") {
+              const event = streamPayloadOf(line);
+              if (event === null) continue;
+              if (event === "[DONE]") {
                 if (!sentDone) {
                   emit(controller, "data: [DONE]\n\n");
                   sentDone = true;
                 }
-                continue;
-              }
-              let event = null;
-              try {
-                event = JSON.parse(raw);
-              } catch (exception) {
                 continue;
               }
               const piece = streamTextOf(event);
