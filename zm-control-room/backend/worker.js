@@ -6,7 +6,8 @@ import { listProviderMetadata } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
 const SESSION_SECONDS = 604800;
-const PASSWORD_ITERATIONS = 150000;
+// Workers WebCrypto rejects PBKDF2 above 100000 iterations, so this is the platform maximum.
+const PASSWORD_ITERATIONS = 100000;
 
 function json(request, env, data, status = 200, requestId = crypto.randomUUID()) {
   const origin = request.headers.get("Origin") || "";
