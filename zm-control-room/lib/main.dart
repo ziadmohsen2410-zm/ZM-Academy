@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,7 +17,11 @@ const gold = Color(0xFFD6AD58);
 const ink = Color(0xFF101010);
 const panel = Color(0xFF1B1B1B);
 
-void main() => runApp(const ZmControlRoomApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(const ZmControlRoomApp());
+}
 
 class ZmControlRoomApp extends StatelessWidget {
   const ZmControlRoomApp({super.key});
