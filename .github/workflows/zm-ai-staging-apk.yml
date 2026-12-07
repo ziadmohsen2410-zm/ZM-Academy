@@ -322,7 +322,13 @@ jobs:
           text, round_count = re.subn(r'android:roundIcon="@[^"]+"', 'android:roundIcon="@mipmap/ic_launcher_round"', text, count=1)
           if round_count == 0:
               text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', 1)
+          # flutter create names the app after the Dart package, so the home-screen
+          # label would otherwise read zm_control_room. Show the product name.
+          text, label_count = re.subn(r'android:label="[^"]*"', 'android:label="ZM AI"', text, count=1)
+          if label_count != 1:
+              raise SystemExit("Could not set the Android launcher label in the manifest")
           manifest.write_text(text)
+          print("Launcher label set to ZM AI.")
           print("Approved ZM AI artwork generated for all launcher densities and adaptive icons.")
           PY
 
