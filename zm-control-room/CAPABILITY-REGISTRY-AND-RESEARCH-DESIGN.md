@@ -105,14 +105,20 @@ Every factual citation must resolve to a retrieved source record. Never generate
 
 The feature branch also queries the GDELT DOC 2.0 ArtList endpoint for up to five recent monitored news articles. It validates HTTPS article URLs, normalizes publisher/language/country/date metadata, deduplicates URLs, checks JSON content type, and isolates upstream failures and throttling from reference and scholarly results. GDELT monitors a rolling news corpus and is not exhaustive; it must not be presented as all news or all websites.
 
+### Optional general web search adapter — Tavily
+
+The feature branch includes an optional Tavily general-web search adapter. It is disabled unless both the server-side `TAVILY_API_KEY` secret exists and `TAVILY_ENABLED=true` is explicitly set. It requests up to five ranked results, uses a bounded timeout, validates HTTPS URLs (including rejecting local hosts, IP literals, userinfo, and nonstandard ports), deduplicates canonicalized URLs, and treats provider failures as partial failures so other research sources survive. The provider catalog marks it as configured only when the key and enable flag are present, and discloses that third-party costs may apply. Mock tests verify URL filtering, result normalization, entitlement, and secret non-disclosure; live provider smoke testing is still pending. Tavily is one web-search provider, not access to every search engine or every website.
+
 ### Current limited implementation note
 
 The current branch implements a limited research endpoint using:
 - Wikipedia API for Arabic/English reference results.
 - Crossref for scholarly metadata.
 - OpenAlex `/works` search for a second scholarly metadata index.
+- GDELT monitored news discovery.
+- Optional Tavily general web results when explicitly enabled and configured.
 
-OpenAlex records are accepted only with a valid `https://openalex.org/W{numeric-id}` identifier; DOI links are validated before being used. Duplicate academic URLs are removed. OpenAlex errors do not discard Wikipedia/Crossref results. The endpoint remains explicitly limited: it is not a general-purpose meta-search engine and does not crawl arbitrary websites. CI uses mock upstream responses; live provider availability is not yet verified.
+OpenAlex records are accepted only with a valid `https://openalex.org/W{numeric-id}` identifier; DOI links are validated before being used. Duplicate academic URLs are removed. OpenAlex errors do not discard Wikipedia/Crossref results. Tavily errors do not discard reference, academic, or news results. The endpoint remains explicitly limited: it is not a universal meta-search engine and does not crawl arbitrary websites. CI uses mocked upstream responses; live provider availability is not yet verified.
 
 ## 6. Untrusted content and prompt-injection boundary
 
