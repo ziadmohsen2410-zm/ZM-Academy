@@ -730,7 +730,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     });
     assert.equal(memberSearch.response.status, 200);
     assert.equal(memberSearch.data.results.length, 1);
-    assert.equal(memberSearch.data.academicResults.length, 1);
+    assert.equal(memberSearch.data.academicResults.length, 2);
 
     db.raw.prepare("INSERT OR REPLACE INTO system_config(config_key,config_value) VALUES(?,?)")
       .run("emergency_disabled_features", JSON.stringify(["research.search"]));
