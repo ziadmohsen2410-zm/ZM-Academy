@@ -622,6 +622,29 @@ test("AI response gateway exposes safe retryability for temporary provider failu
   assert.equal(JSON.stringify(rejected.data).includes("private invalid request detail"), false);
 });
 
+test("streaming normalises an OpenAI-shaped model stream into one shape", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.ZM_AI_MODEL = "@cf/test-model";
+  env.AI = { run: async () => new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"أهلاً"}}]}\n\n'));
+      controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":" يا زميلي"}}]}\n\n'));
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      controller.close();
+    }
+  }) };
+  const response = await worker.fetch(new Request("https://api.example.test/api/v1/ai/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "ازيك" }], stream: true })
+  }), env);
+  const text = await response.text();
+  assert.match(text, /"text":"أهلاً"/);
+  assert.match(text, /"text":" يا زميلي"/);
+  assert.match(text, /\[DONE\]/);
+});
+
 test("a short message takes the fast path with reasoning off", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);

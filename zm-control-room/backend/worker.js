@@ -88,6 +88,19 @@ function decode(value) {
 function randomToken() {
   return encode(crypto.getRandomValues(new Uint8Array(32)));
 }
+// Models stream in different shapes: some send {"response": "..."}, others an
+// OpenAI-style {"choices":[{"delta":{"content":"..."}}]}. The app only ever sees
+// one shape, so the Worker normalises here instead of the phone guessing.
+function streamTextOf(event) {
+  if (!event || typeof event !== "object") return "";
+  if (typeof event.response === "string") return event.response;
+  if (typeof event.text === "string") return event.text;
+  const choice = Array.isArray(event.choices) ? event.choices[0] : null;
+  const delta = choice && (choice.delta || choice.message);
+  if (delta && typeof delta.content === "string") return delta.content;
+  return "";
+}
+
 // Measurement must never break an answer, so a failed insert is swallowed.
 async function recordLatency(env, sample) {
   try {
@@ -727,7 +740,7 @@ async function route(request, env) {
               if (!raw || raw === "[DONE]") continue;
               try {
                 const event = JSON.parse(raw);
-                if (typeof event.response === "string") text += event.response;
+                text += streamTextOf(event);
                 if (typeof event.error === "string") errorText = event.error;
               } catch (exception) { /* a line split across chunks */ }
             }
@@ -1732,13 +1745,16 @@ async function route(request, env) {
         const decoder = new TextDecoder();
         let produced = 0;
         let firstTokenMs = 0;
+        let pending = "";
+        let sentDone = false;
+        const emit = (controller, payload) => controller.enqueue(encoder.encode(payload));
         const body = new ReadableStream({
           async pull(controller) {
             let step;
             try {
               step = await reader.read();
             } catch (exception) {
-              controller.enqueue(encoder.encode('data: {"error":"مقدرتش أكمل الرد. جرّب تاني."}\n\n'));
+              emit(controller, 'data: {"error":"مقدرتش أكمل الرد. جرّب تاني."}\n\n');
               await env.DB.prepare(
                 "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
               ).bind(Date.now() - streamStartedAt, requestId).run();
@@ -1747,6 +1763,8 @@ async function route(request, env) {
             }
             if (step.done) {
               const totalMs = Date.now() - streamStartedAt;
+              if (!produced) emit(controller, 'data: {"error":"مقدرتش أرد دلوقتي. جرّب تاني."}\n\n');
+              if (!sentDone) emit(controller, "data: [DONE]\n\n");
               await env.DB.prepare(
                 "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
               ).bind(produced, totalMs, requestId).run();
@@ -1763,9 +1781,33 @@ async function route(request, env) {
               return;
             }
             const chunk = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value);
-            if (!firstTokenMs) firstTokenMs = Date.now() - streamStartedAt;
-            produced += decoder.decode(chunk, { stream: true }).length;
-            controller.enqueue(chunk);
+            pending += decoder.decode(chunk, { stream: true });
+            const lines = pending.split("\n");
+            pending = lines.pop() ?? "";
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const raw = trimmed.slice(5).trim();
+              if (!raw) continue;
+              if (raw === "[DONE]") {
+                if (!sentDone) {
+                  emit(controller, "data: [DONE]\n\n");
+                  sentDone = true;
+                }
+                continue;
+              }
+              let event = null;
+              try {
+                event = JSON.parse(raw);
+              } catch (exception) {
+                continue;
+              }
+              const piece = streamTextOf(event);
+              if (!piece) continue;
+              if (!firstTokenMs) firstTokenMs = Date.now() - streamStartedAt;
+              produced += piece.length;
+              emit(controller, "data: " + JSON.stringify({ text: piece }) + "\n\n");
+            }
           },
           cancel() {
             reader.cancel().catch(() => {});

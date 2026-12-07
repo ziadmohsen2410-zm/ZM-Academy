@@ -482,7 +482,7 @@ class ZmApiClient {
       if (failure is String && failure.trim().isNotEmpty) {
         throw ZmApiException(failure.trim());
       }
-      final piece = event['response'];
+      final piece = event['text'] ?? event['response'];
       if (piece is String && piece.isNotEmpty) yield piece;
     }
   }
