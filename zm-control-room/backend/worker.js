@@ -454,6 +454,8 @@ async function route(request, env) {
     const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
     const workerAiConfigured = listProviderMetadata(env)
       .some((provider) => provider.id === "cloudflare-workers-ai" && provider.configured);
+    const tavilyConfigured = env.TAVILY_ENABLED === "true" &&
+      typeof env.TAVILY_API_KEY === "string" && env.TAVILY_API_KEY.trim().length >= 12;
     const capabilityStates = {
       "assistant.chat": workerAiConfigured ? "configured" : "unavailable",
       "assistant.reasoning": "planned",
@@ -484,12 +486,13 @@ async function route(request, env) {
         limitations: item.item_key === "assistant.chat"
           ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
           : item.item_key === "research.search"
-            ? ["Search currently covers Wikipedia reference pages, Crossref/OpenAlex scholarly metadata, and GDELT monitored news articles; it is not a general web search and does not cover the whole internet."]
+            ? ["Search combines Wikipedia references, Crossref/OpenAlex scholarly metadata, GDELT news, and optional Tavily web results when the owner explicitly configures and enables it; coverage is not the whole internet."]
             : ["No production-ready execution adapter is connected."]
       };
     });
     const providerItems = (providers.results || []).map((item) => {
-      const configured = item.item_key === "cloudflare-workers-ai" && workerAiConfigured;
+      const configured = (item.item_key === "cloudflare-workers-ai" && workerAiConfigured) ||
+        (item.item_key === "tavily-web-search" && tavilyConfigured);
       const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"].includes(item.item_key) && typeof fetch === "function";
       const providerEntitlement = resolveEntitlements({
         isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
@@ -504,7 +507,7 @@ async function route(request, env) {
         costApprovalRequired: !limited,
         constraints: limited
           ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : item.item_key === "crossref-public-api" ? "Crossref scholarly metadata" : item.item_key === "openalex-public-api" ? "OpenAlex scholarly works metadata" : "GDELT monitored online news articles" }
-          : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true }
+          : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true, ...(item.item_key === "tavily-web-search" ? { ownerEnableRequired: true } : {}) }
       };
     });
     return json(request, env, {
@@ -530,7 +533,7 @@ async function route(request, env) {
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
     ).first();
     const providerRows = await env.DB.prepare(
-      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api','gdelt-doc-api')"
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api','gdelt-doc-api','tavily-web-search')"
     ).all();
     const enabledProviders = new Set((providerRows.results || []).filter((item) => item.enabled).map((item) => item.item_key));
     if (!feature || !feature.enabled || !enabledProviders.has("wikipedia-public-api")) {
@@ -542,7 +545,7 @@ async function route(request, env) {
     );
     const entitlements = resolveEntitlements({
       isOwner: owner, grants: eligibleGrants,
-      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"],
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api", "tavily-web-search"],
       ...controlsState
     });
     if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
@@ -724,6 +727,60 @@ async function route(request, env) {
           // GDELT errors and throttling do not discard other research results.
         }
       }
+      let generalWebResults = [];
+      const tavilyAvailable = tavilyConfigured &&
+        enabledProviders.has("tavily-web-search") &&
+        entitlements.providers["tavily-web-search"] === true;
+      if (tavilyAvailable) {
+        try {
+          const tavilyResponse = await fetch("https://api.tavily.com/search", {
+            method: "POST",
+            headers: {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "authorization": "Bearer " + env.TAVILY_API_KEY.trim()
+            },
+            body: JSON.stringify({
+              query, topic: "general", search_depth: "basic", max_results: 5,
+              include_answer: false, include_raw_content: false
+            }),
+            signal: AbortSignal.timeout(8000)
+          });
+          const contentType = tavilyResponse.headers.get("content-type") || "";
+          if (tavilyResponse.ok && contentType.toLowerCase().includes("json")) {
+            const payload = await tavilyResponse.json();
+            const items = Array.isArray(payload && payload.results) ? payload.results : [];
+            generalWebResults = items.slice(0, 5).map((item) => {
+              let resultUrl;
+              try { resultUrl = new URL(String(item && item.url || "")); } catch { return null; }
+              const host = resultUrl.hostname.toLowerCase();
+              const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
+              if (resultUrl.protocol !== "https:" || !resultUrl.hostname ||
+                  resultUrl.username || resultUrl.password ||
+                  (resultUrl.port && resultUrl.port !== "443") || ipLiteral ||
+                  host === "localhost" || host.endsWith(".localhost") ||
+                  host.endsWith(".local") || host.endsWith(".internal")) return null;
+              const title = clean(item && item.title, 300);
+              if (!title) return null;
+              return {
+                title, url: resultUrl.toString(),
+                snippet: clean(item && item.content, 1400),
+                score: Number.isFinite(Number(item && item.score)) ? Number(item.score) : null,
+                source: "Tavily"
+              };
+            }).filter(Boolean);
+          }
+        } catch {
+          // A web-provider outage must not discard reference, academic, or news results.
+        }
+      }
+      const seenWebUrls = new Set();
+      generalWebResults = generalWebResults.filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenWebUrls.has(key)) return false;
+        seenWebUrls.add(key);
+        return true;
+      });
       const seenNewsUrls = new Set();
       newsResults = newsResults.filter((item) => {
         const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
@@ -736,10 +793,11 @@ async function route(request, env) {
           "wikipedia-public-api",
           ...(academicResults.some((item) => item.source === "Crossref") ? ["crossref-public-api"] : []),
           ...(openAlexResults.length ? ["openalex-public-api"] : []),
-          ...(newsResults.length ? ["gdelt-doc-api"] : [])
+          ...(newsResults.length ? ["gdelt-doc-api"] : []),
+          ...(generalWebResults.length ? ["tavily-web-search"] : [])
         ], coverage: "limited",
-        limitation: "النتائج تجمع بين مقالات مرجعية من ويكيبيديا وبيانات أبحاث من Crossref وOpenAlex وأخبار يرصدها GDELT عند توافرها؛ لا تمثل بحثًا شاملًا في الإنترنت أو النص الكامل لكل صفحة أو بحث.",
-        retrievedAt: new Date().toISOString(), results, academicResults, newsResults
+        limitation: "النتائج تجمع بين الويب العام عبر Tavily عند تفعيله، ومقالات ويكيبيديا وبيانات أبحاث Crossref وOpenAlex وأخبار GDELT؛ لا تمثل كل الإنترنت أو كل محركات البحث أو النص الكامل لكل صفحة.",
+        retrievedAt: new Date().toISOString(), results, academicResults, newsResults, generalWebResults
       }, 200, requestId);
     } catch {
       return error(request, env, "UPSTREAM_ERROR", "The public knowledge source could not complete this request.", 502, {}, requestId);
