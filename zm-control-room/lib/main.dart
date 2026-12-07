@@ -12,10 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_page.dart';
 import 'assistant_page.dart';
 import 'video_studio_page.dart';
-
-const gold = Color(0xFFD6AD58);
-const ink = Color(0xFF101010);
-const panel = Color(0xFF1B1B1B);
+import 'zm_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,15 +28,9 @@ class ZmControlRoomApp extends StatelessWidget {
     return MaterialApp(
       title: 'ZM AI Control Room',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: ink,
-        colorScheme: ColorScheme.fromSeed(seedColor: gold, brightness: Brightness.dark),
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-        appBarTheme: const AppBarTheme(backgroundColor: ink, foregroundColor: Colors.white),
-        cardTheme: CardThemeData(color: panel, elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18))),
-      ),
+      theme: zmTheme(),
+      // Paints the space backdrop behind every route; layout is untouched.
+      builder: zmBackdrop,
       home: const ControlShell(),
     );
   }
@@ -170,19 +161,19 @@ class _ControlShellState extends State<ControlShell> {
             _BrandMark(),
             SizedBox(width: 11),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('ZM AI', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
-              Text('CONTROL ROOM', style: TextStyle(fontSize: 9, color: gold, letterSpacing: 1.5)),
+              Text('ZM AI', style: TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+              Text('CONTROL ROOM', style: TextStyle(fontSize: ZmType.micro, color: ZmColors.brand, letterSpacing: 1.5)),
             ]),
           ]),
           actions: [Padding(padding: const EdgeInsetsDirectional.only(end: 16), child: Center(child: _FreePill()))],
         ),
         body: SafeArea(child: historyLoading
-          ? const Center(child: CircularProgressIndicator(color: gold))
+          ? const Center(child: CircularProgressIndicator(color: ZmColors.brand))
           : Column(children: [
               if (historyStorageError != null)
                 MaterialBanner(
                   content: Text(historyStorageError!, textDirection: TextDirection.rtl),
-                  leading: const Icon(Icons.warning_amber_rounded, color: gold),
+                  leading: const Icon(Icons.warning_amber_rounded, color: ZmColors.run),
                   actions: [TextButton(onPressed: () => setState(() => historyStorageError = null), child: const Text('إغلاق'))],
                 ),
               Expanded(child: IndexedStack(index: selected, children: pages)),
@@ -190,8 +181,8 @@ class _ControlShellState extends State<ControlShell> {
         bottomNavigationBar: NavigationBar(
           selectedIndex: selected,
           onDestinationSelected: (value) => setState(() => selected = value),
-          backgroundColor: const Color(0xFF171717),
-          indicatorColor: gold.withValues(alpha: .18),
+          backgroundColor: ZmColors.surfaceHi,
+          indicatorColor: ZmColors.brand.withValues(alpha: .18),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.dashboard_rounded), label: 'الرئيسية'),
             NavigationDestination(icon: Icon(Icons.add_task_rounded), label: 'مهمة جديدة'),
@@ -212,8 +203,8 @@ class _BrandMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     width: 42, height: 42, alignment: Alignment.center,
-    decoration: BoxDecoration(border: Border.all(color: gold), borderRadius: BorderRadius.circular(12)),
-    child: const Text('ZM', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 16)),
+    decoration: BoxDecoration(border: Border.all(color: ZmColors.brand), borderRadius: BorderRadius.circular(12)),
+    child: const Text('ZM', style: TextStyle(color: ZmColors.brand, fontWeight: FontWeight.w900, fontSize: ZmType.title)),
   );
 }
 
@@ -221,8 +212,8 @@ class _FreePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(color: const Color(0xFF263A2D), borderRadius: BorderRadius.circular(30)),
-    child: const Row(children: [Icon(Icons.circle, size: 7, color: Color(0xFF83D5A3)), SizedBox(width: 6), Text('مجاني فقط', style: TextStyle(fontSize: 11, color: Color(0xFFB6E8C7)))]),
+    decoration: BoxDecoration(color: ZmColors.doneTint, borderRadius: BorderRadius.circular(30)),
+    child: const Row(children: [Icon(Icons.circle, size: 7, color: ZmColors.done), SizedBox(width: 6), Text('مجاني فقط', style: TextStyle(fontSize: ZmType.meta, color: ZmColors.doneSoft))]),
   );
 }
 
@@ -234,10 +225,10 @@ class PageHeading extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 18),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(eyebrow, style: const TextStyle(color: gold, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+      Text(eyebrow, style: const TextStyle(color: ZmColors.brand, fontSize: ZmType.meta, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
       const SizedBox(height: 4),
-      Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
-      if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: const TextStyle(color: Colors.white60, fontSize: 13))],
+      Text(title, style: const TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
+      if (subtitle != null) ...[const SizedBox(height: 5), Text(subtitle!, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.body))],
     ]),
   );
 }
@@ -258,22 +249,22 @@ class Dashboard extends StatelessWidget {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.fromLTRB(16, 18, 16, 24), children: [
     const PageHeading(eyebrow: 'مساحة العمل الموحدة', title: 'أهلًا بك في غرفة التحكم', subtitle: 'تابع مشروعك من مكان واحد، وبكل وضوح.'),
     Surface(child: Row(children: [
-      Container(width: 54, height: 54, decoration: BoxDecoration(color: gold.withValues(alpha: .13), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.auto_awesome, color: gold, size: 28)),
+      Container(width: 54, height: 54, decoration: BoxDecoration(color: ZmColors.brand.withValues(alpha: .13), borderRadius: BorderRadius.circular(16)), child: const Icon(Icons.auto_awesome, color: ZmColors.brand, size: 28)),
       const SizedBox(width: 14),
       const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('ZM Control Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        SizedBox(height: 3), Text('مركز قيادة الذكاء الاصطناعي', style: TextStyle(color: Colors.white60, fontSize: 12)),
+        Text('ZM Control Room', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
+        SizedBox(height: 3), Text('مركز قيادة الذكاء الاصطناعي', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
       ])),
     ])),
     const SizedBox(height: 18),
-    const Text('حالة الأدوات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const Text('حالة الأدوات', style: TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
-    const _StatusTile(icon: Icons.code, title: 'GitHub', detail: 'الربط متاح في جلسة ChatGPT، وليس داخل التطبيق بعد', status: 'خارجي', color: gold),
-    const _StatusTile(icon: Icons.play_circle_outline, title: 'GitHub Actions', detail: 'تشغيل الفحوصات عند إعداد Workflow', status: 'حسب الإعداد', color: gold),
-    const _StatusTile(icon: Icons.smart_toy_outlined, title: 'OpenCode', detail: 'غير متصل — يحتاج مشغّل ونقطة نموذج فعلية', status: 'غير متصل', color: Colors.redAccent),
-    const _StatusTile(icon: Icons.psychology_outlined, title: 'Claude / Codex', detail: 'لا يوجد ربط فعلي أو استخدام API مفعّل', status: 'غير متصل', color: Colors.redAccent),
+    const _StatusTile(icon: Icons.code, title: 'GitHub', detail: 'الربط متاح في جلسة ChatGPT، وليس داخل التطبيق بعد', status: 'خارجي', color: ZmColors.label),
+    const _StatusTile(icon: Icons.play_circle_outline, title: 'GitHub Actions', detail: 'تشغيل الفحوصات عند إعداد Workflow', status: 'حسب الإعداد', color: ZmColors.label),
+    const _StatusTile(icon: Icons.smart_toy_outlined, title: 'OpenCode', detail: 'غير متصل — يحتاج مشغّل ونقطة نموذج فعلية', status: 'غير متصل', color: ZmColors.fail),
+    const _StatusTile(icon: Icons.psychology_outlined, title: 'Claude / Codex', detail: 'لا يوجد ربط فعلي أو استخدام API مفعّل', status: 'غير متصل', color: ZmColors.fail),
     const SizedBox(height: 14),
-    const Text('اختصارات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+    const Text('اختصارات', style: TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.bold)),
     const SizedBox(height: 10),
     Row(children: [
       Expanded(child: _ActionCard(icon: Icons.add_task, label: 'اكتب مهمة', onTap: () => onNavigate(1))),
@@ -282,10 +273,10 @@ class Dashboard extends StatelessWidget {
     ]),
     const SizedBox(height: 18),
     Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('طلبات المشروع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      const Text('طلبات المشروع', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
       const SizedBox(height: 12),
       _LinkRow(title: 'PR #144 — واجهة غرفة التحكم', onTap: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/144')),
-      const Divider(color: Colors.white12),
+      const Divider(color: ZmColors.hairline),
       _LinkRow(title: 'PR #143 — بوابات Flutter', onTap: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/pull/143')),
     ])),
   ]);
@@ -300,13 +291,13 @@ class _StatusTile extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 9),
     child: Surface(padding: const EdgeInsets.all(13), child: Row(children: [
-      Icon(icon, color: gold, size: 23), const SizedBox(width: 12),
+      Icon(icon, color: ZmColors.brand, size: 23), const SizedBox(width: 12),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-        const SizedBox(height: 3), Text(detail, style: const TextStyle(color: Colors.white60, fontSize: 11)),
+        const SizedBox(height: 3), Text(detail, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
       ])),
       const SizedBox(width: 7),
-      Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(20)), child: Text(status, style: TextStyle(color: color, fontSize: 10))),
+      Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(20)), child: Text(status, style: TextStyle(color: color, fontSize: ZmType.micro))),
     ])),
   );
 }
@@ -319,7 +310,7 @@ class _ActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap, borderRadius: BorderRadius.circular(16),
-    child: Surface(child: Column(children: [Icon(icon, color: gold, size: 27), const SizedBox(height: 8), Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12))])),
+    child: Surface(child: Column(children: [Icon(icon, color: ZmColors.brand, size: 27), const SizedBox(height: 8), Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.meta))])),
   );
 }
 
@@ -328,7 +319,7 @@ class _LinkRow extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: 12))), const Icon(Icons.open_in_new, size: 16, color: gold)])));
+  Widget build(BuildContext context) => InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [Expanded(child: Text(title, style: const TextStyle(fontSize: ZmType.meta))), const Icon(Icons.open_in_new, size: 16, color: ZmColors.brand)])));
 }
 
 class TaskPage extends StatelessWidget {
@@ -343,23 +334,23 @@ class TaskPage extends StatelessWidget {
       const SizedBox(height: 10),
       TextField(controller: controller, minLines: 7, maxLines: 12, textAlign: TextAlign.right, decoration: InputDecoration(
         hintText: 'مثال: راجع مشكلة تسجيل الدخول، وحدد السبب والحل وخطوات الاختبار...',
-        hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
-        filled: true, fillColor: ink,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Colors.white12)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Colors.white12)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: gold)),
+        hintStyle: const TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
+        filled: true, fillColor: ZmColors.base,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: ZmColors.hairline)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: ZmColors.hairline)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: ZmColors.brand)),
       )),
       const SizedBox(height: 14),
       Row(children: [
-        Expanded(child: FilledButton.icon(onPressed: onCopy, icon: const Icon(Icons.copy), label: const Text('نسخ المهمة'), style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: ink))),
+        Expanded(child: FilledButton.icon(onPressed: onCopy, icon: const Icon(Icons.copy), label: const Text('نسخ المهمة'), style: FilledButton.styleFrom(backgroundColor: ZmColors.brand, foregroundColor: ZmColors.base))),
         const SizedBox(width: 9),
-        Expanded(child: OutlinedButton.icon(onPressed: onSave, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('حفظ بالسجل'), style: OutlinedButton.styleFrom(foregroundColor: gold, side: const BorderSide(color: gold)))),
+        Expanded(child: OutlinedButton.icon(onPressed: onSave, icon: const Icon(Icons.bookmark_add_outlined), label: const Text('حفظ بالسجل'), style: OutlinedButton.styleFrom(foregroundColor: ZmColors.brand, side: const BorderSide(color: ZmColors.brand)))),
       ]),
     ])),
     const SizedBox(height: 14),
     const Surface(child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(Icons.shield_outlined, color: gold), SizedBox(width: 10),
-      Expanded(child: Text('تنبيه: التطبيق حاليًا لا يرسل المهام إلى أي نموذج أو خدمة. لا تضع كلمات مرور أو بيانات طلاب أو مفاتيح سرية هنا.', style: TextStyle(color: Colors.white60, fontSize: 12))),
+      Icon(Icons.shield_outlined, color: ZmColors.brand), SizedBox(width: 10),
+      Expanded(child: Text('تنبيه: التطبيق حاليًا لا يرسل المهام إلى أي نموذج أو خدمة. لا تضع كلمات مرور أو بيانات طلاب أو مفاتيح سرية هنا.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta))),
     ])),
   ]);
 }
@@ -372,7 +363,7 @@ class ConnectionsPage extends StatelessWidget {
     const PageHeading(eyebrow: 'الربط والتشغيل', title: 'الاتصالات', subtitle: 'نعرض الحالة الحقيقية فقط، دون ادعاء أن وكيلًا يعمل وهو غير متصل.'),
     const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('GitHub Connector', style: TextStyle(fontWeight: FontWeight.bold)),
-      SizedBox(height: 6), Text('متاح من جلسة ChatGPT الحالية لإدارة المستودع. التطبيق المستقل لا يمتلك هذا الاتصال تلقائيًا.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      SizedBox(height: 6), Text('متاح من جلسة ChatGPT الحالية لإدارة المستودع. التطبيق المستقل لا يمتلك هذا الاتصال تلقائيًا.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
     ])),
     const SizedBox(height: 10),
     const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -386,12 +377,12 @@ class ConnectionsPage extends StatelessWidget {
     const SizedBox(height: 10),
     const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('OpenCode / Claude / Codex', style: TextStyle(fontWeight: FontWeight.bold)),
-      SizedBox(height: 6), Text('الحالة: غير متصلين بالتطبيق. الأدوار أعلاه خطة توزيع وليست اتصالات فعلية.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      SizedBox(height: 6), Text('الحالة: غير متصلين بالتطبيق. الأدوار أعلاه خطة توزيع وليست اتصالات فعلية.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
     ])),
     const SizedBox(height: 10),
     const Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('FreeLLMAPI — مرشح تجريبي فقط', style: TextStyle(fontWeight: FontWeight.bold)),
-      SizedBox(height: 6), Text('غير مثبت وغير متصل. هو موجّه API وليس مصدرًا لنماذج مجانية بلا حدود. يحتاج تشغيلًا آمنًا ومفاتيح مزوّدي النماذج.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      SizedBox(height: 6), Text('غير مثبت وغير متصل. هو موجّه API وليس مصدرًا لنماذج مجانية بلا حدود. يحتاج تشغيلًا آمنًا ومفاتيح مزوّدي النماذج.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
     ])),
     const SizedBox(height: 12),
     FilledButton.tonalIcon(onPressed: () => onOpen('https://github.com/ziadmohsen2410-zm/ZM-Academy/actions'), icon: const Icon(Icons.open_in_new), label: const Text('فتح اختبارات GitHub Actions')),
@@ -405,8 +396,8 @@ class _RoleLine extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: 7),
     child: Row(children: [
-      SizedBox(width: 112, child: Text(role, style: const TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 12))),
-      Expanded(child: Text(duty, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+      SizedBox(width: 112, child: Text(role, style: const TextStyle(color: ZmColors.brand, fontWeight: FontWeight.bold, fontSize: ZmType.meta))),
+      Expanded(child: Text(duty, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta))),
     ]),
   );
 }
@@ -455,19 +446,19 @@ class HistoryPage extends StatelessWidget {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
     const PageHeading(eyebrow: 'متابعة العمل', title: 'سجل المهام', subtitle: 'سجل محفوظ على الجهاز. تحديث المراحل يدوي حاليًا وليس تشغيلًا آليًا للوكلاء.'),
     if (items.isEmpty)
-      const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: gold, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('لا توجد مهام محفوظة على هذا الجهاز بعد.', style: TextStyle(color: Colors.white54, fontSize: 11))]))
+      const Surface(child: Column(children: [Icon(Icons.inbox_outlined, color: ZmColors.brand, size: 38), SizedBox(height: 8), Text('لا توجد مهام محفوظة بعد'), SizedBox(height: 4), Text('لا توجد مهام محفوظة على هذا الجهاز بعد.', style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta))]))
     else
       ...items.asMap().entries.map((entry) => Surface(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Text('${entry.key + 1}.', style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+          Text('${entry.key + 1}.', style: const TextStyle(color: ZmColors.brand, fontWeight: FontWeight.bold)),
           const SizedBox(width: 8),
-          Expanded(child: Text(entry.value.status, style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
-          Text('${entry.value.stage + 1}/${TaskRecord.stages.length}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
+          Expanded(child: Text(entry.value.status, style: const TextStyle(color: ZmColors.brand, fontWeight: FontWeight.bold))),
+          Text('${entry.value.stage + 1}/${TaskRecord.stages.length}', style: const TextStyle(color: ZmColors.faint, fontSize: ZmType.meta)),
         ]),
         const SizedBox(height: 9),
-        SelectableText(entry.value.title, style: const TextStyle(fontSize: 13)),
+        SelectableText(entry.value.title, style: const TextStyle(fontSize: ZmType.body)),
         const SizedBox(height: 10),
-        ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: (entry.value.stage + 1) / TaskRecord.stages.length, minHeight: 5, backgroundColor: Colors.white12, color: gold)),
+        ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: (entry.value.stage + 1) / TaskRecord.stages.length, minHeight: 5, backgroundColor: ZmColors.hairline, color: ZmColors.brand)),
         const SizedBox(height: 8),
         Align(alignment: AlignmentDirectional.centerEnd, child: OutlinedButton(
           onPressed: entry.value.stage == TaskRecord.stages.length - 1 ? null : () => onAdvance(entry.key),
