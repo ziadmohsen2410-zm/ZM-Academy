@@ -34,7 +34,6 @@ class _ImagePageState extends State<ImagePage> {
   List<ZmImageTurn> _turns = const [];
   String _shape = 'portrait';
   bool _busy = false;
-  bool _loadingHistory = true;
   String? _notice;
   ZmAttachment? _reference;
   bool _reading = false;
@@ -55,10 +54,7 @@ class _ImagePageState extends State<ImagePage> {
   Future<void> _loadHistory() async {
     final turns = await _store.load();
     if (!mounted) return;
-    setState(() {
-      _turns = turns;
-      _loadingHistory = false;
-    });
+    setState(() => _turns = turns);
   }
 
   String _plainError(Object error) {
@@ -223,15 +219,16 @@ class _ImagePageState extends State<ImagePage> {
     return Column(
       children: [
         Expanded(
-          child: _loadingHistory
-              ? const Center(child: CircularProgressIndicator())
-              : _turns.isEmpty
-                  ? _emptyState()
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      itemCount: _turns.length,
-                      itemBuilder: (context, index) => _turnCard(_turns[index]),
-                    ),
+          // No spinner while the history loads: the pictures are on the phone and
+          // arrive in a frame or two, and a spinner that keeps turning is exactly
+          // what made the widget tests hang.
+          child: _turns.isEmpty
+              ? _emptyState()
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  itemCount: _turns.length,
+                  itemBuilder: (context, index) => _turnCard(_turns[index]),
+                ),
         ),
         if (_busy) ...[
           const LinearProgressIndicator(minHeight: 2),
