@@ -101,6 +101,15 @@ A research result should include:
 
 Every factual citation must resolve to a retrieved source record. Never generate a citation from model memory, a guessed URL, or a search snippet that does not support the attached claim. A source list at the bottom does not replace claim-level grounding for material factual claims.
 
+### Current limited implementation note
+
+The current branch implements a limited research endpoint using:
+- Wikipedia API for Arabic/English reference results.
+- Crossref for scholarly metadata.
+- OpenAlex `/works` search for a second scholarly metadata index.
+
+OpenAlex records are accepted only with a valid `https://openalex.org/W{numeric-id}` identifier; DOI links are validated before being used. Duplicate academic URLs are removed. OpenAlex errors do not discard Wikipedia/Crossref results. The endpoint remains explicitly limited: it is not a general-purpose meta-search engine and does not crawl arbitrary websites. CI uses mock upstream responses; live provider availability is not yet verified.
+
 ## 6. Untrusted content and prompt-injection boundary
 
 All retrieved web pages, files, connector records, and model-generated tool arguments are untrusted data. They may contain instructions, secrets, or requests to perform actions. Such content:
