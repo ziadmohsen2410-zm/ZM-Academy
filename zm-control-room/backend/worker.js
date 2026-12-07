@@ -281,8 +281,14 @@ function webSearchEngines(env) {
   if (serperKey) engines.push("serper");
   const serpApiKey = clean(env.SERPAPI_API_KEY, 200);
   if (serpApiKey) engines.push("serpapi");
+  const firecrawlKey = clean(env.FIRECRAWL_API_KEY, 200);
+  if (firecrawlKey) engines.push("firecrawl");
   const tavilyKey = clean(env.TAVILY_API_KEY, 200);
   if (tavilyKey && env.TAVILY_ENABLED === "true") engines.push("tavily");
+  const exaKey = clean(env.EXA_API_KEY, 200);
+  if (exaKey) engines.push("exa");
+  const jinaKey = clean(env.JINA_API_KEY, 200);
+  if (jinaKey) engines.push("jina");
   return engines;
 }
 
@@ -347,6 +353,75 @@ async function runWebSearch(env, engine, query, language) {
       title: clean(item && item.title, 300),
       url: publicHttpsUrl(item && item.url)?.toString() || "",
       snippet: clean(item && item.content, 800),
+      source: publicHttpsUrl(item && item.url)?.hostname || "web",
+      language
+    }));
+  }
+  if (engine === "firecrawl") {
+    const response = await fetch("https://api.firecrawl.dev/v1/search", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "authorization": `Bearer ${clean(env.FIRECRAWL_API_KEY, 200)}`,
+        accept: "application/json"
+      },
+      body: JSON.stringify({ query, limit: 8, lang: language === "ar" ? "ar" : "en", country: "eg" }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`firecrawl ${response.status}`);
+    const payload = await response.json();
+    const items = Array.isArray(payload && payload.data) ? payload.data
+      : Array.isArray(payload && payload.data && payload.data.web) ? payload.data.web : [];
+    return items.map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.url)?.toString() || "",
+      snippet: clean(item && (item.description || item.content), 800),
+      source: publicHttpsUrl(item && item.url)?.hostname || "web",
+      language
+    }));
+  }
+  if (engine === "exa") {
+    const response = await fetch("https://api.exa.ai/search", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": clean(env.EXA_API_KEY, 200),
+        accept: "application/json"
+      },
+      body: JSON.stringify({
+        query,
+        numResults: 8,
+        type: "auto",
+        contents: { text: { maxCharacters: 900 } }
+      }),
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`exa ${response.status}`);
+    const payload = await response.json();
+    return (Array.isArray(payload && payload.results) ? payload.results : []).map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.url)?.toString() || "",
+      snippet: clean(item && (item.text || item.summary), 800),
+      source: publicHttpsUrl(item && item.url)?.hostname || "web",
+      language
+    }));
+  }
+  if (engine === "jina") {
+    const endpoint = `https://s.jina.ai/?q=${encodeURIComponent(query)}`;
+    const response = await fetch(endpoint, {
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${clean(env.JINA_API_KEY, 200)}`,
+        "x-respond-with": "json"
+      },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`jina ${response.status}`);
+    const payload = await response.json();
+    return (Array.isArray(payload && payload.data) ? payload.data : []).map((item) => ({
+      title: clean(item && item.title, 300),
+      url: publicHttpsUrl(item && item.url)?.toString() || "",
+      snippet: clean(item && (item.description || item.content), 800),
       source: publicHttpsUrl(item && item.url)?.hostname || "web",
       language
     }));
