@@ -35,7 +35,10 @@ void main() {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.tap(find.text('الحساب').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تهيئة أول مالك للنظام'));
+    final ownerSetup = find.text('تهيئة أول مالك للنظام');
+    await tester.ensureVisible(ownerSetup);
+    await tester.pumpAndSettle();
+    await tester.tap(ownerSetup);
     await tester.pumpAndSettle();
     expect(find.text('اسم المالك'), findsOneWidget);
     expect(find.text('مفتاح التهيئة السري'), findsOneWidget);
