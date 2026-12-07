@@ -190,8 +190,8 @@ jobs:
           set -euo pipefail
           curl --fail-with-body --silent --show-error \
             -H "Authorization: Bearer $CF_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/zm-ai-control-room/deployments?per_page=3" \
-            | jq -r '.result[] | "deployment \(.id) created \(.created_on) versions \(.versions | map(.version_id) | join(","))"'
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/zm-ai-control-room/deployments?per_page=2" \
+            | jq -c ".result" | head -c 900 || echo "deployment listing unavailable"
 
       - name: Time the models on a short Arabic greeting
         if: ${{ github.event.inputs.measure == 'true' }}
