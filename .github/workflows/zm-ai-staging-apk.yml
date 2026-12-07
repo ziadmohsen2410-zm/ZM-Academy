@@ -157,6 +157,14 @@ jobs:
                   "for this Android package. In Firebase, open the Android app, enable Google "
                   "sign-in, then re-download google-services.json and replace the secret."
               )
+          keep_dir = Path("android/app/src/main/res/raw")
+          keep_dir.mkdir(parents=True, exist_ok=True)
+          (keep_dir / "keep.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+              '    tools:keep="@string/default_web_client_id" />\n'
+          )
+          print("Wrote res/raw/keep.xml so resource shrinking keeps default_web_client_id.")
           import os
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
               env_file.write("ORG_GRADLE_PROJECT_webClientId=" + web_client_id + "\n")
@@ -295,6 +303,8 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
           RESXML="build/app/generated/res/processReleaseGoogleServices/values/values.xml"
+          echo "merged res containing the key:"; grep -rl 'default_web_client_id' build/app/intermediates/merged_res 2>/dev/null | head -3 || true
+          echo "shrink/intermediate dirs:"; ls -d build/app/intermediates/*shrunk* 2>/dev/null || echo "(no shrink dir)"
           if [ -f "$RESXML" ]; then
             echo "plugin values.xml defines default_web_client_id: $(grep -c 'name=\"default_web_client_id\"' "$RESXML")"
           else
