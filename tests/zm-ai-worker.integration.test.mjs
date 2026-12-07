@@ -654,6 +654,16 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
         ]
       }), { status: 200, headers: { "content-type": "application/json" } });
     }
+    if (parsed.hostname === "api.gdeltproject.org") {
+      return new Response(JSON.stringify({
+        articles: [
+          { title: "Latest AI Research News", url: "https://news.example.org/ai-story",
+            domain: "news.example.org", seendate: "20261207T101500Z",
+            language: "English", sourcecountry: "United States" },
+          { title: "Unsafe URL", url: "http://localhost/private", domain: "localhost" }
+        ]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
     const language = parsed.hostname.split(".")[0];
     return new Response(JSON.stringify({
       query: { pages: [
