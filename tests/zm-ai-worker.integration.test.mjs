@@ -748,7 +748,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     assert.equal(openAlex.author, "Grace Researcher");
     assert.ok(requestedUrls.some((value) => /api\.openalex\.org\/works/.test(value) && /search=/.test(value)));
     assert.ok(requestedUrls.some((value) => /api\.gdeltproject\.org\/api\/v2\/doc\/doc/.test(value) && /mode=ArtList/.test(value)));
-    assert.match(ownerSearch.data.limitation, /لا تمثل بحثًا شاملًا/);
+    assert.match(ownerSearch.data.limitation, /لا تمثل كل الإنترنت/);
     assert.ok(requestedUrls.some((value) => /ar\.wikipedia\.org\/w\/api\.php/.test(value) && /gsrsearch=/.test(value)));
     assert.ok(requestedUrls.some((value) => /api\.crossref\.org\/works/.test(value)));
 
