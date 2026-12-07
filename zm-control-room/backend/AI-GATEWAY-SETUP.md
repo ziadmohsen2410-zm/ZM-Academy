@@ -4,6 +4,12 @@
 
 The app's first adapter calls Cloudflare Workers AI through a server-side Worker binding. This is a backend integration scaffold, not a live connection until the binding and model are configured in the target Cloudflare environment and an end-to-end request is verified.
 
+## Selected staging model
+
+The isolated staging Wrangler config now selects `@cf/zai-org/glm-4.7-flash` for the first chat pilot. Cloudflare's published Workers AI guidance lists this model among those available on the Workers Free plan. Free-plan usage is limited to 10,000 Neurons per day; requests beyond that limit fail on the Free plan. A Workers Paid account can incur charges above the included allocation, so do not use this staging provider for real prompts until the account billing plan and usage limits have been checked. No model request is made by deployment or CI.
+
+References: https://developers.cloudflare.com/changelog/post/2026-07-28-models-require-workers-paid/ and https://developers.cloudflare.com/workers-ai/platform/pricing/.
+
 ## Required Worker configuration
 
 Add a Workers AI binding to the Worker's Wrangler configuration:
