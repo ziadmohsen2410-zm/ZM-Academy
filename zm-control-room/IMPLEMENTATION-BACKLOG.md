@@ -70,6 +70,7 @@ Current baseline: Flutter Control Room shell with local task history; no product
 - [ ] ZMA-0402 Implement authenticated AI gateway with free-only allowlist default.
   - Acceptance: APK contains no provider key; no paid provider can be called unless owner enabled it and user is informed.
 - [ ] ZMA-0403 Pilot one provider using a server-side test credential and harmless test prompts.
+  - Search adapter update: optional Tavily general-web adapter is behind server-only TAVILY_API_KEY and explicit TAVILY_ENABLED=true; provider cost approval and live smoke test remain pending.
   - Acceptance: attribution, timeout, cancellation, 429/5xx, quota exhaustion, redaction, and outage states pass.
 - [ ] ZMA-0404 Build general Assistant chat and persistent conversation history.
   - Acceptance: real responses only; provider/model attribution and errors are visible; conversations sync per authenticated user.
