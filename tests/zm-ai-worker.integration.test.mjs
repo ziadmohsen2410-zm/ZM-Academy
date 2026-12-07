@@ -57,6 +57,23 @@ function requireDatabaseSync() {
 }
 import { DatabaseSync } from "node:sqlite";
 
+test("CORS preflight permits the methods used by cloud conversation sync", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const response = await worker.fetch(new Request("https://api.example.test/api/v1/me/conversations/00000000-0000-4000-8000-000000000000", {
+    method: "OPTIONS",
+    headers: {
+      Origin: "https://app.example.test",
+      "Access-Control-Request-Method": "PUT",
+      "Access-Control-Request-Headers": "authorization,content-type"
+    }
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
+  const methods = response.headers.get("access-control-allow-methods") || "";
+  assert.match(methods, /\\bPUT\\b/);
+  assert.match(methods, /\\bDELETE\\b/);
+});
+
 function makeEnv(DB) {
   return { DB, ZM_AI_OWNER_BOOTSTRAP_SECRET: bootstrapSecret, ALLOWED_ORIGINS: "https://app.example.test" };
 }
