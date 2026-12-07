@@ -521,6 +521,8 @@ async function route(request, env) {
     const input = await readBody(request, 8192);
     const query = clean(input && input.query, 300);
     const language = input && input.language === "ar" ? "ar" : "en";
+    const tavilyConfigured = env.TAVILY_ENABLED === "true" &&
+      typeof env.TAVILY_API_KEY === "string" && env.TAVILY_API_KEY.trim().length >= 12;
     if (query.length < 2) {
       return error(request, env, "VALIDATION_ERROR", "Search query must contain at least 2 characters.", 400, {}, requestId);
     }
