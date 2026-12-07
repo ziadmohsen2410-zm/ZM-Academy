@@ -16,7 +16,7 @@ function json(request, env, data, status = 200, requestId = crypto.randomUUID())
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "strict-transport-security": "max-age=31536000; includeSubDomains",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
     "access-control-allow-headers": "Authorization, Content-Type, X-ZM-Bootstrap-Secret, Idempotency-Key",
     "access-control-max-age": "86400"
   };
