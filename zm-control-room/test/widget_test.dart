@@ -88,7 +88,7 @@ void main() {
     await tester.tap(searchToggle);
     await tester.pumpAndSettle();
 
-    expect(find.text('بحث محدود: ويكيبيديا + بيانات Crossref وOpenAlex — لا يغطي كامل الإنترنت.'), findsOneWidget);
+    expect(find.text('بحث محدود: ويكيبيديا + أبحاث Crossref وOpenAlex + أخبار GDELT — لا يغطي كامل الإنترنت.'), findsOneWidget);
     expect(find.text('ابحث في المصادر العامة'), findsOneWidget);
     expect(find.text('ابحث في المقالات المرجعية والأبحاث الأكاديمية...'), findsOneWidget);
 
