@@ -1,0 +1,1164 @@
+// Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
+// Google identity linking is authorized only by an active ZM AI session and matching verified email.
+import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
+import { normalizeChatMessages, runWorkersAi } from "./ai_gateway.js";
+import { listProviderMetadata } from "./provider_registry.js";
+
+const PREFIX = "/api/v1";
+const SESSION_SECONDS = 604800;
+const PASSWORD_ITERATIONS = 150000;
+
+function json(request, env, data, status = 200, requestId = crypto.randomUUID()) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const headers = {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
+    "access-control-allow-methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "access-control-allow-headers": "Authorization, Content-Type, X-ZM-Bootstrap-Secret, Idempotency-Key",
+    "access-control-max-age": "86400"
+  };
+  if (allowed.includes(origin)) {
+    headers["access-control-allow-origin"] = origin;
+    headers.vary = "Origin";
+  }
+  return new Response(JSON.stringify({ ...data, requestId }), { status, headers });
+}
+
+function error(request, env, code, message, status = 400, details = {}, requestId = crypto.randomUUID()) {
+  return json(request, env, { error: { code, message, retryable: false, details } }, status, requestId);
+}
+function clean(value, max = 200) {
+  return typeof value === "string" ? value.trim().slice(0, max) : "";
+}
+function encode(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+function decode(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  return Uint8Array.from(atob(normalized), (char) => char.charCodeAt(0));
+}
+function randomToken() {
+  return encode(crypto.getRandomValues(new Uint8Array(32)));
+}
+async function sha256(value) {
+  return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+function safeEqual(leftValue, rightValue) {
+  const left = String(leftValue || ""), right = String(rightValue || "");
+  if (!left || left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index++) difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  return difference === 0;
+}
+async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: PASSWORD_ITERATIONS }, key, 256);
+  return "pbkdf2$" + PASSWORD_ITERATIONS + "$" + encode(salt) + "$" + encode(new Uint8Array(bits));
+}
+async function verifyPassword(password, stored) {
+  try {
+    const parts = String(stored || "").split("$");
+    const iterations = Number(parts[1]);
+    if (parts.length !== 4 || parts[0] !== "pbkdf2" || !Number.isInteger(iterations) || iterations < 100000 || iterations > 500000) return false;
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: decode(parts[2]), iterations }, key, decode(parts[3]).length * 8));
+    const expected = decode(parts[3]);
+    if (bits.length !== expected.length) return false;
+    let difference = 0;
+    for (let index = 0; index < bits.length; index++) difference |= bits[index] ^ expected[index];
+    return difference === 0;
+  } catch {
+    return false;
+  }
+}
+
+let firebasePublicKeyCache = null;
+
+async function firebasePublicKeys() {
+  if (firebasePublicKeyCache && firebasePublicKeyCache.expiresAt > Date.now()) return firebasePublicKeyCache.keys;
+  const response = await fetch("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com", {
+    headers: { Accept: "application/json" },
+    cf: { cacheTtl: 300, cacheEverything: true }
+  });
+  if (!response.ok) throw new Error("FIREBASE_KEYS_UNAVAILABLE");
+  const payload = await response.json();
+  if (!Array.isArray(payload.keys) || payload.keys.length === 0) throw new Error("FIREBASE_KEYS_INVALID");
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number((cacheControl.match(/max-age=(\d+)/i) || [])[1] || 3600);
+  firebasePublicKeyCache = { keys: payload.keys, expiresAt: Date.now() + Math.max(300, Math.min(maxAge, 86400)) * 1000 };
+  return firebasePublicKeyCache.keys;
+}
+
+async function verifyFirebaseIdToken(idToken, projectId) {
+  if (typeof idToken !== "string" || idToken.length < 100 || idToken.length > 8192) return null;
+  const parts = idToken.split(".");
+  if (parts.length !== 3) return null;
+  let header, claims;
+  try {
+    header = JSON.parse(new TextDecoder().decode(decode(parts[0])));
+    claims = JSON.parse(new TextDecoder().decode(decode(parts[1])));
+  } catch { return null; }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) return null;
+  const keys = await firebasePublicKeys();
+  const jwk = keys.find((key) => key.kid === header.kid && key.kty === "RSA" && key.alg === "RS256");
+  if (!jwk) return null;
+  let validSignature = false;
+  try {
+    const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    validSignature = await crypto.subtle.verify(
+      { name: "RSASSA-PKCS1-v1_5" }, publicKey, decode(parts[2]),
+      new TextEncoder().encode(parts[0] + "." + parts[1])
+    );
+  } catch { return null; }
+  if (!validSignature) return null;
+  const now = Math.floor(Date.now() / 1000);
+  const expectedIssuer = "https://securetoken.google.com/" + projectId;
+  if (claims.aud !== projectId || claims.iss !== expectedIssuer ||
+      typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 128 ||
+      !Number.isFinite(claims.exp) || claims.exp <= now ||
+      !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
+      !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60 ||
+      typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) ||
+      claims.email_verified !== true) return null;
+  const provider = claims.firebase && claims.firebase.sign_in_provider;
+  if (!["password", "google.com", "apple.com"].includes(provider)) return null;
+  return { ...claims, provider };
+}
+
+async function readBody(request, maxBytes = 32768) {
+  if (!String(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) return null;
+  try {
+    const raw = await request.text();
+    if (new TextEncoder().encode(raw).length > maxBytes) return null;
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+async function sessionFor(request, env) {
+  const authorization = request.headers.get("Authorization") || "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const tokenHash = await sha256(authorization.slice(7).trim());
+  return env.DB.prepare(
+    "SELECT u.id,u.email,u.display_name,u.role,u.status,s.id AS session_id " +
+    "FROM sessions s JOIN users u ON u.id=s.user_id " +
+    "WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>datetime('now') AND u.status='active'"
+  ).bind(tokenHash).first();
+}
+async function protectedOwner(env, principal) {
+  if (!principal || principal.role !== "owner") return false;
+  const row = await env.DB.prepare("SELECT config_value FROM system_config WHERE config_key='owner_user_id'").first();
+  return Boolean(row && safeEqual(row.config_value, principal.id));
+}
+async function newSession(env, userId) {
+  const token = randomToken();
+  await env.DB.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,datetime('now',?))")
+    .bind(crypto.randomUUID(), userId, await sha256(token), "+" + SESSION_SECONDS + " seconds").run();
+  return token;
+}
+async function audit(env, actorId, action, targetType, targetId, details) {
+  await env.DB.prepare(
+    "INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,?,?,?,'success',?)"
+  ).bind(crypto.randomUUID(), actorId, action, targetType, String(targetId), JSON.stringify(details || {})).run();
+}
+async function controls(env) {
+  const rows = await env.DB.prepare("SELECT config_key,config_value FROM system_config WHERE config_key IN ('emergency_disabled_features','hard_denied_features')").all();
+  const values = Object.fromEntries((rows.results || []).map((row) => [row.config_key, row.config_value]));
+  const parse = (value) => {
+    try { const result = JSON.parse(value || "[]"); return Array.isArray(result) ? result : []; } catch { return []; }
+  };
+  return { emergencyDisabled: parse(values.emergency_disabled_features), hardDenied: parse(values.hard_denied_features) };
+}
+async function catalogItems(env, kind) {
+  const rows = await env.DB.prepare("SELECT item_key FROM catalog_entries WHERE kind=? AND enabled=1 ORDER BY item_key").bind(kind).all();
+  return (rows.results || []).map((row) => row.item_key);
+}
+async function checkCatalog(env, scope) {
+  for (const kind of ["features", "providers", "connectors", "agents"]) {
+    const keys = scope[kind];
+    if (!keys.length) continue;
+    const placeholders = keys.map(() => "?").join(",");
+    const result = await env.DB.prepare(
+      "SELECT item_key FROM catalog_entries WHERE kind=? AND enabled=1 AND item_key IN (" + placeholders + ")"
+    ).bind(kind, ...keys).all();
+    const available = new Set((result.results || []).map((row) => row.item_key));
+    const missing = keys.filter((key) => !available.has(key));
+    if (missing.length) return { kind, missing };
+  }
+  return null;
+}
+function isoDate(value, name, nullable = false) {
+  if ((value === null || value === undefined || value === "") && nullable) return null;
+  if (typeof value !== "string" || !value.includes("T") || !Number.isFinite(Date.parse(value))) {
+    throw new TypeError(name + " must be an ISO-8601 timestamp");
+  }
+  return new Date(value).toISOString();
+}
+function publicGrant(row, includeReason = true) {
+  return {
+    id: row.id,
+    grantorId: row.grantor_id,
+    recipientId: row.recipient_id,
+    scope: JSON.parse(row.scope_json),
+    ...(includeReason ? { reason: row.reason } : {}),
+    startsAt: row.starts_at,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+    revokedBy: row.revoked_by,
+    createdAt: row.created_at,
+    complimentary: true,
+    status: grantStatus(row)
+  };
+}
+async function activeGrants(env, userId) {
+  const rows = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE recipient_id=? ORDER BY created_at DESC").bind(userId).all();
+  return (rows.results || []).map((row) => ({
+    id: row.id,
+    scope: JSON.parse(row.scope_json),
+    revokedAt: row.revoked_at,
+    startsAt: row.starts_at,
+    expiresAt: row.expires_at,
+    status: grantStatus(row),
+    expired: grantStatus(row) === "expired",
+    notStarted: grantStatus(row) === "scheduled"
+  }));
+}
+async function route(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = request.method.toUpperCase();
+  const requestId = crypto.randomUUID();
+
+  if (method === "OPTIONS") return json(request, env, { success: true }, 200, requestId);
+  if (!env.DB) return error(request, env, "INTERNAL_ERROR", "Database is not configured.", 503, {}, requestId);
+  if (method === "GET" && path === PREFIX + "/health") {
+    await env.DB.prepare("SELECT 1").first();
+    const aiConfigured = listProviderMetadata(env).some((provider) => provider.configured && provider.executable);
+    return json(request, env, { success: true, service: "zm-ai-identity-entitlements", aiConfigured }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/bootstrap/owner") {
+    const expected = String(env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "");
+    const supplied = request.headers.get("X-ZM-Bootstrap-Secret") || "";
+    if (expected.length < 32) return error(request, env, "INTERNAL_ERROR", "Owner bootstrap is not configured.", 503, {}, requestId);
+    if (!safeEqual(supplied, expected)) return error(request, env, "FORBIDDEN", "Invalid bootstrap authorization.", 403, {}, requestId);
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const displayName = clean(input && input.displayName, 100);
+    const password = input && typeof input.password === "string" ? input.password : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || displayName.length < 2 || password.length < 12 || password.length > 200) {
+      return error(request, env, "VALIDATION_ERROR", "Valid email, display name, and a 12-200 character password are required.", 400, {}, requestId);
+    }
+    if (await env.DB.prepare("SELECT id FROM users WHERE role='owner' LIMIT 1").first()) {
+      return error(request, env, "CONFLICT", "Owner bootstrap has already been completed.", 409, {}, requestId);
+    }
+    const ownerId = crypto.randomUUID();
+    try {
+      const passwordHash = await hashPassword(password);
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,role) VALUES(?,?,?,?, 'owner')").bind(ownerId, email, displayName, passwordHash),
+        env.DB.prepare("INSERT INTO system_config(config_key,config_value) VALUES('owner_user_id',?)").bind(ownerId),
+        env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.bootstrap','user',?,'success',?)")
+          .bind(crypto.randomUUID(), ownerId, ownerId, JSON.stringify({ email }))
+      ]);
+    } catch {
+      return error(request, env, "CONFLICT", "Owner bootstrap has already been completed or the identity conflicts.", 409, {}, requestId);
+    }
+    const accessToken = await newSession(env, ownerId);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      owner: { id: ownerId, email, displayName, accessMode: "owner_full_access" } }, 201, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/owner/recover-password") {
+    const expected = String(env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "");
+    const supplied = request.headers.get("X-ZM-Bootstrap-Secret") || "";
+    if (expected.length < 32) return error(request, env, "INTERNAL_ERROR", "Owner recovery is not configured.", 503, {}, requestId);
+    if (!safeEqual(supplied, expected)) return error(request, env, "FORBIDDEN", "Invalid recovery authorization.", 403, {}, requestId);
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const password = input && typeof input.password === "string" ? input.password : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 12 || password.length > 200) {
+      return error(request, env, "VALIDATION_ERROR", "A valid owner email and a 12-200 character new password are required.", 400, {}, requestId);
+    }
+    const owner = await env.DB.prepare(
+      "SELECT u.id,u.email FROM users u JOIN system_config c ON c.config_key='owner_user_id' AND c.config_value=u.id WHERE u.role='owner' AND u.status='active' AND u.email=? COLLATE NOCASE"
+    ).bind(email).first();
+    if (!owner) return error(request, env, "RESOURCE_NOT_FOUND", "No active owner matches that email.", 404, {}, requestId);
+    const passwordHash = await hashPassword(password);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET password_hash=? WHERE id=? AND role='owner'").bind(passwordHash, owner.id),
+      env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE user_id=? AND revoked_at IS NULL").bind(owner.id),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'owner.password_recovered','user',?,'success',?)")
+        .bind(crypto.randomUUID(), owner.id, owner.id, JSON.stringify({ email: owner.email }))
+    ]);
+    return json(request, env, { success: true, message: "Owner password updated. Sign in with the new password." }, 200, requestId);
+  }
+
+
+  if (method === "POST" && path === PREFIX + "/auth/firebase/link") {
+    const principal = await sessionFor(request, env);
+    if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign in with your ZM AI account before linking Google.", 401, {}, requestId);
+    const projectId = clean(env.ZM_AI_FIREBASE_PROJECT_ID, 128);
+    if (!projectId) return error(request, env, "INTERNAL_ERROR", "Firebase authentication is not configured.", 503, {}, requestId);
+    const input = await readBody(request, 16384);
+    const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
+    if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
+    if (claims.provider !== "google.com") {
+      return error(request, env, "VALIDATION_ERROR", "Only a verified Google sign-in can be linked here.", 400, {}, requestId);
+    }
+    const email = claims.email.trim().toLowerCase();
+    if (email !== String(principal.email || "").trim().toLowerCase()) {
+      return error(request, env, "FORBIDDEN", "The Google account email must match the signed-in ZM AI account.", 403, {}, requestId);
+    }
+    const existingIdentity = await env.DB.prepare(
+      "SELECT user_id FROM auth_identities WHERE provider='firebase' AND provider_uid=?"
+    ).bind(claims.sub).first();
+    if (existingIdentity && existingIdentity.user_id !== principal.id) {
+      return error(request, env, "CONFLICT", "This Google identity is already linked to another ZM AI account.", 409, {}, requestId);
+    }
+    const existingForUser = await env.DB.prepare(
+      "SELECT provider_uid FROM auth_identities WHERE provider='firebase' AND user_id=?"
+    ).bind(principal.id).first();
+    if (existingForUser && existingForUser.provider_uid !== claims.sub) {
+      return error(request, env, "CONFLICT", "A different Firebase identity is already linked to this ZM AI account.", 409, {}, requestId);
+    }
+    if (!existingIdentity) {
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,1)")
+            .bind(claims.sub, principal.id, email),
+          env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'auth.google_linked','user',?,'success',?)")
+            .bind(crypto.randomUUID(), principal.id, principal.id, JSON.stringify({ provider: "google.com", emailVerified: true }))
+        ]);
+      } catch {
+        const racedIdentity = await env.DB.prepare(
+          "SELECT user_id FROM auth_identities WHERE provider='firebase' AND provider_uid=?"
+        ).bind(claims.sub).first();
+        if (!racedIdentity || racedIdentity.user_id !== principal.id) {
+          return error(request, env, "CONFLICT", "The Google identity could not be linked because it is already registered.", 409, {}, requestId);
+        }
+      }
+    }
+    return json(request, env, { success: true, linked: true, email }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/auth/firebase") {
+    const projectId = clean(env.ZM_AI_FIREBASE_PROJECT_ID, 128);
+    if (!projectId) return error(request, env, "INTERNAL_ERROR", "Firebase authentication is not configured.", 503, {}, requestId);
+    const input = await readBody(request, 16384);
+    const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
+    if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
+    const email = claims.email.trim().toLowerCase();
+    const identity = await env.DB.prepare(
+      "SELECT u.id,u.email,u.display_name,u.role,u.status FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='firebase' AND i.provider_uid=?"
+    ).bind(claims.sub).first();
+    let user = identity;
+    if (!user) {
+      const existingEmail = await env.DB.prepare("SELECT id FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
+      if (existingEmail) {
+        return error(request, env, "CONFLICT", "This email already belongs to an account. Sign in to that account before linking another sign-in method.", 409, {}, requestId);
+      }
+      const userId = crypto.randomUUID();
+      const displayName = clean(claims.name || (input && input.displayName), 100) || email.split("@")[0].slice(0, 80);
+      const unusablePasswordHash = await hashPassword(randomToken() + randomToken());
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?,'user','active')")
+            .bind(userId, email, displayName, unusablePasswordHash),
+          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,1)")
+            .bind(claims.sub, userId, email),
+          env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'auth.firebase_signup','user',?,'success',?)")
+            .bind(crypto.randomUUID(), userId, userId, JSON.stringify({ provider: claims.provider, emailVerified: true }))
+        ]);
+      } catch {
+        return error(request, env, "CONFLICT", "The account could not be created because this identity or email is already registered.", 409, {}, requestId);
+      }
+      user = { id: userId, email, display_name: displayName, role: "user", status: "active" };
+    }
+    if (user.status !== "active") return error(request, env, "FORBIDDEN", "This account is not active.", 403, {}, requestId);
+    const accessToken = await newSession(env, user.id);
+    const isOwner = await protectedOwner(env, user);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      user: { id: user.id, email: user.email, displayName: user.display_name, accessMode: isOwner ? "owner_full_access" : "standard" } }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/auth/login") {
+    const input = await readBody(request);
+    const email = clean(input && input.email, 254).toLowerCase();
+    const password = input && typeof input.password === "string" ? input.password : "";
+    const user = await env.DB.prepare("SELECT id,email,display_name,password_hash,role,status FROM users WHERE email=? COLLATE NOCASE").bind(email).first();
+    if (!user || user.status !== "active" || !(await verifyPassword(password, user.password_hash))) {
+      return error(request, env, "UNAUTHENTICATED", "Email or password is incorrect.", 401, {}, requestId);
+    }
+    const accessToken = await newSession(env, user.id);
+    const owner = await protectedOwner(env, user);
+    return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
+      user: { id: user.id, email: user.email, displayName: user.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/auth/logout") {
+    const principal = await sessionFor(request, env);
+    if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);
+    await env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(principal.session_id).run();
+    return json(request, env, { success: true }, 200, requestId);
+  }
+
+  const principal = await sessionFor(request, env);
+  if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);
+  const owner = await protectedOwner(env, principal);
+
+  if (method === "GET" && path === PREFIX + "/me") {
+    return json(request, env, { success: true, user: { id: principal.id, email: principal.email,
+      displayName: principal.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
+  }
+
+
+
+  if (method === "GET" && path === PREFIX + "/me/conversations") {
+    const rows = await env.DB.prepare(
+      "SELECT id,title,message_count,created_at,updated_at FROM user_conversations " +
+      "WHERE user_id=? ORDER BY updated_at DESC LIMIT 50"
+    ).bind(principal.id).all();
+    return json(request, env, {
+      success: true,
+      conversations: (rows.results || []).map((row) => ({
+        id: row.id,
+        title: row.title,
+        messageCount: row.message_count,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }))
+    }, 200, requestId);
+  }
+
+  const conversationMatch = path.match(/^\/api\/v1\/me\/conversations\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i);
+  if (conversationMatch && method === "GET") {
+    const row = await env.DB.prepare(
+      "SELECT id,title,messages_json,message_count,created_at,updated_at " +
+      "FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).first();
+    if (!row) return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    return json(request, env, {
+      success: true,
+      conversation: {
+        id: row.id,
+        title: row.title,
+        messages: JSON.parse(row.messages_json),
+        messageCount: row.message_count,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      }
+    }, 200, requestId);
+  }
+
+  if (conversationMatch && method === "PUT") {
+    const input = await readBody(request, 131072);
+    const titleInput = input && typeof input.title === "string" ? input.title.trim() : "";
+    const title = titleInput.slice(0, 100);
+    const rawMessages = input && input.messages;
+    if (!Array.isArray(rawMessages) || rawMessages.length < 1 || rawMessages.length > 40) {
+      return error(request, env, "VALIDATION_ERROR", "A conversation must contain 1 to 40 messages.", 400, {}, requestId);
+    }
+    const messages = [];
+    let totalCharacters = 0;
+    for (const item of rawMessages) {
+      if (!item || typeof item !== "object" || !["user", "assistant"].includes(item.role) ||
+          typeof item.content !== "string" || !item.content.trim() || item.content.length > 6000) {
+        return error(request, env, "VALIDATION_ERROR", "Each message must have a user/assistant role and 1-6000 characters.", 400, {}, requestId);
+      }
+      totalCharacters += item.content.length;
+      if (totalCharacters > 24000) {
+        return error(request, env, "VALIDATION_ERROR", "Conversation history is limited to 24000 characters.", 400, {}, requestId);
+      }
+      const createdAt = typeof item.createdAt === "string" && Number.isFinite(Date.parse(item.createdAt))
+        ? new Date(item.createdAt).toISOString() : new Date().toISOString();
+      messages.push({
+        role: item.role,
+        content: item.content,
+        createdAt,
+        ...(typeof item.provider === "string" ? { provider: item.provider.slice(0, 100) } : {}),
+        ...(typeof item.model === "string" ? { model: item.model.slice(0, 120) } : {})
+      });
+    }
+    const firstUserMessage = messages.find((item) => item.role === "user")?.content || "";
+    const conversationTitle = title || firstUserMessage.slice(0, 80) || "محادثة جديدة";
+    const result = await env.DB.prepare(
+      "INSERT INTO user_conversations(id,user_id,title,messages_json,message_count) VALUES(?,?,?,?,?) " +
+      "ON CONFLICT(id) DO UPDATE SET title=excluded.title,messages_json=excluded.messages_json," +
+      "message_count=excluded.message_count,updated_at=CURRENT_TIMESTAMP " +
+      "WHERE user_conversations.user_id=excluded.user_id"
+    ).bind(conversationMatch[1], principal.id, conversationTitle, JSON.stringify(messages), messages.length).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    }
+    const saved = await env.DB.prepare(
+      "SELECT created_at,updated_at FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).first();
+    return json(request, env, {
+      success: true,
+      conversation: {
+        id: conversationMatch[1],
+        title: conversationTitle,
+        messages,
+        messageCount: messages.length,
+        createdAt: saved.created_at,
+        updatedAt: saved.updated_at
+      }
+    }, 200, requestId);
+  }
+
+  if (conversationMatch && method === "DELETE") {
+    const result = await env.DB.prepare(
+      "DELETE FROM user_conversations WHERE id=? AND user_id=?"
+    ).bind(conversationMatch[1], principal.id).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "RESOURCE_NOT_FOUND", "Conversation was not found.", 404, {}, requestId);
+    }
+    return json(request, env, { success: true, deletedId: conversationMatch[1] }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/me/sessions") {
+    const rows = await env.DB.prepare(
+      "SELECT id,created_at,expires_at FROM sessions " +
+      "WHERE user_id=? AND revoked_at IS NULL AND expires_at>datetime('now') " +
+      "ORDER BY created_at DESC LIMIT 25"
+    ).bind(principal.id).all();
+    const sessions = (rows.results || []).map((row) => ({
+      id: row.id,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+      isCurrent: row.id === principal.session_id
+    }));
+    return json(request, env, { success: true, sessions }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/me/sessions/revoke-others") {
+    const result = await env.DB.prepare(
+      "UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP " +
+      "WHERE user_id=? AND id<>? AND revoked_at IS NULL AND expires_at>datetime('now')"
+    ).bind(principal.id, principal.session_id).run();
+    const revokedCount = Number(result.meta && result.meta.changes || 0);
+    await audit(env, principal.id, "session.revoke_others", "session", principal.id, { revokedCount });
+    return json(request, env, { success: true, revokedCount }, 200, requestId);
+  }
+
+  const sessionRevoke = path.match(/^\/api\/v1\/me\/sessions\/([0-9a-f-]{36})\/revoke$/i);
+  if (method === "POST" && sessionRevoke) {
+    const target = await env.DB.prepare(
+      "SELECT id FROM sessions WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>datetime('now')"
+    ).bind(sessionRevoke[1], principal.id).first();
+    if (!target) return error(request, env, "RESOURCE_NOT_FOUND", "Session was not found.", 404, {}, requestId);
+    if (target.id === principal.session_id) {
+      return error(request, env, "CONFLICT", "Use sign out to end the current session.", 409, {}, requestId);
+    }
+    const result = await env.DB.prepare(
+      "UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? AND revoked_at IS NULL"
+    ).bind(target.id, principal.id).run();
+    if (Number(result.meta && result.meta.changes || 0) !== 1) {
+      return error(request, env, "CONFLICT", "Session state changed; refresh the session list.", 409, {}, requestId);
+    }
+    await audit(env, principal.id, "session.revoke", "session", target.id, {});
+    return json(request, env, { success: true, sessionId: target.id, status: "revoked" }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/me/entitlements") {
+    const grants = await activeGrants(env, principal.id);
+    const controlsState = await controls(env);
+    const [catalogFeatures, catalogProviders, catalogConnectors, catalogAgents] = await Promise.all([
+      catalogItems(env, "features"), catalogItems(env, "providers"),
+      catalogItems(env, "connectors"), catalogItems(env, "agents")
+    ]);
+    const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    const result = resolveEntitlements({ isOwner: owner, grants: eligibleGrants,
+      catalogFeatures, catalogProviders, catalogConnectors, catalogAgents, ...controlsState });
+    const visibleGrants = owner ? [] : grants
+      .filter((grant) => grant.status === "active" || grant.status === "scheduled")
+      .map((grant) => ({
+        id: grant.id, scope: grant.scope, startsAt: grant.startsAt, expiresAt: grant.expiresAt,
+        complimentary: true, status: grant.status
+      }));
+    return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/catalog/capabilities") {
+    const [features, providers, controlsState, grants] = await Promise.all([
+      env.DB.prepare("SELECT item_key,label,enabled FROM catalog_entries WHERE kind='features' ORDER BY item_key").all(),
+      env.DB.prepare("SELECT item_key,label,enabled FROM catalog_entries WHERE kind='providers' ORDER BY item_key").all(),
+      controls(env),
+      activeGrants(env, principal.id)
+    ]);
+    const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
+    const workerAiConfigured = listProviderMetadata(env)
+      .some((provider) => provider.id === "cloudflare-workers-ai" && provider.configured);
+    const tavilyConfigured = env.TAVILY_ENABLED === "true" &&
+      typeof env.TAVILY_API_KEY === "string" && env.TAVILY_API_KEY.trim().length >= 12;
+    const capabilityStates = {
+      "assistant.chat": workerAiConfigured ? "configured" : "unavailable",
+      "assistant.reasoning": "planned",
+      "assistant.coding": "planned",
+      "research.search": "limited",
+      "files.analyze": "planned",
+      "files.office.export": "planned",
+      "images.generate": "planned",
+      "audio.voice": "planned",
+      "agents.run": "planned",
+      "connectors.manage": "planned"
+    };
+    const capabilityItems = (features.results || []).map((item) => {
+      const status = capabilityStates[item.item_key] || "unavailable";
+      const hardDenied = controlsState.hardDenied.includes(item.item_key);
+      const emergencyDisabled = controlsState.emergencyDisabled.includes(item.item_key);
+      const entitlement = resolveEntitlements({
+        isOwner: owner, grants: eligibleGrants, catalogFeatures: [item.item_key],
+        emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
+      }).features[item.item_key] === true;
+      return {
+        id: item.item_key, name: item.label, status,
+        enabled: Boolean(item.enabled) && !hardDenied && !emergencyDisabled,
+        entitled: entitlement,
+        executable: Boolean(item.enabled) && entitlement && ["configured", "limited"].includes(status) && !hardDenied && !emergencyDisabled,
+        verification: status === "configured" ? "live_smoke_test_pending"
+          : status === "limited" ? "adapter_tests_passed_live_smoke_test_pending" : "not_integrated",
+        limitations: item.item_key === "assistant.chat"
+          ? ["Provider binding and model must be configured; live smoke test is not yet recorded."]
+          : item.item_key === "research.search"
+            ? ["Search combines Wikipedia references, Crossref/OpenAlex scholarly metadata, GDELT news, and optional Tavily web results when the owner explicitly configures and enables it; coverage is not the whole internet."]
+            : ["No production-ready execution adapter is connected."]
+      };
+    });
+    const providerItems = (providers.results || []).map((item) => {
+      const configured = (item.item_key === "cloudflare-workers-ai" && workerAiConfigured) ||
+        (item.item_key === "tavily-web-search" && tavilyConfigured);
+      const limited = ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"].includes(item.item_key) && typeof fetch === "function";
+      const providerEntitlement = resolveEntitlements({
+        isOwner: owner, grants: eligibleGrants, catalogProviders: [item.item_key],
+        emergencyDisabled: controlsState.emergencyDisabled, hardDenied: controlsState.hardDenied
+      }).providers[item.item_key] === true;
+      return {
+        id: item.item_key, name: item.label,
+        status: configured ? "configured" : limited ? "limited" : "unavailable",
+        enabled: Boolean(item.enabled), entitled: providerEntitlement,
+        executable: Boolean(item.enabled) && (configured || limited) && providerEntitlement,
+        verification: configured ? "live_smoke_test_pending" : limited ? "adapter_tests_passed_live_smoke_test_pending" : "not_configured",
+        costApprovalRequired: !limited,
+        constraints: limited
+          ? { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false, coverage: item.item_key === "wikipedia-public-api" ? "Wikipedia reference articles" : item.item_key === "crossref-public-api" ? "Crossref scholarly metadata" : item.item_key === "openalex-public-api" ? "OpenAlex scholarly works metadata" : "GDELT monitored online news articles" }
+          : { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: true, ...(item.item_key === "tavily-web-search" ? { ownerEnableRequired: true } : {}) }
+      };
+    });
+    return json(request, env, {
+      success: true, generatedAt: new Date().toISOString(),
+      statusLegend: ["planned","experimental","configured","tested","limited","unavailable"],
+      capabilities: capabilityItems, providers: providerItems
+    }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/research/search") {
+    const input = await readBody(request, 8192);
+    const query = clean(input && input.query, 300);
+    const language = input && input.language === "ar" ? "ar" : "en";
+    const tavilyConfigured = env.TAVILY_ENABLED === "true" &&
+      typeof env.TAVILY_API_KEY === "string" && env.TAVILY_API_KEY.trim().length >= 12;
+    if (query.length < 2) {
+      return error(request, env, "VALIDATION_ERROR", "Search query must contain at least 2 characters.", 400, {}, requestId);
+    }
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("research.search") ||
+        controlsState.emergencyDisabled.includes("research.search")) {
+      return error(request, env, "FORBIDDEN", "Research search is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='research.search'"
+    ).first();
+    const providerRows = await env.DB.prepare(
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers' AND item_key IN ('wikipedia-public-api','crossref-public-api','openalex-public-api','gdelt-doc-api','tavily-web-search')"
+    ).all();
+    const enabledProviders = new Set((providerRows.results || []).filter((item) => item.enabled).map((item) => item.item_key));
+    if (!feature || !feature.enabled || !enabledProviders.has("wikipedia-public-api")) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Research search is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const eligibleGrants = grants.filter((grant) =>
+      !grant.revokedAt && !grant.expired && !grant.notStarted
+    );
+    const entitlements = resolveEntitlements({
+      isOwner: owner, grants: eligibleGrants,
+      catalogFeatures: ["research.search"], catalogProviders: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api", "tavily-web-search"],
+      ...controlsState
+    });
+    if (!entitlements.features["research.search"] || !entitlements.providers["wikipedia-public-api"]) {
+      return error(request, env, "FORBIDDEN", "Research search access has not been granted to this account.", 403, {}, requestId);
+    }
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare(
+      "DELETE FROM research_rate_limits WHERE window_start < ?"
+    ).bind(minuteBucket - 3600).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO research_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 5) {
+      return error(request, env, "RATE_LIMITED", "Research search is limited to 5 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const endpoint = new URL("https://" + language + ".wikipedia.org/w/api.php");
+    endpoint.search = new URLSearchParams({
+      action: "query", generator: "search", gsrsearch: query, gsrnamespace: "0",
+      gsrlimit: "5", prop: "extracts|info", exintro: "1", explaintext: "1",
+      exsentences: "3", inprop: "url", format: "json", formatversion: "2"
+    }).toString();
+    try {
+      const upstream = await fetch(endpoint.toString(), {
+        headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (public knowledge search)" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!upstream.ok) {
+        return error(request, env, "UPSTREAM_ERROR", "The public knowledge source is temporarily unavailable.", 502, {}, requestId);
+      }
+      const payload = await upstream.json();
+      const pages = Array.isArray(payload && payload.query && payload.query.pages) ? payload.query.pages : [];
+      const results = pages
+        .sort((left, right) => Number(left.index || 0) - Number(right.index || 0))
+        .slice(0, 5)
+        .map((page) => {
+          const pageUrl = new URL(String(page.fullurl || ""));
+          if (pageUrl.protocol !== "https:" || pageUrl.hostname !== language + ".wikipedia.org") return null;
+          return {
+            title: clean(page.title, 200),
+            url: pageUrl.toString(),
+            snippet: clean(page.extract, 1200),
+            source: "Wikipedia",
+            language
+          };
+        }).filter((item) => item && item.title && item.url);
+      let academicResults = [];
+      const crossrefAvailable = enabledProviders.has("crossref-public-api") &&
+        entitlements.providers["crossref-public-api"] === true;
+      if (crossrefAvailable) {
+        try {
+          const crossrefUrl = new URL("https://api.crossref.org/works");
+          crossrefUrl.search = new URLSearchParams({
+            query: query, rows: "5",
+            select: "DOI,title,author,published-print,published-online,publisher,URL,type"
+          }).toString();
+          const crossrefResponse = await fetch(crossrefUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0" },
+            signal: AbortSignal.timeout(8000)
+          });
+          if (crossrefResponse.ok) {
+            const crossrefPayload = await crossrefResponse.json();
+            const items = crossrefPayload && crossrefPayload.message && crossrefPayload.message.items;
+            academicResults = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => {
+              const doi = clean(item && item.DOI, 180);
+              if (!/^10\.\d{4,9}\/[A-Za-z0-9._;()/:+-]+$/.test(doi)) return null;
+              const titles = Array.isArray(item.title) ? item.title : [];
+              const authors = Array.isArray(item.author) ? item.author : [];
+              const yearDate = item["published-print"] || item["published-online"];
+              const yearParts = yearDate && yearDate["date-parts"];
+              const year = Array.isArray(yearParts) && Array.isArray(yearParts[0]) ? yearParts[0][0] : null;
+              return {
+                title: clean(titles[0], 300),
+                url: "https://doi.org/" + encodeURIComponent(doi).replaceAll("%2F", "/"),
+                doi,
+                publisher: clean(item.publisher, 180),
+                author: clean(authors.slice(0, 3).map((author) => [author.given, author.family].filter(Boolean).join(" ")).filter(Boolean).join(", "), 240),
+                year: Number.isInteger(year) ? year : null,
+                type: clean(item.type, 80),
+                source: "Crossref"
+              };
+            }).filter((item) => item && item.title && item.url);
+          }
+        } catch {
+          // Wikipedia results remain useful when the independent academic metadata source is unavailable.
+        }
+      }
+      let openAlexResults = [];
+      const openAlexAvailable = enabledProviders.has("openalex-public-api") &&
+        entitlements.providers["openalex-public-api"] === true;
+      if (openAlexAvailable) {
+        try {
+          const openAlexUrl = new URL("https://api.openalex.org/works");
+          openAlexUrl.search = new URLSearchParams({
+            search: query, per_page: "5",
+            select: "id,doi,title,publication_year,type,authorships,primary_location,open_access"
+          }).toString();
+          const openAlexResponse = await fetch(openAlexUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (scholarly discovery)" },
+            signal: AbortSignal.timeout(8000)
+          });
+          if (openAlexResponse.ok) {
+            const openAlexPayload = await openAlexResponse.json();
+            const items = openAlexPayload && openAlexPayload.results;
+            openAlexResults = (Array.isArray(items) ? items : []).slice(0, 5).map((item) => {
+              const id = clean(item && item.id, 180);
+              if (!/^https:\/\/openalex\.org\/W\d+$/.test(id)) return null;
+              const title = clean(item && item.title, 300);
+              const doiValue = clean(item && item.doi, 220);
+              const doiMatch = doiValue.match(/^https:\/\/doi\.org\/(10\.\d{4,9}\/.+)$/i);
+              const authorships = Array.isArray(item && item.authorships) ? item.authorships : [];
+              const authorNames = authorships.slice(0, 3).map((entry) =>
+                clean(entry && entry.author && entry.author.display_name, 100)
+              ).filter(Boolean);
+              const sourceName = clean(item && item.primary_location && item.primary_location.source &&
+                item.primary_location.source.display_name, 180);
+              return {
+                title, url: doiMatch ? "https://doi.org/" + doiMatch[1] : id,
+                openAlexId: id, doi: doiMatch ? doiMatch[1] : null,
+                publisher: sourceName || "OpenAlex", author: authorNames.join(", ") || null,
+                year: Number.isInteger(item && item.publication_year) ? item.publication_year : null,
+                type: clean(item && item.type, 80),
+                openAccess: Boolean(item && item.open_access && item.open_access.is_oa),
+                source: "OpenAlex"
+              };
+            }).filter((item) => item && item.title && item.url);
+          }
+        } catch {
+          // Other research sources remain available when OpenAlex is unavailable.
+        }
+      }
+      const seenAcademicUrls = new Set();
+      academicResults = [...academicResults, ...openAlexResults].filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenAcademicUrls.has(key)) return false;
+        seenAcademicUrls.add(key);
+        return true;
+      });
+      let newsResults = [];
+      const gdeltAvailable = enabledProviders.has("gdelt-doc-api") &&
+        entitlements.providers["gdelt-doc-api"] === true;
+      if (gdeltAvailable) {
+        try {
+          const newsUrl = new URL("https://api.gdeltproject.org/api/v2/doc/doc");
+          newsUrl.search = new URLSearchParams({
+            query, mode: "ArtList", format: "json", maxrecords: "5",
+            timespan: "3m", sort: "DateDesc"
+          }).toString();
+          const newsResponse = await fetch(newsUrl.toString(), {
+            headers: { "accept": "application/json", "user-agent": "ZM-AI/1.0 (news discovery)" },
+            signal: AbortSignal.timeout(8000)
+          });
+          const contentType = newsResponse.headers.get("content-type") || "";
+          if (newsResponse.ok && contentType.toLowerCase().includes("json")) {
+            const newsPayload = await newsResponse.json();
+            const articles = Array.isArray(newsPayload && newsPayload.articles) ? newsPayload.articles : [];
+            newsResults = articles.slice(0, 5).map((article) => {
+              let articleUrl;
+              try { articleUrl = new URL(String(article && article.url || "")); } catch { return null; }
+              if (articleUrl.protocol !== "https:" || !articleUrl.hostname ||
+                  articleUrl.hostname === "localhost" || articleUrl.hostname.endsWith(".localhost")) return null;
+              const title = clean(article && article.title, 300);
+              if (!title) return null;
+              const rawDate = clean(article && article.seendate, 30);
+              const match = rawDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
+              const publishedAt = match
+                ? match[1] + "-" + match[2] + "-" + match[3] + "T" + match[4] + ":" + match[5] + ":" + match[6] + "Z"
+                : null;
+              return {
+                title, url: articleUrl.toString(),
+                publisher: clean(article && article.domain, 180) || articleUrl.hostname,
+                language: clean(article && article.language, 30) || null,
+                sourceCountry: clean(article && article.sourcecountry, 60) || null,
+                publishedAt, source: "GDELT"
+              };
+            }).filter(Boolean);
+          }
+        } catch {
+          // GDELT errors and throttling do not discard other research results.
+        }
+      }
+      let generalWebResults = [];
+      const tavilyAvailable = tavilyConfigured &&
+        enabledProviders.has("tavily-web-search") &&
+        entitlements.providers["tavily-web-search"] === true;
+      if (tavilyAvailable) {
+        try {
+          const tavilyResponse = await fetch("https://api.tavily.com/search", {
+            method: "POST",
+            headers: {
+              "accept": "application/json",
+              "content-type": "application/json",
+              "authorization": "Bearer " + env.TAVILY_API_KEY.trim()
+            },
+            body: JSON.stringify({
+              query, topic: "general", search_depth: "basic", max_results: 5,
+              include_answer: false, include_raw_content: false
+            }),
+            signal: AbortSignal.timeout(8000)
+          });
+          const contentType = tavilyResponse.headers.get("content-type") || "";
+          if (tavilyResponse.ok && contentType.toLowerCase().includes("json")) {
+            const payload = await tavilyResponse.json();
+            const items = Array.isArray(payload && payload.results) ? payload.results : [];
+            generalWebResults = items.slice(0, 5).map((item) => {
+              let resultUrl;
+              try { resultUrl = new URL(String(item && item.url || "")); } catch { return null; }
+              const host = resultUrl.hostname.toLowerCase();
+              const ipLiteral = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(":");
+              if (resultUrl.protocol !== "https:" || !resultUrl.hostname ||
+                  resultUrl.username || resultUrl.password ||
+                  (resultUrl.port && resultUrl.port !== "443") || ipLiteral ||
+                  host === "localhost" || host.endsWith(".localhost") ||
+                  host.endsWith(".local") || host.endsWith(".internal")) return null;
+              const title = clean(item && item.title, 300);
+              if (!title) return null;
+              return {
+                title, url: resultUrl.toString(),
+                snippet: clean(item && item.content, 1400),
+                score: Number.isFinite(Number(item && item.score)) ? Number(item.score) : null,
+                source: "Tavily"
+              };
+            }).filter(Boolean);
+          }
+        } catch {
+          // A web-provider outage must not discard reference, academic, or news results.
+        }
+      }
+      const seenWebUrls = new Set();
+      generalWebResults = generalWebResults.filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenWebUrls.has(key)) return false;
+        seenWebUrls.add(key);
+        return true;
+      });
+      const seenNewsUrls = new Set();
+      newsResults = newsResults.filter((item) => {
+        const key = item.url.toLowerCase().replace(/[?#].*$/, "").replace(/\/$/, "");
+        if (seenNewsUrls.has(key)) return false;
+        seenNewsUrls.add(key);
+        return true;
+      });
+      return json(request, env, {
+        success: true, provider: "wikipedia-public-api", providersUsed: [
+          "wikipedia-public-api",
+          ...(academicResults.some((item) => item.source === "Crossref") ? ["crossref-public-api"] : []),
+          ...(openAlexResults.length ? ["openalex-public-api"] : []),
+          ...(newsResults.length ? ["gdelt-doc-api"] : []),
+          ...(generalWebResults.length ? ["tavily-web-search"] : [])
+        ], coverage: "limited",
+        limitation: "النتائج تجمع بين الويب العام عبر Tavily عند تفعيله، ومقالات ويكيبيديا وبيانات أبحاث Crossref وOpenAlex وأخبار GDELT؛ لا تمثل كل الإنترنت أو كل محركات البحث أو النص الكامل لكل صفحة.",
+        retrievedAt: new Date().toISOString(), results, academicResults, newsResults, generalWebResults
+      }, 200, requestId);
+    } catch {
+      return error(request, env, "UPSTREAM_ERROR", "The public knowledge source could not complete this request.", 502, {}, requestId);
+    }
+  }
+
+  if (method === "GET" && path === PREFIX + "/catalog/providers") {
+    const configuredProviders = listProviderMetadata(env);
+    const rows = await env.DB.prepare(
+      "SELECT item_key,enabled FROM catalog_entries WHERE kind='providers'"
+    ).all();
+    const enabledById = new Map((rows.results || []).map((row) => [row.item_key, Boolean(row.enabled)]));
+    const providers = configuredProviders.map((provider) => ({
+      ...provider,
+      enabled: enabledById.get(provider.id) === true,
+      model: provider.configured ? env.ZM_AI_MODEL.trim() : null,
+      secretStoredOnServer: true
+    }));
+    return json(request, env, { success: true, providers }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/ai/responses") {
+    const input = await readBody(request);
+    let messages;
+    try {
+      messages = normalizeChatMessages(input && input.messages);
+    } catch (exception) {
+      return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
+    }
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("assistant.chat") ||
+        controlsState.emergencyDisabled.includes("assistant.chat")) {
+      return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='assistant.chat'"
+    ).first();
+    const provider = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='cloudflare-workers-ai'"
+    ).first();
+    if (!feature || !feature.enabled || !provider || !provider.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const eligibleGrants = grants.filter((grant) =>
+      !grant.revokedAt && !grant.expired && !grant.notStarted
+    );
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: eligibleGrants,
+      catalogFeatures: ["assistant.chat"],
+      catalogProviders: ["cloudflare-workers-ai"],
+      ...controlsState
+    });
+    if (!entitlements.features["assistant.chat"]) {
+      return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
+    }
+    if (!entitlements.providers["cloudflare-workers-ai"]) {
+      return error(request, env, "FORBIDDEN", "Access to this AI provider has not been granted to this account.", 403, {}, requestId);
+    }
+    if (!env.AI || typeof env.AI.run !== "function" ||
+        typeof env.ZM_AI_MODEL !== "string" || !env.ZM_AI_MODEL.trim()) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "The AI provider has not been configured on the server.", 503, {}, requestId);
+    }
+    // Atomic per-account minute bucket: unlike COUNT-then-INSERT, this remains
+    // correct when multiple requests arrive concurrently.
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare(
+      "DELETE FROM ai_rate_limits WHERE window_start < ?"
+    ).bind(minuteBucket - 172800).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO ai_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 " +
+      "RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 10) {
+      return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const startedAt = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+    ).bind(requestId, principal.id, "cloudflare-workers-ai", env.ZM_AI_MODEL.trim(), messages.reduce((sum, message) => sum + message.content.length, 0)).run();
+    try {
+      const generated = await runWorkersAi(env, messages);
+      const latencyMs = Date.now() - startedAt;
+      await env.DB.prepare(
+        "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
+      ).bind(generated.text.length, latencyMs, requestId).run();
+      return json(request, env, {
+        success: true,
+        provider: "cloudflare-workers-ai",
+        model: generated.model,
+        output: generated.text,
+        latencyMs
+      }, 200, requestId);
+    } catch (exception) {
+      await env.DB.prepare(
+        "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+      ).bind(Date.now() - startedAt, requestId).run();
+      const code = exception && exception.code === "PROVIDER_NOT_CONFIGURED"
+        ? "PROVIDER_UNAVAILABLE"
+        : exception && exception.code === "PROVIDER_TEMPORARY_FAILURE"
+          ? "PROVIDER_TEMPORARY_FAILURE"
+          : exception && exception.code === "PROVIDER_REQUEST_FAILED"
+            ? "PROVIDER_REQUEST_FAILED" : "UPSTREAM_ERROR";
+      const retryable = code === "PROVIDER_TEMPORARY_FAILURE";
+      const status = code === "PROVIDER_UNAVAILABLE" || retryable ? 503 : 502;
+      return json(request, env, {
+        error: {
+          code,
+          message: code === "PROVIDER_UNAVAILABLE"
+            ? "The AI provider is not configured correctly."
+            : "The AI provider could not complete this request.",
+          retryable,
+          details: {}
+        }
+      }, status, requestId);
+    }
+  }
+
+  if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Super Owner access is required.", 403, {}, requestId);
+    return json(request, env, { success: true, accessMode: "owner_full_access",
+      zmProductLimits: { unlimited: true }, controls: await controls(env),
+      externalConstraints: { upstreamProviderQuotasApply: true, providerTermsApply: true,
+        realThirdPartyCostsMayApply: true, infrastructureCapacityApplies: true } }, 200, requestId);
+  }
+
+  if (method === "GET" && path === PREFIX + "/admin/users") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can search users.", 403, {}, requestId);
+    const query = clean(url.searchParams.get("q"), 100);
+    if (query.length < 2) return error(request, env, "VALIDATION_ERROR", "Search query must contain at least 2 characters.", 400, {}, requestId);
+    const escaped = query.replace(/[\\%_]/g, (character) => "\\" + character);
+    const rows = await env.DB.prepare(
+      "SELECT id,email,display_name,status FROM users " +
+      "WHERE role='user' AND status='active' AND (email LIKE ? ESCAPE '\\' COLLATE NOCASE OR display_name LIKE ? ESCAPE '\\' COLLATE NOCASE) " +
+      "ORDER BY display_name COLLATE NOCASE LIMIT 25"
+    ).bind("%" + escaped + "%", "%" + escaped + "%").all();
+    const users = (rows.results || []).map((row) => ({
+      id: row.id, email: row.email, displayName: row.display_name, status: row.status
+    }));
+    await audit(env, principal.id, "user.search", "user_search", principal.id, { resultCount: users.length });
+    return json(request, env, { success: true, users, limit: 25 }, 200, requestId);
+  }
+
+  const userGrants = path.match(/^\/api\/v1\/admin\/users\/([0-9a-f-]{36})\/grants$/i);
+  if (userGrants && (method === "GET" || method === "POST")) {
+    if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can manage complimentary grants.", 403, {}, requestId);
+    const recipientId = userGrants[1];
+    const recipient = await env.DB.prepare("SELECT id,role,status FROM users WHERE id=?").bind(recipientId).first();
+    if (!recipient || recipient.role === "owner" || recipient.status !== "active") return error(request, env, "RESOURCE_NOT_FOUND", "Eligible active user was not found.", 404, {}, requestId);
+    if (method === "GET") {
+      const rows = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE recipient_id=? ORDER BY created_at DESC").bind(recipientId).all();
+      return json(request, env, { success: true, grants: (rows.results || []).map((row) => publicGrant(row)) }, 200, requestId);
+    }
+
+    const input = await readBody(request);
+    let scope, startsAt, expiresAt;
+    try {
+      scope = normalizeGrantScope(input && input.scope);
+      const invalidCatalog = await checkCatalog(env, scope);
+      if (invalidCatalog) return error(request, env, "VALIDATION_ERROR", "Grant contains unavailable catalog items.", 400, invalidCatalog, requestId);
+      startsAt = isoDate(input && input.startsAt ? input.startsAt : new Date().toISOString(), "startsAt");
+      expiresAt = isoDate(input && input.expiresAt, "expiresAt", true);
+    } catch (exception) {
+      return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
+    }
+    if (expiresAt && Date.parse(expiresAt) <= Date.parse(startsAt)) {
+      return error(request, env, "VALIDATION_ERROR", "expiresAt must be later than startsAt.", 400, {}, requestId);
+    }
+    const reason = clean(input && input.reason, 500);
+    if (reason.length < 3) return error(request, env, "VALIDATION_ERROR", "A reason of at least 3 characters is required.", 400, {}, requestId);
+    const grantId = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at,expires_at) VALUES(?,?,?,?,?,?,?)")
+        .bind(grantId, principal.id, recipientId, JSON.stringify(scope), reason, startsAt, expiresAt),
+      env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'grant.create','complimentary_grant',?,'success',?)")
+        .bind(crypto.randomUUID(), principal.id, grantId, JSON.stringify({ recipientId, scope, reason, startsAt, expiresAt, complimentary: true }))
+    ]);
+    return json(request, env, { success: true, grant: { id: grantId, grantorId: principal.id, recipientId,
+      scope, reason, startsAt, expiresAt, revokedAt: null, complimentary: true,
+      status: grantStatus({ startsAt, expiresAt }) } }, 201, requestId);
+  }
+
+  const grantPath = path.match(/^\/api\/v1\/admin\/grants\/([0-9a-f-]{36})(?:\/(revoke))?$/i);
+  if (grantPath) {
+    const grantId = grantPath[1];
+    const grant = await env.DB.prepare("SELECT * FROM complimentary_grants WHERE id=?").bind(grantId).first();
+    if (!grant) return error(request, env, "RESOURCE_NOT_FOUND", "Grant was not found.", 404, {}, requestId);
+    if (method === "GET" && (owner || grant.recipient_id === principal.id)) {
+      return json(request, env, { success: true, grant: publicGrant(grant, owner) }, 200, requestId);
+    }
+    if (method === "POST" && grantPath[2] === "revoke") {
+      if (!owner) return error(request, env, "FORBIDDEN", "Only the Super Owner can revoke a grant.", 403, {}, requestId);
+      if (grant.revoked_at) return json(request, env, { success: true, alreadyRevoked: true, grantId }, 200, requestId);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE complimentary_grants SET revoked_at=CURRENT_TIMESTAMP,revoked_by=? WHERE id=? AND revoked_at IS NULL").bind(principal.id, grantId),
+        env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'grant.revoke','complimentary_grant',?,'success',?)")
+          .bind(crypto.randomUUID(), principal.id, grantId, JSON.stringify({ recipientId: grant.recipient_id }))
+      ]);
+      return json(request, env, { success: true, grantId, status: "revoked" }, 200, requestId);
+    }
+    return error(request, env, "FORBIDDEN", "You cannot access this grant.", 403, {}, requestId);
+  }
+
+  return error(request, env, "RESOURCE_NOT_FOUND", "Route was not found.", 404, {}, requestId);
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await route(request, env);
+    } catch (exception) {
+      const requestId = crypto.randomUUID();
+      console.error("ZM_AI_BACKEND_ERROR", { requestId, message: exception && exception.message ? exception.message : String(exception) });
+      return error(request, env, "INTERNAL_ERROR", "An internal error occurred.", 500, {}, requestId);
+    }
+  }
+};

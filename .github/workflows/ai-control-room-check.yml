@@ -4,12 +4,22 @@ on:
   pull_request:
     paths:
       - "ai-control-room/**"
+      - "zm-control-room/backend/**"
+      - "zm-control-room/worker-deploy/**"
+      - "tests/zm-ai-owner-policy.test.mjs"
+      - "tests/zm-ai-worker.integration.test.mjs"
+      - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
   push:
     branches:
       - "feat/zm-ai-control-room"
+      - "feat/zm-control-room-flutter"
     paths:
       - "ai-control-room/**"
+      - "zm-control-room/backend/**"
+      - "zm-control-room/worker-deploy/**"
+      - "tests/zm-ai-owner-policy.test.mjs"
+      - "package.json"
       - ".github/workflows/ai-control-room-check.yml"
 
 permissions:
@@ -26,6 +36,39 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Check JavaScript syntax
-        run: node --check ai-control-room/app.js
+        run: |
+          node --check ai-control-room/app.js
+          node --check zm-control-room/backend/worker.js
+          node --check zm-control-room/backend/policy.js
+          node --check zm-control-room/backend/ai_gateway.js
+      - name: Validate isolated D1 migration order and SQL
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import sqlite3
+
+          folder = Path("zm-control-room/worker-deploy/migrations")
+          migrations = sorted(folder.glob("*.sql"))
+          versions = {}
+          for path in migrations:
+              match = re.match(r"^([0-9]+)_", path.name)
+              if not match:
+                  raise SystemExit(f"Invalid migration filename: {path.name}")
+              version = match.group(1)
+              if version in versions:
+                  raise SystemExit(f"Duplicate D1 migration version {version}: {versions[version]} and {path.name}")
+              versions[version] = path.name
+
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          for path in migrations:
+              db.executescript(path.read_text(encoding="utf-8"))
+          print(f"Validated {len(migrations)} ordered D1 migrations.")
+          PY
+      - name: Test owner and complimentary grant policy
+        run: node --test tests/zm-ai-owner-policy.test.mjs
+      - name: Test backend worker integration, including AI gateway
+        run: node --experimental-sqlite --test tests/zm-ai-worker.integration.test.mjs
       - name: Validate interface structure and secret hygiene
         run: python3 ai-control-room/validate.py
