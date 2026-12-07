@@ -204,3 +204,5 @@ jobs:
           path: zm-control-room/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7
+
+# Rebuild staging APK with the latest private Firebase configuration.
