@@ -65,43 +65,81 @@ jobs:
           printf '%s' "$FIREBASE_CONFIG" > android/app/google-services.json
           python3 - <<'PY'
           from pathlib import Path
-          import re
           import json
-          settings = Path("android/settings.gradle.kts")
-          content = settings.read_text()
-          if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services") version "4.4.4" apply false', content, count=1)
-          settings.write_text(content)
-          app = Path("android/app/build.gradle.kts")
-          content = app.read_text()
-          if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services")', content, count=1)
-          app.write_text(content)
+          import re
+          import sys
+
+          PACKAGE = "com.example.zm_control_room"
+          PLUGIN_ID = 'id("com.google.gms.google-services")'
+
+          def read(path):
+              return Path(path).read_text()
+
+          # 1. Declare the plugin version once, in the settings plugins block.
+          settings_path = Path("android/settings.gradle.kts")
+          settings = read(settings_path)
+          if PLUGIN_ID not in settings:
+              settings, count = re.subn(
+                  r"(plugins\s*\{)",
+                  r"\1\n    " + PLUGIN_ID + ' version "4.4.4" apply false',
+                  settings,
+                  count=1,
+              )
+              if count != 1:
+                  sys.exit("Could not find a plugins block in android/settings.gradle.kts")
+              settings_path.write_text(settings)
+
+          # 2. Apply it in the app module after the Flutter plugin, so the Android
+          #    plugin is already applied when google-services runs.
+          app_path = Path("android/app/build.gradle.kts")
+          app = read(app_path)
+          if PLUGIN_ID not in app:
+              match = re.search(r"plugins\s*\{", app)
+              if not match:
+                  sys.exit("Could not find a plugins block in android/app/build.gradle.kts")
+              close = app.find("}", match.end())
+              if close == -1:
+                  sys.exit("Could not find the end of the plugins block in android/app/build.gradle.kts")
+              app = app[:close] + "    " + PLUGIN_ID + "\n" + app[close:]
+              app_path.write_text(app)
+
+          # 3. The injection must be visible in both files before the build starts.
+          for path in (settings_path, app_path):
+              if PLUGIN_ID not in read(path):
+                  sys.exit(f"google-services plugin is still missing from {path} after injection")
+
           config = Path("android/app/google-services.json")
           if not config.is_file() or config.stat().st_size == 0:
-              raise SystemExit("Firebase Android configuration was not written.")
+              sys.exit("Firebase Android configuration was not written.")
           data = json.loads(config.read_text())
           clients = data.get("client", [])
-          matching_clients = [
+          matching = [
               item for item in clients
               if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
-              == "com.example.zm_control_room"
+              == PACKAGE
           ]
-          if not matching_clients:
-              raise SystemExit("Firebase config does not contain Android package com.example.zm_control_room.")
-          web_oauth_ok = any(
-              oauth.get("client_type") == 3 and isinstance(oauth.get("client_id"), str)
-              and oauth.get("client_id", "").endswith(".apps.googleusercontent.com")
-              for item in matching_clients
-              for oauth in item.get("oauth_client", [])
-          )
-          if not web_oauth_ok:
-              raise SystemExit(
-                  "The Android package entry is missing its Web OAuth client (client_type 3). "
-                  "Add a Web application OAuth client to this exact Android app in Firebase, "
-                  "then replace FIREBASE_GOOGLE_SERVICES_JSON with the newly downloaded file."
+          if not matching:
+              sys.exit(f"Firebase config does not contain Android package {PACKAGE}.")
+          if len(matching) != 1:
+              sys.exit(
+                  f"Firebase config has {len(matching)} client entries for {PACKAGE}. "
+                  "The google-services plugin consumes only one of them, so the Web OAuth client "
+                  "may sit on an entry the plugin ignores. Keep one Android app per package in Firebase."
               )
-          print("Matching Android package and Web OAuth client verified; config contents remain private.")
+          oauth_types = [oauth.get("client_type") for oauth in matching[0].get("oauth_client", [])]
+          if 3 not in oauth_types:
+              sys.exit(
+                  f"The {PACKAGE} entry has oauth_client types {oauth_types}; type 3 (Web) is required "
+                  "for default_web_client_id. Add a Web application OAuth client to this exact Android app."
+              )
+          print(f"Firebase config: one client for {PACKAGE}, oauth_client types {oauth_types}.")
+
+          # 4. Show what the build will actually read. No secrets are printed.
+          for line in read(app_path).splitlines():
+              if "applicationId" in line or "namespace" in line:
+                  print("app gradle:", line.strip())
+          print("app plugins block:")
+          print(read(app_path).split("plugins", 1)[1].split("}", 1)[0].rstrip())
           PY
 
       - name: Configure persistent Android release signing
@@ -221,14 +259,15 @@ jobs:
           test -s "$APK"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
-          if ! grep -q 'default_web_client_id' /tmp/zm-apk-resources.txt; then
-            echo "::error::The compiled APK is missing default_web_client_id. Refusing to publish a Google sign-in build with incomplete Firebase OAuth resources."
-            exit 1
-          fi
-          if ! grep -q 'google_app_id' /tmp/zm-apk-resources.txt; then
-            echo "::error::The compiled APK is missing google_app_id."
-            exit 1
-          fi
+          echo "--- Firebase resources found in the compiled APK ---"
+          grep -E 'default_web_client_id|google_app_id|gcm_defaultSenderId|google_api_key|project_id' /tmp/zm-apk-resources.txt || echo "(no Firebase resources found)"
+          echo "--- end Firebase resources ---"
+          for key in default_web_client_id google_app_id; do
+            if ! grep -q "$key" /tmp/zm-apk-resources.txt; then
+              echo "::error::The compiled APK is missing $key. Refusing to publish a Google sign-in build with incomplete Firebase resources."
+              exit 1
+            fi
+          done
           echo "Compiled APK contains Firebase app and Web OAuth resources."
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
@@ -245,3 +284,4 @@ jobs:
           retention-days: 7
 
 # Rebuild staging APK with strict Firebase OAuth resource validation. [build-staging-apk] [verify-web-oauth-client]
+
