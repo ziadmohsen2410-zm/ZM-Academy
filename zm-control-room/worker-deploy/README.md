@@ -25,7 +25,7 @@ The workflow creates/reuses the dedicated D1 database by its staging-only name. 
 
 ## Deploy the isolated staging backend
 
-Use the workflow's manual dispatch from this feature branch, or make a commit whose message contains `[deploy-staging]`. Ordinary commits do not deploy. The deploy creates/reuses the dedicated D1 database, applies versioned migrations, and deploys the backend to `zm-ai-control-room`. It does not configure a model, create an owner, or deploy the mobile app.
+Use the workflow's manual dispatch from this feature branch, or make a commit whose message contains `[deploy-staging]`. Ordinary commits do not deploy. The deployment trigger is restricted to this isolated staging workflow and this feature branch. The deploy creates/reuses the dedicated D1 database, applies versioned migrations, and deploys the backend to `zm-ai-control-room`. It does not configure a model, create an owner, or deploy the mobile app.
 
 The deploy workflow writes `ZM_AI_OWNER_BOOTSTRAP_SECRET` from the GitHub Actions repository secret to the isolated Worker. Do not add it to source control or paste it into chat.
 
