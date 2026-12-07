@@ -226,6 +226,26 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _linkGoogleAccount() async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.linkGoogleAccount();
+      if (mounted) {
+        setState(() => _message =
+            'تم ربط Google بالحساب الحالي. يمكنك استخدام Google في تسجيل الدخول بعد ذلك.');
+      }
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _message =
+            'تعذر ربط Google. نوع الخطأ: ${error.runtimeType}.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   Future<void> _searchUsers() async {
     final query = _userQuery.text.trim();
     if (query.length < 2) {
@@ -518,6 +538,15 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 10),
           Text((_user!['displayName'] ?? 'مستخدم ZM AI').toString(), style: const TextStyle(fontSize: 18, color: _gold)),
           Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : _linkGoogleAccount,
+              icon: const Icon(Icons.g_mobiledata_rounded),
+              label: const Text('ربط حساب Google بهذا الحساب'),
+            ),
+          ),
           const SizedBox(height: 8),
           Text('وضع الوصول: ${_user!['accessMode'] ?? 'standard'}'),
           const SizedBox(height: 12),
