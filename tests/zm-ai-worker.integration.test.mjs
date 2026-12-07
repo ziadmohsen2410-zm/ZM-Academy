@@ -70,8 +70,8 @@ test("CORS preflight permits the methods used by cloud conversation sync", async
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("access-control-allow-origin"), "https://app.example.test");
   const methods = response.headers.get("access-control-allow-methods") || "";
-  assert.match(methods, /\\bPUT\\b/);
-  assert.match(methods, /\\bDELETE\\b/);
+  assert.ok(methods.split(",").map((method) => method.trim()).includes("PUT"));
+  assert.ok(methods.split(",").map((method) => method.trim()).includes("DELETE"));
 });
 
 function makeEnv(DB) {
