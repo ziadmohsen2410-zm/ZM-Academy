@@ -1455,6 +1455,7 @@ async function route(request, env) {
       let base64 = "";
       let usedModel = "";
       let lastError = null;
+      let lastAttemptError = null;
       for (const attempt of attempts) {
         try {
           const result = await env.AI.run(attempt.model, attempt.params);
@@ -1466,6 +1467,7 @@ async function route(request, env) {
           break;
         } catch (error) {
           lastError = error;
+          lastAttemptError = { model: attempt.model, message: String(error && error.message || error) };
         }
       }
       if (!base64) {
@@ -1485,8 +1487,8 @@ async function route(request, env) {
       }, 200, requestId);
     } catch (exception) {
       await env.DB.prepare(
-        "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
-      ).bind(Date.now() - startedAt, requestId).run();
+        "UPDATE ai_requests SET status='failed',latency_ms=?,error_detail=? WHERE id=?"
+      ).bind(Date.now() - startedAt, String((lastAttemptError && lastAttemptError.message) || exception?.message || exception).slice(0, 300), requestId).run();
       return json(request, env, {
         error: {
           code: "PROVIDER_TEMPORARY_FAILURE",
@@ -1573,8 +1575,8 @@ async function route(request, env) {
         .bind(output.length, latencyMs, requestId).run();
       return json(request, env, { success: true, output, latencyMs }, 200, requestId);
     } catch (exception) {
-      await env.DB.prepare("UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?")
-        .bind(Date.now() - startedAt, requestId).run();
+      await env.DB.prepare("UPDATE ai_requests SET status='failed',latency_ms=?,error_detail=? WHERE id=?")
+        .bind(Date.now() - startedAt, String(exception?.message || exception).slice(0, 300), requestId).run();
       return json(request, env, {
         error: {
           code: "PROVIDER_TEMPORARY_FAILURE",
@@ -1610,6 +1612,12 @@ async function route(request, env) {
         const first = Array.isArray(converted) ? converted[0] : converted;
         documentText = typeof first?.data === "string" ? first.data : "";
       } catch (exception) {
+        // The reason is for whoever fixes this, never for the user.
+        await env.DB.prepare(
+          "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,latency_ms,error_detail) " +
+          "VALUES(?,?,?,?,?,'failed',0,?)"
+        ).bind(crypto.randomUUID(), principal.id, DEFAULT_PROVIDER_ID, "pdf-markdown",
+          pdfBase64.length, String(exception?.message || exception).slice(0, 300)).run();
         return error(request, env, "PROVIDER_TEMPORARY_FAILURE", "مقدرتش أقرأ الملف ده. جرّب ملف تاني.", 422, {}, requestId);
       }
     }

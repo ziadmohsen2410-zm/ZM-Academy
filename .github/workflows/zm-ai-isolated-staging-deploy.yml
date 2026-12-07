@@ -434,3 +434,20 @@ jobs:
           print(json.dumps({"text": text, "name": "عقد.txt", "question": "كام قيمة الإيجار الشهري وجاي في أي صفحة؟"}))
           PY
           post ai/documents /tmp/doc.json /tmp/doc.out
+
+      - name: Read which model served and why anything failed
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/d1/database"
+          uuid="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CF_TOKEN" "$api?per_page=100" \
+            | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          test -n "$uuid" || { echo "staging database not found"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
+            -X POST "$api/$uuid/query" \
+            --data '{"sql":"SELECT created_at, model_id, status, latency_ms, input_chars, COALESCE(error_detail,'"'"''"'"') AS error_detail FROM ai_requests ORDER BY created_at DESC LIMIT 20"}' \
+            | jq -r '.result[0].results[] | @json'
