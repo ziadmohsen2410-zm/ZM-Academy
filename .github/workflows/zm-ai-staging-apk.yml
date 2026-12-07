@@ -53,6 +53,37 @@ jobs:
 
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
+      - name: Raise every Android module to a modern compile SDK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/build.gradle.kts")
+          text = path.read_text()
+          if "compileSdkVersion(36)" not in text:
+              text += '''
+
+          // Every plugin in the build must compile against a modern Android API,
+          // otherwise the AAR metadata check fails on whichever plugin is oldest.
+          subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val setter = androidExtension.javaClass.methods.firstOrNull { method ->
+                          method.name == "compileSdkVersion" &&
+                              method.parameterTypes.size == 1 &&
+                              method.parameterTypes[0] == Integer.TYPE
+                      }
+                      setter?.invoke(androidExtension, 36)
+                  }
+              }
+          }
+          '''
+              path.write_text(text)
+          PY
+          grep -q "compileSdkVersion" android/build.gradle.kts
+          echo "Every Android module now compiles against API 36."
       - name: Inject the on-device clip encoder
         run: |
           set -euo pipefail
