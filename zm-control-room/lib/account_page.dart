@@ -173,7 +173,7 @@ class _AccountPageState extends State<AccountPage> {
             password: _password.text,
           );
         } on ZmApiException {
-          rethrow apiError;
+          throw apiError;
         }
       }
       await _refreshProfile();
