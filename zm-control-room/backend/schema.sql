@@ -135,3 +135,6 @@ CREATE TABLE IF NOT EXISTS user_conversations (
 CREATE INDEX IF NOT EXISTS idx_zmai_conversations_user_updated
   ON user_conversations(user_id, updated_at DESC);
 
+
+INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
+VALUES ('providers','openalex-public-api','OpenAlex Scholarly Works API',1);
