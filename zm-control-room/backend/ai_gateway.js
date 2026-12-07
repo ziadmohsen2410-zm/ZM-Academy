@@ -1,6 +1,6 @@
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, resolveProviderModel } from "./provider_registry.js";
 
-const SYSTEM_PROMPT = "You are ZM AI, a helpful, accurate assistant. Respond in the user's language. Be clear about uncertainty. Do not claim to have used tools, browsed, or changed external data unless that actually happened.";
+export const SYSTEM_PROMPT = "You are ZM AI, a helpful, accurate assistant. Respond in the user's language. Be clear about uncertainty. Do not claim to have used tools, browsed, or changed external data unless that actually happened.";
 
 export function normalizeChatMessages(input) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 20) {

@@ -1,7 +1,7 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
-import { buildSourcedSystemPrompt, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
+import { SYSTEM_PROMPT, buildSourcedSystemPrompt, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
@@ -1583,6 +1583,78 @@ async function route(request, env) {
     const orderedIds = [...new Set([requestedProviderId, ...providerChain(env)])]
       .filter((id) => enabledProviderIds.has(id) && entitlements.providers[id]);
     const attempts = orderedIds.length ? orderedIds : [requestedProviderId];
+
+    // Streaming chat: the answer is sent to the app while it is still being
+    // written, so a reply never looks like a spinner that may never stop.
+    // Only plain chat streams; an answer that may fetch a page from its sources
+    // stays on the buffered path.
+    if (input && input.stream === true && sources.length === 0) {
+      const streamProviderId = attempts[0];
+      const streamAdapter = getProviderAdapter(env, streamProviderId, "assistant.chat");
+      if (streamAdapter && typeof streamAdapter.stream === "function") {
+        const streamStartedAt = Date.now();
+        await env.DB.prepare(
+          "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+        ).bind(requestId, principal.id, streamProviderId, resolveProviderModel(env, streamProviderId), inputChars).run();
+        let upstream = null;
+        try {
+          upstream = await streamAdapter.stream({ messages, systemPrompt: SYSTEM_PROMPT });
+        } catch (exception) {
+          await env.DB.prepare(
+            "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+          ).bind(Date.now() - streamStartedAt, requestId).run();
+          return json(request, env, {
+            error: {
+              code: "PROVIDER_TEMPORARY_FAILURE",
+              message: "تعذر الحصول على إجابة من ZM AI الآن. جرّب مرة أخرى بعد قليل.",
+              retryable: true,
+              details: {}
+            }
+          }, 503, requestId);
+        }
+        const reader = upstream.getReader();
+        const encoder = new TextEncoder();
+        const decoder = new TextDecoder();
+        let produced = 0;
+        const body = new ReadableStream({
+          async pull(controller) {
+            let step;
+            try {
+              step = await reader.read();
+            } catch (exception) {
+              controller.enqueue(encoder.encode('data: {"error":"مقدرتش أكمل الرد. جرّب تاني."}\n\n'));
+              await env.DB.prepare(
+                "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+              ).bind(Date.now() - streamStartedAt, requestId).run();
+              controller.close();
+              return;
+            }
+            if (step.done) {
+              await env.DB.prepare(
+                "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
+              ).bind(produced, Date.now() - streamStartedAt, requestId).run();
+              controller.close();
+              return;
+            }
+            const chunk = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value);
+            produced += decoder.decode(chunk, { stream: true }).length;
+            controller.enqueue(chunk);
+          },
+          cancel() {
+            reader.cancel().catch(() => {});
+          }
+        });
+        return new Response(body, {
+          status: 200,
+          headers: {
+            "content-type": "text/event-stream; charset=utf-8",
+            "cache-control": "no-cache, no-transform",
+            "x-request-id": requestId
+          }
+        });
+      }
+    }
+
     let lastFailure = null;
     for (let index = 0; index < attempts.length; index += 1) {
       const providerId = attempts[index];

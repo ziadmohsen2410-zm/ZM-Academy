@@ -622,6 +622,37 @@ test("AI response gateway exposes safe retryability for temporary provider failu
   assert.equal(JSON.stringify(rejected.data).includes("private invalid request detail"), false);
 });
 
+test("streaming chat sends the answer while it is still being generated", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.ZM_AI_MODEL = "@cf/test-model";
+  let received;
+  env.AI = { run: async (model, options) => {
+    received = options;
+    return new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode('data: {"response":"أهلاً"}\n\n'));
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+        controller.close();
+      }
+    });
+  } };
+  const response = await worker.fetch(new Request("https://api.example.test/api/v1/ai/responses", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + ownerToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "ازيك" }], stream: true })
+  }), env);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type") || "", /text\/event-stream/);
+  const text = await response.text();
+  assert.match(text, /أهلاً/);
+  assert.equal(received.stream, true);
+  assert.deepEqual(received.chat_template_kwargs, { enable_thinking: false });
+  const usage = db.raw.prepare("SELECT * FROM ai_requests WHERE user_id=(SELECT id FROM users WHERE role='owner')").get();
+  assert.equal(usage.status, "success");
+  assert.equal(usage.output_chars > 0, true);
+});
+
 test("AI response gateway blocks users without both chat and provider entitlements", async () => {
   const db = makeDb(), env = makeEnv(db);
   const member = await createMember(db);

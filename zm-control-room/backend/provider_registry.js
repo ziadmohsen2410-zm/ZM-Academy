@@ -124,6 +124,20 @@ export function createProviderRegistry(env = {}) {
           }
           throw normalizeProviderError(error, WORKERS_AI_ID);
         }
+      },
+      // Same model and the same tuning, but the binding hands back a stream so
+      // the app can show the answer while it is still being written.
+      stream: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+        try {
+          return await withDeadline(env.AI.run(model, {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            max_tokens: maxTokens,
+            chat_template_kwargs: { enable_thinking: false },
+            stream: true
+          }), WORKERS_AI_ID);
+        } catch (error) {
+          throw normalizeProviderError(error, WORKERS_AI_ID);
+        }
       }
     } : {})
   };
@@ -139,7 +153,7 @@ export function getProviderAdapter(env, providerId, capability = "assistant.chat
 }
 
 export function listProviderMetadata(env) {
-  return createProviderRegistry(env).map(({ generate, ...metadata }) => metadata);
+  return createProviderRegistry(env).map(({ generate, stream, ...metadata }) => metadata);
 }
 
 /**

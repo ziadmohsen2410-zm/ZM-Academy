@@ -424,6 +424,69 @@ class ZmApiClient {
     return data;
   }
 
+  /// Stream an answer: the server sends each piece of text as it is written.
+  Stream<String> streamChat(List<Map<String, String>> messages) async* {
+    _requireConfiguration();
+    final token = await readToken();
+    if (token == null || token.isEmpty) {
+      throw const ZmApiException(
+        'انتهت الجلسة؛ سجّل الدخول من جديد.',
+        statusCode: 401,
+      );
+    }
+    final request = http.Request('POST', Uri.parse('$_baseUrl/api/v1/ai/responses'))
+      ..headers.addAll({
+        'Accept': 'text/event-stream',
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      })
+      ..body = jsonEncode({'messages': messages, 'stream': true});
+    http.StreamedResponse response;
+    try {
+      response = await _client.send(request).timeout(const Duration(seconds: 30));
+    } on Exception {
+      throw const ZmApiException(
+        'تعذر الاتصال بالخادم. تحقق من الاتصال وحاول لاحقًا.',
+      );
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final body = await response.stream.bytesToString();
+      var message = 'تعذر إتمام الطلب (${response.statusCode}).';
+      try {
+        final decoded = jsonDecode(body);
+        if (decoded is Map<String, dynamic>) {
+          final error = decoded['error'];
+          if (error is Map<String, dynamic> && error['message'] is String) {
+            message = error['message'] as String;
+          }
+        }
+      } catch (_) {}
+      throw ZmApiException(message, statusCode: response.statusCode);
+    }
+    await for (final line in response.stream
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())) {
+      if (!line.startsWith('data:')) continue;
+      final payload = line.substring(5).trim();
+      if (payload.isEmpty) continue;
+      if (payload == '[DONE]') return;
+      Map<String, dynamic> event;
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is! Map<String, dynamic>) continue;
+        event = decoded;
+      } catch (_) {
+        continue;
+      }
+      final failure = event['error'];
+      if (failure is String && failure.trim().isNotEmpty) {
+        throw ZmApiException(failure.trim());
+      }
+      final piece = event['response'];
+      if (piece is String && piece.isNotEmpty) yield piece;
+    }
+  }
+
   Future<Map<String, dynamic>> generateImage({
     required String prompt,
     String shape = 'portrait',

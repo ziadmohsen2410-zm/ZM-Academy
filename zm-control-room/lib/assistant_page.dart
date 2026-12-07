@@ -315,14 +315,31 @@ class _AssistantPageState extends State<AssistantPage> {
       final payload = _messages
           .map((message) => {'role': message['role']!, 'content': message['content']!})
           .toList();
-      final result = await _api.sendChat(payload);
-      final answer = result['output'];
-      if (answer is! String || answer.trim().isEmpty) {
+      // The answer is written into its bubble as it arrives, so the first words
+      // show up straight away instead of a spinner that waits for the whole reply.
+      setState(() {
+        _messages.add({'role': 'assistant', 'content': ''});
+      });
+      final answer = StringBuffer();
+      await for (final piece in _api.streamChat(payload)) {
+        answer.write(piece);
+        if (!mounted) return;
+        setState(() {
+          _messages[_messages.length - 1] = {
+            'role': 'assistant',
+            'content': answer.toString(),
+          };
+        });
+      }
+      if (answer.toString().trim().isEmpty) {
         throw const ZmApiException('empty');
       }
       if (!mounted) return;
       setState(() {
-        _messages.add({'role': 'assistant', 'content': answer.trim()});
+        _messages[_messages.length - 1] = {
+          'role': 'assistant',
+          'content': answer.toString().trim(),
+        };
         _sending = false;
       });
       _persist();
@@ -330,6 +347,11 @@ class _AssistantPageState extends State<AssistantPage> {
       if (!mounted) return;
       setState(() {
         _sending = false;
+        // Drop a half-written answer first, then the question, so the user gets
+        // their words back in the composer instead of a broken bubble.
+        while (_messages.isNotEmpty && _messages.last['role'] == 'assistant') {
+          _messages.removeLast();
+        }
         if (_messages.isNotEmpty) _messages.removeLast();
         _composer.text = text;
         _notice = _plainError(error);
