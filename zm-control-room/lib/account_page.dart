@@ -171,6 +171,11 @@ class _AccountPageState extends State<AccountPage> {
       if (mounted) {
         setState(() => _message = error.message);
       }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _message =
+            'تعذر إكمال تسجيل الدخول بالبريد الإلكتروني. نوع الخطأ: ${error.runtimeType}.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -211,6 +216,11 @@ class _AccountPageState extends State<AccountPage> {
       if (mounted) setState(() => _message = 'تم تسجيل الدخول عبر Google.');
     } on ZmApiException catch (error) {
       if (mounted) setState(() => _message = error.message);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _message =
+            'تعذر إكمال تسجيل الدخول عبر Google. نوع الخطأ: ${error.runtimeType}. راجع إعدادات Google في Firebase أو ربط الحساب.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
