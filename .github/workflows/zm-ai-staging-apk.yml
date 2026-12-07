@@ -270,46 +270,17 @@ jobs:
           KOTLIN
           echo "Persistent release signing configured and keystore alias verified."
 
-      - name: Generate approved launcher icons for all Android densities
+      - name: Generate the launcher icon set from the approved artwork
         run: |
           set -euo pipefail
-          mkdir -p android/app/src/main/res/drawable-nodpi
-          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
-          cp tooling/zm_launcher_icon.jpg android/app/src/main/res/drawable-nodpi/zm_launcher_icon.jpg
-          python3 -m pip install --quiet Pillow
+          python3 -m pip install --quiet Pillow numpy
+          python3 tooling/generate_launcher_icons.py --res android/app/src/main/res
           python3 - <<'PY'
           from pathlib import Path
-          from PIL import Image
-
-          source = Path("tooling/zm_launcher_icon.jpg")
-          image = Image.open(source).convert("RGBA")
-          sizes = {
-              "mdpi": 48,
-              "hdpi": 72,
-              "xhdpi": 96,
-              "xxhdpi": 144,
-              "xxxhdpi": 192,
-          }
-          for density, size in sizes.items():
-              directory = Path(f"android/app/src/main/res/mipmap-{density}")
-              directory.mkdir(parents=True, exist_ok=True)
-              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher.png", optimize=True)
-              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher_round.png", optimize=True)
-
-          adaptive = Path("android/app/src/main/res/mipmap-anydpi-v26")
-          adaptive.mkdir(parents=True, exist_ok=True)
-          xml = """<?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@android:color/black" />
-              <foreground android:drawable="@drawable/zm_launcher_icon" />
-          </adaptive-icon>
-          """
-          (adaptive / "ic_launcher.xml").write_text(xml)
-          (adaptive / "ic_launcher_round.xml").write_text(xml)
+          import re
 
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
-          import re
           # Firebase signInWithProvider uses a Chrome Custom Tab. Flutter's
           # default empty taskAffinity can close that tab during the OAuth
           # hand-off and prevent returning to the app. Keep the activity in
@@ -329,8 +300,8 @@ jobs:
               raise SystemExit("Could not set the Android launcher label in the manifest")
           manifest.write_text(text)
           print("Launcher label set to ZM AI.")
-          print("Approved ZM AI artwork generated for all launcher densities and adaptive icons.")
           PY
+          ls android/app/src/main/res/mipmap-xxxhdpi
 
       - name: Install packages
         run: flutter pub get
