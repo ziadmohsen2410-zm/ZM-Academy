@@ -23,4 +23,4 @@ AI_PROVIDER_CHAIN = "cloudflare-workers-ai"
 # Free text-to-image model on the same daily Workers AI allowance. It takes the
 # width and height, so the shape the user picks is the shape they get; the other
 # free image model is kept in the route as the fallback.
-ZM_AI_IMAGE_MODEL = "@cf/stabilityai/stable-diffusion-xl-base-1.0"
+ZM_AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"

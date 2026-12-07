@@ -1442,11 +1442,10 @@ async function route(request, env) {
       square: { width: 1024, height: 1024 }
     };
     const size = sizes[shape];
-    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/stabilityai/stable-diffusion-xl-base-1.0";
+    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-2-klein-9b";
     const attempts = [
       { model: primaryImageModel, params: { prompt, width: size.width, height: size.height, num_steps: 6 } },
-      { model: "@cf/black-forest-labs/flux-1-schnell",
-        params: { prompt, steps: 4, width: size.width, height: size.height } }
+      { model: "@cf/black-forest-labs/flux-1-schnell", params: { prompt, steps: 4 } }
     ].filter((attempt, index, all) => all.findIndex((item) => item.model === attempt.model) === index);
     const startedAt = Date.now();
     await env.DB.prepare(
@@ -1549,7 +1548,7 @@ async function route(request, env) {
     if (Number(rate && rate.request_count || 0) > 10) {
       return error(request, env, "RATE_LIMITED", "Reading images is limited to 10 per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
-    const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/meta/llama-3.2-11b-vision-instruct";
+    const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/moondream/moondream3.1-9B-A2B";
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
