@@ -102,6 +102,16 @@ jobs:
           set -euo pipefail
           printf '%s' "$ZM_AI_OWNER_BOOTSTRAP_SECRET" | npx --yes wrangler@4 secret put ZM_AI_OWNER_BOOTSTRAP_SECRET --config zm-control-room/worker-deploy/wrangler.deploy.toml
 
+      - name: Configure Firebase project ID on isolated staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.ZM_AI_FIREBASE_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$FIREBASE_PROJECT_ID" | npx --yes wrangler@4 secret put ZM_AI_FIREBASE_PROJECT_ID --config zm-control-room/worker-deploy/wrangler.deploy.toml
+          echo "Firebase project ID configured on isolated staging Worker."
+
       - name: Deploy isolated staging Worker
         run: |
           npx --yes wrangler@4 deploy --config zm-control-room/worker-deploy/wrangler.deploy.toml
