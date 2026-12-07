@@ -1,10 +1,12 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
-import { SYSTEM_PROMPT, buildSourcedSystemPrompt, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
+import { SYSTEM_PROMPT, buildSourcedSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 
 const PREFIX = "/api/v1";
+// Stamped so a diagnostic answer proves which code the serving version runs.
+const DIAG_CODE = "latency-diag-1";
 const SESSION_SECONDS = 604800;
 // Workers WebCrypto rejects PBKDF2 above 100000 iterations, so this is the platform maximum.
 const PASSWORD_ITERATIONS = 100000;
@@ -86,6 +88,24 @@ function decode(value) {
 function randomToken() {
   return encode(crypto.getRandomValues(new Uint8Array(32)));
 }
+// Measurement must never break an answer, so a failed insert is swallowed.
+async function recordLatency(env, sample) {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ai_latency_samples(id,request_id,model_id,difficulty,streamed,first_token_ms,total_ms,output_chars) VALUES(?,?,?,?,?,?,?,?)"
+    ).bind(
+      crypto.randomUUID(),
+      String(sample.requestId || ""),
+      String(sample.modelId || ""),
+      String(sample.difficulty || ""),
+      sample.streamed ? 1 : 0,
+      Math.max(0, Math.round(Number(sample.firstTokenMs) || 0)),
+      Math.max(0, Math.round(Number(sample.totalMs) || 0)),
+      Math.max(0, Math.round(Number(sample.outputChars) || 0))
+    ).run();
+  } catch (exception) { /* never let metering break chat */ }
+}
+
 async function sha256(value) {
   return encode(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 }
@@ -650,6 +670,86 @@ async function route(request, env) {
     await env.DB.prepare("UPDATE sessions SET revoked_at=CURRENT_TIMESTAMP WHERE id=?").bind(principal.session_id).run();
     return json(request, env, { success: true }, 200, requestId);
   }
+
+  // Owner-side measurement: what the model actually costs in wall-clock time,
+  // per model and with or without the reasoning hint. Gated by the bootstrap
+  // secret, stores nothing, and answers with numbers so speed is decided by data.
+  if (method === "POST" && path === PREFIX + "/diag/latency") {
+    if (!safeEqual(request.headers.get("X-ZM-Bootstrap-Secret") || "", env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "")) {
+      return error(request, env, "FORBIDDEN", "Diagnostics require the bootstrap secret.", 403, {}, requestId);
+    }
+    const input = (await readBody(request, 8192)) || {};
+    const prompt = clean(input.prompt, 400) || "ازيك";
+    const requested = Array.isArray(input.models) ? input.models.slice(0, 6) : [];
+    const models = requested
+      .map((value) => clean(value, 160))
+      .filter((value) => /^@[a-z0-9][a-z0-9/._:-]+$/i.test(value));
+    if (!models.length) models.push(resolveProviderModel(env, DEFAULT_PROVIDER_ID));
+    const results = [];
+    for (const model of models) {
+      for (const thinkingOff of [true, false]) {
+        const variant = thinkingOff ? "reasoning-off" : "default";
+        const startedAt = Date.now();
+        const payload = {
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: prompt }
+          ],
+          max_tokens: 400,
+          stream: true
+        };
+        if (thinkingOff) payload.chat_template_kwargs = { enable_thinking: false };
+        let stream = null;
+        try {
+          stream = await env.AI.run(model, payload);
+        } catch (exception) {
+          results.push({
+            model, variant, ok: false,
+            error: clean(String((exception && exception.message) || exception), 200)
+          });
+          continue;
+        }
+        const reader = stream.getReader();
+        const decoder = new TextDecoder();
+        let firstTokenMs = 0;
+        let text = "";
+        let errorText = "";
+        try {
+          for (;;) {
+            const step = await reader.read();
+            if (step.done) break;
+            const chunk = decoder.decode(step.value, { stream: true });
+            if (!firstTokenMs) firstTokenMs = Date.now() - startedAt;
+            for (const line of chunk.split("\n")) {
+              const match = line.match(/^data:\s*(.+)$/);
+              if (!match) continue;
+              const raw = match[1].trim();
+              if (!raw || raw === "[DONE]") continue;
+              try {
+                const event = JSON.parse(raw);
+                if (typeof event.response === "string") text += event.response;
+                if (typeof event.error === "string") errorText = event.error;
+              } catch (exception) { /* a line split across chunks */ }
+            }
+          }
+        } catch (exception) {
+          errorText = clean(String((exception && exception.message) || exception), 200);
+        }
+        results.push({
+          model,
+          variant,
+          ok: Boolean(text.trim()),
+          firstTokenMs,
+          totalMs: Date.now() - startedAt,
+          chars: text.length,
+          text: clean(text, 240),
+          ...(errorText ? { error: errorText } : {})
+        });
+      }
+    }
+    return json(request, env, { success: true, code: DIAG_CODE, prompt, results }, 200, requestId);
+  }
+
 
   const principal = await sessionFor(request, env);
   if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign-in required.", 401, {}, requestId);
@@ -1572,6 +1672,15 @@ async function route(request, env) {
     }
     const startedAt = Date.now();
     const inputChars = messages.reduce((sum, message) => sum + message.content.length, 0);
+    // Difficulty is decided here, from the message itself: no second model call,
+    // no extra latency. Short and simple means the fast path; long, multi-part
+    // or structured means reasoning stays on even though it is slower.
+    const plan = classifyRequest(messages);
+    const configuredModel = resolveProviderModel(env, requestedProviderId);
+    const fastModel = clean(env.ZM_AI_FAST_MODEL, 160);
+    const chosenModel = plan.difficulty === "short" && /^@[a-z0-9][a-z0-9/._:-]+$/i.test(fastModel)
+      ? fastModel
+      : configuredModel;
     // Silent failover: the chosen provider first, then the AI_PROVIDER_CHAIN
     // order, filtered to providers that are executable, enabled in the catalog
     // and granted to this account. Nothing about this reaches the app.
@@ -1595,10 +1704,16 @@ async function route(request, env) {
         const streamStartedAt = Date.now();
         await env.DB.prepare(
           "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
-        ).bind(requestId, principal.id, streamProviderId, resolveProviderModel(env, streamProviderId), inputChars).run();
+        ).bind(requestId, principal.id, streamProviderId, chosenModel, inputChars).run();
         let upstream = null;
         try {
-          upstream = await streamAdapter.stream({ messages, systemPrompt: SYSTEM_PROMPT });
+          upstream = await streamAdapter.stream({
+            messages,
+            systemPrompt: SYSTEM_PROMPT,
+            maxTokens: plan.maxTokens,
+            reasoning: plan.reasoning,
+            model: chosenModel
+          });
         } catch (exception) {
           await env.DB.prepare(
             "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
@@ -1616,6 +1731,7 @@ async function route(request, env) {
         const encoder = new TextEncoder();
         const decoder = new TextDecoder();
         let produced = 0;
+        let firstTokenMs = 0;
         const body = new ReadableStream({
           async pull(controller) {
             let step;
@@ -1630,13 +1746,24 @@ async function route(request, env) {
               return;
             }
             if (step.done) {
+              const totalMs = Date.now() - streamStartedAt;
               await env.DB.prepare(
                 "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
-              ).bind(produced, Date.now() - streamStartedAt, requestId).run();
+              ).bind(produced, totalMs, requestId).run();
+              await recordLatency(env, {
+                requestId,
+                modelId: chosenModel,
+                difficulty: plan.difficulty,
+                streamed: true,
+                firstTokenMs,
+                totalMs,
+                outputChars: produced
+              });
               controller.close();
               return;
             }
             const chunk = step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value);
+            if (!firstTokenMs) firstTokenMs = Date.now() - streamStartedAt;
             produced += decoder.decode(chunk, { stream: true }).length;
             controller.enqueue(chunk);
           },
@@ -1659,13 +1786,16 @@ async function route(request, env) {
     for (let index = 0; index < attempts.length; index += 1) {
       const providerId = attempts[index];
       const attemptId = index === 0 ? requestId : `${requestId}-a${index + 1}`;
-      const attemptModel = resolveProviderModel(env, providerId);
+      const attemptModel = providerId === requestedProviderId ? chosenModel : resolveProviderModel(env, providerId);
       await env.DB.prepare(
         "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
       ).bind(attemptId, principal.id, providerId, attemptModel, inputChars).run();
       try {
         let generated = await runProvider(env, providerId, messages, {
-          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined
+          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined,
+          maxTokens: plan.maxTokens,
+          reasoning: plan.reasoning,
+          model: attemptModel
         });
         let fetchedUrl = null;
         if (sources.length) {
@@ -1676,7 +1806,10 @@ async function route(request, env) {
             if (pageText) {
               fetchedUrl = allowed.url;
               generated = await runProvider(env, providerId, messages, {
-                systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText })
+                systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText }),
+                maxTokens: plan.maxTokens,
+                reasoning: plan.reasoning,
+                model: attemptModel
               });
               if (parseFetchDirective(generated.text)) {
                 const fetchLoop = new Error("The AI provider asked for a second page fetch.");
@@ -1690,6 +1823,15 @@ async function route(request, env) {
         await env.DB.prepare(
           "UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?"
         ).bind(generated.text.length, latencyMs, attemptId).run();
+        await recordLatency(env, {
+          requestId: attemptId,
+          modelId: attemptModel,
+          difficulty: plan.difficulty,
+          streamed: false,
+          firstTokenMs: 0,
+          totalMs: latencyMs,
+          outputChars: generated.text.length
+        });
         // No provider or model field on purpose: the app only ever sees ZM AI.
         // Which provider and model answered stays in ai_requests for the owner.
         return json(request, env, {

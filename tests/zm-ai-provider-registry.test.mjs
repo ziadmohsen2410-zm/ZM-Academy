@@ -8,7 +8,7 @@ import {
   normalizeProviderError,
   withDeadline
 } from "../zm-control-room/backend/provider_registry.js";
-import { SYSTEM_PROMPT } from "../zm-control-room/backend/ai_gateway.js";
+import { SHORT_MESSAGE_MAX_CHARS, SYSTEM_PROMPT, classifyRequest } from "../zm-control-room/backend/ai_gateway.js";
 
 test("provider registry exposes only configured server-side adapters", () => {
   const registry = createProviderRegistry({});
@@ -89,6 +89,26 @@ test("the chat prompt keeps the assistant to ZM AI, plain text and its own three
   assert.match(SYSTEM_PROMPT, /اسأل/);
   // Every request carries this prompt, so it has to stay short.
   assert.equal(SYSTEM_PROMPT.length < 1400, true);
+});
+
+test("difficulty routing keeps short messages fast and hard ones thoughtful", () => {
+  const short = classifyRequest([{ role: "user", content: "ازيك" }]);
+  assert.equal(short.difficulty, "short");
+  assert.equal(short.reasoning, false);
+  assert.equal(short.maxTokens, 350);
+
+  const long = classifyRequest([{
+    role: "user",
+    content: "اشرح لي خطة تسويق لمشروع صغير لمدة ثلاثة أشهر مع الميزانية والمخاطر والجدول الزمني" + " بالتفصيل وبالمخاطر والبدائل والجدول الزمني".repeat(6)
+  }]);
+  assert.equal(long.difficulty, "hard");
+  assert.equal(long.reasoning, true);
+  assert.equal(long.maxTokens, 1200);
+
+  // Two questions or a list count as hard even when the text is short.
+  assert.equal(classifyRequest([{ role: "user", content: "أول حاجة؟ وتاني حاجة؟" }]).difficulty, "hard");
+  assert.equal(classifyRequest([{ role: "user", content: "عندي:\n- مهمة\n- مهمة" }]).difficulty, "hard");
+  assert.equal(SHORT_MESSAGE_MAX_CHARS > 0, true);
 });
 
 test("chat turns reasoning off so a short answer starts at once", async () => {

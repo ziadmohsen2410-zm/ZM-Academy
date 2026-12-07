@@ -622,6 +622,55 @@ test("AI response gateway exposes safe retryability for temporary provider failu
   assert.equal(JSON.stringify(rejected.data).includes("private invalid request detail"), false);
 });
 
+test("a short message takes the fast path with reasoning off", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.ZM_AI_MODEL = "@cf/big-model";
+  env.ZM_AI_FAST_MODEL = "@cf/fast-model";
+  let received;
+  env.AI = { run: async (model, options) => { received = { model, options }; return { response: "أهلاً" }; } };
+  const result = await call(env, "/ai/responses", {
+    method: "POST", token: ownerToken,
+    body: { messages: [{ role: "user", content: "ازيك" }] }
+  });
+  assert.equal(result.response.status, 200);
+  assert.equal(received.model, "@cf/fast-model");
+  assert.deepEqual(received.options.chat_template_kwargs, { enable_thinking: false });
+  assert.equal(received.options.max_tokens, 350);
+  const sample = db.raw.prepare("SELECT * FROM ai_latency_samples ORDER BY created_at DESC LIMIT 1").get();
+  assert.equal(sample.difficulty, "short");
+  assert.equal(sample.model_id, "@cf/fast-model");
+});
+
+test("a long multi-part question keeps reasoning on and the bigger model", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  env.ZM_AI_MODEL = "@cf/big-model";
+  env.ZM_AI_FAST_MODEL = "@cf/fast-model";
+  let received;
+  env.AI = { run: async (model, options) => { received = { model, options }; return { response: "خطة مفصلة" }; } };
+  const long = "اشرح لي خطة تسويق لمشروع صغير لمدة ثلاثة أشهر مع الميزانية والمخاطر والجدول الزمني" + " بالتفصيل وبالمخاطر والبدائل والجدول الزمني".repeat(6);
+  const result = await call(env, "/ai/responses", {
+    method: "POST", token: ownerToken,
+    body: { messages: [{ role: "user", content: long }] }
+  });
+  assert.equal(result.response.status, 200);
+  assert.equal(received.model, "@cf/big-model");
+  assert.equal("chat_template_kwargs" in received.options, false);
+  assert.equal(received.options.max_tokens, 1200);
+  const sample = db.raw.prepare("SELECT * FROM ai_latency_samples ORDER BY created_at DESC LIMIT 1").get();
+  assert.equal(sample.difficulty, "hard");
+});
+
+test("the latency diagnostic needs the bootstrap secret", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  await createOwner(env);
+  const denied = await call(env, "/diag/latency", {
+    method: "POST", body: { prompt: "ازيك", models: ["@cf/test-model"] }
+  });
+  assert.equal(denied.response.status, 403);
+});
+
 test("streaming chat sends the answer while it is still being generated", async () => {
   const db = makeDb(), env = makeEnv(db);
   const ownerToken = await createOwner(env);

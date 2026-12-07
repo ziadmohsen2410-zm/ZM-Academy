@@ -94,18 +94,19 @@ export function createProviderRegistry(env = {}) {
       thirdPartyCostsMayApply: true
     },
     ...(configured ? {
-      generate: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+      generate: async ({ messages, systemPrompt, maxTokens = 1024, model: modelOverride, reasoning = false }) => {
         const conversation = [{ role: "system", content: systemPrompt }, ...messages];
+        const activeModel = validModel(modelOverride) ? String(modelOverride).trim() : model;
         // This model reasons before it answers. Left on, a short greeting spends
         // most of the wait in hidden chain-of-thought tokens before a single
         // visible word, which is what made simple replies take a minute.
         // Thinking is off so the answer starts at once; the prompt still carries
         // the sources and the citation rules, so the answer itself is unchanged.
         try {
-          return await withDeadline(env.AI.run(model, {
+          return await withDeadline(env.AI.run(activeModel, {
             messages: conversation,
             max_tokens: maxTokens,
-            chat_template_kwargs: { enable_thinking: false }
+            ...(reasoning ? {} : { chat_template_kwargs: { enable_thinking: false } })
           }), WORKERS_AI_ID);
         } catch (error) {
           if (error && error.code === "PROVIDER_TIMEOUT") throw error;
@@ -114,7 +115,7 @@ export function createProviderRegistry(env = {}) {
           // cost us chat: retry once without it.
           if (/chat_template|unexpected|unknown|invalid/i.test(text)) {
             try {
-              return await withDeadline(env.AI.run(model, {
+              return await withDeadline(env.AI.run(activeModel, {
                 messages: conversation,
                 max_tokens: maxTokens
               }), WORKERS_AI_ID);
@@ -127,12 +128,12 @@ export function createProviderRegistry(env = {}) {
       },
       // Same model and the same tuning, but the binding hands back a stream so
       // the app can show the answer while it is still being written.
-      stream: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+      stream: async ({ messages, systemPrompt, maxTokens = 1024, model: modelOverride, reasoning = false }) => {
         try {
-          return await withDeadline(env.AI.run(model, {
+          return await withDeadline(env.AI.run(validModel(modelOverride) ? String(modelOverride).trim() : model, {
             messages: [{ role: "system", content: systemPrompt }, ...messages],
             max_tokens: maxTokens,
-            chat_template_kwargs: { enable_thinking: false },
+            ...(reasoning ? {} : { chat_template_kwargs: { enable_thinking: false } }),
             stream: true
           }), WORKERS_AI_ID);
         } catch (error) {

@@ -12,6 +12,27 @@ export const SYSTEM_PROMPT = [
   "Do not redirect a question this chat can already answer."
 ].join("\n");
 
+// The one knob for difficulty routing. A message at or under this many
+// characters, with at most one question and no list or code block, is "short":
+// it gets the fast path, reasoning off and a small token budget. Everything else
+// is "hard": reasoning stays on and the budget is larger, because a slow answer
+// to a hard question is acceptable and a slow answer to "ازيك" is not.
+export const SHORT_MESSAGE_MAX_CHARS = 220;
+
+export function classifyRequest(messages) {
+  const lastUser = [...messages].reverse().find((message) => message.role === "user");
+  const text = String((lastUser && lastUser.content) || "").trim();
+  const questions = (text.match(/[?؟]/g) || []).length;
+  const lines = text.split("\n").filter((line) => line.trim().length > 0).length;
+  const structured = /(^|\n)\s*([-*•]|\d+[.)])\s+/.test(text) || /```/.test(text);
+  const hard = text.length > SHORT_MESSAGE_MAX_CHARS || questions > 1 || lines > 2 || structured;
+  return {
+    difficulty: hard ? "hard" : "short",
+    reasoning: hard,
+    maxTokens: hard ? 1200 : 350
+  };
+}
+
 export function normalizeChatMessages(input) {
   if (!Array.isArray(input) || input.length < 1 || input.length > 20) {
     throw new TypeError("messages must contain between 1 and 20 entries");
@@ -51,7 +72,13 @@ export async function runProvider(env, providerId, messages, options = {}) {
     throw error;
   }
   const model = resolveProviderModel(env, providerId);
-  const result = await adapter.generate({ messages, systemPrompt, maxTokens });
+  const result = await adapter.generate({
+    messages,
+    systemPrompt,
+    maxTokens,
+    model: options.model,
+    reasoning: options.reasoning === true
+  });
   const text = typeof result === "string" ? result :
     typeof result?.response === "string" ? result.response :
     typeof result?.result?.response === "string" ? result.result.response :
