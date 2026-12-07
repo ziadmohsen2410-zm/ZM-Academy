@@ -301,6 +301,53 @@ async function route(request, env) {
   }
 
 
+  if (method === "POST" && path === PREFIX + "/auth/firebase/link") {
+    const principal = await sessionFor(request, env);
+    if (!principal) return error(request, env, "UNAUTHENTICATED", "Sign in with your ZM AI account before linking Google.", 401, {}, requestId);
+    const projectId = clean(env.ZM_AI_FIREBASE_PROJECT_ID, 128);
+    if (!projectId) return error(request, env, "INTERNAL_ERROR", "Firebase authentication is not configured.", 503, {}, requestId);
+    const input = await readBody(request, 16384);
+    const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
+    if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
+    if (claims.provider !== "google.com") {
+      return error(request, env, "VALIDATION_ERROR", "Only a verified Google sign-in can be linked here.", 400, {}, requestId);
+    }
+    const email = claims.email.trim().toLowerCase();
+    if (email !== String(principal.email || "").trim().toLowerCase()) {
+      return error(request, env, "FORBIDDEN", "The Google account email must match the signed-in ZM AI account.", 403, {}, requestId);
+    }
+    const existingIdentity = await env.DB.prepare(
+      "SELECT user_id FROM auth_identities WHERE provider='firebase' AND provider_uid=?"
+    ).bind(claims.sub).first();
+    if (existingIdentity && existingIdentity.user_id !== principal.id) {
+      return error(request, env, "CONFLICT", "This Google identity is already linked to another ZM AI account.", 409, {}, requestId);
+    }
+    const existingForUser = await env.DB.prepare(
+      "SELECT provider_uid FROM auth_identities WHERE provider='firebase' AND user_id=?"
+    ).bind(principal.id).first();
+    if (existingForUser && existingForUser.provider_uid !== claims.sub) {
+      return error(request, env, "CONFLICT", "A different Firebase identity is already linked to this ZM AI account.", 409, {}, requestId);
+    }
+    if (!existingIdentity) {
+      try {
+        await env.DB.batch([
+          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,1)")
+            .bind(claims.sub, principal.id, email),
+          env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'auth.google_linked','user',?,'success',?)")
+            .bind(crypto.randomUUID(), principal.id, principal.id, JSON.stringify({ provider: "google.com", emailVerified: true }))
+        ]);
+      } catch {
+        const racedIdentity = await env.DB.prepare(
+          "SELECT user_id FROM auth_identities WHERE provider='firebase' AND provider_uid=?"
+        ).bind(claims.sub).first();
+        if (!racedIdentity || racedIdentity.user_id !== principal.id) {
+          return error(request, env, "CONFLICT", "The Google identity could not be linked because it is already registered.", 409, {}, requestId);
+        }
+      }
+    }
+    return json(request, env, { success: true, linked: true, email }, 200, requestId);
+  }
+
   if (method === "POST" && path === PREFIX + "/auth/firebase") {
     const projectId = clean(env.ZM_AI_FIREBASE_PROJECT_ID, 128);
     if (!projectId) return error(request, env, "INTERNAL_ERROR", "Firebase authentication is not configured.", 503, {}, requestId);
