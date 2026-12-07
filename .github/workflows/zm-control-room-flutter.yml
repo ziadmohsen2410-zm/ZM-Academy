@@ -63,6 +63,34 @@ jobs:
           cache: true
       - name: Generate Android platform scaffold
         run: flutter create --platforms=android --project-name zm_control_room .
+      - name: Configure Firebase for Android (private Actions secret)
+        env:
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_CONFIG" ]]; then
+            echo "::error::Missing FIREBASE_GOOGLE_SERVICES_JSON repository Actions secret."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_CONFIG" > android/app/google-services.json
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          settings = Path("android/settings.gradle.kts")
+          content = settings.read_text()
+          if 'id("com.google.gms.google-services")' not in content:
+              content = re.sub(r'(plugins\\s*\\{)', r'\\1\\n    id("com.google.gms.google-services") version "4.4.4" apply false', content, count=1)
+          settings.write_text(content)
+          app = Path("android/app/build.gradle.kts")
+          content = app.read_text()
+          if 'id("com.google.gms.google-services")' not in content:
+              content = re.sub(r'(plugins\\s*\\{)', r'\\1\\n    id("com.google.gms.google-services")', content, count=1)
+          app.write_text(content)
+          config = Path("android/app/google-services.json")
+          if not config.is_file() or config.stat().st_size == 0:
+              raise SystemExit("Firebase Android configuration was not written.")
+          print("Firebase Android configuration installed without exposing its contents.")
+          PY
       - name: Apply approved ZM AI launcher artwork
         run: |
           mkdir -p android/app/src/main/res/drawable-nodpi
