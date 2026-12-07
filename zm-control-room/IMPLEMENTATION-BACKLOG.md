@@ -226,6 +226,7 @@ Start with **ZMA-0001 through ZMA-0004**, then **ZMA-0101 through ZMA-0105**, fo
 **Implemented limited research slice (not completion of the full web-research epic):**
 - Added authenticated `POST /api/v1/research/search` with Arabic/English Wikipedia reference results.
 - Added Crossref scholarly metadata lookup and an independent OpenAlex scholarly works lookup; results are normalized into academic metadata records with DOI/OpenAlex links, titles, authors, publication year, source, and open-access indicator where supplied.
+- Added GDELT DOC 2.0 news article discovery with HTTPS-only URL validation, metadata normalization, URL deduplication, bounded result count/timeout, and isolated handling of upstream throttling or malformed responses.
 - Added canonical-link deduplication and validation of OpenAlex work identifiers and DOI links.
 - OpenAlex failure is isolated: Wikipedia and Crossref results remain available when that upstream is unavailable.
 - Added owner/grant checks, catalog enablement, hard-deny/emergency-disable checks, and an atomic five-requests-per-minute account limit.
