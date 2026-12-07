@@ -30,18 +30,35 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Validate Cloudflare secrets
+      - name: Validate Cloudflare secrets and resolve Firebase project ID
+        id: validate
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
-          FIREBASE_PROJECT_ID: ${{ vars.ZM_AI_FIREBASE_PROJECT_ID }}
+          FIREBASE_PROJECT_ID: ${{ steps.validate.outputs.firebase_project_id }}
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
           test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
           test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
           test "${#BOOTSTRAP_SECRET}" -ge 32 || { echo "Missing or too-short ZM_AI_OWNER_BOOTSTRAP_SECRET repository secret"; exit 1; }
-          [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "Missing or invalid ZM_AI_FIREBASE_PROJECT_ID repository variable"; exit 1; }
+          if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
+            FIREBASE_PROJECT_ID="$(python3 - <<'PY'
+          import json, os
+          raw = os.environ.get("FIREBASE_CONFIG_JSON", "")
+          try:
+              config = json.loads(raw)
+              project_id = config["project_info"]["project_id"]
+          except (json.JSONDecodeError, KeyError, TypeError):
+              raise SystemExit("Firebase project ID is missing from both repository variable and private Firebase config secret.")
+          print(project_id)
+          PY
+          )"
+          fi
+          [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "Firebase project ID is missing or invalid."; exit 1; }
+          echo "firebase_project_id=$FIREBASE_PROJECT_ID" >> "$GITHUB_OUTPUT"
+          echo "Required secrets and Firebase project configuration validated without exposing values."
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
