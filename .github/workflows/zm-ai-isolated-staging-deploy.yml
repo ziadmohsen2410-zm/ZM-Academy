@@ -416,6 +416,13 @@ jobs:
           print(json.dumps({"image": data, "question": "ايه الأرقام والكلام المكتوب في الصورة؟ اكتبه زي ما هو."}))
           PY
           post ai/vision /tmp/vision.json /tmp/vision.out
+          echo "== picture, background colour =="
+          python3 - > /tmp/vision2.json <<'PY'
+          import base64, json
+          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-test.png", "rb").read()).decode()
+          print(json.dumps({"image": data, "question": "لون خلفية الصورة إيه؟ كلمة واحدة بس."}))
+          PY
+          post ai/vision /tmp/vision2.json /tmp/vision2.out
           echo "== pdf with printed digits =="
           python3 - > /tmp/pdf.json <<'PY'
           import base64, json
@@ -451,3 +458,18 @@ jobs:
             -X POST "$api/$uuid/query" \
             --data '{"sql":"SELECT created_at, model_id, status, latency_ms, input_chars, COALESCE(error_detail,'"'"''"'"') AS error_detail FROM ai_requests ORDER BY created_at DESC LIMIT 20"}' \
             | jq -r '.result[0].results[] | @json'
+
+      - name: List the image and vision models this account can use
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for task in "Text-to-Image" "Image-to-Text"; do
+            echo "== $task =="
+            curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $CF_TOKEN" \
+              "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/ai/models/search?task=$task&per_page=30" \
+              | jq -r '.result[] | .name' | head -20
+          done

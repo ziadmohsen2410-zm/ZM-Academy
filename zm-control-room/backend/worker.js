@@ -1445,7 +1445,8 @@ async function route(request, env) {
     const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/stabilityai/stable-diffusion-xl-base-1.0";
     const attempts = [
       { model: primaryImageModel, params: { prompt, width: size.width, height: size.height, num_steps: 6 } },
-      { model: "@cf/black-forest-labs/flux-1-schnell", params: { prompt, steps: 4 } }
+      { model: "@cf/black-forest-labs/flux-1-schnell",
+        params: { prompt, steps: 4, width: size.width, height: size.height } }
     ].filter((attempt, index, all) => all.findIndex((item) => item.model === attempt.model) === index);
     const startedAt = Date.now();
     await env.DB.prepare(
