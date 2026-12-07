@@ -39,6 +39,7 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _researchLoading = false;
   List<Map<String, dynamic>> _researchResults = [];
   List<Map<String, dynamic>> _academicResults = [];
+  List<Map<String, dynamic>> _newsResults = [];
 
   @override
   void initState() {
@@ -366,6 +367,7 @@ class _AssistantPageState extends State<AssistantPage> {
       _storageNotice = null;
       _researchResults = [];
       _academicResults = [];
+      _newsResults = [];
     });
     try {
       final data = await _api.researchSearch(query: query, language: language);
@@ -377,9 +379,11 @@ class _AssistantPageState extends State<AssistantPage> {
             : <Map<String, dynamic>>[];
         final academic = data['academicResults'];
         _academicResults = academic is List ? academic.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
+        final news = data['newsResults'];
+        _newsResults = news is List ? news.whereType<Map<String, dynamic>>().toList() : <Map<String, dynamic>>[];
         _composer.clear();
         _storageNotice = data['limitation']?.toString() ??
-            'هذه نتائج محدودة من ويكيبيديا وبيانات Crossref وOpenAlex الأكاديمية؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
+            'هذه نتائج محدودة من ويكيبيديا وCrossref وOpenAlex وGDELT؛ لا تغطي كامل الإنترنت أو النص الكامل للأبحاث.';
       });
     } on ZmApiException catch (error) {
       if (!mounted) return;
@@ -401,6 +405,20 @@ class _AssistantPageState extends State<AssistantPage> {
     }
     if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
       setState(() => _storageNotice = 'تعذر فتح المصدر.');
+    }
+  }
+
+  Future<void> _openNewsSource(String value) async {
+    final uri = Uri.tryParse(value);
+    if (uri == null || uri.scheme != 'https' || !uri.hasAuthority ||
+        uri.host.isEmpty || uri.userInfo.isNotEmpty ||
+        uri.host == 'localhost' || uri.host.endsWith('.localhost') ||
+        uri.host == '127.0.0.1' || uri.host == '::1') {
+      if (mounted) setState(() => _storageNotice = 'تم رفض رابط خبر غير آمن.');
+      return;
+    }
+    if (!await launchUrl(uri, mode: LaunchMode.externalApplication) && mounted) {
+      setState(() => _storageNotice = 'تعذر فتح موقع الخبر.');
     }
   }
 
@@ -632,6 +650,41 @@ class _AssistantPageState extends State<AssistantPage> {
                             : null,
                         icon: const Icon(Icons.open_in_new, size: 16),
                         label: const Text('فتح المصدر الأصلي'),
+                      ),
+                    ],
+                  ),
+                )),
+              ],
+              if (_newsResults.isNotEmpty) ...[
+                const _AssistantSurface(
+                  child: Row(
+                    children: [
+                      Icon(Icons.newspaper_outlined, color: gold),
+                      SizedBox(width: 8),
+                      Expanded(child: Text('أخبار حديثة يرصدها GDELT',
+                          style: TextStyle(fontWeight: FontWeight.w700))),
+                    ],
+                  ),
+                ),
+                ..._newsResults.map((result) => _AssistantSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(result['title']?.toString() ?? 'خبر بدون عنوان',
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                      const SizedBox(height: 6),
+                      if ((result['publisher']?.toString() ?? '').isNotEmpty)
+                        Text('المصدر: ${result['publisher']}',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      if ((result['publishedAt']?.toString() ?? '').isNotEmpty)
+                        Text('تاريخ الرصد: ${result['publishedAt']}',
+                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                      TextButton.icon(
+                        onPressed: result['url'] is String
+                            ? () => _openNewsSource(result['url'] as String)
+                            : null,
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: const Text('فتح موقع الخبر'),
                       ),
                     ],
                   ),
