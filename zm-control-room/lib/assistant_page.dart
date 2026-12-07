@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -131,7 +130,7 @@ class _AssistantPageState extends State<AssistantPage> {
                       const Text('ZM AI',
                           style: TextStyle(color: Color(0xFF0A76B8), fontSize: 13, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
-                      Text(answer,
+                      Text(answer ?? '',
                           style: const TextStyle(color: Color(0xFF0B1C27), fontSize: 16, height: 1.7)),
                     ],
                   ),
@@ -152,7 +151,7 @@ class _AssistantPageState extends State<AssistantPage> {
       final document = pw.Document();
       final image = pw.MemoryImage(png);
       final pageWidth = PdfPageFormat.a4.width;
-      final rawHeight = pageWidth * image.height / image.width;
+      final rawHeight = pageWidth * (image.height ?? 1) / (image.width ?? 1);
       final pageHeight = rawHeight.clamp(200.0, 14000.0);
       document.addPage(
         pw.Page(

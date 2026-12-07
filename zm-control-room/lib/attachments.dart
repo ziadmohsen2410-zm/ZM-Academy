@@ -6,11 +6,13 @@
 // names a model, a provider or a file format to the user.
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf_text/pdf_text.dart';
 import 'package:xml/xml.dart';
 
@@ -137,8 +139,29 @@ Future<ZmAttachment?> pickDocument() async {
 /// Read a PDF into text, one block per page, marked so answers can cite the
 /// page number.
 Future<String> _pdfToText(Uint8List bytes) async {
-  final extractor = PdfTextExtractor(bytes);
-  final raw = await extractor.extractText();
+  // The reader works from a file, so the bytes land in the cache directory for
+  // the length of the read and are removed straight after.
+  final directory = await getTemporaryDirectory();
+  final file = File('${directory.path}/zm-ai-attachment.pdf');
+  await file.writeAsBytes(bytes, flush: true);
+  String raw;
+  try {
+    final document = await PDFDoc.fromFile(file);
+    raw = await document.text;
+    try {
+      document.deleteFile();
+    } catch (_) {
+      // Leaving the cache file behind costs nothing but space.
+    }
+  } finally {
+    if (await file.exists()) {
+      try {
+        await file.delete();
+      } catch (_) {
+        // Same: a leftover cache file is harmless.
+      }
+    }
+  }
   // The extractor separates pages with a blank line. Number them in order so a
   // citation can point at a page rather than at the whole file.
   final blocks = raw
