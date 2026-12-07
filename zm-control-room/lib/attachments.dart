@@ -181,7 +181,7 @@ Future<String> _pdfToText(Uint8List bytes) async {
 }
 
 /// Read a Word file into text. A docx is a zip of XML; the words live in
-/// word/document.xml, one <w:p> per paragraph.
+/// word/document.xml, one `w:p` element per paragraph.
 String _docxToText(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final entry = archive.files.firstWhere(

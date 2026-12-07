@@ -1,3 +1,6 @@
+// Flutter's latest stable channel flags the standard Material import as deprecated.
+// ignore_for_file: deprecated_member_use
+
 // The one place the user is asked what to attach. Shared by اسأل and ابحث so
 // the wording and the options stay identical.
 
