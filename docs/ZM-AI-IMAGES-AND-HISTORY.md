@@ -64,11 +64,18 @@ notes, and worth not re-learning:
 - `@cf/black-forest-labs/flux-1-schnell` works, is free, and **returns a square
   picture**; it treats a size argument as an internal error.
 - `@cf/meta/llama-3.2-11b-vision-instruct` is gated behind a licence ("submit the
-  prompt 'agree'") and, once past it, invented colours and text on a picture with
-  large printed digits.
-- `@cf/moondream/moondream3.1-9B-A2B` rejects a bare base64 string as the image
-  ("Type mismatch of '/image', 'string' not in 'object'"), so the route now hands
-  the picture over both ways and takes whichever answers.
+  prompt 'agree'"). Past the gate it answers, but it does not describe what is in
+  the picture: asked about the approved ZM artwork it reported "a car", then in
+  English "a man and a woman ... I Love You". That is a wrong reading, not a slow
+  one, so picture reading is **not** counted as working.
+- `@cf/moondream/moondream3.1-9B-A2B` refuses every shape of image tried (raw
+  bytes, Blob, `{url}`, `{data}`, `{base64}`) with the same
+  "Type mismatch of '/image', 'string' not in 'object'".
+
+Picture reading therefore stays a plain Arabic failure line in the app
+("مقدرتش أقرأ الصورة دلوقتي") rather than a confident wrong answer. Fixing it is a
+model decision, not a code one: it needs a free multimodal model that actually
+reads images, or a paid one.
 
 Consequence in the app: pictures are square, so the shape control is gone rather
 than decorative. Reading a picture is the one path still unproven end to end.
