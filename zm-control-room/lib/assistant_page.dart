@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -7,8 +8,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
 import 'attachment_sheet.dart';
@@ -145,24 +144,12 @@ class _AssistantPageState extends State<AssistantPage> {
       final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       final picture = await boundary?.toImage(pixelRatio: 2);
       if (picture == null) throw StateError('no picture');
-      final data = await picture.toByteData(format: ui.ImageByteFormat.png);
+      final data = await picture.toByteData(format: ui.ImageByteFormat.rawRgba);
       if (data == null) throw StateError('no bytes');
-      final png = data.buffer.asUint8List();
-      final document = pw.Document();
-      final image = pw.MemoryImage(png);
-      final pageWidth = PdfPageFormat.a4.width;
-      final rawHeight = pageWidth * (image.height ?? 1) / (image.width ?? 1);
-      final pageHeight = rawHeight.clamp(200.0, 14000.0);
-      document.addPage(
-        pw.Page(
-          pageFormat: PdfPageFormat(pageWidth, pageHeight),
-          margin: pw.EdgeInsets.zero,
-          build: (_) => pw.Image(image, fit: pw.BoxFit.contain),
-        ),
-      );
+      final pdfBytes = _imageOnlyPdf(data.buffer.asUint8List(), picture.width, picture.height);
       final directory = await getTemporaryDirectory();
       final file = File('${directory.path}/zm-ai-answer.pdf');
-      await file.writeAsBytes(await document.save());
+      await file.writeAsBytes(pdfBytes);
       await Share.shareXFiles([XFile(file.path)], text: 'من ZM AI');
     } catch (_) {
       if (!mounted) return;
@@ -173,6 +160,61 @@ class _AssistantPageState extends State<AssistantPage> {
       entry?.remove();
       if (mounted) setState(() => _exporting = false);
     }
+  }
+
+
+  /// A one-page PDF holding one picture.
+  ///
+  /// Written by hand because the answer is drawn by Flutter first: that is what
+  /// keeps Arabic joined and right-to-left. No font, no shaping, no PDF library.
+  Uint8List _imageOnlyPdf(Uint8List rgba, int width, int height) {
+    final rgb = Uint8List(width * height * 3);
+    var target = 0;
+    for (var source = 0; source + 3 < rgba.length; source += 4) {
+      rgb[target++] = rgba[source];
+      rgb[target++] = rgba[source + 1];
+      rgb[target++] = rgba[source + 2];
+    }
+    final compressed = ZLibCodec(level: 9).encode(rgb);
+    final pageWidth = (width / 2).toStringAsFixed(2);
+    final pageHeight = (height / 2).toStringAsFixed(2);
+    final content = 'q $pageWidth 0 0 $pageHeight 0 0 cm /Im0 Do Q';
+
+    final objects = <String>[
+      '<< /Type /Catalog /Pages 2 0 R >>',
+      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $pageWidth $pageHeight] '
+          '/Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>',
+      '<< /Length ${content.length} >>\nstream\n$content\nendstream',
+      '',
+    ];
+
+    final builder = BytesBuilder();
+    builder.add(ascii.encode('%PDF-1.4\n'));
+    final offsets = <int>[];
+    for (var index = 0; index < objects.length; index += 1) {
+      offsets.add(builder.length);
+      if (index == 4) {
+        // The image: its dictionary, then the compressed samples, then the end.
+        builder.add(ascii.encode(
+            '5 0 obj\n<< /Type /XObject /Subtype /Image /Width $width /Height $height '
+            '/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode '
+            '/Length ${compressed.length} >>\nstream\n'));
+        builder.add(compressed);
+        builder.add(ascii.encode('\nendstream\nendobj\n'));
+      } else {
+        builder.add(ascii.encode('${index + 1} 0 obj\n${objects[index]}\nendobj\n'));
+      }
+    }
+    final xrefOffset = builder.length;
+    final xref = StringBuffer('xref\n0 ${objects.length + 1}\n0000000000 65535 f \n');
+    for (final offset in offsets) {
+      xref.write('${offset.toString().padLeft(10, '0')} 00000 n \n');
+    }
+    builder.add(ascii.encode(xref.toString()));
+    builder.add(ascii.encode(
+        'trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n$xrefOffset\n%%EOF\n'));
+    return builder.toBytes();
   }
 
   /// Attach a photo or a document. The sheet is the only place the user is
@@ -219,6 +261,24 @@ class _AssistantPageState extends State<AssistantPage> {
           attachment.base64Image != null) {
         final result = await _api.askAboutPhoto(
           image: attachment.base64Image!,
+          question: text,
+        );
+        final answer = result['output'];
+        if (answer is! String || answer.trim().isEmpty) {
+          throw const ZmApiException('empty');
+        }
+        if (!mounted) return;
+        setState(() {
+          _messages.add({'role': 'assistant', 'content': answer.trim()});
+          _sending = false;
+        });
+        _persist();
+        return;
+      }
+      if (attachment != null && attachment.needsServerRead) {
+        final result = await _api.askAboutPdf(
+          pdf: attachment.base64Image!,
+          name: attachment.name,
           question: text,
         );
         final answer = result['output'];

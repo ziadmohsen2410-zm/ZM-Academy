@@ -11,7 +11,6 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:pdfrx/pdfrx.dart';
 import 'package:xml/xml.dart';
 
 /// What kind of thing the user attached.
@@ -44,6 +43,9 @@ class ZmAttachment {
 
   /// Base64 of the photo, ready for the request body.
   String? get base64Image => bytes == null ? null : base64Encode(bytes!);
+
+  /// True when the file is a PDF that the server still has to read.
+  bool get needsServerRead => kind == ZmAttachmentKind.document && text == null && bytes != null;
 }
 
 /// The longest document text we send. Beyond this the answer would cost more
@@ -98,8 +100,15 @@ Future<ZmAttachment?> pickDocument() async {
   try {
     switch (extension) {
       case 'pdf':
-        text = await _pdfToText(bytes);
-        break;
+        // A PDF is read on the server, which understands its layout better than
+        // anything we can run on the phone. Its bytes travel, nothing else.
+        return ZmAttachment(
+          name: picked.name,
+          kind: ZmAttachmentKind.document,
+          bytes: bytes,
+          mime: 'application/pdf',
+          note: 'الملف هيتقرأ على السيرفر',
+        );
       case 'docx':
         text = _docxToText(bytes);
         break;
@@ -134,30 +143,10 @@ Future<ZmAttachment?> pickDocument() async {
   );
 }
 
-/// Read a PDF into text, one block per page, marked so answers can cite the
-/// page number.
-Future<String> _pdfToText(Uint8List bytes) async {
-  final document = await PdfDocument.openData(bytes);
-  try {
-    final buffer = StringBuffer();
-    for (var index = 0; index < document.pages.length; index += 1) {
-      final page = document.pages[index];
-      final pageText = await page.loadText();
-      final content = pageText.fullText.trim();
-      if (content.isEmpty) continue;
-      buffer.writeln('[[صفحة ${index + 1}]]');
-      buffer.writeln(content);
-    }
-    return buffer.toString().trim();
-  } finally {
-    await document.dispose();
-  }
-}
-
 /// Read a Word file into text. A docx is a zip of XML; the words live in
 /// word/document.xml, one `w:p` element per paragraph.
 String _docxToText(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final entry = archive.files.firstWhere(
     (file) => file.name == 'word/document.xml',
     orElse: () => throw const FormatException('no document.xml'),
@@ -179,7 +168,7 @@ String _docxToText(Uint8List bytes) {
 /// Read an Excel file into text, one block per sheet, marked with the sheet
 /// name so answers can cite it.
 String _xlsxToText(Uint8List bytes) {
-  final archive = ZipDecoder().decodeBytes(bytes);
+  final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final shared = <String>[];
   final sharedMatches =
       archive.files.where((file) => file.name == 'xl/sharedStrings.xml');

@@ -471,6 +471,24 @@ class ZmApiClient {
         timeout: const Duration(seconds: 90),
       );
 
+  /// Send a PDF the user attached. The server reads the file itself.
+  Future<Map<String, dynamic>> askAboutPdf({
+    required String pdf,
+    required String name,
+    String question = '',
+  }) =>
+      _send(
+        'POST',
+        '/ai/documents',
+        body: {
+          'pdf': pdf,
+          'name': name,
+          if (question.trim().isNotEmpty) 'question': question.trim(),
+        },
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
   Future<Map<String, dynamic>> ownerAccess() =>
       _send('GET', '/admin/me/owner-access', authenticated: true);
 

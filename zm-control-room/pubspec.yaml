@@ -18,10 +18,8 @@ dependencies:
   share_plus: ^10.1.4
   image_picker: ^1.1.2
   file_picker: ^8.1.7
-  pdfrx: ^3.4.2
-  archive: ^4.0.0
+  archive: ^3.6.1
   xml: ^6.5.0
-  pdf: ^3.11.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
