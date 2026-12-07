@@ -138,3 +138,6 @@ CREATE INDEX IF NOT EXISTS idx_zmai_conversations_user_updated
 
 INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
 VALUES ('providers','openalex-public-api','OpenAlex Scholarly Works API',1);
+
+INSERT OR IGNORE INTO catalog_entries(kind,item_key,label,enabled)
+VALUES ('providers','gdelt-doc-api','GDELT News Search API',1);
