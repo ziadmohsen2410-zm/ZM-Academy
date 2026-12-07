@@ -2,9 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'api_client.dart';
-
-const _gold = Color(0xFFD6AD58);
-const _panel = Color(0xFF1B1B1B);
+import 'zm_theme.dart';
 
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
@@ -452,12 +450,12 @@ class _AccountPageState extends State<AccountPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_checking) return const Center(child: CircularProgressIndicator(color: _gold));
+    if (_checking) return const Center(child: CircularProgressIndicator(color: ZmColors.brand));
     final configured = _api.isConfigured;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('الحساب والصلاحيات', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+      const Text('الحساب والصلاحيات', style: TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
-      const Text('تسجيل الدخول الآمن وحالة الاستحقاقات الفعلية من الخادم.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+      const Text('تسجيل الدخول الآمن وحالة الاستحقاقات الفعلية من الخادم.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
       const SizedBox(height: 16),
       if (!configured) const _InfoCard(
         icon: Icons.cloud_off_outlined, title: 'الخادم غير مُعدّ',
@@ -465,7 +463,7 @@ class _AccountPageState extends State<AccountPage> {
       ),
       if (_user == null) ...[
         _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
           const SizedBox(height: 12),
           TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false,
             decoration: const InputDecoration(labelText: 'البريد الإلكتروني', border: OutlineInputBorder())),
@@ -485,7 +483,7 @@ class _AccountPageState extends State<AccountPage> {
             label: const Text('المتابعة باستخدام Google'),
           ),
           const SizedBox(height: 10),
-          const Divider(color: Colors.white12),
+          const Divider(color: ZmColors.hairline),
           const Text('إنشاء حساب جديد بالبريد الإلكتروني', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           TextField(controller: _signupDisplayName,
@@ -513,7 +511,7 @@ class _AccountPageState extends State<AccountPage> {
               const SizedBox(height: 6),
               const Text(
                 'المفتاح لا يُحفظ على الجهاز؛ يُرسل إلى الخادم في طلب التهيئة فقط. لا تشاركه مع أي شخص.',
-                style: TextStyle(color: Colors.white60, fontSize: 11),
+                style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
               ),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: OutlinedButton(
@@ -534,7 +532,7 @@ class _AccountPageState extends State<AccountPage> {
                 decoration: const InputDecoration(labelText: 'مفتاح الاستعادة السري', border: OutlineInputBorder())),
               const SizedBox(height: 6),
               const Text('يُرسل المفتاح للخادم في طلب الاستعادة فقط ولا يُحفظ على الجهاز. ستُلغى الجلسات القديمة.',
-                style: TextStyle(color: Colors.white60, fontSize: 11)),
+                style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
               const SizedBox(height: 10),
               SizedBox(width: double.infinity, child: OutlinedButton(
                 onPressed: _loading || !configured ? null : _recoverOwnerPassword,
@@ -545,10 +543,10 @@ class _AccountPageState extends State<AccountPage> {
         ])),
       ] else ...[
         _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('الحساب المتصل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          const Text('الحساب المتصل', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
           const SizedBox(height: 10),
-          Text((_user!['displayName'] ?? 'مستخدم ZM AI').toString(), style: const TextStyle(fontSize: 18, color: _gold)),
-          Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
+          Text((_user!['displayName'] ?? 'مستخدم ZM AI').toString(), style: const TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.w700, color: ZmColors.brand)),
+          Text((_user!['email'] ?? '').toString(), style: const TextStyle(color: ZmColors.muted)),
           const SizedBox(height: 10),
           SizedBox(
             width: double.infinity,
@@ -561,7 +559,7 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 8),
           Text('وضع الوصول: ${_user!['accessMode'] ?? 'standard'}'),
           const SizedBox(height: 12),
-          const Divider(color: Colors.white12),
+          const Divider(color: ZmColors.hairline),
           Row(
             children: [
               const Expanded(child: Text('الجلسات النشطة', style: TextStyle(fontWeight: FontWeight.bold))),
@@ -574,12 +572,12 @@ class _AccountPageState extends State<AccountPage> {
           ),
           const Text(
             'يمكنك إنهاء جلسة أخرى عن بُعد. أسماء الأجهزة غير متاحة حاليًا، لذلك نعرض وقت إنشاء الجلسة فقط.',
-            style: TextStyle(color: Colors.white60, fontSize: 11),
+            style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
           ),
           if (_sessions.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('لا توجد جلسات نشطة معروضة.', style: TextStyle(color: Colors.white60)),
+              child: Text('لا توجد جلسات نشطة معروضة.', style: TextStyle(color: ZmColors.muted)),
             )
           else
             for (final session in _sessions)
@@ -587,12 +585,12 @@ class _AccountPageState extends State<AccountPage> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(
                   session['isCurrent'] == true ? Icons.phone_android : Icons.devices_other,
-                  color: _gold,
+                  color: ZmColors.brand,
                 ),
                 title: Text(session['isCurrent'] == true ? 'الجلسة الحالية' : 'جلسة أخرى'),
                 subtitle: Text('بدأت: ${_sessionDate(session['createdAt'])}'),
                 trailing: session['isCurrent'] == true
-                    ? const Text('هذا الجهاز', style: TextStyle(color: _gold, fontSize: 11))
+                    ? const Text('هذا الجهاز', style: TextStyle(color: ZmColors.brand, fontSize: ZmType.meta))
                     : TextButton(
                         onPressed: _loading ? null : () => _revokeSession(session['id'].toString()),
                         child: const Text('إنهاء'),
@@ -614,9 +612,9 @@ class _AccountPageState extends State<AccountPage> {
               body: 'كل ميزات ZM AI الخاضعة لسيطرة المنصة متاحة لهذا الحساب. حدود وتكاليف وشروط مزودي الخدمات الخارجيين تظل سارية.',
             ),
             _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('إدارة المنح المجانية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-              Text('وضع المالك: ${_ownerAccess?['accessMode'] ?? 'غير متاح'}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
-              const Text('ابحث بالبريد الإلكتروني أو اسم المستخدم، ثم اختر الحساب لإدارة منحته.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+              const Text('إدارة المنح المجانية', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
+              Text('وضع المالك: ${_ownerAccess?['accessMode'] ?? 'غير متاح'}', style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+              const Text('ابحث بالبريد الإلكتروني أو اسم المستخدم، ثم اختر الحساب لإدارة منحته.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
               const SizedBox(height: 10),
               Row(children: [
                 Expanded(child: TextField(
@@ -625,7 +623,7 @@ class _AccountPageState extends State<AccountPage> {
                   onSubmitted: (_) { if (!_loading) _searchUsers(); },
                 )),
                 const SizedBox(width: 8),
-                IconButton(onPressed: _loading ? null : _searchUsers, icon: const Icon(Icons.search, color: _gold), tooltip: 'بحث'),
+                IconButton(onPressed: _loading ? null : _searchUsers, icon: const Icon(Icons.search, color: ZmColors.brand), tooltip: 'بحث'),
               ]),
               if (_userMatches.isNotEmpty) ...[
                 const SizedBox(height: 6),
@@ -636,7 +634,7 @@ class _AccountPageState extends State<AccountPage> {
                     subtitle: Text((match['email'] ?? '').toString()),
                     trailing: IconButton(
                       tooltip: 'اختيار المستخدم',
-                      icon: const Icon(Icons.person_add_alt_1, color: _gold),
+                      icon: const Icon(Icons.person_add_alt_1, color: ZmColors.brand),
                       onPressed: () {
                         setState(() {
                           _recipientId.text = (match['id'] ?? '').toString();
@@ -648,7 +646,7 @@ class _AccountPageState extends State<AccountPage> {
                   ),
               ],
               if (_recipientId.text.isNotEmpty) ...[
-                Text('المستخدم المختار: ${_recipientId.text}', style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                Text('المستخدم المختار: ${_recipientId.text}', style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
                 OutlinedButton(onPressed: _loading ? null : _loadGrants, child: const Text('عرض منح المستخدم')),
               ],
               const Divider(height: 24),
@@ -701,7 +699,7 @@ class _AccountPageState extends State<AccountPage> {
                       IconButton(
                         tooltip: 'اختيار التاريخ والوقت',
                         onPressed: _loading ? null : _pickGrantExpiry,
-                        icon: const Icon(Icons.calendar_month, color: _gold),
+                        icon: const Icon(Icons.calendar_month, color: ZmColors.brand),
                       ),
                       if (_grantExpiry.text.isNotEmpty)
                         IconButton(
@@ -720,7 +718,7 @@ class _AccountPageState extends State<AccountPage> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     'سيُحفظ بتوقيت UTC: ${_grantExpiry.text}',
-                    style: const TextStyle(color: Colors.white60, fontSize: 11),
+                    style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
                   ),
                 ),
               const SizedBox(height: 10),
@@ -731,7 +729,7 @@ class _AccountPageState extends State<AccountPage> {
                 for (final grant in _grants)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('منحة ${grant['id'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                    title: Text('منحة ${grant['id'] ?? ''}', style: const TextStyle(fontSize: ZmType.meta)),
                     subtitle: Text('الحالة: ${grant['status'] ?? 'غير محدد'}'),
                     trailing: grant['revokedAt'] == null
                         ? TextButton(onPressed: _loading ? null : () => _revokeGrant(grant['id'].toString()), child: const Text('إلغاء'))
@@ -742,7 +740,7 @@ class _AccountPageState extends State<AccountPage> {
           ],
           if (_entitlements != null) Text(
             'الميزات المتاحة: ${(_entitlements!['features'] is Map ? (_entitlements!['features'] as Map).length : 0)}',
-            style: const TextStyle(color: Colors.white60, fontSize: 12)),
+            style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
           const SizedBox(height: 14),
           OutlinedButton.icon(onPressed: _loading ? null : _logout, icon: const Icon(Icons.logout), label: const Text('تسجيل الخروج')),
         ])),
@@ -764,7 +762,7 @@ class _Panel extends StatelessWidget {
   const _Panel({required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) => Card(color: _panel, child: Padding(padding: const EdgeInsets.all(16), child: child));
+  Widget build(BuildContext context) => Card(color: ZmColors.surface, child: Padding(padding: const EdgeInsets.all(16), child: child));
 }
 
 class _InfoCard extends StatelessWidget {
@@ -774,14 +772,14 @@ class _InfoCard extends StatelessWidget {
   final String body;
   @override
   Widget build(BuildContext context) => Card(
-    color: _panel,
+    color: ZmColors.surface,
     child: Padding(padding: const EdgeInsets.all(14), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Icon(icon, color: _gold),
+      Icon(icon, color: ZmColors.brand),
       const SizedBox(width: 10),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 5),
-        Text(body, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        Text(body, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
       ])),
     ])),
   );

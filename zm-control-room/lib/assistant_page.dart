@@ -7,9 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
-
-const gold = Color(0xFFD6AD58);
-const ink = Color(0xFF101010);
+import 'zm_theme.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
@@ -465,7 +463,7 @@ class _AssistantPageState extends State<AssistantPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: gold));
+      return const Center(child: CircularProgressIndicator(color: ZmColors.brand));
     }
     return Column(
       children: [
@@ -485,21 +483,21 @@ class _AssistantPageState extends State<AssistantPage> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline, color: gold),
+                        const Icon(Icons.info_outline, color: ZmColors.brand),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'لا يتم إنشاء ردود وهمية. تُحفظ المحادثة محليًا، ويُرسل الطلب فقط عند تهيئة الخادم وتسجيل الدخول.',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                            style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta),
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Divider(color: Colors.white12),
+                    const Divider(color: ZmColors.hairline),
                     Row(
                       children: [
-                        const Icon(Icons.cloud_outlined, color: gold, size: 18),
+                        const Icon(Icons.cloud_outlined, color: ZmColors.brand, size: 18),
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text('حالة مزود الذكاء الاصطناعي',
@@ -509,7 +507,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           const SizedBox(
                             width: 15,
                             height: 15,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: gold),
+                            child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
                           )
                         else
                           Icon(
@@ -519,8 +517,8 @@ class _AssistantPageState extends State<AssistantPage> {
                                 : Icons.info_outline,
                             color: _providerStatus?['enabled'] == true &&
                                     _providerStatus?['configured'] == true
-                                ? Colors.greenAccent
-                                : Colors.orangeAccent,
+                                ? ZmColors.done
+                                : ZmColors.run,
                             size: 18,
                           ),
                       ],
@@ -535,12 +533,12 @@ class _AssistantPageState extends State<AssistantPage> {
                                   : _providerStatus?['configured'] != true
                                       ? 'المزود مضاف، لكن الربط الفعلي غير مكتمل.'
                                       : 'المزود مضبوط على الخادم: ${_providerStatus?['model'] ?? 'موديل غير محدد'}'),
-                      style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta),
                     ),
                     const SizedBox(height: 5),
                     const Text(
                       'قد تنطبق حصص المزود ورسومه وشروط استخدامه؛ لا يعني ظهوره هنا أنه مجاني أو غير محدود.',
-                      style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                      style: TextStyle(color: ZmColors.run, fontSize: ZmType.meta),
                     ),
                     TextButton.icon(
                       onPressed: _providerStatusLoading ? null : _loadProviderStatus,
@@ -559,12 +557,12 @@ class _AssistantPageState extends State<AssistantPage> {
                       contentPadding: EdgeInsets.zero,
                       value: _cloudSyncEnabled,
                       onChanged: _cloudSyncBusy ? null : _setCloudSyncEnabled,
-                      activeThumbColor: gold,
+                      activeThumbColor: ZmColors.brand,
                       title: const Text('مزامنة المحادثة سحابيًا',
                           style: TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: const Text(
                         'المحادثات لا تُرفع إلى حسابك إلا بعد تفعيل هذا الخيار. يمكنك إيقاف المزامنة في أي وقت.',
-                        style: TextStyle(color: Colors.white60, fontSize: 11),
+                        style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
                       ),
                     ),
                     if (_cloudSyncEnabled)
@@ -574,7 +572,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           onPressed: _cloudSyncBusy ? null : _syncConversation,
                           icon: _cloudSyncBusy
                               ? const SizedBox(width: 14, height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: gold))
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand))
                               : const Icon(Icons.cloud_sync_outlined, size: 17),
                           label: Text(_cloudSyncBusy ? 'جارٍ المزامنة...' : 'مزامنة الآن'),
                         ),
@@ -587,7 +585,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 const SizedBox(height: 8),
                 _AssistantSurface(
                   child: Text(_storageNotice!,
-                      style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                      style: const TextStyle(color: ZmColors.run, fontSize: ZmType.meta)),
                 ),
               ],
               const SizedBox(height: 12),
@@ -595,14 +593,14 @@ class _AssistantPageState extends State<AssistantPage> {
                 const _AssistantSurface(
                   child: Column(
                     children: [
-                      Icon(Icons.forum_outlined, color: gold, size: 38),
+                      Icon(Icons.forum_outlined, color: ZmColors.brand, size: 38),
                       SizedBox(height: 8),
                       Text('ابدأ محادثتك'),
                       SizedBox(height: 5),
                       Text(
                         'اكتب رسالتك، ثم أرسلها إلى النموذج بعد تسجيل الدخول وإعداد الاتصال.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                        style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta),
                       ),
                     ],
                   ),
@@ -615,8 +613,8 @@ class _AssistantPageState extends State<AssistantPage> {
                     margin: const EdgeInsets.only(bottom: 9),
                     padding: const EdgeInsets.all(13),
                     decoration: BoxDecoration(
-                      color: message.isAssistant ? const Color(0xFF202A25) : const Color(0xFF29251D),
-                      border: Border.all(color: gold.withValues(alpha: .35)),
+                      color: message.isAssistant ? ZmColors.bubbleAgent : ZmColors.bubbleUser,
+                      border: Border.all(color: ZmColors.brand.withValues(alpha: .35)),
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: Column(
@@ -625,7 +623,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         Text(message.text),
                         const SizedBox(height: 5),
                         Text(message.isAssistant ? (message.attribution ?? 'ZM AI') : 'رسالتك',
-                            style: const TextStyle(color: gold, fontSize: 10)),
+                            style: const TextStyle(color: ZmColors.brand, fontSize: ZmType.micro)),
                       ],
                     ),
                   ),
@@ -634,7 +632,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 const _AssistantSurface(
                   child: Row(
                     children: [
-                      Icon(Icons.travel_explore, color: gold),
+                      Icon(Icons.travel_explore, color: ZmColors.brand),
                       SizedBox(width: 8),
                       Expanded(child: Text('نتائج بحث الويب والمصادر المرجعية',
                           style: TextStyle(fontWeight: FontWeight.w700))),
@@ -646,10 +644,10 @@ class _AssistantPageState extends State<AssistantPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(result['title']?.toString() ?? 'مصدر بدون عنوان',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: ZmColors.brand)),
                       const SizedBox(height: 6),
                       Text(result['snippet']?.toString() ?? '',
-                          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                          style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
                       const SizedBox(height: 5),
                       TextButton.icon(
                         onPressed: result['url'] is String
@@ -666,7 +664,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 const _AssistantSurface(
                   child: Row(
                     children: [
-                      Icon(Icons.newspaper_outlined, color: gold),
+                      Icon(Icons.newspaper_outlined, color: ZmColors.brand),
                       SizedBox(width: 8),
                       Expanded(child: Text('أخبار حديثة يرصدها GDELT',
                           style: TextStyle(fontWeight: FontWeight.w700))),
@@ -678,14 +676,14 @@ class _AssistantPageState extends State<AssistantPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(result['title']?.toString() ?? 'خبر بدون عنوان',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: ZmColors.brand)),
                       const SizedBox(height: 6),
                       if ((result['publisher']?.toString() ?? '').isNotEmpty)
                         Text('المصدر: ${result['publisher']}',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
                       if ((result['publishedAt']?.toString() ?? '').isNotEmpty)
                         Text('تاريخ الرصد: ${result['publishedAt']}',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                            style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
                       TextButton.icon(
                         onPressed: result['url'] is String
                             ? () => _openNewsSource(result['url'] as String)
@@ -701,7 +699,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 const _AssistantSurface(
                   child: Row(
                     children: [
-                      Icon(Icons.science_outlined, color: gold),
+                      Icon(Icons.science_outlined, color: ZmColors.brand),
                       SizedBox(width: 8),
                       Expanded(child: Text('أبحاث وبيانات أكاديمية — Crossref وOpenAlex',
                           style: TextStyle(fontWeight: FontWeight.w700))),
@@ -713,20 +711,20 @@ class _AssistantPageState extends State<AssistantPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(result['title']?.toString() ?? 'بحث بدون عنوان',
-                          style: const TextStyle(fontWeight: FontWeight.w700, color: gold)),
+                          style: const TextStyle(fontWeight: FontWeight.w700, color: ZmColors.brand)),
                       const SizedBox(height: 6),
                       if ((result['author']?.toString() ?? '').isNotEmpty)
                         Text('المؤلفون: ${result['author']}',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
                       if (result['year'] != null)
                         Text('سنة النشر: ${result['year']}',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                            style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
                       if ((result['publisher']?.toString() ?? '').isNotEmpty)
                         Text('الناشر: ${result['publisher']}',
-                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                            style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
                       const SizedBox(height: 5),
                       Text('DOI: ${result['doi'] ?? 'غير متاح'}',
-                          style: const TextStyle(color: Colors.white54, fontSize: 10)),
+                          style: const TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
                       TextButton.icon(
                         onPressed: result['url'] is String
                             ? () => _openResearchSource(result['url'] as String)
@@ -747,8 +745,8 @@ class _AssistantPageState extends State<AssistantPage> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             decoration: const BoxDecoration(
-              color: Color(0xFF171717),
-              border: Border(top: BorderSide(color: Colors.white12)),
+              color: ZmColors.surfaceHi,
+              border: Border(top: BorderSide(color: ZmColors.hairline)),
             ),
             child: Column(
               children: [
@@ -757,12 +755,12 @@ class _AssistantPageState extends State<AssistantPage> {
                     padding: EdgeInsets.only(bottom: 8),
                     child: Row(
                       children: [
-                        Icon(Icons.info_outline, color: gold, size: 16),
+                        Icon(Icons.info_outline, color: ZmColors.brand, size: 16),
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
                             'بحث محدود: ويكيبيديا + أبحاث Crossref وOpenAlex + أخبار GDELT — لا يغطي كامل الإنترنت.',
-                            style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                            style: TextStyle(color: ZmColors.run, fontSize: ZmType.meta),
                           ),
                         ),
                       ],
@@ -778,7 +776,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     hintText: _researchMode ? 'ابحث في المقالات المرجعية والأبحاث الأكاديمية...' : 'اكتب رسالتك هنا...',
                     counterText: '',
                     filled: true,
-                    fillColor: ink,
+                    fillColor: ZmColors.base,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -805,8 +803,8 @@ class _AssistantPageState extends State<AssistantPage> {
                                 ? 'جاري البحث...'
                                 : _researchMode ? 'ابحث في المصادر العامة' : 'إرسال إلى ZM AI'),
                         style: FilledButton.styleFrom(
-                          backgroundColor: gold,
-                          foregroundColor: ink,
+                          backgroundColor: ZmColors.brand,
+                          foregroundColor: ZmColors.base,
                         ),
                       ),
                     ),
@@ -822,12 +820,12 @@ class _AssistantPageState extends State<AssistantPage> {
                                     : null;
                               }),
                       icon: Icon(Icons.travel_explore,
-                          color: _researchMode ? gold : Colors.white70),
+                          color: _researchMode ? ZmColors.brand : ZmColors.text),
                     ),
                     IconButton(
                       tooltip: 'حفظ كمسودة محلية',
                       onPressed: _sending || _researchLoading ? null : _saveMessage,
-                      icon: const Icon(Icons.save_outlined, color: gold),
+                      icon: const Icon(Icons.save_outlined, color: ZmColors.brand),
                     ),
                   ],
                 ),
@@ -902,13 +900,13 @@ class _AssistantHeading extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(eyebrow, style: const TextStyle(
-          color: gold, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2,
+          color: ZmColors.brand, fontSize: ZmType.meta, fontWeight: FontWeight.bold, letterSpacing: 1.2,
         )),
         const SizedBox(height: 4),
-        Text(title, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+        Text(title, style: const TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
         if (subtitle != null) ...[
           const SizedBox(height: 5),
-          Text(subtitle!, style: const TextStyle(color: Colors.white60, fontSize: 13)),
+          Text(subtitle!, style: const TextStyle(color: ZmColors.muted, fontSize: ZmType.body)),
         ],
       ],
     ),
@@ -921,7 +919,7 @@ class _AssistantSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-    color: const Color(0xFF1B1B1B),
+    color: ZmColors.surface,
     child: Padding(padding: const EdgeInsets.all(16), child: child),
   );
 }
