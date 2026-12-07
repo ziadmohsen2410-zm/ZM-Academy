@@ -1,5 +1,5 @@
 name: ZM AI staging Android APK
-# Rebuild with approved ZM AI artwork and Firebase staging config. [staging release rebuild]
+# Rebuild with approved ZM AI artwork and Firebase staging config. [staging release rebuild] [build-staging-apk]
 
 on:
   workflow_dispatch:
