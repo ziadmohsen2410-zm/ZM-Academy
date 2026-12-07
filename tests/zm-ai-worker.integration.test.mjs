@@ -667,6 +667,9 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     const research = catalog.data.capabilities.find((item) => item.id === "research.search");
     const wikipedia = catalog.data.providers.find((item) => item.id === "wikipedia-public-api");
     const crossref = catalog.data.providers.find((item) => item.id === "crossref-public-api");
+    const gdelt = catalog.data.providers.find((item) => item.id === "gdelt-doc-api");
+    assert.equal(gdelt.status, "limited");
+    assert.equal(gdelt.constraints.thirdPartyCostsMayApply, false);
     assert.equal(research.status, "limited");
     assert.equal(research.executable, true);
     assert.match(research.limitations[0], /Crossref and OpenAlex scholarly metadata/i);
@@ -684,12 +687,15 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     });
     assert.equal(ownerSearch.response.status, 200);
     assert.equal(ownerSearch.data.provider, "wikipedia-public-api");
-    assert.deepEqual(ownerSearch.data.providersUsed, ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"]);
+    assert.deepEqual(ownerSearch.data.providersUsed, ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"]);
     assert.equal(ownerSearch.data.coverage, "limited");
     assert.equal(ownerSearch.data.results.length, 1);
     assert.equal(ownerSearch.data.results[0].title, "الذكاء الاصطناعي");
     assert.equal(ownerSearch.data.results[0].url, "https://ar.wikipedia.org/wiki/Artificial_intelligence");
     assert.equal(ownerSearch.data.academicResults.length, 2);
+    assert.equal(ownerSearch.data.newsResults.length, 1);
+    assert.equal(ownerSearch.data.newsResults[0].title, "Latest AI Research News");
+    assert.equal(ownerSearch.data.newsResults[0].publishedAt, "2026-12-07T10:15:00Z");
     assert.equal(ownerSearch.data.academicResults[0].doi, "10.1234/example.2026");
     assert.equal(ownerSearch.data.academicResults[0].url, "https://doi.org/10.1234/example.2026");
     assert.equal(ownerSearch.data.academicResults[0].year, 2026);
@@ -700,6 +706,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     assert.equal(openAlex.openAccess, true);
     assert.equal(openAlex.author, "Grace Researcher");
     assert.ok(requestedUrls.some((value) => /api\.openalex\.org\/works/.test(value) && /search=/.test(value)));
+    assert.ok(requestedUrls.some((value) => /api\.gdeltproject\.org\/api\/v2\/doc\/doc/.test(value) && /mode=ArtList/.test(value)));
     assert.match(ownerSearch.data.limitation, /لا تمثل بحثًا شاملًا/);
     assert.ok(requestedUrls.some((value) => /ar\.wikipedia\.org\/w\/api\.php/.test(value) && /gsrsearch=/.test(value)));
     assert.ok(requestedUrls.some((value) => /api\.crossref\.org\/works/.test(value)));
@@ -718,7 +725,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     const ownerId = db.raw.prepare("SELECT id FROM users WHERE role='owner'").get().id;
     const scope = {
       allFeatures: false, features: ["research.search"],
-      providers: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api"],
+      providers: ["wikipedia-public-api", "crossref-public-api", "openalex-public-api", "gdelt-doc-api"],
       connectors: [], agents: []
     };
     db.raw.prepare(
