@@ -1,4 +1,5 @@
 // Staging API is deployed separately; the build injects its HTTPS origin at compile time.
+// Google OAuth Android hand-off uses the corrected launcher task configuration.
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
