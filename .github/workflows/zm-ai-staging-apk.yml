@@ -82,25 +82,26 @@ jobs:
               raise SystemExit("Firebase Android configuration was not written.")
           data = json.loads(config.read_text())
           clients = data.get("client", [])
-          package_ok = any(
-              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+          matching_clients = [
+              item for item in clients
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
               == "com.example.zm_control_room"
-              for item in clients
-          )
+          ]
+          if not matching_clients:
+              raise SystemExit("Firebase config does not contain Android package com.example.zm_control_room.")
           web_oauth_ok = any(
-              oauth.get("client_type") == 3
-              for item in clients
+              oauth.get("client_type") == 3 and isinstance(oauth.get("client_id"), str)
+              and oauth.get("client_id", "").endswith(".apps.googleusercontent.com")
+              for item in matching_clients
               for oauth in item.get("oauth_client", [])
           )
-          if not package_ok:
-              raise SystemExit("Firebase config does not contain Android package com.example.zm_control_room.")
           if not web_oauth_ok:
               raise SystemExit(
-                  "Firebase config is missing the Web OAuth client (client_type 3). "
-                  "Google sign-in cannot complete until a Web application OAuth client is configured "
-                  "in the same Firebase project and a fresh google-services.json is supplied."
+                  "The Android package entry is missing its Web OAuth client (client_type 3). "
+                  "Add a Web application OAuth client to this exact Android app in Firebase, "
+                  "then replace FIREBASE_GOOGLE_SERVICES_JSON with the newly downloaded file."
               )
-          print("Firebase Android package and Web OAuth client are present; config contents remain private.")
+          print("Matching Android package and Web OAuth client verified; config contents remain private.")
           PY
 
       - name: Configure persistent Android release signing
@@ -218,7 +219,18 @@ jobs:
           flutter build apk --release --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
-          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --verbose "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
+          if ! grep -q 'default_web_client_id' /tmp/zm-apk-resources.txt; then
+            echo "::error::The compiled APK is missing default_web_client_id. Refusing to publish a Google sign-in build with incomplete Firebase OAuth resources."
+            exit 1
+          fi
+          if ! grep -q 'google_app_id' /tmp/zm-apk-resources.txt; then
+            echo "::error::The compiled APK is missing google_app_id."
+            exit 1
+          fi
+          echo "Compiled APK contains Firebase app and Web OAuth resources."
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
           grep -Eq "(Signer #1 certificate SHA-256 digest|V[0-9.]+ Signer: certificate SHA-256 digest):" /tmp/zm-apk-certificate.txt
           rm -f android/app/zm-academy-release.jks
@@ -232,4 +244,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Rebuild staging APK with the latest private Firebase configuration. [build-staging-apk] [verify-web-oauth-client]
+# Rebuild staging APK with strict Firebase OAuth resource validation. [build-staging-apk] [verify-web-oauth-client]
