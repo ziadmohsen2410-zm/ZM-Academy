@@ -1725,7 +1725,10 @@ async function route(request, env) {
     // written, so a reply never looks like a spinner that may never stop.
     // Only plain chat streams; an answer that may fetch a page from its sources
     // stays on the buffered path.
-    if (input && input.stream === true && sources.length === 0) {
+    // Measured: with reasoning on, this model streams its thinking and no visible
+    // text, so the user would watch an empty bubble. Hard messages therefore take
+    // the buffered path and get a spinner; only the fast path streams.
+    if (input && input.stream === true && sources.length === 0 && plan.reasoning === false) {
       const streamProviderId = attempts[0];
       const streamAdapter = getProviderAdapter(env, streamProviderId, "assistant.chat");
       if (streamAdapter && typeof streamAdapter.stream === "function") {
