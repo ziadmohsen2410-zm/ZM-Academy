@@ -1477,8 +1477,10 @@ async function route(request, env) {
       }
       const dimensions = imageDimensions(base64) || { width: size.width, height: size.height };
       await env.DB.prepare(
-        "UPDATE ai_requests SET model_id=?,status='success',latency_ms=? WHERE id=?"
-      ).bind(usedModel, Date.now() - startedAt, requestId).run();
+        "UPDATE ai_requests SET model_id=?,status='success',latency_ms=?,error_detail=? WHERE id=?"
+      ).bind(usedModel, Date.now() - startedAt,
+        lastAttemptError ? String(lastAttemptError.model + ": " + lastAttemptError.message).slice(0, 300) : null,
+        requestId).run();
       // No provider or model field: the app only ever sees ZM AI.
       return json(request, env, {
         success: true, image: base64, shape,
@@ -1562,6 +1564,10 @@ async function route(request, env) {
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
     ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, visionModel, bytes.length).run();
     try {
+      // A gated model answers with a licence notice until the caller submits
+      // "agree" once, so that happens first and its own failure is ignored: a
+      // model that is already accepted just answers.
+      try { await env.AI.run(visionModel, { prompt: "agree" }); } catch { /* already accepted, or not gated */ }
       const result = await env.AI.run(visionModel, { prompt, image: bytes });
       const output = typeof result?.response === "string" ? result.response.trim()
         : typeof result?.result?.response === "string" ? result.result.response.trim() : "";
@@ -1608,7 +1614,10 @@ async function route(request, env) {
         const binary = atob(pdfBase64);
         const bytes = new Uint8Array(binary.length);
         for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-        const converted = await env.AI.toMarkdown([{ name: documentName, blob: bytes }]);
+        const converted = await env.AI.toMarkdown([{
+          name: documentName,
+          blob: new Blob([bytes], { type: "application/pdf" })
+        }]);
         const first = Array.isArray(converted) ? converted[0] : converted;
         documentText = typeof first?.data === "string" ? first.data : "";
       } catch (exception) {
