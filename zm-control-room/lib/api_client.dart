@@ -126,25 +126,26 @@ class ZmApiClient {
 
   Future<Map<String, dynamic>> loginWithGoogle() async {
     try {
-      final googleUser = await GoogleSignIn().signIn();
-      if (googleUser == null) {
-        throw const ZmApiException('تم إلغاء تسجيل الدخول عبر Google.');
-      }
-      final googleAuth = await googleUser.authentication;
-      final credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      // Use Firebase's native provider flow on Android instead of the separate
+      // GoogleSignIn activity. This avoids the legacy plugin's activity/result
+      // hand-off and keeps the OAuth exchange inside Firebase Authentication.
+      final provider = GoogleAuthProvider()
+        ..addScope('email');
+      final result = await FirebaseAuth.instance.signInWithProvider(provider);
       return await _exchangeFirebaseUser(result.user);
     } on PlatformException catch (error) {
       final detail = error.message?.trim();
       final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
       throw ZmApiException(
-        'تعذر تشغيل Google Sign-In على Android. رمز الخطأ: ${error.code}$suffix',
+        'تعذر تشغيل تسجيل Google على Android. رمز الخطأ: ${error.code}$suffix',
       );
     } on FirebaseAuthException catch (error) {
-      throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
+      final detail = error.message?.trim();
+      final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
+      throw ZmApiException(
+        'فشل تسجيل Google داخل Firebase. رمز الخطأ: ${error.code}$suffix',
+        statusCode: 401,
+      );
     }
   }
 
