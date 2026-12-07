@@ -17,7 +17,8 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
     db.exec(migration("0004_cloud_conversations.sql"));
     db.exec(migration("0005_public_research.sql"));
     db.exec(migration("0006_openalex_research.sql"));
-    db.exec(migration("0006_openalex_research.sql"));
+    db.exec(migration("0007_gdelt_news_search.sql"));
+    db.exec(migration("0007_gdelt_news_search.sql"));
 
     const tables = new Set(db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table'"
@@ -42,6 +43,10 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
       "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='openalex-public-api'"
     ).get();
     assert.equal(openAlexProvider?.enabled, 1);
+    const gdeltProvider = db.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='gdelt-doc-api'"
+    ).get();
+    assert.equal(gdeltProvider?.enabled, 1);
 
     const ownerIndex = db.prepare(
       "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_zmai_single_owner'"
