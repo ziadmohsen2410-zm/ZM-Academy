@@ -110,10 +110,10 @@ Future<ZmAttachment?> pickDocument() async {
           note: 'الملف هيتقرأ على السيرفر',
         );
       case 'docx':
-        text = _docxToText(bytes);
+        text = readDocxText(bytes);
         break;
       case 'xlsx':
-        text = _xlsxToText(bytes);
+        text = readXlsxText(bytes);
         break;
       default:
         text = '';
@@ -145,7 +145,7 @@ Future<ZmAttachment?> pickDocument() async {
 
 /// Read a Word file into text. A docx is a zip of XML; the words live in
 /// word/document.xml, one `w:p` element per paragraph.
-String _docxToText(Uint8List bytes) {
+String readDocxText(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final entry = archive.files.firstWhere(
     (file) => file.name == 'word/document.xml',
@@ -167,7 +167,7 @@ String _docxToText(Uint8List bytes) {
 
 /// Read an Excel file into text, one block per sheet, marked with the sheet
 /// name so answers can cite it.
-String _xlsxToText(Uint8List bytes) {
+String readXlsxText(Uint8List bytes) {
   final archive = ZipDecoder().decodeBytes(bytes, verify: false);
   final shared = <String>[];
   final sharedMatches =
