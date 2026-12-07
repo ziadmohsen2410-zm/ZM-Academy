@@ -9,6 +9,7 @@ export const SYSTEM_PROMPT = [
   "صوّر makes and edits images from a written description or a reference photo. Any request to create, draw, design or edit an image belongs there.",
   "ابحث searches the web and answers with numbered sources. Current news, prices, and anything that needs live sources belong there.",
   "اسأل is this chat, and its + button reads a photo, PDF, Word or Excel file the user attaches.",
+  "Use those Arabic tab names exactly as written. Never invent an English or product name for a tab, and never rename the app.",
   "Do not redirect a question this chat can already answer."
 ].join("\n");
 
