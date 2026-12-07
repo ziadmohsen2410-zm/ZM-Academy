@@ -1004,6 +1004,82 @@ async function route(request, env) {
     }
   }
 
+  if (method === "POST" && path === PREFIX + "/ai/images") {
+    const input = await readBody(request, 8192);
+    const prompt = clean(input && input.prompt, 600);
+    if (!prompt || prompt.length < 3) {
+      return error(request, env, "VALIDATION_ERROR", "Describe the image in a few words.", 400, {}, requestId);
+    }
+    const shape = ["portrait", "square", "landscape"].includes(input && input.shape) ? input.shape : "portrait";
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("images.generate") ||
+        controlsState.emergencyDisabled.includes("images.generate")) {
+      return error(request, env, "FORBIDDEN", "Image generation is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='images.generate'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Image generation is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+      catalogFeatures: ["images.generate"],
+      ...controlsState
+    });
+    if (!entitlements.features["images.generate"]) {
+      return error(request, env, "FORBIDDEN", "Image generation has not been granted to this account.", 403, {}, requestId);
+    }
+    if (!env.AI || typeof env.AI.run !== "function") {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Image generation is not available right now.", 503, {}, requestId);
+    }
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare("DELETE FROM ai_image_rate_limits WHERE window_start < ?")
+      .bind(minuteBucket - 172800).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO ai_image_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 " +
+      "RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 5) {
+      return error(request, env, "RATE_LIMITED", "Image generation is limited to 5 images per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const imageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
+    const startedAt = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, imageModel, prompt.length).run();
+    try {
+      const result = await env.AI.run(imageModel, { prompt, steps: 4 });
+      const base64 = typeof result?.image === "string" ? result.image
+        : typeof result?.result?.image === "string" ? result.result.image : "";
+      if (!base64) {
+        const empty = new Error("The image model returned no image.");
+        empty.code = "EMPTY_PROVIDER_RESPONSE";
+        throw empty;
+      }
+      await env.DB.prepare(
+        "UPDATE ai_requests SET status='success',latency_ms=? WHERE id=?"
+      ).bind(Date.now() - startedAt, requestId).run();
+      // No provider or model field: the app only ever sees ZM AI.
+      return json(request, env, { success: true, image: base64, shape, latencyMs: Date.now() - startedAt }, 200, requestId);
+    } catch (exception) {
+      await env.DB.prepare(
+        "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
+      ).bind(Date.now() - startedAt, requestId).run();
+      return json(request, env, {
+        error: {
+          code: "PROVIDER_TEMPORARY_FAILURE",
+          message: "تعذر عمل الصورة دلوقتي. جرّب تاني بعد شوية.",
+          retryable: true,
+          details: {}
+        }
+      }, 503, requestId);
+    }
+  }
+
   if (method === "GET" && path === PREFIX + "/catalog/providers") {
     const configuredProviders = listProviderMetadata(env);
     const rows = await env.DB.prepare(

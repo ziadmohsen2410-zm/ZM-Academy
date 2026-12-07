@@ -424,6 +424,18 @@ class ZmApiClient {
     return data;
   }
 
+  Future<Map<String, dynamic>> generateImage({
+    required String prompt,
+    String shape = 'portrait',
+  }) =>
+      _send(
+        'POST',
+        '/ai/images',
+        body: {'prompt': prompt.trim(), 'shape': shape},
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
   Future<Map<String, dynamic>> ownerAccess() =>
       _send('GET', '/admin/me/owner-access', authenticated: true);
 

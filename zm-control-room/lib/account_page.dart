@@ -453,9 +453,9 @@ class _AccountPageState extends State<AccountPage> {
     if (_checking) return const Center(child: CircularProgressIndicator(color: ZmColors.brand));
     final configured = _api.isConfigured;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('الحساب والصلاحيات', style: TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
+      const Text('إعدادات متقدمة', style: TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
       const SizedBox(height: 6),
-      const Text('تسجيل الدخول الآمن وحالة الاستحقاقات الفعلية من الخادم.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+      const Text('حالة الخدمة، المزامنة، الجلسات، وإدارة المستخدمين والمنح. للمالك فقط.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
       const SizedBox(height: 16),
       if (!configured) const _InfoCard(
         icon: Icons.cloud_off_outlined, title: 'الخادم غير مُعدّ',
