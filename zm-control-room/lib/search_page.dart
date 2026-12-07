@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api_client.dart';
+import 'attachment_sheet.dart';
+import 'attachments.dart';
 import 'zm_theme.dart';
 
 /// Search tab: one question, an answer, and its sources.
@@ -21,6 +23,8 @@ class _SearchPageState extends State<SearchPage> {
   String? _answer;
   String? _notice;
   List<Map<String, dynamic>> _sources = [];
+  ZmAttachment? _attachment;
+  bool _reading = false;
 
   @override
   void dispose() {
@@ -36,8 +40,60 @@ class _SearchPageState extends State<SearchPage> {
     return 'مفيش نتايج واضحة. جرّب كلام تاني.';
   }
 
+  /// Attach a photo or a document to search from.
+  Future<void> _attach() async {
+    if (_busy || _reading) return;
+    setState(() => _reading = true);
+    try {
+      final picked = await pickAttachment(context);
+      if (!mounted) return;
+      setState(() {
+        _reading = false;
+        if (picked != null) {
+          _attachment = picked;
+          _notice = picked.note;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reading = false;
+        _notice = 'مقدرتش أفتح الملف ده.';
+      });
+    }
+  }
+
+  /// Turn the attachment into a search query: the phone reads the file, the
+  /// server turns it into one short line, and that line is what gets searched.
+  Future<String?> _queryFromAttachment(ZmAttachment attachment, String asked) async {
+    const instruction = 'لخّص المحتوى في سطر واحد قصير يصلح كسؤال بحث. اكتب السطر بس.';
+    try {
+      final Map<String, dynamic> result;
+      if (attachment.kind == ZmAttachmentKind.image && attachment.base64Image != null) {
+        result = await _api.askAboutPhoto(
+          image: attachment.base64Image!,
+          question: asked.isEmpty ? instruction : '$instruction\n$asked',
+        );
+      } else if (attachment.text != null) {
+        result = await _api.askAboutDocument(
+          text: attachment.text!,
+          name: attachment.name,
+          question: asked.isEmpty ? instruction : '$instruction\n$asked',
+        );
+      } else {
+        return null;
+      }
+      final output = result['output'];
+      if (output is! String) return null;
+      final line = output.trim().split('\n').first.trim();
+      return line.isEmpty ? null : line;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _run([String? preset]) async {
-    final text = (preset ?? _query.text).trim();
+    var text = (preset ?? _query.text).trim();
     if (text.isEmpty || _busy) return;
     _query.text = text;
     setState(() {
@@ -47,6 +103,14 @@ class _SearchPageState extends State<SearchPage> {
       _sources = [];
     });
     try {
+      final attachment = _attachment;
+      if (attachment != null) {
+        final derived = await _queryFromAttachment(attachment, text);
+        if (derived != null) {
+          text = derived;
+          if (mounted) setState(() => _attachment = null);
+        }
+      }
       final research = await _api.researchSearch(query: text, language: 'ar');
       final raw = research['results'];
       final found = <Map<String, dynamic>>[];
@@ -106,7 +170,29 @@ class _SearchPageState extends State<SearchPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
       children: [
-        TextField(
+        if (_attachment != null)
+          AttachmentChip(
+            attachment: _attachment!,
+            onRemove: () => setState(() {
+              _attachment = null;
+              _notice = null;
+            }),
+          ),
+        Row(
+          children: [
+            IconButton(
+              onPressed: (_busy || _reading) ? null : _attach,
+              tooltip: 'إرفاق',
+              icon: _reading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
+                    )
+                  : Icon(Icons.add_circle_outline, color: ZmColors.brand),
+            ),
+            Expanded(
+              child: TextField(
           controller: _query,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _run(),
@@ -122,6 +208,9 @@ class _SearchPageState extends State<SearchPage> {
               borderSide: BorderSide(color: ZmColors.hairline),
             ),
           ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
         FilledButton(onPressed: _busy ? null : () => _run(), child: const Text('دوّر')),

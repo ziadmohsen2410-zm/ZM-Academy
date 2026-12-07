@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'api_client.dart';
+import 'attachment_sheet.dart';
+import 'attachments.dart';
 import 'zm_theme.dart';
 
 /// The ask tab: one input, bubbles, and the last few conversations.
@@ -21,6 +23,8 @@ class _AssistantPageState extends State<AssistantPage> {
   bool _sending = false;
   String? _notice;
   String? _conversationId;
+  ZmAttachment? _attachment;
+  bool _reading = false;
 
   @override
   void initState() {
@@ -81,16 +85,82 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  /// Attach a photo or a document. The sheet is the only place the user is
+  /// asked anything, and every label stays plain Arabic.
+  Future<void> _attach() async {
+    if (_sending || _reading) return;
+    setState(() => _reading = true);
+    try {
+      final picked = await pickAttachment(context);
+      if (!mounted) return;
+      setState(() {
+        _reading = false;
+        if (picked != null) {
+          _attachment = picked;
+          _notice = picked.note;
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reading = false;
+        _notice = 'مقدرتش أفتح الملف ده.';
+      });
+    }
+  }
+
   Future<void> _send() async {
     final text = _composer.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (_sending) return;
+    final attachment = _attachment;
+    if (text.isEmpty && attachment == null) return;
+    final label = attachment == null
+        ? text
+        : (text.isEmpty ? '📎 ${attachment.name}' : '$text\n📎 ${attachment.name}');
     setState(() {
-      _messages.add({'role': 'user', 'content': text});
+      _messages.add({'role': 'user', 'content': label});
       _composer.clear();
+      _attachment = null;
       _sending = true;
       _notice = null;
     });
     try {
+      if (attachment != null && attachment.kind == ZmAttachmentKind.image &&
+          attachment.base64Image != null) {
+        final result = await _api.askAboutPhoto(
+          image: attachment.base64Image!,
+          question: text,
+        );
+        final answer = result['output'];
+        if (answer is! String || answer.trim().isEmpty) {
+          throw const ZmApiException('empty');
+        }
+        if (!mounted) return;
+        setState(() {
+          _messages.add({'role': 'assistant', 'content': answer.trim()});
+          _sending = false;
+        });
+        _persist();
+        return;
+      }
+      if (attachment != null && attachment.text != null) {
+        final result = await _api.askAboutDocument(
+          text: attachment.text!,
+          name: attachment.name,
+          question: text,
+        );
+        final answer = result['output'];
+        if (answer is! String || answer.trim().isEmpty) {
+          throw const ZmApiException('empty');
+        }
+        if (!mounted) return;
+        setState(() {
+          _messages.add({'role': 'assistant', 'content': answer.trim()});
+          _sending = false;
+        });
+        _persist();
+        return;
+      }
       final payload = _messages
           .map((message) => {'role': message['role']!, 'content': message['content']!})
           .toList();
@@ -254,12 +324,35 @@ class _AssistantPageState extends State<AssistantPage> {
   }
 
   Widget _composerBar() {
+    final attachment = _attachment;
     return SafeArea(
       top: false,
-      child: Padding(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (attachment != null)
+            AttachmentChip(
+              attachment: attachment,
+              onRemove: () => setState(() {
+                _attachment = null;
+                _notice = null;
+              }),
+            ),
+          Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Row(
           children: [
+            IconButton(
+              onPressed: (_sending || _reading) ? null : _attach,
+              tooltip: 'إرفاق',
+              icon: _reading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
+                    )
+                  : Icon(Icons.add_circle_outline, color: ZmColors.brand),
+            ),
             Expanded(
               child: TextField(
                 controller: _composer,
@@ -289,6 +382,8 @@ class _AssistantPageState extends State<AssistantPage> {
             ),
           ],
         ),
+          ),
+        ],
       ),
     );
   }

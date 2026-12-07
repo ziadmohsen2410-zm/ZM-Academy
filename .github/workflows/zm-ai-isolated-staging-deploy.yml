@@ -131,6 +131,30 @@ jobs:
           printf '%s' "$FIREBASE_PROJECT_ID" | npx --yes wrangler@4 secret put ZM_AI_FIREBASE_PROJECT_ID --config zm-control-room/worker-deploy/wrangler.deploy.toml
           echo "Firebase project ID configured on isolated staging Worker."
 
+      # Whole-web search keys. Each engine turns on only when its own repository
+      # secret exists, so adding a key later needs no code change and no edit here.
+      - name: Configure whole-web search keys on isolated staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+          SERPAPI_API_KEY: ${{ secrets.SERPAPI_API_KEY }}
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+        run: |
+          set -euo pipefail
+          put_key() {
+            local name="$1" value="$2"
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | npx --yes wrangler@4 secret put "$name" --config zm-control-room/worker-deploy/wrangler.deploy.toml
+              echo "$name configured on isolated staging Worker."
+            else
+              echo "$name not present in repository secrets; that engine stays off."
+            fi
+          }
+          put_key SERPER_API_KEY "$SERPER_API_KEY"
+          put_key SERPAPI_API_KEY "$SERPAPI_API_KEY"
+          put_key TAVILY_API_KEY "$TAVILY_API_KEY"
+
       - name: Deploy isolated staging Worker
         run: |
           npx --yes wrangler@4 deploy --config zm-control-room/worker-deploy/wrangler.deploy.toml
