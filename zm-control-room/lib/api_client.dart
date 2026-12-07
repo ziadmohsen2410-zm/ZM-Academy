@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
@@ -136,6 +137,12 @@ class ZmApiClient {
       );
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       return await _exchangeFirebaseUser(result.user);
+    } on PlatformException catch (error) {
+      final detail = error.message?.trim();
+      final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
+      throw ZmApiException(
+        'تعذر تشغيل Google Sign-In على Android. رمز الخطأ: ${error.code}$suffix',
+      );
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
     }
@@ -171,6 +178,12 @@ class ZmApiClient {
         '/auth/firebase/link',
         body: {'idToken': idToken},
         authenticated: true,
+      );
+    } on PlatformException catch (error) {
+      final detail = error.message?.trim();
+      final suffix = detail == null || detail.isEmpty ? '' : ' — $detail';
+      throw ZmApiException(
+        'تعذر تشغيل Google Sign-In على Android. رمز الخطأ: ${error.code}$suffix',
       );
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
