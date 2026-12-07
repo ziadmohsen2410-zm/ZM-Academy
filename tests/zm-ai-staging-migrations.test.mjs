@@ -18,7 +18,8 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
     db.exec(migration("0005_public_research.sql"));
     db.exec(migration("0006_openalex_research.sql"));
     db.exec(migration("0007_gdelt_news_search.sql"));
-    db.exec(migration("0007_gdelt_news_search.sql"));
+    db.exec(migration("0008_tavily_web_search.sql"));
+    db.exec(migration("0008_tavily_web_search.sql"));
 
     const tables = new Set(db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table'"
@@ -47,6 +48,10 @@ test("isolated ZM AI D1 migrations create the complete schema and are repeat-saf
       "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='gdelt-doc-api'"
     ).get();
     assert.equal(gdeltProvider?.enabled, 1);
+    const tavilyProvider = db.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key='tavily-web-search'"
+    ).get();
+    assert.equal(tavilyProvider?.enabled, 1);
 
     const ownerIndex = db.prepare(
       "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_zmai_single_owner'"
