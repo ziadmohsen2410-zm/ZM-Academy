@@ -6,6 +6,11 @@ name: ZM AI isolated staging deploy
 
 on:
   workflow_dispatch:
+    inputs:
+      measure:
+        description: "Also measure chat latency and read the latency rows"
+        required: false
+        default: "false"
   push:
     branches:
       - "feat/zm-control-room-flutter"
@@ -176,3 +181,56 @@ jobs:
           response="$(curl --fail-with-body --silent --show-error --retry 8 --retry-delay 3 --retry-all-errors "$STAGING_URL/api/v1/health")"
           echo "$response" | jq -e '.success == true and .service == "zm-ai-identity-entitlements"' >/dev/null
           echo "Isolated staging Worker health and D1 connectivity verified after deploy."
+      - name: Show which Worker version is serving
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/scripts/zm-ai-control-room/deployments?per_page=3" \
+            | jq -r '.result[] | "deployment \(.id) created \(.created_on) versions \(.versions | map(.version_id) | join(","))"'
+
+      - name: Time the models on a short Arabic greeting
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/bench.json <<'JSON'
+          {"prompt":"ازيك، إزيك؟ عامل ايه النهاردة","models":["@cf/zai-org/glm-4.7-flash","@cf/meta/llama-3.1-8b-instruct-fast","@cf/qwen/qwen2.5-7b-instruct","@cf/google/gemma-3-12b-it"]}
+          JSON
+          curl --fail-with-body --silent --show-error --max-time 900 \
+            -X POST "$STAGING_URL/api/v1/diag/latency" \
+            -H "content-type: application/json" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" \
+            --data @/tmp/bench.json > /tmp/latency.json
+          jq -r '.code' /tmp/latency.json
+          jq -r '.results[] | "\(.model) | \(.variant) | ok=\(.ok) | first=\(.firstTokenMs)ms | total=\(.totalMs)ms | chars=\(.chars) | \(.error // "")"' /tmp/latency.json
+          echo "--- answers ---"
+          jq -r '.results[] | "\(.model) \(.variant): \(.text)"' /tmp/latency.json
+
+      - name: Read the latency rows the live app wrote
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/d1/database"
+          uuid="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CF_TOKEN" "$api?per_page=100" \
+            | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          test -n "$uuid" || { echo "staging database not found"; exit 1; }
+          query() {
+            curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
+              -X POST "$api/$uuid/query" --data "$1" \
+              | jq -r '.result[0].results[] | @json'
+          }
+          echo "== ai_latency_samples, newest first =="
+          query '{"sql":"SELECT created_at, model_id, difficulty, streamed, first_token_ms, total_ms, output_chars FROM ai_latency_samples ORDER BY created_at DESC LIMIT 25"}'
+          echo "== ai_requests, newest first =="
+          query '{"sql":"SELECT created_at, model_id, status, latency_ms, input_chars, output_chars FROM ai_requests ORDER BY created_at DESC LIMIT 25"}' 
