@@ -1080,6 +1080,191 @@ async function route(request, env) {
     }
   }
 
+  // A photo the user attached: read it and answer in Arabic. The vision model
+  // runs inside the same free Workers AI allowance as the rest of the app, and
+  // the app never learns which model saw the picture.
+  if (method === "POST" && path === PREFIX + "/ai/vision") {
+    const input = await readBody(request, 5000000);
+    const rawImage = typeof (input && input.image) === "string" ? input.image : "";
+    const base64 = rawImage.replace(/^data:[^,]+,/, "");
+    if (base64.length < 100 || base64.length > 4000000 || !/^[A-Za-z0-9+/=\r\n]+$/.test(base64)) {
+      return error(request, env, "VALIDATION_ERROR", "The attached image could not be read.", 400, {}, requestId);
+    }
+    const question = clean(input && input.question, 400);
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("assistant.chat") ||
+        controlsState.emergencyDisabled.includes("assistant.chat")) {
+      return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='assistant.chat'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+      catalogFeatures: ["assistant.chat"],
+      ...controlsState
+    });
+    if (!entitlements.features["assistant.chat"]) {
+      return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
+    }
+    if (!env.AI || typeof env.AI.run !== "function") {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Reading images is not available right now.", 503, {}, requestId);
+    }
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare("DELETE FROM ai_image_rate_limits WHERE window_start < ?")
+      .bind(minuteBucket - 172800).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO ai_image_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 " +
+      "RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 10) {
+      return error(request, env, "RATE_LIMITED", "Reading images is limited to 10 per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/meta/llama-3.2-11b-vision-instruct";
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const prompt = [
+      "أنت ZM AI، مساعد عربي.",
+      "اقرأ الصورة المرفقة بعناية. لو فيها كلام، اقرأه زي ما هو حتى لو مكتوب بخط اليد.",
+      "رد بالعربي المصري المبسط، وابدأ بالخلاصة في سطر واحد، وبعدها التفاصيل في نقاط قصيرة.",
+      "لو الصورة مش واضحة أو مش مبين فيها حاجة، قول كده بصراحة وما تخترعش.",
+      question ? `طلب المستخدم: ${question}` : "طلب المستخدم: قول لي الصورة فيها إيه."
+    ].join("\n");
+    const startedAt = Date.now();
+    await env.DB.prepare(
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, visionModel, bytes.length).run();
+    try {
+      const result = await env.AI.run(visionModel, { prompt, image: bytes });
+      const output = typeof result?.response === "string" ? result.response.trim()
+        : typeof result?.result?.response === "string" ? result.result.response.trim() : "";
+      if (!output) {
+        const empty = new Error("The vision model returned no text.");
+        empty.code = "EMPTY_PROVIDER_RESPONSE";
+        throw empty;
+      }
+      const latencyMs = Date.now() - startedAt;
+      await env.DB.prepare("UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?")
+        .bind(output.length, latencyMs, requestId).run();
+      return json(request, env, { success: true, output, latencyMs }, 200, requestId);
+    } catch (exception) {
+      await env.DB.prepare("UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?")
+        .bind(Date.now() - startedAt, requestId).run();
+      return json(request, env, {
+        error: {
+          code: "PROVIDER_TEMPORARY_FAILURE",
+          message: "مقدرتش أقرأ الصورة دلوقتي. جرّب تاني بعد شوية.",
+          retryable: true,
+          details: {}
+        }
+      }, 503, requestId);
+    }
+  }
+
+  // A document the user attached, already read into text on the phone. The
+  // answer cites the page or sheet it came from, in Arabic.
+  if (method === "POST" && path === PREFIX + "/ai/documents") {
+    const input = await readBody(request, 300000);
+    const documentText = typeof (input && input.text) === "string" ? input.text : "";
+    const documentName = clean(input && input.name, 200) || "الملف";
+    const question = clean(input && input.question, 400);
+    if (documentText.trim().length < 20) {
+      return error(request, env, "VALIDATION_ERROR", "The attached file has no readable text.", 400, {}, requestId);
+    }
+    if (documentText.length > 60000) {
+      return error(request, env, "VALIDATION_ERROR", "The attached file is too long.", 413, {}, requestId);
+    }
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("assistant.chat") ||
+        controlsState.emergencyDisabled.includes("assistant.chat")) {
+      return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='assistant.chat'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+      catalogFeatures: ["assistant.chat"],
+      catalogProviders: [...new Set([DEFAULT_PROVIDER_ID, ...providerChain(env)])],
+      ...controlsState
+    });
+    if (!entitlements.features["assistant.chat"]) {
+      return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
+    }
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare("DELETE FROM ai_rate_limits WHERE window_start < ?")
+      .bind(minuteBucket - 172800).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO ai_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 " +
+      "RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 10) {
+      return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const systemPrompt = [
+      "أنت ZM AI، مساعد عربي.",
+      `المستخدم رفع ملف اسمه «${documentName}» وتم استخراج نصه على الموبايل.`,
+      "كل صفحة أو شيت في النص محدد بعلامة زي [[صفحة 3]] أو [[شيت Sheet1]].",
+      "جاوب بالعربي المصري المبسط من نص الملف بس. لو الإجابة مش موجودة في الملف، قول كده بصراحة.",
+      "بعد كل معلومة اكتب مصدرها بين قوسين بالشكل (صفحة 3) أو (شيت Sheet1).",
+      "لو الملف طويل، ابدأ بالخلاصة، وبعدها التفاصيل في نقاط قصيرة."
+    ].join("\n");
+    const messages = [
+      { role: "user", content: question ? `${question}\n\n=== نص الملف ===\n${documentText}` : `لخّص الملف ده.\n\n=== نص الملف ===\n${documentText}` }
+    ];
+    const enabledProviderIds = new Set(
+      ((await env.DB.prepare(
+        "SELECT item_key FROM catalog_entries WHERE kind='providers' AND enabled=1"
+      ).all()).results || []).map((row) => row.item_key)
+    );
+    const orderedIds = [...new Set([DEFAULT_PROVIDER_ID, ...providerChain(env)])]
+      .filter((id) => enabledProviderIds.has(id) && entitlements.providers[id]);
+    const attempts = orderedIds.length ? orderedIds : [DEFAULT_PROVIDER_ID];
+    const startedAt = Date.now();
+    let lastFailure = null;
+    for (let index = 0; index < attempts.length; index += 1) {
+      const providerId = attempts[index];
+      const attemptId = index === 0 ? requestId : `${requestId}-a${index + 1}`;
+      const attemptModel = resolveProviderModel(env, providerId);
+      await env.DB.prepare(
+        "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
+      ).bind(attemptId, principal.id, providerId, attemptModel, documentText.length).run();
+      try {
+        const generated = await runProvider(env, providerId, messages, { systemPrompt });
+        const latencyMs = Date.now() - startedAt;
+        await env.DB.prepare("UPDATE ai_requests SET output_chars=?,status='success',latency_ms=? WHERE id=?")
+          .bind(generated.text.length, latencyMs, attemptId).run();
+        return json(request, env, { success: true, output: generated.text, latencyMs, name: documentName }, 200, requestId);
+      } catch (exception) {
+        lastFailure = exception;
+        await env.DB.prepare("UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?")
+          .bind(Date.now() - startedAt, attemptId).run();
+      }
+    }
+    const normalized = normalizeProviderError(lastFailure);
+    return json(request, env, {
+      error: {
+        code: "PROVIDER_TEMPORARY_FAILURE",
+        message: "مقدرتش أقرأ الملف دلوقتي. جرّب تاني بعد شوية.",
+        retryable: true,
+        details: {}
+      }
+    }, 503, requestId);
+  }
+
   if (method === "GET" && path === PREFIX + "/catalog/providers") {
     const configuredProviders = listProviderMetadata(env);
     const rows = await env.DB.prepare(
