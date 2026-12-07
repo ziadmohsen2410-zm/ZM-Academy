@@ -689,7 +689,7 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     assert.equal(ownerSearch.data.results.length, 1);
     assert.equal(ownerSearch.data.results[0].title, "الذكاء الاصطناعي");
     assert.equal(ownerSearch.data.results[0].url, "https://ar.wikipedia.org/wiki/Artificial_intelligence");
-    assert.equal(ownerSearch.data.academicResults.length, 1);
+    assert.equal(ownerSearch.data.academicResults.length, 2);
     assert.equal(ownerSearch.data.academicResults[0].doi, "10.1234/example.2026");
     assert.equal(ownerSearch.data.academicResults[0].url, "https://doi.org/10.1234/example.2026");
     assert.equal(ownerSearch.data.academicResults[0].year, 2026);
