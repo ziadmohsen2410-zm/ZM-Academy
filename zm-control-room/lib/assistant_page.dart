@@ -701,7 +701,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            'بحث محدود: ويكيبيديا + بيانات Crossref وOpenAlex — لا يغطي كامل الإنترنت.',
+                            'بحث محدود: ويكيبيديا + أبحاث Crossref وOpenAlex + أخبار GDELT — لا يغطي كامل الإنترنت.',
                             style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
                           ),
                         ),
