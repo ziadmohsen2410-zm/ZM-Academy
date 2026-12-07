@@ -90,7 +90,7 @@ async function firebasePublicKeys() {
   const payload = await response.json();
   if (!Array.isArray(payload.keys) || payload.keys.length === 0) throw new Error("FIREBASE_KEYS_INVALID");
   const cacheControl = response.headers.get("cache-control") || "";
-  const maxAge = Number((cacheControl.match(/max-age=(\\d+)/i) || [])[1] || 3600);
+  const maxAge = Number((cacheControl.match(/max-age=(\d+)/i) || [])[1] || 3600);
   firebasePublicKeyCache = { keys: payload.keys, expiresAt: Date.now() + Math.max(300, Math.min(maxAge, 86400)) * 1000 };
   return firebasePublicKeyCache.keys;
 }
@@ -124,7 +124,7 @@ async function verifyFirebaseIdToken(idToken, projectId) {
       !Number.isFinite(claims.exp) || claims.exp <= now ||
       !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
       !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60 ||
-      typeof claims.email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(claims.email) ||
+      typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) ||
       claims.email_verified !== true) return null;
   const provider = claims.firebase && claims.firebase.sign_in_provider;
   if (!["password", "google.com", "apple.com"].includes(provider)) return null;
