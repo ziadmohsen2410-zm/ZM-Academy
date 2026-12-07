@@ -1550,7 +1550,7 @@ async function route(request, env) {
     if (Number(rate && rate.request_count || 0) > 10) {
       return error(request, env, "RATE_LIMITED", "Reading images is limited to 10 per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
-    const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/moondream/moondream3.1-9B-A2B";
+    const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/meta/llama-3.2-11b-vision-instruct";
     const binary = atob(base64);
     const bytes = new Uint8Array(binary.length);
     for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
@@ -1571,11 +1571,9 @@ async function route(request, env) {
       // plain line whatever happens underneath.
       const dataUrl = "data:image/jpeg;base64," + base64;
       const attempts = [
+        { prompt, image: bytes },
         { prompt, image: new Blob([bytes], { type: "image/png" }) },
-        { prompt, image: { url: dataUrl } },
-        { prompt, image: { data: dataUrl } },
-        { prompt, image: { base64 } },
-        { prompt, image: bytes }
+        { prompt, image: { url: dataUrl } }
       ];
       let result = null;
       let lastError = null;

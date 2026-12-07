@@ -411,15 +411,15 @@ jobs:
           echo "== picture with printed digits =="
           python3 - > /tmp/vision.json <<'PY'
           import base64, json
-          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-test.png", "rb").read()).decode()
-          print(json.dumps({"image": data, "question": "ايه الأرقام والكلام المكتوب في الصورة؟ اكتبه زي ما هو."}))
+          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-photo.jpg", "rb").read()).decode()
+          print(json.dumps({"image": data, "question": "الصورة فيها إيه؟ قولي الألوان الأساسية اللي شايفها والكلام اللي مكتوب لو فيه كلام."}))
           PY
           post ai/vision /tmp/vision.json /tmp/vision.out
           echo "== picture, background colour =="
           python3 - > /tmp/vision2.json <<'PY'
           import base64, json
-          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-test.png", "rb").read()).decode()
-          print(json.dumps({"image": data, "question": "لون خلفية الصورة إيه؟ كلمة واحدة بس."}))
+          data = base64.b64encode(open("zm-control-room/tooling/fixtures/vision-photo.jpg", "rb").read()).decode()
+          print(json.dumps({"image": data, "question": "لون الخلفية في الصورة إيه؟ كلمة واحدة بس."}))
           PY
           post ai/vision /tmp/vision2.json /tmp/vision2.out
           echo "== pdf with printed digits =="
