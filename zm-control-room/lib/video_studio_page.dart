@@ -4,9 +4,7 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-const videoStudioGold = Color(0xFFD6AD58);
-const videoStudioInk = Color(0xFF101010);
+import 'zm_theme.dart';
 
 class VideoStudioPage extends StatefulWidget {
   const VideoStudioPage({super.key});
@@ -101,7 +99,7 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator(color: videoStudioGold));
+      return const Center(child: CircularProgressIndicator(color: ZmColors.brand));
     }
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
@@ -114,7 +112,7 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('مشروع جديد', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              const Text('مشروع جديد', style: TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.bold)),
               const SizedBox(height: 12),
               TextField(
                 controller: _title,
@@ -130,7 +128,7 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
                 decoration: _decoration('اكتب وصف الفيديو أو السيناريو الذي تريد تحويله إلى مشاهد...'),
               ),
               const SizedBox(height: 12),
-              const Text('مقاس الفيديو', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              const Text('مقاس الفيديو', style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
               const SizedBox(height: 7),
               SegmentedButton<String>(
                 segments: const [
@@ -141,9 +139,9 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
                 selected: {_aspectRatio},
                 onSelectionChanged: (values) => setState(() => _aspectRatio = values.first),
                 style: SegmentedButton.styleFrom(
-                  foregroundColor: Colors.white70,
-                  selectedForegroundColor: videoStudioGold,
-                  selectedBackgroundColor: videoStudioGold.withValues(alpha: .14),
+                  foregroundColor: ZmColors.text,
+                  selectedForegroundColor: ZmColors.brand,
+                  selectedBackgroundColor: ZmColors.brand.withValues(alpha: .14),
                 ),
               ),
               const SizedBox(height: 14),
@@ -152,8 +150,8 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
                 icon: const Icon(Icons.save_outlined),
                 label: const Text('حفظ المشروع كمسودة'),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: videoStudioGold,
-                  side: const BorderSide(color: videoStudioGold),
+                  foregroundColor: ZmColors.brand,
+                  side: const BorderSide(color: ZmColors.brand),
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -172,9 +170,9 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.info_outline, color: videoStudioGold, size: 19),
+                const Icon(Icons.info_outline, color: ZmColors.brand, size: 19),
                 const SizedBox(width: 9),
-                Expanded(child: Text(_notice!, style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                Expanded(child: Text(_notice!, style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta))),
               ],
             ),
           ),
@@ -182,8 +180,8 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
         const SizedBox(height: 20),
         Row(
           children: [
-            const Expanded(child: Text('مشاريعي المحفوظة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
-            Text('${_projects.length}', style: const TextStyle(color: videoStudioGold, fontWeight: FontWeight.bold)),
+            const Expanded(child: Text('مشاريعي المحفوظة', style: TextStyle(fontSize: ZmType.title, fontWeight: FontWeight.bold))),
+            Text('${_projects.length}', style: const TextStyle(color: ZmColors.brand, fontWeight: FontWeight.bold)),
           ],
         ),
         const SizedBox(height: 9),
@@ -191,11 +189,11 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
           const _StudioPanel(
             child: Column(
               children: [
-                Icon(Icons.video_library_outlined, color: videoStudioGold, size: 34),
+                Icon(Icons.video_library_outlined, color: ZmColors.brand, size: 34),
                 SizedBox(height: 8),
                 Text('لا توجد مشاريع بعد'),
                 SizedBox(height: 4),
-                Text('احفظ أول فكرة فيديو لتظهر هنا.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+                Text('احفظ أول فكرة فيديو لتظهر هنا.', style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta)),
               ],
             ),
           )
@@ -208,17 +206,17 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.video_file_outlined, color: videoStudioGold),
+                          const Icon(Icons.video_file_outlined, color: ZmColors.brand),
                           const SizedBox(width: 9),
                           Expanded(child: Text(project.title, style: const TextStyle(fontWeight: FontWeight.bold))),
-                          Text(project.aspectRatio, style: const TextStyle(color: videoStudioGold, fontSize: 11)),
+                          Text(project.aspectRatio, style: const TextStyle(color: ZmColors.brand, fontSize: ZmType.meta)),
                         ],
                       ),
                       const SizedBox(height: 8),
                       Text(project.prompt, maxLines: 3, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                          style: const TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
                       const SizedBox(height: 7),
-                      const Text('مسودة محلية • لم يتم توليد فيديو', style: TextStyle(color: Colors.white38, fontSize: 10)),
+                      const Text('مسودة محلية • لم يتم توليد فيديو', style: TextStyle(color: ZmColors.hint, fontSize: ZmType.micro)),
                     ],
                   ),
                 ),
@@ -229,12 +227,12 @@ class _VideoStudioPageState extends State<VideoStudioPage> {
 
   InputDecoration _decoration(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+        hintStyle: const TextStyle(color: ZmColors.hint, fontSize: ZmType.meta),
         filled: true,
-        fillColor: videoStudioInk,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white12)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white12)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: videoStudioGold)),
+        fillColor: ZmColors.base,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: ZmColors.hairline)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: ZmColors.hairline)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: ZmColors.brand)),
       );
 }
 
@@ -245,12 +243,12 @@ class _VideoHeading extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ZM AI CREATIVE STUDIO', style: TextStyle(color: videoStudioGold, fontSize: 11, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+          Text('ZM AI CREATIVE STUDIO', style: TextStyle(color: ZmColors.brand, fontSize: ZmType.meta, fontWeight: FontWeight.bold, letterSpacing: 1.2)),
           SizedBox(height: 4),
-          Text('استوديو الفيديو', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+          Text('استوديو الفيديو', style: TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
           SizedBox(height: 5),
           Text('جهّز فكرتك وسيناريو الفيديو واحفظ المشروع لحين تفعيل محرك التوليد.',
-              style: TextStyle(color: Colors.white60, fontSize: 12)),
+              style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
         ],
       );
 }
@@ -262,19 +260,19 @@ class _ProviderNotice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(13),
         decoration: BoxDecoration(
-          color: videoStudioGold.withValues(alpha: .08),
-          border: Border.all(color: videoStudioGold.withValues(alpha: .35)),
+          color: ZmColors.brand.withValues(alpha: .08),
+          border: Border.all(color: ZmColors.brand.withValues(alpha: .35)),
           borderRadius: BorderRadius.circular(15),
         ),
         child: const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.hourglass_top_rounded, color: videoStudioGold),
+            Icon(Icons.hourglass_top_rounded, color: ZmColors.brand),
             SizedBox(width: 10),
             Expanded(
               child: Text(
                 'محرك توليد الفيديو غير متصل حاليًا. لا يوجد مزود فيديو حي أو تكلفة معتمدة؛ لذلك لن نعرض زرًا يوهمك بأن التوليد يعمل.',
-                style: TextStyle(color: Colors.white70, fontSize: 12),
+                style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta),
               ),
             ),
           ],
@@ -288,7 +286,7 @@ class _StudioPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Card(
-        color: const Color(0xFF1B1B1B),
+        color: ZmColors.surface,
         elevation: 0,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
         child: Padding(padding: const EdgeInsets.all(15), child: child),
