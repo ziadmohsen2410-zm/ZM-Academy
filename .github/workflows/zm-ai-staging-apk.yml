@@ -66,6 +66,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
+          import json
           settings = Path("android/settings.gradle.kts")
           content = settings.read_text()
           if 'id("com.google.gms.google-services")' not in content:
@@ -79,7 +80,27 @@ jobs:
           config = Path("android/app/google-services.json")
           if not config.is_file() or config.stat().st_size == 0:
               raise SystemExit("Firebase Android configuration was not written.")
-          print("Firebase Android configuration installed without exposing its contents.")
+          data = json.loads(config.read_text())
+          clients = data.get("client", [])
+          package_ok = any(
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == "com.example.zm_control_room"
+              for item in clients
+          )
+          web_oauth_ok = any(
+              oauth.get("client_type") == 3
+              for item in clients
+              for oauth in item.get("oauth_client", [])
+          )
+          if not package_ok:
+              raise SystemExit("Firebase config does not contain Android package com.example.zm_control_room.")
+          if not web_oauth_ok:
+              raise SystemExit(
+                  "Firebase config is missing the Web OAuth client (client_type 3). "
+                  "Google sign-in cannot complete until a Web application OAuth client is configured "
+                  "in the same Firebase project and a fresh google-services.json is supplied."
+              )
+          print("Firebase Android package and Web OAuth client are present; config contents remain private.")
           PY
 
       - name: Configure persistent Android release signing
