@@ -157,17 +157,10 @@ jobs:
                   "for this Android package. In Firebase, open the Android app, enable Google "
                   "sign-in, then re-download google-services.json and replace the secret."
               )
-          res_dir = Path("android/app/src/main/res/values")
-          res_dir.mkdir(parents=True, exist_ok=True)
-          (res_dir / "firebase_web_client.xml").write_text(
-              '<?xml version="1.0" encoding="utf-8"?>\n'
-              "<resources>\n"
-              '    <string name="default_web_client_id" translatable="false">'
-              + web_client_id +
-              "</string>\n"
-              "</resources>\n"
-          )
-          print("Wrote default_web_client_id from the Web OAuth client in the Firebase JSON.")
+          import os
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              env_file.write("ORG_GRADLE_PROJECT_webClientId=" + web_client_id + "\n")
+          print("Handed the Web OAuth client to Gradle as project property webClientId.")
           for line in read(app_path).splitlines():
               if "applicationId" in line or "namespace" in line:
                   print("app gradle:", line.strip())
@@ -196,6 +189,16 @@ jobs:
           cat >> android/app/build.gradle.kts <<'KOTLIN'
 
           // Stable signing identity: keep this keystore unchanged for every future update.
+          // default_web_client_id comes straight from the Web OAuth client in the
+          // private Firebase JSON, so the APK always carries it.
+          android {
+              defaultConfig {
+                  (project.findProperty("webClientId") as String?)?.let { webClientId ->
+                      resValue("string", "default_web_client_id", webClientId)
+                  }
+              }
+          }
+
           android {
               signingConfigs {
                   create("zmStableRelease") {
