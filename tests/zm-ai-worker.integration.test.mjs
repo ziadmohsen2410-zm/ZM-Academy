@@ -120,6 +120,87 @@ function grantAiAccess(db, grantorId, recipientId) {
     "Approved AI gateway integration test", new Date().toISOString());
 }
 
+
+test("Firebase sign-in accepts only verified signed tokens and creates standard users", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  env.ZM_AI_FIREBASE_PROJECT_ID = "zm-ai-test-project";
+  const keys = await crypto.subtle.generateKey({
+    name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1,0,1]), hash: "SHA-256"
+  }, true, ["sign", "verify"]);
+  const jwk = await crypto.subtle.exportKey("jwk", keys.publicKey);
+  jwk.kid = "test-firebase-kid";
+  jwk.alg = "RS256";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ keys: [jwk] }), {
+    status: 200, headers: { "content-type": "application/json", "cache-control": "public, max-age=3600" }
+  });
+  const makeIdToken = async (overrides = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    const header = base64url(encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "test-firebase-kid" })));
+    const claims = {
+      aud: "zm-ai-test-project",
+      iss: "https://securetoken.google.com/zm-ai-test-project",
+      sub: "firebase-uid-test-001",
+      email: "verified.user@example.test",
+      email_verified: true,
+      iat: now,
+      auth_time: now,
+      exp: now + 3600,
+      name: "Verified User",
+      firebase: { sign_in_provider: "google.com" },
+      ...overrides
+    };
+    const payload = base64url(encoder.encode(JSON.stringify(claims)));
+    const signingInput = header + "." + payload;
+    const signature = new Uint8Array(await crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5", keys.privateKey, encoder.encode(signingInput)
+    ));
+    return signingInput + "." + base64url(signature);
+  };
+  try {
+    const unverified = await call(env, "/auth/firebase", {
+      method: "POST", body: { idToken: await makeIdToken({ email_verified: false }) }
+    });
+    assert.equal(unverified.response.status, 401);
+
+    const wrongAudience = await call(env, "/auth/firebase", {
+      method: "POST", body: { idToken: await makeIdToken({ aud: "another-project" }) }
+    });
+    assert.equal(wrongAudience.response.status, 401);
+
+    const signedIn = await call(env, "/auth/firebase", {
+      method: "POST", body: { idToken: await makeIdToken() }
+    });
+    assert.equal(signedIn.response.status, 200);
+    assert.equal(signedIn.data.user.email, "verified.user@example.test");
+    assert.equal(signedIn.data.user.accessMode, "standard");
+    assert.ok(signedIn.data.accessToken);
+
+    const member = db.raw.prepare("SELECT id,role FROM users WHERE email=?").get("verified.user@example.test");
+    assert.equal(member.role, "user");
+    const identity = db.raw.prepare("SELECT provider_uid,email_verified FROM auth_identities WHERE user_id=?").get(member.id);
+    assert.equal(identity.provider_uid, "firebase-uid-test-001");
+    assert.equal(identity.email_verified, 1);
+
+    const repeatSignIn = await call(env, "/auth/firebase", {
+      method: "POST", body: { idToken: await makeIdToken() }
+    });
+    assert.equal(repeatSignIn.response.status, 200);
+    assert.equal(db.raw.prepare("SELECT COUNT(*) AS count FROM users WHERE email=?").get("verified.user@example.test").count, 1);
+
+    await createOwner(env);
+    const ownerEmailCollision = await call(env, "/auth/firebase", {
+      method: "POST", body: { idToken: await makeIdToken({
+        sub: "another-firebase-uid", email: "owner@example.test"
+      }) }
+    });
+    assert.equal(ownerEmailCollision.response.status, 409);
+    assert.equal(db.raw.prepare("SELECT role FROM users WHERE email='owner@example.test'").get().role, "owner");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("owner can recover password only with bootstrap secret and sign in with new password", async () => {
   const db = makeDb(), env = makeEnv(db);
   await createOwner(env);
