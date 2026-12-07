@@ -15,6 +15,7 @@ class AccountPage extends StatefulWidget {
 class _AccountPageState extends State<AccountPage> {
   final _api = ZmApiClient();
   final _email = TextEditingController();
+  final _signupDisplayName = TextEditingController();
   final _password = TextEditingController();
   final _ownerBootstrapPassword = TextEditingController();
   final _ownerDisplayName = TextEditingController();
@@ -47,6 +48,7 @@ class _AccountPageState extends State<AccountPage> {
   @override
   void dispose() {
     _email.dispose();
+    _signupDisplayName.dispose();
     _password.dispose();
     _ownerBootstrapPassword.dispose();
     _ownerDisplayName.dispose();
@@ -157,7 +159,12 @@ class _AccountPageState extends State<AccountPage> {
     }
     setState(() { _loading = true; _message = null; });
     try {
-      await _api.login(email: _email.text, password: _password.text);
+      try {
+        await _api.login(email: _email.text, password: _password.text);
+      } on ZmApiException catch (error) {
+        if (error.statusCode != 401) rethrow;
+        await _api.loginWithFirebaseEmail(email: _email.text, password: _password.text);
+      }
       await _refreshProfile();
       _password.clear();
     } on ZmApiException catch (error) {
@@ -169,6 +176,45 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+
+
+  Future<void> _registerWithEmail() async {
+    if (_email.text.trim().isEmpty ||
+        _signupDisplayName.text.trim().length < 2 ||
+        _password.text.length < 8) {
+      setState(() => _message = 'أدخل البريد والاسم وكلمة مرور من 8 أحرف على الأقل.');
+      return;
+    }
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.registerWithEmail(
+        email: _email.text,
+        password: _password.text,
+        displayName: _signupDisplayName.text,
+      );
+      _password.clear();
+      if (mounted) {
+        setState(() => _message = 'تم إنشاء الحساب. افتح رسالة Firebase وأكد بريدك الإلكتروني، ثم ارجع وسجّل الدخول.');
+      }
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loginWithGoogle() async {
+    setState(() { _loading = true; _message = null; });
+    try {
+      await _api.loginWithGoogle();
+      await _refreshProfile();
+      if (mounted) setState(() => _message = 'تم تسجيل الدخول عبر Google.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   Future<void> _searchUsers() async {
     final query = _userQuery.text.trim();
@@ -390,6 +436,24 @@ class _AccountPageState extends State<AccountPage> {
           SizedBox(width: double.infinity, child: FilledButton(
             onPressed: _loading || !configured ? null : _login,
             child: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('دخول'),
+          )),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _loading || !configured ? null : _loginWithGoogle,
+            icon: const Icon(Icons.g_mobiledata_rounded),
+            label: const Text('المتابعة باستخدام Google'),
+          ),
+          const SizedBox(height: 10),
+          const Divider(color: Colors.white12),
+          const Text('إنشاء حساب جديد بالبريد الإلكتروني', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          TextField(controller: _signupDisplayName,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(labelText: 'الاسم الظاهر', border: OutlineInputBorder())),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: OutlinedButton(
+            onPressed: _loading || !configured ? null : _registerWithEmail,
+            child: const Text('إنشاء حساب وإرسال رسالة تأكيد'),
           )),
           const SizedBox(height: 8),
           ExpansionTile(
