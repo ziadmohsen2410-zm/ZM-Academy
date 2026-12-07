@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
+import 'attachment_sheet.dart';
+import 'attachments.dart';
 import 'clip_encoder.dart';
 import 'zm_theme.dart';
 
@@ -29,6 +31,8 @@ class _ImagePageState extends State<ImagePage> {
   Uint8List? _bytes;
   String? _clipPath;
   bool _clipBusy = false;
+  ZmAttachment? _reference;
+  bool _reading = false;
 
   @override
   void dispose() {
@@ -44,6 +48,50 @@ class _ImagePageState extends State<ImagePage> {
       return 'وصلت لحد الصور النهاردة. جرّب بكرة.';
     }
     return 'تعذر عمل الصورة دلوقتي. جرّب تاني.';
+  }
+
+  /// Attach a picture to work from: it is read on the server, and the Arabic
+  /// description it returns becomes the prompt, ready to edit.
+  Future<void> _attach() async {
+    if (_busy || _reading) return;
+    setState(() => _reading = true);
+    try {
+      final picked = await pickAttachment(context);
+      if (!mounted) return;
+      if (picked == null) {
+        setState(() => _reading = false);
+        return;
+      }
+      if (picked.kind == ZmAttachmentKind.image && picked.base64Image != null) {
+        final result = await _api.askAboutPhoto(
+          image: picked.base64Image!,
+          question: 'اوصف الصورة دي بالتفصيل بالعربي، وصف يصلح كطلب لعمل صورة جديدة زيها.',
+        );
+        final output = result['output'];
+        if (!mounted) return;
+        setState(() {
+          _reading = false;
+          _reference = picked;
+          if (output is String && output.trim().isNotEmpty) {
+            _prompt.text = output.trim();
+            _notice = 'الوصف جاهز. عدّله لو عايز وبعدين اعمل الصورة.';
+          } else {
+            _notice = 'مقدرتش أقرأ الصورة دي.';
+          }
+        });
+        return;
+      }
+      setState(() {
+        _reading = false;
+        _notice = 'الصور بس هي اللي تنفع هنا.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _reading = false;
+        _notice = 'مقدرتش أقرأ الصورة دي.';
+      });
+    }
   }
 
   Future<void> _generate() async {
@@ -133,7 +181,26 @@ class _ImagePageState extends State<ImagePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
       children: [
-        TextField(
+        if (_reference != null)
+          AttachmentChip(
+            attachment: _reference!,
+            onRemove: () => setState(() => _reference = null),
+          ),
+        Row(
+          children: [
+            IconButton(
+              onPressed: (_busy || _reading) ? null : _attach,
+              tooltip: 'صورة مرجعية',
+              icon: _reading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
+                    )
+                  : Icon(Icons.add_circle_outline, color: ZmColors.brand),
+            ),
+            Expanded(
+              child: TextField(
           controller: _prompt,
           minLines: 1,
           maxLines: 3,
@@ -151,6 +218,9 @@ class _ImagePageState extends State<ImagePage> {
               borderSide: BorderSide(color: ZmColors.hairline),
             ),
           ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
         Wrap(
