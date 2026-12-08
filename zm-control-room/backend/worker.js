@@ -1525,11 +1525,11 @@ async function route(request, env) {
       await env.DB.prepare("UPDATE ai_requests SET error_detail=? WHERE id=?")
         .bind(String("rewrite: " + rewrite.note).slice(0, 300), requestId).run();
     }
+    let lastAttemptError = null;
     try {
       let base64 = "";
       let usedModel = "";
       let lastError = null;
-      let lastAttemptError = null;
       for (const attempt of attempts) {
         try {
           const result = await env.AI.run(attempt.model, attempt.params);
@@ -2102,8 +2102,10 @@ async function route(request, env) {
         }, 200, requestId);
       } catch (exception) {
         await env.DB.prepare(
-          "UPDATE ai_requests SET status='failed',latency_ms=? WHERE id=?"
-        ).bind(Date.now() - startedAt, attemptId).run();
+          "UPDATE ai_requests SET status='failed',latency_ms=?,error_detail=? WHERE id=?"
+        ).bind(Date.now() - startedAt,
+          String((exception && (exception.code || "")) + " status=" + (exception && exception.status) + " " + ((exception && exception.upstream) || "")).slice(0, 300),
+          attemptId).run();
         lastFailure = exception;
         const code = exception && exception.code;
         // Only an outright refusal stops the chain. Anything else — a timeout,

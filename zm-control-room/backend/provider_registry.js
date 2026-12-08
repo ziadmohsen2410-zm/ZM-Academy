@@ -23,6 +23,8 @@ export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
   normalized.providerId = providerId;
   normalized.retryable = retryable;
   normalized.status = Number.isInteger(status) && status >= 400 && status <= 599 ? status : null;
+  // Server-side only: the first words of what the provider said, for the owner's log.
+  normalized.upstream = message.replace(/\s+/g, " ").slice(0, 160);
   return normalized;
 }
 // A chat reply must never sit on the wire for a minute. When the model has not
