@@ -57,6 +57,9 @@ header{position:sticky;top:0;z-index:50;background:var(--header);backdrop-filter
 .hero-glow{position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(47,128,255,.16),transparent 68%);top:-120px;left:50%;transform:translateX(-50%);pointer-events:none;filter:blur(2px)}
 .hero:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.5;background-image:linear-gradient(90deg,transparent 49.8%,rgba(47,128,255,.06) 50%,transparent 50.2%),linear-gradient(rgba(120,145,200,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(120,145,200,.025) 1px,transparent 1px);background-size:auto,42px 42px,42px 42px}
 .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:52px}
+.home-teachers{position:relative;padding:0 0 30px}
+.home-teachers .teacher-directory-grid{gap:10px}
+@media(max-width:900px){.home-teachers{padding:0 0 24px}}
 .eyebrow{color:var(--accent-2);font-size:12px;font-weight:900;letter-spacing:1.8px}
 .hero h1{margin:12px 0 15px;color:#fff;font-size:clamp(34px,5.2vw,60px);line-height:1.25;font-weight:900;text-shadow:0 8px 40px rgba(47,128,255,.12)}
 .hero h1 span{color:var(--accent-2)}
@@ -110,7 +113,8 @@ body[data-theme="light"] .theme-toggle{background:#fff;color:#2F80FF;border-colo
 body[data-theme="light"] .hero{background:radial-gradient(ellipse at 12% 25%,rgba(47,128,255,.18),transparent 48%),radial-gradient(ellipse at 88% 75%,rgba(123,97,255,.14),transparent 46%),linear-gradient(115deg,#f8fbff,#edf6ff 52%,#f1efff)}
 body[data-theme="light"] .hero:after{background-image:linear-gradient(90deg,transparent 49.8%,rgba(76,140,220,.08) 50%,transparent 50.2%),linear-gradient(rgba(76,140,220,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(76,140,220,.035) 1px,transparent 1px)}
 body[data-theme="light"] .hero h1{color:#1f2a44}
-body[data-theme="light"] .hero h1 span,body[data-theme="light"] .eyebrow,body[data-theme="light"] .quote{color:#2F80FF}
+body[data-theme="light"] .hero h1 span,body[data-theme="light"] .eyebrow{color:#B0791B}
+body[data-theme="light"] .quote{color:#2F80FF}
 body[data-theme="light"] .hero p{color:#5a6f92}
 body[data-theme="light"] .card{border-color:rgba(76,140,220,.16);background:linear-gradient(145deg,#fff,#f5faff);box-shadow:0 10px 28px rgba(40,80,140,.06)}
 body[data-theme="light"] .card:hover{border-color:rgba(47,128,255,.45);box-shadow:0 14px 32px rgba(76,140,220,.12)}
@@ -358,9 +362,10 @@ body[data-theme="light"] #teachers.teacher-directory{
 <div class="hero-actions"><a class="btn outline" href="teacher.html">👨‍🏫 بوابة المدرس</a><a class="btn outline" href="parent.html">👨‍👩‍👧 بوابة ولي الأمر</a><a class="btn outline" href="#curriculum">استكشف المنهج</a><a class="btn outline" href="#about">تعرف على الأستاذ</a><button class="btn outline" id="installApp" type="button" hidden>ثبّت الأكاديمية كتطبيق</button></div>
    <div class="quote">«التفكير الجيد بداية كل إجابة عظيمة»</div>
   </div>
-  <div class="portrait-wrap"><div id="heroTeacherGallery" class="teacher-directory-grid hero-teacher-grid" aria-live="polite"><div class="teacher-directory-empty">جاري تحميل المدرسين...</div></div>
  </div>
 </section>
+
+<section class="home-teachers" aria-label="مدرسو الأكاديمية"><div class="container"><div id="heroTeacherGallery" class="teacher-directory-grid hero-teacher-grid" aria-live="polite"><div class="teacher-directory-empty">جاري تحميل المدرسين...</div></div></div></section>
 
 
 <section class="sponsored-home" id="sponsoredHome" aria-label="إعلانات برعاية" hidden>
