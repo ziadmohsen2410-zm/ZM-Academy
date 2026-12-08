@@ -4302,23 +4302,27 @@ if (method === "POST" && rejectPasswordMatch) {
     }
   }
   async function ensurePlatformSchemaUncached(env) {
-    // core extensions on existing tables
-    await ensureColumn(env, 'admin_users', 'display_name', 'TEXT');
-    await ensureColumn(env, 'admin_users', 'email', 'TEXT');
-    await ensureColumn(env, 'admin_users', 'role', "TEXT DEFAULT 'super_admin'");
-    await ensureColumn(env, 'admin_users', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
-    await ensureColumn(env, 'admin_users', 'last_login_at', 'TEXT');
-    await ensureColumn(env, 'admin_users', 'created_at', 'TEXT');
-    await ensureColumn(env, 'students', 'is_active', 'INTEGER NOT NULL DEFAULT 1');
-    await ensureColumn(env, 'students', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'");
-    await ensureColumn(env, 'students', 'created_at', 'TEXT');
-    await ensureColumn(env, 'students', 'updated_at', 'TEXT');
-    await ensureColumn(env, 'orders', 'review_note', 'TEXT');
-    await ensureColumn(env, 'orders', 'reviewed_at', 'TEXT');
-    await ensureColumn(env, 'orders', 'reviewed_by', 'TEXT');
-    await ensureColumn(env, 'materials', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
-    await ensureColumn(env, 'subjects', 'is_archived', 'INTEGER NOT NULL DEFAULT 0');
-    await ensureColumn(env, 'exam_attempts', 'question_order_json', 'TEXT');
+    // Core extensions on existing tables. They run together, and only after the
+    // table group below has been created, so a cold isolate pays a couple of
+    // database round trips instead of one per statement.
+    const columnJobs = [
+      ['admin_users', 'display_name', 'TEXT'],
+      ['admin_users', 'email', 'TEXT'],
+      ['admin_users', 'role', "TEXT DEFAULT 'super_admin'"],
+      ['admin_users', 'is_active', 'INTEGER NOT NULL DEFAULT 1'],
+      ['admin_users', 'last_login_at', 'TEXT'],
+      ['admin_users', 'created_at', 'TEXT'],
+      ['students', 'is_active', 'INTEGER NOT NULL DEFAULT 1'],
+      ['students', 'approval_status', "TEXT NOT NULL DEFAULT 'approved'"],
+      ['students', 'created_at', 'TEXT'],
+      ['students', 'updated_at', 'TEXT'],
+      ['orders', 'review_note', 'TEXT'],
+      ['orders', 'reviewed_at', 'TEXT'],
+      ['orders', 'reviewed_by', 'TEXT'],
+      ['materials', 'is_archived', 'INTEGER NOT NULL DEFAULT 0'],
+      ['subjects', 'is_archived', 'INTEGER NOT NULL DEFAULT 0'],
+      ['exam_attempts', 'question_order_json', 'TEXT']
+    ];
 
     const stmts = [
       `CREATE TABLE IF NOT EXISTS platform_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL DEFAULT (datetime('now')), updated_by TEXT)`,
@@ -4357,13 +4361,18 @@ if (method === "POST" && rejectPasswordMatch) {
       `CREATE INDEX IF NOT EXISTS idx_attendance_sessions_date ON attendance_sessions(session_date DESC, grade)`,
       `CREATE INDEX IF NOT EXISTS idx_attendance_records_student ON attendance_records(student_id, session_id)`
     ];
-    await runSchemaStatements(env, idx, 'PLATFORM_SCHEMA_INDEX_ERROR', 'index');
-    try {
-      await env.DB.prepare(`INSERT OR IGNORE INTO roles (id,name,label,description,is_system) VALUES (1,'super_admin','Super Admin','Full access',1),(2,'admin','Admin','Administrative access',1),(3,'content_manager','Content Manager','Manage content',1),(4,'teacher','Teacher','Manage exams/content',1),(5,'support','Support','Support and requests',1)`).run();
-    } catch (error) {
-      console.error('PLATFORM_SCHEMA_ROLE_SEED_ERROR:', error?.message || String(error));
-      throw new Error('Platform database setup failed while initializing default roles.');
-    }
+    await Promise.all([
+      Promise.all(columnJobs.map(([table, column, ddl]) => ensureColumn(env, table, column, ddl))),
+      runSchemaStatements(env, idx, 'PLATFORM_SCHEMA_INDEX_ERROR', 'index'),
+      (async () => {
+        try {
+          await env.DB.prepare(`INSERT OR IGNORE INTO roles (id,name,label,description,is_system) VALUES (1,'super_admin','Super Admin','Full access',1),(2,'admin','Admin','Administrative access',1),(3,'content_manager','Content Manager','Manage content',1),(4,'teacher','Teacher','Manage exams/content',1),(5,'support','Support','Support and requests',1)`).run();
+        } catch (error) {
+          console.error('PLATFORM_SCHEMA_ROLE_SEED_ERROR:', error?.message || String(error));
+          throw new Error('Platform database setup failed while initializing default roles.');
+        }
+      })()
+    ]);
   }
   async function ensurePlatformSchema(env) {
     let ready = platformSchemaPromises.get(env.DB);
