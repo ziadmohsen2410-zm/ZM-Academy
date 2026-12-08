@@ -2057,12 +2057,17 @@ if (method === "POST" && rejectPasswordMatch) {
 
     const studentApprovalMatch = path.match(/^\/api\/admin\/students\/(\d+)\/approval$/);
     if (method === "POST" && studentApprovalMatch) {
+      const approvalActor = await env.DB.prepare("SELECT display_name, username, role FROM admin_users WHERE id=?").bind(session.admin_id).first();
+      if (!hasPerm(approvalActor?.role || 'invalid', 'students')) return reply(request, env, { success: false, error: 'Forbidden' }, 403);
       await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
       const id=Number(studentApprovalMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20);
       if (!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400);
+      const before=await env.DB.prepare("SELECT name, phone, grade, COALESCE(approval_status,'approved') AS approval_status FROM students WHERE id=?").bind(id).first();
+      if (!before) return reply(request,env,{success:false,error:"الطالب غير موجود"},404);
       const result=await env.DB.prepare("UPDATE students SET approval_status=? WHERE id=?").bind(decision,id).run();
       if (!result.meta?.changes) return reply(request,env,{success:false,error:"الطالب غير موجود"},404);
       if (decision==="rejected") await env.DB.prepare("DELETE FROM student_sessions WHERE student_id=?").bind(id).run();
+      await logAudit(env, { actor_type:'admin', actor_id:session.admin_id, actor_label:approvalActor.display_name||approvalActor.username, action: decision==='approved' ? 'student.account.approved' : 'student.account.rejected', entity_type:'student', entity_id:id, details_json:{ name:before.name, phone:before.phone, grade:before.grade, previous:before.approval_status, decision } });
       return reply(request,env,{success:true,status:decision});
     }
 
@@ -3281,7 +3286,7 @@ if (method === "POST" && rejectPasswordMatch) {
 
     await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const approval = await env.DB.prepare("SELECT approval_status FROM students WHERE id = ?").bind(account.student_id).first();
-    if (approval?.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:approval?.approval_status === "rejected" ? "لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341." : "حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
+    if (approval?.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:approval?.approval_status === "rejected" ? "لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341." : "حسابك بانتظار موافقة الإدارة، ومش هتقدر تدخل المحتوى قبل ما يتم اعتماده. للاستفسار: واتساب 01115336341."},403);
     if (await hasDatabaseColumnCached(env, "students", "archived_at")) {
       const archivedStudent = await env.DB.prepare("SELECT archived_at FROM students WHERE id = ?")
         .bind(account.student_id).first();
@@ -4873,7 +4878,7 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const parent = await env.DB.prepare(`SELECT * FROM parents WHERE username=?`).bind(username).first();
     if (!parent || !(await verifyPassword(password, parent.password_hash))) return reply(request, env, {success:false,error:'بيانات الدخول غير صحيحة'}, 401);
-    if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
+    if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك بانتظار موافقة الإدارة، ومش هتقدر تدخل المحتوى قبل ما يتم اعتماده. للاستفسار: واتساب 01115336341."},403);
     if (parent.archived_at) return reply(request, env, {success:false,code:"ACCOUNT_ARCHIVED",error:'هذا الحساب مؤرشف. اطلب من الإدارة استعادته.'},403);
     if (Number(parent.is_active)===0) return reply(request, env, {success:false,error:'الحساب موقوف'}, 403);
     const deviceToken = typeof body?.deviceToken === "string" ? body.deviceToken.trim() : "";
@@ -5830,9 +5835,24 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // What is waiting on him right now: one call the dashboard uses for the decision queue.
+    if (method==='GET' && path==='/api/admin/platform/pending-accounts') {
+      if (!hasPerm(admin.role,'students') && !hasPerm(admin.role,'parents')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureColumn(env,'students','approval_status',"TEXT NOT NULL DEFAULT 'approved'");
+      await ensureColumn(env,'parents','approval_status',"TEXT NOT NULL DEFAULT 'approved'");
+      const hasStudentArchive = await hasDatabaseColumn(env,'students','archived_at');
+      const students = await env.DB.prepare(`SELECT s.id,s.name,s.phone,s.parent_phone,s.grade,s.created_at,COALESCE(s.approval_status,'approved') AS approval_status,(SELECT a.username FROM student_accounts a WHERE a.student_id=s.id ORDER BY a.id DESC LIMIT 1) AS username FROM students s WHERE COALESCE(s.approval_status,'approved')='pending'${hasStudentArchive?" AND s.archived_at IS NULL":""} ORDER BY s.id DESC LIMIT 300`).all().catch(()=>({results:[]}));
+      const parents = await env.DB.prepare(`SELECT id,name,phone,email,username,created_at FROM parents WHERE approval_status='pending' ORDER BY id DESC LIMIT 300`).all().catch(()=>({results:[]}));
+      const accounts = [
+        ...(students.results||[]).map(r=>({type:'student',id:r.id,name:r.name,role:'طالب',phone:r.phone||'',parent_phone:r.parent_phone||'',grade:r.grade||'',username:r.username||'',created_at:r.created_at})),
+        ...(parents.results||[]).map(r=>({type:'parent',id:r.id,name:r.name,role:'ولي أمر',phone:r.phone||'',email:r.email||'',grade:'',username:r.username||'',created_at:r.created_at}))
+      ].sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+      return reply(request, env, {success:true, accounts, counts:{students:(students.results||[]).length, parents:(parents.results||[]).length, total:accounts.length}});
+    }
+
     if (method==='GET' && path==='/api/admin/platform/pending-summary') {
       if (!hasPerm(admin.role,'dashboard')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const count = async (sql) => { try { const row=await env.DB.prepare(sql).first(); return Number(row?.c||0); } catch { return 0; } };
+      const newAccounts=await count(`SELECT (SELECT COUNT(*) FROM students WHERE COALESCE(approval_status,'approved')='pending') + (SELECT COUNT(*) FROM parents WHERE approval_status='pending') AS c`);
       const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks]=await Promise.all([
         count(`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM teacher_applications WHERE status='pending'`),
@@ -5843,6 +5863,7 @@ if (method === "POST" && rejectPasswordMatch) {
         count(`SELECT COUNT(*) AS c FROM parent_student_links WHERE status='pending'`)
       ]);
       const items=[
+        {key:'new-accounts',label:'حسابات جديدة بانتظار الموافقة',count:newAccounts,section:'pending-accounts'},
         {key:'orders',label:'طلبات شراء بانتظار الاعتماد',count:orders,section:'orders'},
         {key:'teacher-applications',label:'طلبات مدرسين جدد',count:teacherApplications,section:'teachers'},
         {key:'join-requests',label:'طلبات انضمام طلاب لمدرسين',count:joinRequests,section:'students'},
@@ -5996,7 +6017,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if(method==='GET') { const status=clean(new URL(request.url).searchParams.get("status")||"pending",20); const rows=await env.DB.prepare("SELECT id,name,username,phone,email,created_at,approval_status FROM parents WHERE (?='' OR approval_status=?) ORDER BY id DESC LIMIT 300").bind(status,status).all(); return reply(request,env,{success:true,applications:rows.results||[]}); }
     }
     const parentReviewMatch=path.match(/^\/api\/admin\/platform\/parent-applications\/(\d+)\/review$/);
-    if(method==='POST' && parentReviewMatch) { if(!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403); await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'"); const id=Number(parentReviewMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20); if(!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400); const result=await env.DB.prepare("UPDATE parents SET approval_status=? WHERE id=?").bind(decision,id).run(); if(!result.meta?.changes) return reply(request,env,{success:false,error:"ولي الأمر غير موجود"},404); if(decision==='rejected') await env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=?").bind(id).run(); return reply(request,env,{success:true,status:decision}); }
+    if(method==='POST' && parentReviewMatch) { if(!hasPerm(admin.role,'parents')) return reply(request,env,{success:false,error:'Forbidden'},403); await ensureColumn(env,"parents","approval_status","TEXT NOT NULL DEFAULT 'approved'"); const id=Number(parentReviewMatch[1]); const b=await readBody(request); const decision=clean(b?.decision,20); if(!["approved","rejected"].includes(decision)) return reply(request,env,{success:false,error:"قرار غير صالح"},400); const result=await env.DB.prepare("UPDATE parents SET approval_status=? WHERE id=?").bind(decision,id).run(); if(!result.meta?.changes) return reply(request,env,{success:false,error:"ولي الأمر غير موجود"},404); if(decision==='rejected') await env.DB.prepare("DELETE FROM parent_sessions WHERE parent_id=?").bind(id).run(); await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.display_name||admin.username,action:decision==='approved'?'parent.account.approved':'parent.account.rejected',entity_type:'parent',entity_id:id,details_json:{decision}}); return reply(request,env,{success:true,status:decision}); }
 
     // Parents management
     if (path==='/api/admin/platform/parents') {

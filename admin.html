@@ -453,6 +453,15 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       </div>
     </section>
 
+    <section id="sec-pending-accounts" class="section">
+      <div class="card">
+        <h3>حسابات جديدة بانتظار الموافقة</h3>
+        <p class="muted">أي حساب جديد بيقف هنا لحد ما توافق عليه: مش بيقدر يدخل المحتوى ولا الاختبارات ولا المساعد قبل الاعتماد.</p>
+        <div class="toolbar"><button class="ghost" type="button" onclick="loadPendingAccounts()">تحديث القائمة</button><span class="badge warn" id="pendingAccountsCount">0</span></div>
+        <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>الهاتف</th><th>الصف</th><th>تاريخ التسجيل</th><th>الإجراء</th></tr></thead><tbody id="pendingAccountsTbody"></tbody></table></div>
+      </div>
+    </section>
+
     <section id="sec-parents" class="section">
       <div class="card"><h3>طلبات انضمام أولياء الأمور</h3><p class="muted">لا يستطيع ولي الأمر تسجيل الدخول قبل موافقتك.</p><div class="toolbar"><button class="ghost" type="button" onclick="loadParentApplications()">تحديث الطلبات</button></div><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="parentApplicationsTbody"></tbody></table></div></div>
       <div class="split">
@@ -793,6 +802,7 @@ const state={token:'', admin:null, section:'dashboard', cache:{}};
 const sectionGroups=[
   {label:'نظرة عامة', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة على المنصة']]},
   {label:'الحسابات والموافقات', items:[
+    ['pending-accounts','الحسابات الجديدة','اعتماد أو رفض الحسابات المسجلة حديثًا'],
     ['students','الطلاب','إدارة الطلاب واعتمادهم'],
     ['parents','أولياء الأمور','طلبات الانضمام وربط الأبناء'],
     ['teachers','المدرسون','طلبات انضمام المدرسين وحساباتهم'],
@@ -856,7 +866,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={more:'dashboard',teachers:'content','teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={'pending-accounts':'students',more:'dashboard',teachers:'content','teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -1498,6 +1508,27 @@ async function loadParents(){
   try{ const d=await api('/api/admin/platform/parent-links'); const rows=d.links||[]; $('#parentLinksTbody').innerHTML=rows.map(l=>`<tr><td>${l.id}</td><td>${esc(l.parent_name||l.parent_id)}</td><td>${esc(l.student_name||l.student_id)}</td><td><span class="badge ${l.status==='pending'?'warn':l.status==='approved'?'ok':'danger'}">${esc(l.status)}</span></td><td><button class="ghost" onclick="window.__linkAction(${l.id},'approved')">قبول</button> <button class="ghost" onclick="window.__linkAction(${l.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentLinksTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; }
   await loadParentApplications();
 }
+async function loadPendingAccounts(){
+  const tb=$('#pendingAccountsTbody'); if(!tb) return;
+  tb.innerHTML='<tr><td colspan="6">جارٍ التحميل...</td></tr>';
+  try{
+    const d=await api('/api/admin/platform/pending-accounts');
+    const rows=d.accounts||[];
+    const c=$('#pendingAccountsCount'); if(c) c.textContent=String(rows.length);
+    tb.innerHTML=rows.length?rows.map(a=>`<tr><td>${esc(a.name)}<div class="small muted">${esc(a.username||'')}</div></td><td><span class="badge">${esc(a.role)}</span></td><td>${esc(a.phone||'—')}${a.parent_phone?`<div class="small muted">ولي الأمر: ${esc(a.parent_phone)}</div>`:''}</td><td>${esc(a.grade||'—')}</td><td>${esc(fmtDate(a.created_at))}</td><td><button class="small" onclick="window.__reviewAccount('${esc(a.type)}',${Number(a.id)},'approved')">اعتماد</button> <button class="danger small" onclick="window.__reviewAccount('${esc(a.type)}',${Number(a.id)},'rejected')">رفض</button></td></tr>`).join(''):'<tr><td colspan="6" class="muted">مفيش حسابات مستنية الموافقة.</td></tr>';
+  }catch(e){ tb.innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
+}
+window.__reviewAccount=async(type,id,decision)=>{
+  const who=type==='parent'?'ولي الأمر':'الطالب';
+  if(!confirm(decision==='approved'?`تأكيد اعتماد حساب ${who} والسماح له بالدخول؟`:`تأكيد رفض حساب ${who}؟`))return;
+  try{
+    const target=type==='parent'?'/api/admin/platform/parent-applications/'+id+'/review':'/api/admin/students/'+id+'/approval';
+    await api(target,{method:'POST',body:JSON.stringify({decision})});
+    showMsg(decision==='approved'?`تم اعتماد حساب ${who}.`:`تم رفض حساب ${who}.`,true);
+    await loadPendingAccounts();
+    await loadPendingSummary();
+  }catch(e){ showMsg(e.message||'تعذر تنفيذ القرار'); }
+};
 async function loadParentApplications(){
  const tb=$('#parentApplicationsTbody');if(!tb)return;tb.innerHTML='<tr><td colspan="5">جارٍ التحميل...</td></tr>';
  try{const d=await api('/api/admin/platform/parent-applications?status=pending');const rows=d.applications||[];tb.innerHTML=rows.map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.username)}</td><td>${esc(p.phone||'—')}<br>${esc(p.email||'')}</td><td>${esc(p.created_at||'—')}</td><td><button class="small" onclick="window.__reviewParent(${p.id},'approved')">موافقة</button> <button class="danger small" onclick="window.__reviewParent(${p.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا توجد طلبات معلقة.</td></tr>';}catch(e){tb.innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`;}
@@ -1750,6 +1781,7 @@ const mobileTableObserver=new MutationObserver(()=>{ clearTimeout(decorateMobile
 mobileTableObserver.observe(document.body,{childList:true,subtree:true});
 async function loadSection(key){
   if(key==='dashboard') return loadDashboard();
+  if(key==='pending-accounts') return loadPendingAccounts();
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
