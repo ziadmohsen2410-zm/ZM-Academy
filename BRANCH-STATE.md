@@ -1,0 +1,2 @@
+# Branch state (2026-12-08)
+Adds android.adjustMarginsForEdgeToEdge="force" to capacitor.config.json (status-bar overlap fix). The shipped APKs (release apk-2026-12-08-statusbar) were built from this branch, but it is NOT on main, so rebuilding APKs from main would lose the fix. ZM Academy development is paused by Ziad's decision. Waiting for: his explicit go to restart, then merge to main before any APK rebuild.
