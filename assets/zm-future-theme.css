@@ -883,3 +883,15 @@ body[data-theme="dark"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.outlin
 }
 html[data-zm-mode="dark"] .theme-icon,
 body[data-theme="dark"] .theme-icon{color:#E7C77A!important}
+
+/* Light theme: outline controls are cream with gold text and border, never blue */
+body[data-theme="light"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.outline,button.ghost,button.secondary,.theme-toggle,.icon-btn),
+html[data-zm-mode="light"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.outline,button.ghost,button.secondary,.theme-toggle,.icon-btn){
+  background:#FFFDF7!important;
+  color:#80632E!important;
+  -webkit-text-fill-color:#80632E;
+  border:1px solid rgba(176,121,27,.42)!important;
+  box-shadow:none!important;
+}
+body[data-theme="light"] .theme-icon,
+html[data-zm-mode="light"] .theme-icon{color:#80632E!important}
