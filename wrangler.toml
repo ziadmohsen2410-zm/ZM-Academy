@@ -11,7 +11,7 @@ AI_MODEL = "gemini-flash-lite-latest"
 AI_PROVIDER = "gemini"
 # NVIDIA NIM (نفس شكل OpenAI). المفتاح مش هنا: لازم يتحط سيكرت NVIDIA_API_KEY.
 NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-NVIDIA_MODEL = "z-ai/glm-5.3-flash"
+NVIDIA_MODEL = "openai/gpt-oss-120b"
 
 [[d1_databases]]
 binding = "DB"

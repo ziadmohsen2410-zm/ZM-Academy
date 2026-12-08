@@ -2049,6 +2049,7 @@ test("a refused provider falls back to the other one and the answer still names 
   assert.match(student, /provider:provider\.name/);
   assert.doesNotMatch(student, /provider:requested\.name/, "the answer must never claim the provider that refused");
   assert.match(student, /headers\['x-ai-fallback-detail'\] = encodeURIComponent\(JSON\.stringify\(failed\)\)/);
+  // مزود بيعلّق من غير رد بيتحوّل للمزود التاني، ونماذج نفيديا بتاخد سقف توكنز أوسع عشان تفكيرها.\n  assert.match(student, /setTimeout\(\(\)=>\{ try \{ upstreamCtl\.abort\(\); \} catch \{\} \}, 25000\)/);\n  assert.match(student, /provider\.name === 'nvidia' \? Math\.max\(1200, aiMaxTokens\(env,500\)\) : aiMaxTokens\(env,500\)/);
   assert.match(worker, /"access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail"/);
 });
 
