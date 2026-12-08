@@ -1540,8 +1540,10 @@ function samplePageColor(media){
   return [median(rs),median(gs),median(bs)];
  }catch(e){return null;}
 }
-function refreshFooterBackings(){
- document.querySelectorAll("#viewerPages .wmFooter").forEach(footer=>{
+function refreshFooterBackings(root){
+ const scope=root||$("viewerPages");
+ if(!scope)return;
+ scope.querySelectorAll(".wmFooter").forEach(footer=>{
   const box=footer.closest(".pdfPage,.protectedImagePage,.protectedVideoFrame");
   const media=box&&box.querySelector("canvas,img");
   if(!media)return;
@@ -1650,7 +1652,7 @@ async function openPdf(materialId,title,resumePage=1){
    const imageBox=document.createElement("div");imageBox.className="protectedImagePage";
    const image=document.createElement("img");image.src=activeImageObjectUrl;image.alt=title||"صورة تعليمية";image.loading="eager";
    imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);commitPdfZoomLayout();
-   image.addEventListener("load",refreshFooterBackings,{once:true});
+   image.addEventListener("load",()=>refreshFooterBackings(imageBox),{once:true});
    viewerMessage.textContent="تم فتح الصورة التعليمية.";
    return;
   }
@@ -1751,7 +1753,7 @@ async function openPdf(materialId,title,resumePage=1){
      c.width=off.width;c.height=off.height;
      c.getContext("2d").drawImage(off,0,0);
      item.rendered=true;
-     refreshFooterBackings();
+     refreshFooterBackings(item.box);
      item.ratio=ratio;
     }
    }catch(e){
