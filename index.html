@@ -317,21 +317,27 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 @media(max-width:520px){.teacher-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.teacher-directory-info{padding:10px}.teacher-directory-info h3{font-size:14px}}
 </style>
 <style id="zm-teachers-bg">
-/* Artwork behind the teachers section: heading stays at the top, the image is
-   pushed just below it so its mark and tagline land in the clear space above
-   the cards, with no scrim over them. */
+/* Artwork is the teachers section background: its logo sits at the top of the
+   section, and the cards sit on a small auto-sizing grid across the area below
+   the logo. The artwork fades into the page at the bottom so it reads as a
+   background rather than a picture band. */
 #teachers.teacher-directory{
-  background-image:url('./assets/teachers-bg-dark.jpg');
-  background-size:100% auto;
-  background-position:center 152px;
-  background-repeat:no-repeat;
+  background-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 58%,var(--bg,#070707) 100%),url('./assets/teachers-bg-dark.jpg');
+  background-size:100% 640px,100% auto;
+  background-position:center 152px,center 152px;
+  background-repeat:no-repeat,no-repeat;
 }
 body[data-theme="light"] #teachers.teacher-directory{
-  background-image:url('./assets/teachers-bg-light.jpg');
+  background-image:linear-gradient(to bottom,rgba(0,0,0,0) 0,rgba(0,0,0,0) 58%,var(--bg,#f4f8ff) 100%),url('./assets/teachers-bg-light.jpg');
 }
-#teachers .teacher-directory-grid{margin-top:clamp(300px,78vw,360px)}
+#teachers .teacher-directory-grid{
+  grid-template-columns:repeat(auto-fit,minmax(140px,150px));
+  justify-content:center;
+  gap:14px;
+  margin-top:clamp(300px,78vw,360px);
+}
 @media(min-width:760px){
-  #teachers.teacher-directory{background-size:contain;background-position:center 110px}
+  #teachers.teacher-directory{background-size:100% 600px,contain;background-position:center 110px,center 110px}
   #teachers .teacher-directory-grid{margin-top:clamp(260px,32vw,420px)}
 }
 </style>
