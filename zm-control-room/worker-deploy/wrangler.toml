@@ -19,7 +19,7 @@ ZM_AI_MODEL = "@cf/zai-org/glm-4.7-flash"
 # Ordered failover chain. Change this list and redeploy to change the order;
 # the route tries the user's chosen provider first, then this chain. Silent to
 # the user: no provider or model name is ever returned to the app.
-AI_PROVIDER_CHAIN = "cloudflare-workers-ai"
+AI_PROVIDER_CHAIN = "google-ai-studio,cloudflare-workers-ai,groq"
 # Free text-to-image model on the same daily Workers AI allowance. It returns a
 # square picture, so the app does not offer a shape. The newer free model wants a
 # multipart upload and the older shape model was deprecated on 2026-11-20.

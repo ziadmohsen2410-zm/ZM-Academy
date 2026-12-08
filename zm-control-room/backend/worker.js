@@ -1851,7 +1851,11 @@ async function route(request, env) {
         controlsState.emergencyDisabled.includes("assistant.chat")) {
       return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
     }
-    const requestedProviderId = clean(input && input.providerId, 80) || DEFAULT_PROVIDER_ID;
+    // The owner chose Google AI Studio as the one that answers first; the rest of
+    // the chain stays behind it, so an error or a rate limit moves to the next
+    // provider without the person noticing.
+    const preferredChatProvider = providerChain(env)[0] || DEFAULT_PROVIDER_ID;
+    const requestedProviderId = clean(input && input.providerId, 80) || preferredChatProvider;
     const knownProviderIds = listProviderIds(env);
     if (!knownProviderIds.includes(requestedProviderId)) {
       return error(request, env, "VALIDATION_ERROR", "Unknown AI provider.", 400, { providers: knownProviderIds }, requestId);
