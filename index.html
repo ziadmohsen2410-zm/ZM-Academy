@@ -524,6 +524,9 @@ body[data-theme="light"] #teachers.teacher-directory{
   function paint(theme) {
     const light = theme === 'light';
     document.body.dataset.theme = light ? 'light' : 'dark';
+    const mode = light ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-zm-mode', mode);
+    document.body.setAttribute('data-zm-mode', mode);
     if (icon) icon.textContent = light ? '☾' : '☀';
     if (label) label.textContent = light ? 'الوضع الداكن' : 'الوضع الفاتح';
     if (button) {
@@ -534,6 +537,11 @@ body[data-theme="light"] #teachers.teacher-directory{
     try { localStorage.setItem(key, light ? 'light' : 'dark'); } catch (_) {}
   }
   paint(initial);
+  window.__zmReassertTheme = () => paint(document.body.dataset.theme === 'light' ? 'light' : 'dark');
+  if (saved) {
+    window.addEventListener('load', () => paint(saved === 'light' ? 'light' : 'dark'));
+    setTimeout(() => paint(saved === 'light' ? 'light' : 'dark'), 1500);
+  }
   button?.addEventListener('click', () => paint(document.body.dataset.theme === 'light' ? 'dark' : 'light'));
 })();
 </script>
