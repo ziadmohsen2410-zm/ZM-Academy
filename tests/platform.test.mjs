@@ -415,7 +415,7 @@ test("exam history cannot be destroyed or have questions changed after attempts 
 test("exam validation preserves the archived lifecycle state", () => {
   const worker = read("worker.js");
   const admin = read("admin.html");
-  assert.ok(worker.includes("['draft','published','closed','archived']"));
+  assert.ok(worker.includes("['draft','pending_review','rejected','published','closed','archived']"));
   assert.ok(admin.includes('<option value="archived">مؤرشف</option>'));
 });
 

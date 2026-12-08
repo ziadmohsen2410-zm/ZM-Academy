@@ -3953,7 +3953,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const status = clean(b?.status || 'draft', 20);
     if (duration !== null && (!Number.isInteger(duration) || duration < 1 || duration > 600)) return 'مدة الاختبار يجب أن تكون من 1 إلى 600 دقيقة';
     if (!Number.isInteger(attempts) || attempts < 1 || attempts > 20) return 'عدد المحاولات يجب أن يكون من 1 إلى 20';
-    if (!['draft','published','closed','archived'].includes(status)) return 'حالة الاختبار غير صالحة';
+    if (!['draft','pending_review','rejected','published','closed','archived'].includes(status)) return 'حالة الاختبار غير صالحة';
     const starts = b?.starts_at ? Date.parse(b.starts_at) : null;
     const ends = b?.ends_at ? Date.parse(b.ends_at) : null;
     if (b?.starts_at && !Number.isFinite(starts)) return 'تاريخ بداية الاختبار غير صالح';
@@ -4584,12 +4584,69 @@ if (method === "POST" && rejectPasswordMatch) {
           const assignment=await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')} AND teacher_admin_id=?`).bind(grade,subject,admin.id).first();
           if(!assignment)return reply(request,env,{success:false,error:'غير مصرح بعرض هذا الصف أو المادة.'},403);
           await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
-          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.name')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(grade,grade,subject).all();
+          const rows=await env.DB.prepare(`SELECT DISTINCT s.id,s.name,s.grade,s.school FROM students s JOIN student_subjects ss ON ss.student_id=s.id JOIN subjects sub ON sub.id=ss.subject_id WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.grade')}=${arabicNormSql('?')} AND ${arabicNormSql('sub.name')}=${arabicNormSql('?')} AND COALESCE(s.is_active,1)=1 AND COALESCE(s.approval_status,'approved')='approved' AND EXISTS (SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tp.teacher_admin_id=? AND tr.student_id=s.id AND tr.status='approved') ORDER BY s.name COLLATE NOCASE LIMIT 500`).bind(grade,grade,subject,admin.id).all();
           return reply(request,env,{success:true,students:rows.results||[]});
         }
       }
     }
 
+
+    // Teacher quizzes: created by a teacher for an assigned subject, held as 'pending_review'
+    // until an admin approves (publishes) them. Students only ever see 'published' exams.
+    if (path === '/api/admin/platform/teacher-portal/exams') {
+      if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+      if (method === 'GET') {
+        const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.grade,e.status,e.duration_minutes,e.attempts_allowed,e.show_results,e.created_at,
+          sub.name AS subject_name,(SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id=e.id) AS questions_count
+          FROM exams e LEFT JOIN subjects sub ON sub.id=e.subject_id
+          WHERE e.created_by=? ORDER BY e.id DESC LIMIT 100`).bind(admin.username).all();
+        return reply(request,env,{success:true,exams:rows.results||[]});
+      }
+      if (method === 'POST') {
+        if (!(await consumeApiRateLimit(env,request,'teacher-exam-create',admin.id,10,3600)))
+          return reply(request,env,{success:false,error:'وصلت للحد المسموح لإرسال الاختبارات. حاول لاحقًا.'},429);
+        const b = await readBody(request);
+        const title = clean(b?.title,160);
+        const subjectId = Number(b?.subject_id||0);
+        const questions = Array.isArray(b?.questions) ? b.questions : [];
+        if (!title) return reply(request,env,{success:false,error:'عنوان الاختبار مطلوب.'},400);
+        if (!Number.isInteger(subjectId) || subjectId < 1) return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
+        if (questions.length < 1 || questions.length > 50) return reply(request,env,{success:false,error:'أضف من سؤال واحد إلى 50 سؤالًا.'},400);
+        const subject = await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first();
+        if (!subject) return reply(request,env,{success:false,error:'المادة غير موجودة.'},400);
+        const assignment = await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`)
+          .bind(admin.id,subject.grade,subject.name).first();
+        if (!assignment) return reply(request,env,{success:false,error:'هذه المادة ليست ضمن إسنادات حسابك.'},403);
+        const examInput = { duration_minutes:b?.duration_minutes, attempts_allowed:b?.attempts_allowed, status:'draft' };
+        const examError = validateExamInput(examInput);
+        if (examError) return reply(request,env,{success:false,error:examError},400);
+        const cleanQuestions = [];
+        for (let i=0;i<questions.length;i++) {
+          const q = questions[i] || {};
+          const qError = validateExamQuestion(q);
+          if (qError) return reply(request,env,{success:false,error:'السؤال '+(i+1)+': '+qError},400);
+          const type = clean(q.type,20);
+          let correct = q.correct_answer ?? null;
+          let options = [];
+          if (type === 'mcq') {
+            options = q.options.map(o=>clean(String(o),500)).filter(Boolean);
+            if (options.length < 2) return reply(request,env,{success:false,error:'السؤال '+(i+1)+': أضف اختيارين على الأقل.'},400);
+            correct = clean(String(correct ?? ''),500);
+            if (!options.includes(correct)) return reply(request,env,{success:false,error:'السؤال '+(i+1)+': الإجابة الصحيحة يجب أن تكون ضمن الاختيارات.'},400);
+          } else if (type === 'true_false') {
+            if (correct !== true && correct !== false) return reply(request,env,{success:false,error:'السؤال '+(i+1)+': حدد صح أو خطأ كإجابة صحيحة.'},400);
+          } else { correct = null; }
+          cleanQuestions.push({type,text:clean(q.question_text,4000),options,correct,points:Number(q.points||1),explanation:clean(q.explanation,2000)});
+        }
+        const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
+          .bind(title,clean(b?.description,2000),subject.id,subject.grade,'pending_review',b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,0,b?.show_results===false?0:1,admin.username).run();
+        const examId = created.meta?.last_row_id;
+        await env.DB.batch(cleanQuestions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
+          .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
+        await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.submit',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
+        return reply(request,env,{success:true,id:examId,status:'pending_review',message:'تم إرسال الاختبار إلى الإدارة للمراجعة.'},201);
+      }
+    }
 
     // Teacher-submitted learning content: teacher uploads are private until admin approval.
     if (path.startsWith('/api/admin/platform/teacher-content') || path.startsWith('/api/admin/platform/teacher-portal/content')) {
@@ -5274,6 +5331,20 @@ if (method === "POST" && rejectPasswordMatch) {
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.create',entity_type:'exam',entity_id:res.meta?.last_row_id,ip,user_agent:ua});
         return reply(request, env, {success:true, id: res.meta?.last_row_id});
       }
+    }
+    if (/^\/api\/admin\/platform\/exams\/\d+\/review$/.test(path) && method==='POST') {
+      if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      const id = Number(path.split('/')[5]);
+      const b = await readBody(request);
+      const decision = clean(b?.decision,20);
+      if (!['approve','reject'].includes(decision)) return reply(request, env,{success:false,error:'قرار غير صالح.'},400);
+      const exam = await env.DB.prepare(`SELECT id,status FROM exams WHERE id=?`).bind(id).first();
+      if (!exam) return reply(request, env,{success:false,error:'الاختبار غير موجود.'},404);
+      if (exam.status !== 'pending_review') return reply(request, env,{success:false,error:'هذا الاختبار ليس بانتظار المراجعة.'},409);
+      const next = decision === 'approve' ? 'published' : 'rejected';
+      await env.DB.prepare(`UPDATE exams SET status=?,updated_at=datetime('now') WHERE id=? AND status='pending_review'`).bind(next,id).run();
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.review.'+decision,entity_type:'exam',entity_id:id,ip,user_agent:ua});
+      return reply(request, env, {success:true,status:next});
     }
     if (/^\/api\/admin\/platform\/exams\/\d+$/.test(path)) {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
