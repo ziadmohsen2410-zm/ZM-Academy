@@ -4459,6 +4459,9 @@ if (method === "POST" && rejectPasswordMatch) {
         try {
           await env.DB.prepare(statements[i]).run();
         } catch (inner) {
+          // A concurrent cold isolate can create the same table or column a moment before
+          // this statement runs. That is success for an idempotent bootstrap, not a failure.
+          if (/already exists|duplicate column/i.test(String(inner?.message || inner))) continue;
           console.error(logLabel + ':', { statement: i + 1, message: inner?.message || String(inner) });
           throw new Error(`Platform database setup failed while creating schema ${what} ${i + 1}.`);
         }
@@ -4541,10 +4544,60 @@ if (method === "POST" && rejectPasswordMatch) {
       })()
     ]);
   }
+  // كل isolate بارد كان بيشغّل الـ DDL كله أول طلب. لما طلبين يوصلوا في نفس اللحظة على
+  // isolateين مختلفين، الـ DDL بيتصادم على D1 وواحد منهم بيرجع 500. بعد أول تشغيل ناجح
+  // بنسيب علامة في platform_settings، فأي isolate جديد بيعمل قراءة واحدة صغيرة وبلا DDL.
+  // لو ضفت DDL جديد في ensurePlatformSchemaUncached، غيّر اسم العلامة عشان يشتغل تاني.
+  const TRANSIENT_SCHEMA_ERROR = /locked|busy|D1_ERROR|transaction|too many|timeout|temporarily|internal error/i;
+  // بصمة الـ DDL نفسه: أي تعديل في ensurePlatformSchemaUncached بيغيّر البصمة، فالعلامة
+  // القديمة مش بتتقرأ والبوتستراب بيشتغل مرة واحدة تاني. مفيش رقم إصدار يتنسى يتحدّث.
+  function platformSchemaMarker() {
+    try {
+      const source = String(ensurePlatformSchemaUncached);
+      if (!source || source.length < 200) return 'schema_ready_v1';
+      let hash = 2166136261;
+      for (let i = 0; i < source.length; i += 1) {
+        hash ^= source.charCodeAt(i);
+        hash = Math.imul(hash, 16777619) >>> 0;
+      }
+      return 'schema_ready_' + hash.toString(16);
+    } catch (error) {
+      return 'schema_ready_v1';
+    }
+  }
+  async function platformSchemaMarked(env, marker) {
+    try {
+      const row = await env.DB.prepare('SELECT value_json FROM platform_settings WHERE key=?').bind(marker).first();
+      return Boolean(row);
+    } catch (error) {
+      // platform_settings نفسه لسه مش موجود: لازم البوتستراب الكامل يشتغل.
+      return false;
+    }
+  }
+  async function runSchemaWithRetry(run) {
+    try {
+      return await run();
+    } catch (error) {
+      if (!TRANSIENT_SCHEMA_ERROR.test(String(error?.message || error))) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return await run();
+    }
+  }
   async function ensurePlatformSchema(env) {
     let ready = platformSchemaPromises.get(env.DB);
     if (ready) return ready;
-    ready = ensurePlatformSchemaUncached(env).catch((error) => {
+    ready = (async () => {
+      const marker = platformSchemaMarker();
+      if (await platformSchemaMarked(env, marker)) return;
+      await runSchemaWithRetry(() => ensurePlatformSchemaUncached(env));
+      try {
+        await env.DB.prepare("INSERT OR IGNORE INTO platform_settings(key,value_json,updated_at) VALUES(?,?,datetime('now'))")
+          .bind(marker, JSON.stringify({ ready: true, at: new Date().toISOString() }))
+          .run();
+      } catch (error) {
+        console.error('PLATFORM_SCHEMA_MARKER_ERROR:', error?.message || String(error));
+      }
+    })().catch((error) => {
       platformSchemaPromises.delete(env.DB);
       throw error;
     });
