@@ -858,3 +858,18 @@ img,video,iframe,canvas{max-width:100%}
   visibility: visible;
   pointer-events: auto;
 }
+
+/* Dark theme accent: black and gold, matching the light theme */
+html[data-zm-mode="dark"] body,
+body[data-theme="dark"]{
+  --accent:#D9A441;
+  --accent-2:#C08A2E;
+  --line:rgba(217,164,65,.28);
+  --zm-primary:#D9A441!important;
+  --zm-secondary:#C08A2E!important;
+}
+html[data-zm-mode="dark"],
+html[data-zm-mode="dark"] body{
+  --zm-primary:#D9A441!important;
+  --zm-secondary:#C08A2E!important;
+}
