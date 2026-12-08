@@ -146,6 +146,7 @@ test("admin can archive and restore subjects and materials without deleting reco
   assert.match(admin, /api\/admin\/materials\/\$\{id\}\/\$\{action\}/);
   assert.ok(worker.includes('^\\/api\\/admin\\/subjects\\/(\\d+)\\/(archive|restore)$'));
   assert.ok(worker.includes('^\\/api\\/admin\\/materials\\/(\\d+)\\/(archive|restore)$'));
+  assert.ok(worker.includes('/api\\/admin\\/materials\\/(\\d+)\\/download$'), 'admin material download route');
 });
 
 test("private provider credentials are not embedded in public pages", () => {
@@ -2073,6 +2074,31 @@ test("the Android app asks for the microphone the same way it asks for notificat
   const web = student.indexOf('window.SpeechRecognition||window.webkitSpeechRecognition');
   assert.ok(bridge > 0 && web > 0 && bridge < web, "the native bridge must be tried before the browser API");
   assert.match(student, /لازم تسمح للميكروفون من إعدادات التطبيق/);
+});
+
+test("a teacher's deletion request closes even when the material is gone or has no owner", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  // الملكية من الطلب نفسه، مش من عمود المالك بس.
+  assert.match(worker, /m\.teacher_admin_id IS NULL AND s\.material_id=m\.id/);
+  assert.match(worker, /المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب\./);
+  // حذف المادة نهائيًا بيشيل طلبات الحذف المعلقة عليها.
+  assert.match(worker, /addDelete\("teacher_content_deletion_requests", 1, `"material_id" = \$\{id\} AND "status" = 'pending'`\)/);
+  // مواد المدرس ملك المنصة: الحساب يمشي والمواد تفضل، بنفك ارتباطها بس.
+  assert.doesNotMatch(worker, /TEACHER_MATERIALS_PENDING/);
+  assert.match(worker, /SELECT COUNT\(\*\) AS n FROM materials WHERE teacher_admin_id=\?/);
+  assert.match(worker, /UPDATE materials SET teacher_admin_id=NULL WHERE teacher_admin_id=\?/);
+  assert.match(worker, /materials_kept:materialsKept/);
+  // تنزيل ملف المادة للإدارة فقط، من السيرفر، من غير أثر عند المدرس.
+  assert.match(worker, /if \(!hasPerm\(auth\.admin\.role, 'content'\)\) return reply\(request, env, \{success:false,error:'Forbidden'\}, 403\);/);
+  assert.match(worker, /action:'material\.download'/);
+  assert.match(admin, /window\.downloadMaterialFile=async function/);
+  assert.match(admin, /window\.downloadTeacherFile=async function/);
+  assert.match(admin, /data-material-action="download"/);
+  assert.match(admin, /هتفضل في قائمة المحتوى وملفاتها زي ما هي/);
+  // شاشة المستخدمين فيها مدخل حذف للمدرس في جدول الأدوار وفي كارت المدرس.
+  assert.match(admin, /\$\{a\.role==='teacher'\?` <button class="ghost small" onclick="window\.__openUser\('teacher',\$\{a\.id\}\)">حذف الحساب<\/button>`:''\}/);
+  assert.match(admin, /class="danger" onclick="window\.__openUser\('teacher',\$\{id\}\)">حذف الحساب<\/button>/);
 });
 
 test("the panel holds the assistant only, and the other entries live on the home row or the header", () => {
