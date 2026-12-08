@@ -873,3 +873,13 @@ html[data-zm-mode="dark"] body{
   --zm-primary:#D9A441!important;
   --zm-secondary:#C08A2E!important;
 }
+
+/* Dark theme: outline buttons and small controls follow the gold accent too */
+html[data-zm-mode="dark"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.outline,button.ghost,button.secondary,.theme-toggle,.icon-btn),
+body[data-theme="dark"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.outline,button.ghost,button.secondary,.theme-toggle,.icon-btn){
+  color:#E7C77A!important;
+  -webkit-text-fill-color:#E7C77A;
+  border-color:rgba(217,164,65,.5)!important;
+}
+html[data-zm-mode="dark"] .theme-icon,
+body[data-theme="dark"] .theme-icon{color:#E7C77A!important}
