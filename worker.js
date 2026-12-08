@@ -350,6 +350,8 @@ async function adminSession(request, env) {
   if (!token) return null;
   await ensureAccountDevices(env);
   const tokenHash = await sha256(token);
+  const hasArchiveColumn = await hasDatabaseColumnCached(env, "admin_users", "archived_at");
+  const archiveFilter = hasArchiveColumn ? "AND a.archived_at IS NULL" : "";
   const row = await env.DB.prepare(
     `SELECT s.id, s.admin_id, a.username
      FROM admin_sessions s
@@ -357,6 +359,7 @@ async function adminSession(request, env) {
      LEFT JOIN account_devices d ON d.account_type='teacher' AND d.account_id=a.id
        AND d.device_token_hash=s.device_token_hash AND d.status='approved'
      WHERE s.token_hash = ? AND s.expires_at > datetime('now')
+       ${archiveFilter}
        AND (COALESCE(a.role,'super_admin') <> 'teacher' OR d.id IS NOT NULL)`
   ).bind(tokenHash).first();
 
@@ -454,6 +457,8 @@ async function studentSession(request, env) {
   const approvalField = hasApprovalColumn ? "s.approval_status" : "'approved' AS approval_status";
   const hasActiveColumn = await hasDatabaseColumnCached(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
+  const hasStudentArchiveColumn = await hasDatabaseColumnCached(env, "students", "archived_at");
+  const archiveFilter = hasStudentArchiveColumn ? "AND s.archived_at IS NULL" : "";
 
   const row = await env.DB.prepare(
     `SELECT ss.id, ss.student_id, ss.expires_at AS session_expires_at, s.name, s.phone, ${approvalField}
@@ -466,7 +471,8 @@ async function studentSession(request, env) {
       AND d.status = 'approved'
      WHERE ss.token_hash = ?
        AND ss.expires_at > datetime('now')
-       ${activeFilter}`
+       ${activeFilter}
+       ${archiveFilter}`
   )
     .bind(tokenHash)
     .first();
@@ -1262,10 +1268,9 @@ async function route(request, env) {
     }
 
     const hasAdminActiveColumn = await hasDatabaseColumn(env, "admin_users", "is_active");
+    const hasAdminArchiveColumn = await hasDatabaseColumn(env, "admin_users", "archived_at");
     const admin = await env.DB.prepare(
-      hasAdminActiveColumn
-        ? "SELECT id, username, password_hash, is_active FROM admin_users WHERE username = ?"
-        : "SELECT id, username, password_hash FROM admin_users WHERE username = ?"
+      `SELECT id, username, password_hash${hasAdminActiveColumn ? ", is_active" : ""}${hasAdminArchiveColumn ? ", archived_at" : ""} FROM admin_users WHERE username = ?`
     )
       .bind(username)
       .first();
@@ -1280,6 +1285,14 @@ async function route(request, env) {
         },
         401
       );
+    }
+
+    if (admin.archived_at) {
+      return reply(request, env, {
+        success: false,
+        code: "ACCOUNT_ARCHIVED",
+        error: "هذا الحساب مؤرشف. تواصل مع المدير الأعلى لاستعادته.",
+      }, 403);
     }
 
     if (hasAdminActiveColumn && Number(admin.is_active) === 0) {
@@ -1962,13 +1975,15 @@ if (method === "POST" && rejectPasswordMatch) {
     // قائمة الطلاب بالتفاصيل الصحيحة
     if (method === "GET" && path === "/api/admin/students") {
       await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
+      await ensureAccountArchiveColumns(env);
       const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
       const activeField = hasActiveColumn ? ", COALESCE(is_active, 1) AS is_active" : "";
       const rows = await env.DB.prepare(`
         SELECT id, name, phone, parent_phone,
-               grade, school, governorate, created_at, COALESCE(approval_status, 'approved') AS approval_status ${activeField}
+               grade, school, governorate, created_at, COALESCE(approval_status, 'approved') AS approval_status,
+               archived_at ${activeField}
         FROM students
-        ORDER BY id DESC
+        ORDER BY (archived_at IS NOT NULL) ASC, id DESC
         LIMIT 500
       `).all();
 
@@ -2024,70 +2039,23 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, { success: true, is_active: body.is_active });
     }
 
-    // حذف طالب مع الحفاظ على سجل الطلبات
+    // حذف الطالب نهائيًا: متاح بعد الأرشفة فقط، ويمر عبر مسار بيانات المستخدم نفسه
+    // حتى يُحذف بالضبط ما ظهر في الشاشة (بما فيه الطلبات والمدفوعات والنتائج).
     if (method === "DELETE" && /^\/api\/admin\/students\/\d+$/.test(path)) {
       const studentId = Number(path.split("/").pop());
-
-      const student = await env.DB.prepare(
-        "SELECT id FROM students WHERE id = ?"
-      )
-        .bind(studentId)
-        .first();
-
-      if (!student) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "الطالب غير موجود.",
-          },
-          404
-        );
+      const account = await readAccount(env, "student", studentId);
+      if (!account) {
+        return reply(request, env, { success: false, error: "الطالب غير موجود." }, 404);
       }
-
-      const linkedOrders = await env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM orders WHERE student_id = ?"
-      )
-        .bind(studentId)
-        .first();
-
-      if ((linkedOrders?.n || 0) > 0) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error:
-              "لا يمكن حذف الطالب لوجود طلبات مرتبطة به. احتفظ بسجل الطلبات.",
-          },
-          409
-        );
+      if (!account.archived_at) {
+        return reply(request, env, { success: false, error: "أرشف الحساب أولًا، ثم احذفه نهائيًا." }, 409);
       }
-
-      await ensurePasswordResetRequestsTable(env);
-      await ensureStudentPhotosTable(env);
-      await ensureStudentLearningTables(env);
-
-      const oldPhoto = await env.DB.prepare(
-        "SELECT file_key FROM student_photos WHERE student_id = ?"
-      ).bind(studentId).first();
-
-      await env.DB.batch([
-        env.DB.prepare("DELETE FROM student_sessions WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_devices WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM account_devices WHERE account_type='student' AND account_id=?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_subjects WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_accounts WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM password_reset_requests WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_photos WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_material_progress WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_favorites WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_activity_days WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM student_hidden_purchases WHERE student_id = ?").bind(studentId),
-        env.DB.prepare("DELETE FROM students WHERE id = ?").bind(studentId),
-      ]);
-
+      const tables = await existingTables(env);
+      const removal = await accountRemovalList(env, "student", studentId, tables);
+      const oldPhoto = tables.has("student_photos")
+        ? (await safeRows(env, "SELECT file_key FROM student_photos WHERE student_id=?", studentId))[0]
+        : null;
+      await deleteAccountRows(env, "student", studentId, tables);
       if (oldPhoto?.file_key) {
         try {
           await deleteStudentPhotoFromGitHub(env, oldPhoto.file_key, studentId);
@@ -2095,11 +2063,7 @@ if (method === "POST" && rejectPasswordMatch) {
           console.error("Student photo cleanup failed:", error?.message || error);
         }
       }
-
-      return reply(request, env, {
-        success: true,
-        deleted: studentId,
-      });
+      return reply(request, env, { success: true, deleted: studentId, removed: removal });
     }
 
     // عرض المواد للإدارة بما فيها المؤرشفة
@@ -3224,6 +3188,18 @@ if (method === "POST" && rejectPasswordMatch) {
     await ensureColumn(env, "students", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
     const approval = await env.DB.prepare("SELECT approval_status FROM students WHERE id = ?").bind(account.student_id).first();
     if (approval?.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:approval?.approval_status === "rejected" ? "لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341." : "حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
+    if (await hasDatabaseColumnCached(env, "students", "archived_at")) {
+      const archivedStudent = await env.DB.prepare("SELECT archived_at FROM students WHERE id = ?")
+        .bind(account.student_id).first();
+      if (archivedStudent?.archived_at) {
+        return reply(request, env, {
+          success: false,
+          code: "ACCOUNT_ARCHIVED",
+          error: "هذا الحساب مؤرشف. اطلب من الإدارة استعادته.",
+        }, 403);
+      }
+    }
+
     if (await hasDatabaseColumn(env, "students", "is_active")) {
       const studentStatus = await env.DB.prepare("SELECT is_active FROM students WHERE id = ?")
         .bind(account.student_id).first();
@@ -4321,7 +4297,10 @@ if (method === "POST" && rejectPasswordMatch) {
       ['orders', 'reviewed_by', 'TEXT'],
       ['materials', 'is_archived', 'INTEGER NOT NULL DEFAULT 0'],
       ['subjects', 'is_archived', 'INTEGER NOT NULL DEFAULT 0'],
-      ['exam_attempts', 'question_order_json', 'TEXT']
+      ['exam_attempts', 'question_order_json', 'TEXT'],
+      ['students', 'archived_at', 'TEXT'],
+      ['parents', 'archived_at', 'TEXT'],
+      ['admin_users', 'archived_at', 'TEXT']
     ];
 
     const stmts = [
@@ -4401,21 +4380,296 @@ if (method === "POST" && rejectPasswordMatch) {
     if (perm && !hasPerm(role, perm)) return { error: reply(request, env, {success:false,error:'Forbidden'}, 403) };
     return { session, admin: {...admin, role} };
   }
+  // ---- Per-user data view, archive, and permanent delete ----
+  // A person lives in one of three tables: students, parents, or admin_users with
+  // role 'teacher'. Archive keeps every record and blocks login; restore returns
+  // the account to working order, including the device it was signed in on.
+  // Permanent delete is offered only for an archived account, and it removes
+  // exactly the rows the data view listed.
+  const ACCOUNT_KINDS = {
+    student: { table: 'students', label: 'طالب' },
+    parent: { table: 'parents', label: 'ولي أمر' },
+    teacher: { table: 'admin_users', label: 'مدرس' }
+  };
+  const ACCOUNT_MANAGER_ROLES = ['super_admin', 'admin'];
+
+  async function ensureAccountArchiveColumns(env) {
+    for (const table of ['students', 'parents', 'admin_users']) {
+      await ensureColumn(env, table, 'archived_at', 'TEXT');
+    }
+  }
+
+  async function readAccount(env, type, id) {
+    if (!ACCOUNT_KINDS[type]) return null;
+    await ensureAccountArchiveColumns(env);
+    if (type === 'student') {
+      return await env.DB.prepare(`SELECT id,name,phone,parent_phone,grade,school,governorate,created_at,
+        COALESCE(is_active,1) AS is_active, COALESCE(approval_status,'approved') AS approval_status, archived_at
+        FROM students WHERE id=?`).bind(id).first();
+    }
+    if (type === 'parent') {
+      return await env.DB.prepare(`SELECT id,name,username,phone,email,created_at,COALESCE(is_active,1) AS is_active,
+        COALESCE(approval_status,'approved') AS approval_status, archived_at
+        FROM parents WHERE id=?`).bind(id).first();
+    }
+    return await env.DB.prepare(`SELECT id,username,display_name,email,created_at,COALESCE(is_active,1) AS is_active,
+      archived_at FROM admin_users WHERE id=? AND role='teacher'`).bind(id).first();
+  }
+
+  async function safeRows(env, sql, ...binds) {
+    try {
+      const result = await env.DB.prepare(sql).bind(...binds).all();
+      return result.results || [];
+    } catch {
+      return [];
+    }
+  }
+
+  async function existingTables(env) {
+    try {
+      const result = await env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
+      return new Set((result.results || []).map((row) => String(row.name)));
+    } catch {
+      return new Set();
+    }
+  }
+
+  // One ordered list of everything a person's account owns. The data view shows
+  // the non-empty entries as "what will be removed", and the delete runs the same
+  // list, so nothing is dropped that was not shown first.
+  function accountDependents(type, id) {
+    const entries = [];
+    if (type === 'student') {
+      entries.push({ label: 'جلسات الدخول', table: 'student_sessions', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'الأجهزة المعتمدة', table: 'account_devices', where: "account_type='student' AND account_id=?", binds: [id] });
+      entries.push({ label: 'أجهزة مسجلة قديمة', table: 'student_devices', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'بيانات الدخول (اسم المستخدم وكلمة المرور)', table: 'student_accounts', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'طلبات استعادة كلمة المرور', table: 'password_reset_requests', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'الصورة الشخصية', table: 'student_photos', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'تقدّم الدراسة', table: 'student_material_progress', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'المفضلة', table: 'student_favorites', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'أيام النشاط', table: 'student_activity_days', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'مشتريات مخفية', table: 'student_hidden_purchases', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'التفضيلات', table: 'student_preferences', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'الملف العام', table: 'student_public_profiles', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'طلبات المواد', table: 'student_subject_orders', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'المواد المسجل بها', table: 'student_subjects', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'طلبات الانضمام للمدرسين', table: 'student_teacher_requests', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'روابط ولي الأمر', table: 'parent_student_links', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'سجلات الحضور', table: 'attendance_records', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'نتائج الاختبارات', table: 'exam_attempts', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'رسائل المدرسين', table: 'academy_teacher_messages', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'الطلبات والمدفوعات', table: 'orders', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'إعجابات المنشورات', table: 'academy_post_likes', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'تعليقات المنشورات', table: 'academy_post_comments', where: 'student_id=?', binds: [id] });
+      entries.push({ label: 'قراءة الإشعارات', table: 'notification_reads', where: "user_type='student' AND user_id=?", binds: [id] });
+      entries.push({ label: 'سجل مساعد الذكاء الاصطناعي', table: 'ai_logs', where: "actor_type='student' AND actor_id=?", binds: [id] });
+      entries.push({ label: 'ملف الطالب نفسه', table: 'students', where: 'id=?', binds: [id] });
+    } else if (type === 'parent') {
+      entries.push({ label: 'جلسات الدخول', table: 'parent_sessions', where: 'parent_id=?', binds: [id] });
+      entries.push({ label: 'الأجهزة المعتمدة', table: 'account_devices', where: "account_type='parent' AND account_id=?", binds: [id] });
+      entries.push({ label: 'روابط الأبناء', table: 'parent_student_links', where: 'parent_id=?', binds: [id] });
+      entries.push({ label: 'قراءة الإشعارات', table: 'notification_reads', where: "user_type='parent' AND user_id=?", binds: [id] });
+      entries.push({ label: 'ملف ولي الأمر نفسه', table: 'parents', where: 'id=?', binds: [id] });
+    } else if (type === 'teacher') {
+      entries.push({ label: 'جلسات الدخول', table: 'admin_sessions', where: 'admin_id=?', binds: [id] });
+      entries.push({ label: 'الأجهزة المعتمدة', table: 'account_devices', where: "account_type='teacher' AND account_id=?", binds: [id] });
+      entries.push({ label: 'الإسنادات (الصفوف والمواد)', table: 'teacher_assignments', where: 'teacher_admin_id=?', binds: [id] });
+      entries.push({ label: 'طلبات إضافة المحتوى', table: 'teacher_content_submissions', where: 'teacher_admin_id=?', binds: [id] });
+      entries.push({ label: 'طلبات حذف المحتوى', table: 'teacher_content_deletion_requests', where: 'teacher_admin_id=?', binds: [id] });
+      entries.push({ label: 'طلبات انضمام الطلاب إليه', table: 'student_teacher_requests', where: 'teacher_profile_id IN (SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?)', binds: [id] });
+      entries.push({ label: 'رسائل الطلاب', table: 'academy_teacher_messages', where: 'teacher_id IN (SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?)', binds: [id] });
+      entries.push({ label: 'الملف التعريفي في دليل المدرسين', table: 'academy_teacher_profiles', where: 'teacher_admin_id=?', binds: [id] });
+      entries.push({ label: 'الأدوار المرتبطة بالحساب', table: 'admin_user_roles', where: 'admin_user_id=?', binds: [id] });
+      entries.push({ label: 'حساب المدرس نفسه', table: 'admin_users', where: "id=? AND role='teacher'", binds: [id] });
+    }
+    return entries;
+  }
+
+  async function accountRemovalList(env, type, id, tables) {
+    const removal = [];
+    for (const entry of accountDependents(type, id)) {
+      if (!tables.has(entry.table)) continue;
+      const found = await safeRows(env, `SELECT COUNT(*) AS n FROM ${entry.table} WHERE ${entry.where}`, ...entry.binds);
+      const count = Number(found[0]?.n || 0);
+      if (count > 0) removal.push({ label: entry.label, count });
+    }
+    return removal;
+  }
+
+  async function deleteAccountRows(env, type, id, tables) {
+    const statements = [];
+    for (const entry of accountDependents(type, id)) {
+      if (!tables.has(entry.table)) continue;
+      statements.push(env.DB.prepare(`DELETE FROM ${entry.table} WHERE ${entry.where}`).bind(...entry.binds));
+    }
+    if (statements.length) await env.DB.batch(statements);
+  }
+
+  const accountDate = (value) => {
+    const text = String(value || '').replace('T', ' ').trim();
+    return text ? text.slice(0, 16) : '-';
+  };
+
+  async function accountDataView(env, type, id) {
+    const kind = ACCOUNT_KINDS[type];
+    if (!kind) return null;
+    const account = await readAccount(env, type, id);
+    if (!account) return null;
+    const tables = await existingTables(env);
+    const profile = [];
+    const groups = [];
+    const notes = [];
+    const addGroup = (label, items, note) => {
+      if (items && items.length) groups.push({ label, items, note: note || '' });
+    };
+    const archived = Boolean(account.archived_at);
+    const statusLabel = archived ? 'مؤرشف' : (Number(account.is_active) === 0 ? 'موقوف' : 'نشط');
+    const approvalLabel = account.approval_status === 'pending' ? 'قيد المراجعة' : (account.approval_status === 'rejected' ? 'مرفوض' : 'مقبول');
+
+    if (type === 'student') {
+      profile.push({ label: 'الاسم', value: account.name || '-' });
+      profile.push({ label: 'الصف', value: account.grade || '-' });
+      profile.push({ label: 'هاتف الطالب', value: account.phone || '-' });
+      profile.push({ label: 'هاتف ولي الأمر', value: account.parent_phone || '-' });
+      profile.push({ label: 'المدرسة', value: account.school || '-' });
+      profile.push({ label: 'المحافظة', value: account.governorate || '-' });
+      profile.push({ label: 'تاريخ التسجيل', value: accountDate(account.created_at) });
+      profile.push({ label: 'الحالة', value: `${statusLabel} · ${approvalLabel}` });
+
+      const logins = await safeRows(env, 'SELECT username, created_at FROM student_accounts WHERE student_id=?', id);
+      const sessionCount = (await safeRows(env, 'SELECT COUNT(*) AS n FROM student_sessions WHERE student_id=?', id))[0]?.n || 0;
+      addGroup('الدخول والجلسات', [
+        ...logins.map((row) => ({ label: 'اسم المستخدم', value: String(row.username || '-') })),
+        { label: 'جلسات مفتوحة', value: String(Number(sessionCount)) }
+      ]);
+
+      const devices = await safeRows(env, "SELECT device_name,status,created_at FROM account_devices WHERE account_type='student' AND account_id=? ORDER BY id DESC LIMIT 20", id);
+      addGroup('الأجهزة', devices.map((row) => ({ label: String(row.device_name || 'جهاز'), value: `${String(row.status || '')} · ${accountDate(row.created_at)}` })));
+
+      const orders = await safeRows(env, 'SELECT o.*, m.title AS material_title, m.price AS material_price FROM orders o LEFT JOIN materials m ON m.id=o.material_id WHERE o.student_id=? ORDER BY o.id DESC LIMIT 50', id);
+      addGroup('الطلبات والمدفوعات', orders.map((row) => ({
+        label: `#${row.id} · ${String(row.material_title || 'محتوى محذوف')}`,
+        value: `${String(row.status || '')}${row.material_price != null ? ` · ${row.material_price} جنيه` : ''}${row.payment_method ? ` · ${row.payment_method}` : ''} · ${accountDate(row.created_at)}`
+      })));
+
+      const results = await safeRows(env, 'SELECT a.id,a.score,a.max_score,a.status,a.submitted_at,e.title FROM exam_attempts a LEFT JOIN exams e ON e.id=a.exam_id WHERE a.student_id=? ORDER BY a.id DESC LIMIT 50', id);
+      addGroup('نتائج الاختبارات', results.map((row) => ({
+        label: String(row.title || `اختبار #${row.exam_id || row.id}`),
+        value: `${row.score != null ? row.score : '-'} / ${row.max_score != null ? row.max_score : '-'} · ${String(row.status || '')} · ${accountDate(row.submitted_at)}`
+      })));
+
+      const attendance = await safeRows(env, 'SELECT r.status,r.marked_at,s.title,s.session_date FROM attendance_records r LEFT JOIN attendance_sessions s ON s.id=r.session_id WHERE r.student_id=? ORDER BY r.id DESC LIMIT 50', id);
+      addGroup('الحضور', attendance.map((row) => ({
+        label: String(row.title || 'جلسة'),
+        value: `${String(row.status || '')} · ${accountDate(row.session_date || row.marked_at)}`
+      })));
+
+      const subjects = await safeRows(env, 'SELECT sub.name, sub.grade FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id WHERE ss.student_id=? ORDER BY sub.name', id);
+      addGroup('المواد المسجل بها', subjects.map((row) => ({ label: String(row.name || '-'), value: String(row.grade || '') })));
+
+      const progress = await safeRows(env, 'SELECT p.last_page,p.completed_at,p.updated_at,m.title FROM student_material_progress p LEFT JOIN materials m ON m.id=p.material_id WHERE p.student_id=? ORDER BY p.updated_at DESC LIMIT 30', id);
+      addGroup('التقدم الدراسي', progress.map((row) => ({
+        label: String(row.title || 'محتوى'),
+        value: `${row.completed_at ? 'مكتمل' : `آخر صفحة ${row.last_page || 1}`} · ${accountDate(row.updated_at)}`
+      })));
+
+      const links = await safeRows(env, 'SELECT l.status,p.name,p.username FROM parent_student_links l JOIN parents p ON p.id=l.parent_id WHERE l.student_id=? ORDER BY l.id DESC', id);
+      addGroup('أولياء الأمور', links.map((row) => ({ label: String(row.name || '-'), value: `${String(row.username || '')} · ${String(row.status || '')}` })));
+
+      const requests = await safeRows(env, 'SELECT r.status,r.requested_at,tp.display_name FROM student_teacher_requests r LEFT JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id WHERE r.student_id=? ORDER BY r.id DESC LIMIT 30', id);
+      addGroup('طلبات المدرسين', requests.map((row) => ({ label: String(row.display_name || 'مدرس'), value: `${String(row.status || '')} · ${accountDate(row.requested_at)}` })));
+
+      const messages = await safeRows(env, 'SELECT COUNT(*) AS n FROM academy_teacher_messages WHERE student_id=?', id);
+      const likes = await safeRows(env, 'SELECT COUNT(*) AS n FROM academy_post_likes WHERE student_id=?', id);
+      const comments = await safeRows(env, 'SELECT COUNT(*) AS n FROM academy_post_comments WHERE student_id=?', id);
+      const activity = await safeRows(env, 'SELECT COUNT(*) AS n FROM student_activity_days WHERE student_id=?', id);
+      addGroup('النشاط', [
+        { label: 'رسائل مع المدرسين', value: String(Number(messages[0]?.n || 0)) },
+        { label: 'إعجابات', value: String(Number(likes[0]?.n || 0)) },
+        { label: 'تعليقات', value: String(Number(comments[0]?.n || 0)) },
+        { label: 'أيام نشاط', value: String(Number(activity[0]?.n || 0)) }
+      ]);
+    } else if (type === 'parent') {
+      profile.push({ label: 'الاسم', value: account.name || '-' });
+      profile.push({ label: 'اسم المستخدم', value: account.username || '-' });
+      profile.push({ label: 'الهاتف', value: account.phone || '-' });
+      profile.push({ label: 'البريد', value: account.email || '-' });
+      profile.push({ label: 'تاريخ التسجيل', value: accountDate(account.created_at) });
+      profile.push({ label: 'الحالة', value: `${statusLabel} · ${approvalLabel}` });
+
+      const sessionCount = (await safeRows(env, 'SELECT COUNT(*) AS n FROM parent_sessions WHERE parent_id=?', id))[0]?.n || 0;
+      addGroup('الدخول والجلسات', [{ label: 'جلسات مفتوحة', value: String(Number(sessionCount)) }]);
+
+      const devices = await safeRows(env, "SELECT device_name,status,created_at FROM account_devices WHERE account_type='parent' AND account_id=? ORDER BY id DESC LIMIT 20", id);
+      addGroup('الأجهزة', devices.map((row) => ({ label: String(row.device_name || 'جهاز'), value: `${String(row.status || '')} · ${accountDate(row.created_at)}` })));
+
+      const children = await safeRows(env, 'SELECT l.status,l.requested_at,s.name,s.grade FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? ORDER BY l.id DESC', id);
+      addGroup('الأبناء', children.map((row) => ({ label: String(row.name || '-'), value: `${String(row.grade || '')} · ${String(row.status || '')}` })));
+    } else {
+      profile.push({ label: 'الاسم', value: account.display_name || '-' });
+      profile.push({ label: 'اسم المستخدم', value: account.username || '-' });
+      profile.push({ label: 'البريد', value: account.email || '-' });
+      profile.push({ label: 'تاريخ الإنشاء', value: accountDate(account.created_at) });
+      profile.push({ label: 'الحالة', value: statusLabel });
+
+      const sessionCount = (await safeRows(env, 'SELECT COUNT(*) AS n FROM admin_sessions WHERE admin_id=?', id))[0]?.n || 0;
+      addGroup('الدخول والجلسات', [{ label: 'جلسات مفتوحة', value: String(Number(sessionCount)) }]);
+
+      const devices = await safeRows(env, "SELECT device_name,status,created_at FROM account_devices WHERE account_type='teacher' AND account_id=? ORDER BY id DESC LIMIT 20", id);
+      addGroup('الأجهزة', devices.map((row) => ({ label: String(row.device_name || 'جهاز'), value: `${String(row.status || '')} · ${accountDate(row.created_at)}` })));
+
+      const assignments = await safeRows(env, 'SELECT grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject', id);
+      addGroup('الإسنادات', assignments.map((row) => ({ label: String(row.grade || '-'), value: String(row.subject || '') })));
+
+      const submissions = await safeRows(env, 'SELECT title,status,created_at FROM teacher_content_submissions WHERE teacher_admin_id=? ORDER BY id DESC LIMIT 50', id);
+      addGroup('المحتوى المرفوع', submissions.map((row) => ({ label: String(row.title || '-'), value: `${String(row.status || '')} · ${accountDate(row.created_at)}` })));
+
+      const requests = await safeRows(env, 'SELECT r.status,r.requested_at,s.name FROM student_teacher_requests r JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id LEFT JOIN students s ON s.id=r.student_id WHERE tp.teacher_admin_id=? ORDER BY r.id DESC LIMIT 30', id);
+      addGroup('طلبات الطلاب', requests.map((row) => ({ label: String(row.name || 'طالب'), value: `${String(row.status || '')} · ${accountDate(row.requested_at)}` })));
+
+      const published = await safeRows(env, 'SELECT COUNT(*) AS n FROM teacher_content_submissions WHERE teacher_admin_id=? AND status=?', id, 'approved');
+      if (Number(published[0]?.n || 0) > 0) {
+        notes.push('المحتوى المنشور المرتبط بهذا المدرس يبقى في المنصة بعد حذف الحساب، لأنه يخص الطلاب الذين اشتروه.');
+      }
+    }
+
+    const removal = await accountRemovalList(env, type, id, tables);
+    return {
+      success: true,
+      user: {
+        type,
+        id: Number(id),
+        label: kind.label,
+        name: type === 'teacher' ? (account.display_name || account.username || '-') : (account.name || '-'),
+        archived,
+        status: statusLabel,
+        approval: type === 'teacher' ? '' : approvalLabel
+      },
+      profile,
+      groups,
+      notes,
+      removal
+    };
+  }
+
   async function parentSession(request, env) {
     await ensurePlatformSchema(env);
     const token = bearer(request);
     if (!token) return null;
     const hasApprovalColumn = await hasDatabaseColumn(env, "parents", "approval_status");
     const approvalField = hasApprovalColumn ? "p.approval_status" : "'approved' AS approval_status";
+    const hasParentArchiveColumn = await hasDatabaseColumn(env, "parents", "archived_at");
+    const parentArchiveField = hasParentArchiveColumn ? "p.archived_at" : "NULL AS archived_at";
     const tokenHash = await sha256(token);
     await ensureAccountDevices(env);
-    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id LEFT JOIN account_devices d ON d.account_type='parent' AND d.account_id=p.id AND d.device_token_hash=ps.device_token_hash AND d.status='approved' WHERE ps.token_hash=? AND d.id IS NOT NULL`).bind(tokenHash).first();
+    const row = await env.DB.prepare(`SELECT ps.id as session_id, ps.parent_id, ps.expires_at, p.name, p.username, p.is_active, ${approvalField}, ${parentArchiveField} FROM parent_sessions ps JOIN parents p ON p.id=ps.parent_id LEFT JOIN account_devices d ON d.account_type='parent' AND d.account_id=p.id AND d.device_token_hash=ps.device_token_hash AND d.status='approved' WHERE ps.token_hash=? AND d.id IS NOT NULL`).bind(tokenHash).first();
     if (!row) return null;
     if (new Date(row.expires_at).getTime() < Date.now()) {
       await env.DB.prepare(`DELETE FROM parent_sessions WHERE id=?`).bind(row.session_id).run();
       return null;
     }
-    if (Number(row.is_active) === 0 || row.approval_status !== "approved") return null;
+    if (Number(row.is_active) === 0 || row.approval_status !== "approved" || row.archived_at) return null;
     // Sliding session: extend an active parent session after successful authentication.
     await env.DB.prepare("UPDATE parent_sessions SET expires_at=datetime('now', ?) WHERE id=?")
       .bind(`+${SESSION_DAYS} days`, row.session_id).run();
@@ -4516,6 +4770,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const parent = await env.DB.prepare(`SELECT * FROM parents WHERE username=?`).bind(username).first();
     if (!parent || !(await verifyPassword(password, parent.password_hash))) return reply(request, env, {success:false,error:'بيانات الدخول غير صحيحة'}, 401);
     if (parent.approval_status !== "approved") return reply(request, env, {success:false,code:"ACCOUNT_APPROVAL_REQUIRED",error:parent.approval_status==="rejected"?"لم تتم الموافقة على طلبك. تواصل مع مستر زياد محسن عبر واتساب 01115336341.":"حسابك قيد مراجعة مستر زياد محسن. تواصل معه عبر واتساب 01115336341."},403);
+    if (parent.archived_at) return reply(request, env, {success:false,code:"ACCOUNT_ARCHIVED",error:'هذا الحساب مؤرشف. اطلب من الإدارة استعادته.'},403);
     if (Number(parent.is_active)===0) return reply(request, env, {success:false,error:'الحساب موقوف'}, 403);
     const deviceToken = typeof body?.deviceToken === "string" ? body.deviceToken.trim() : "";
     const deviceName = clean(body?.deviceName, 100) || "جهاز ولي الأمر";
@@ -4748,7 +5003,8 @@ if (method === "POST" && rejectPasswordMatch) {
       if (path==='/api/admin/platform/teacher-accounts') {
         if (!hasPerm(admin.role,'roles')) return reply(request,env,{success:false,error:'Forbidden'},403);
         if (method==='GET') {
-          const rows=await env.DB.prepare(`SELECT a.id,a.username,a.display_name,a.email,a.is_active,a.created_at,
+          await ensureAccountArchiveColumns(env);
+          const rows=await env.DB.prepare(`SELECT a.id,a.username,a.display_name,a.email,a.is_active,a.archived_at,a.created_at,
             (SELECT COUNT(*) FROM teacher_assignments ta WHERE ta.teacher_admin_id=a.id) AS assignment_count
             FROM admin_users a WHERE a.role='teacher' ORDER BY a.id DESC LIMIT 200`).all();
           return reply(request,env,{success:true,teachers:rows.results||[]});
@@ -5589,7 +5845,8 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'parents')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') {
         await ensureColumn(env, "parents", "approval_status", "TEXT NOT NULL DEFAULT 'approved'");
-        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.approval_status,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
+        await ensureAccountArchiveColumns(env);
+        const rows = await env.DB.prepare(`SELECT p.id,p.name,p.username,p.phone,p.email,p.is_active,p.approval_status,p.archived_at,p.created_at,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='approved') as approved_children,(SELECT COUNT(*) FROM parent_student_links l WHERE l.parent_id=p.id AND l.status='pending') as pending_children FROM parents p ORDER BY p.id DESC LIMIT 300`).all();
         return reply(request, env, {success:true, parents: rows.results||[]});
       }
     }
@@ -5610,6 +5867,89 @@ if (method === "POST" && rejectPasswordMatch) {
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'parent_link.review',entity_type:'parent_student_link',entity_id:id,details_json:{status},ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
+    }
+
+    // Per-user data view, archive, restore, and permanent delete. Admin only, and
+    // every rule is re-checked here rather than trusted from the browser.
+    const userAccountMatch = path.match(/^\/api\/admin\/platform\/users\/(student|parent|teacher)\/(\d+)(?:\/(data|archive|restore))?$/);
+    if (userAccountMatch) {
+      const accountType = userAccountMatch[1];
+      const accountId = Number(userAccountMatch[2]);
+      const accountAction = userAccountMatch[3] || '';
+      if (!ACCOUNT_MANAGER_ROLES.includes(admin.role)) {
+        return reply(request, env, {success:false,error:'إدارة الحسابات متاحة للمدير الأعلى أو المدير فقط.'},403);
+      }
+      const account = await readAccount(env, accountType, accountId);
+      if (!account) return reply(request, env, {success:false,error:'الحساب غير موجود.'},404);
+      const tables = await existingTables(env);
+
+      if (method === 'GET' && accountAction === 'data') {
+        const view = await accountDataView(env, accountType, accountId);
+        return reply(request, env, view);
+      }
+
+      if (method === 'POST' && accountAction === 'archive') {
+        if (account.archived_at) return reply(request, env, {success:false,error:'الحساب مؤرشف بالفعل.'},409);
+        const statements = [];
+        if (accountType === 'student') {
+          statements.push(env.DB.prepare("UPDATE students SET archived_at=datetime('now'), is_active=0 WHERE id=?").bind(accountId));
+          statements.push(env.DB.prepare('DELETE FROM student_sessions WHERE student_id=?').bind(accountId));
+        } else if (accountType === 'parent') {
+          statements.push(env.DB.prepare("UPDATE parents SET archived_at=datetime('now'), is_active=0 WHERE id=?").bind(accountId));
+          statements.push(env.DB.prepare('DELETE FROM parent_sessions WHERE parent_id=?').bind(accountId));
+        } else {
+          statements.push(env.DB.prepare("UPDATE admin_users SET archived_at=datetime('now'), is_active=0 WHERE id=? AND role='teacher'").bind(accountId));
+          statements.push(env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id=?').bind(accountId));
+          if (tables.has('academy_teacher_profiles')) {
+            statements.push(env.DB.prepare('UPDATE academy_teacher_profiles SET is_active=0 WHERE teacher_admin_id=?').bind(accountId));
+          }
+        }
+        await env.DB.batch(statements);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'account.archive',entity_type:accountType,entity_id:accountId,details_json:{type:accountType},ip,user_agent:ua});
+        return reply(request, env, {success:true,archived:true});
+      }
+
+      if (method === 'POST' && accountAction === 'restore') {
+        if (!account.archived_at) return reply(request, env, {success:false,error:'هذا الحساب غير مؤرشف أصلًا.'},409);
+        const approvalBefore = accountType === 'teacher' ? 'approved' : String(account.approval_status || 'approved');
+        const approveNow = approvalBefore !== 'approved';
+        const statements = [];
+        if (accountType === 'student') {
+          statements.push(env.DB.prepare("UPDATE students SET archived_at=NULL, is_active=1, approval_status='approved' WHERE id=?").bind(accountId));
+        } else if (accountType === 'parent') {
+          statements.push(env.DB.prepare("UPDATE parents SET archived_at=NULL, is_active=1, approval_status='approved' WHERE id=?").bind(accountId));
+        } else {
+          statements.push(env.DB.prepare("UPDATE admin_users SET archived_at=NULL, is_active=1 WHERE id=? AND role='teacher'").bind(accountId));
+          if (tables.has('academy_teacher_profiles')) {
+            statements.push(env.DB.prepare('UPDATE academy_teacher_profiles SET is_active=1 WHERE teacher_admin_id=?').bind(accountId));
+          }
+        }
+        await env.DB.batch(statements);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'account.restore',entity_type:accountType,entity_id:accountId,details_json:{type:accountType,approval_before:approvalBefore},ip,user_agent:ua});
+        return reply(request, env, {success:true,restored:true,approvedNow:approveNow});
+      }
+
+      if (method === 'DELETE' && !accountAction) {
+        if (!account.archived_at) {
+          return reply(request, env, {success:false,error:'أرشف الحساب أولًا، ثم احذفه نهائيًا.'},409);
+        }
+        const removal = await accountRemovalList(env, accountType, accountId, tables);
+        const photo = accountType === 'student' && tables.has('student_photos')
+          ? (await safeRows(env, 'SELECT file_key FROM student_photos WHERE student_id=?', accountId))[0]
+          : null;
+        await deleteAccountRows(env, accountType, accountId, tables);
+        if (photo?.file_key) {
+          try {
+            await deleteStudentPhotoFromGitHub(env, photo.file_key, accountId);
+          } catch (error) {
+            console.error('Student photo cleanup failed:', error?.message || error);
+          }
+        }
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'account.delete',entity_type:accountType,entity_id:accountId,details_json:{type:accountType,removed:removal},ip,user_agent:ua});
+        return reply(request, env, {success:true,deleted:true,removed:removal});
+      }
+
+      return reply(request, env, {success:false,error:'إجراء غير معروف على الحساب.'},400);
     }
 
     // Exams

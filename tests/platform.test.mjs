@@ -1746,3 +1746,58 @@ test("student protected viewer applies browser-level copy, context-menu, drag an
   assert.match(student, /@media print/);
   assert.match(student, /Browsers cannot reliably cancel OS screenshot capture/);
 });
+
+test("per-user data view, archive, restore and permanent delete are admin-only and re-checked server-side", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  assert.ok(worker.includes('/platform\\/users\\/(student|parent|teacher)'), "user account route");
+  assert.match(worker, /const ACCOUNT_MANAGER_ROLES = \['super_admin', 'admin'\]/);
+  assert.match(worker, /إدارة الحسابات متاحة للمدير الأعلى أو المدير فقط/);
+  assert.match(worker, /account\.archive/);
+  assert.match(worker, /account\.restore/);
+  assert.match(worker, /account\.delete/);
+  // A permanent delete is only reachable from an archived account, on the server too.
+  assert.match(worker, /أرشف الحساب أولًا، ثم احذفه نهائيًا/);
+  // Archive blocks every login path and every live session.
+  assert.match(worker, /ACCOUNT_ARCHIVED/);
+  assert.match(worker, /s\.archived_at IS NULL/);
+  assert.match(worker, /a\.archived_at IS NULL/);
+  // Restore must return a working account, not only clear a flag.
+  assert.match(worker, /archived_at=NULL, is_active=1/);
+  // The list shown in the browser and the rows the delete removes come from one source.
+  assert.match(worker, /function accountDependents\(type, id\)/);
+  assert.match(worker, /async function accountRemovalList/);
+  assert.match(worker, /async function deleteAccountRows/);
+  assert.match(worker, /const removal = await accountRemovalList/);
+  // Browser surface.
+  assert.ok(admin.includes('id="studentsList"'));
+  assert.ok(admin.includes('id="teacherAccountsList"'));
+  assert.ok(admin.includes('id="userSheet"'));
+  assert.ok(admin.includes("openUserSheet"));
+  assert.ok(admin.includes("showDeleteConfirm"));
+  assert.ok(admin.includes("بيانات المستخدم"));
+});
+
+test("archive columns ship as an additive migration that keeps every existing row", () => {
+  const sql = fs.readFileSync(path.join(process.cwd(), "migrations/007_user_archive.sql"), "utf8");
+  for (const table of ["students", "parents", "admin_users"]) {
+    assert.match(sql, new RegExp(`ALTER TABLE ${table} ADD COLUMN archived_at TEXT`, "i"));
+  }
+  assert.doesNotMatch(sql.replace(/^\s*--.*$/gm, ""), /\b(DROP|TRUNCATE|DELETE)\b/i);
+  const worker = read("worker.js");
+  assert.match(worker, /\['students', 'archived_at', 'TEXT'\]/);
+  assert.match(worker, /\['parents', 'archived_at', 'TEXT'\]/);
+  assert.match(worker, /\['admin_users', 'archived_at', 'TEXT'\]/);
+});
+
+test("student rows are compact cards and every field stays reachable", () => {
+  const admin = read("admin.html");
+  assert.ok(!admin.includes('id="studentsTbody"'), "the wide students table should be gone");
+  assert.ok(admin.includes('class="u-row"'));
+  assert.ok(admin.includes("__toggleUserRow"));
+  for (const field of ["الهاتف", "هاتف ولي الأمر", "المدرسة", "المحافظة"]) {
+    assert.ok(admin.includes(field), "missing student field " + field);
+  }
+  assert.ok(admin.includes("u-fields"));
+  assert.match(admin, /\.u-head\{[^}]*min-height:54px/);
+});

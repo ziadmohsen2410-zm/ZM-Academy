@@ -198,6 +198,66 @@ body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button
 body[data-theme='light'] #bottomNav{background:#fff!important;border-top-color:#E6DCC6!important}
 body[data-theme='light'] #bottomNav button{color:#6B6152!important;-webkit-text-fill-color:#6B6152!important}
 body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webkit-text-fill-color:#8A6A12!important;background:#F1EADA!important}
+/* ===== compact user rows + per-user data sheet ===== */
+.user-list{display:flex;flex-direction:column;gap:8px}
+.u-row{border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);overflow:hidden}
+.u-row[data-archived="1"]{border-color:rgba(232,93,117,.38)}
+.u-head{display:flex;align-items:center;gap:10px;padding:9px 12px;min-height:54px}
+.u-id{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.u-name{font-weight:800;font-size:14.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-sub{font-size:11.5px;color:var(--muted);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-tags{display:flex;align-items:center;gap:6px;flex:none}
+.u-tags .badge{padding:3px 8px;font-size:11px;line-height:1.5}
+.u-toggle{min-height:34px!important;padding:6px 10px!important;font-size:12px;font-weight:800;border-radius:10px}
+.u-body{border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:10px}
+.u-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0}
+.u-fields>div{min-width:0}
+.u-fields dt{font-size:11px;color:var(--muted);margin:0 0 1px}
+.u-fields dd{margin:0;font-size:13px;overflow-wrap:anywhere}
+.u-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.u-actions button{min-height:40px!important;padding:8px 10px!important;font-size:13px}
+body[data-theme='light'] .u-row{background:#FFFDF8;border-color:#E6DCC6}
+/* the search box and the reload button share one row so the list starts higher */
+#sec-students .toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:10px}
+#sec-students .toolbar>*{min-width:0!important;width:auto!important}
+#sec-students .toolbar #reloadStudents{white-space:nowrap;padding:0 16px}
+@media(min-width:641px){
+  .u-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .u-actions{display:flex;flex-wrap:wrap}
+  .u-actions button{min-width:150px}
+}
+/* per-user data sheet */
+.sheet{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);display:flex;justify-content:center;align-items:flex-end}
+.sheet-panel{width:min(680px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:var(--shadow)}
+.sheet-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sheet-head>div{flex:1;min-width:0}
+.sheet-title{font-weight:800;font-size:16px;line-height:1.4}
+.sheet-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.sheet-body{padding:14px 16px;overflow:auto;display:grid;gap:12px;align-content:start}
+.sheet-actions{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.sheet-actions button{min-height:46px}
+.sheet-actions .danger{grid-column:1/-1}
+.data-group{border:1px solid var(--line);border-radius:14px;padding:12px}
+.data-group h4{margin:0 0 6px;font-size:12.5px;color:var(--muted);font-weight:800}
+.data-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:13px;line-height:1.6}
+.data-row:last-child{border-bottom:0}
+.data-row>span:first-child{min-width:0;overflow-wrap:anywhere}
+.data-row>span:last-child{color:var(--muted);flex:none;text-align:left;max-width:55%}
+.removal-list{margin:0;padding-inline-start:18px;font-size:13px;line-height:1.9}
+.confirm-box{grid-column:1/-1;display:grid;gap:8px;padding:12px;border:1px solid rgba(232,93,117,.5);border-radius:14px;background:rgba(232,93,117,.08)}
+.confirm-title{font-weight:800;font-size:13.5px;color:#ffb1c5}
+.confirm-name{font-weight:800;font-size:15px;overflow-wrap:anywhere}
+.confirm-box .removal-list{max-height:220px;overflow:auto}
+.confirm-box button{min-height:46px}
+/* a destructive action must never look like the normal gold button */
+.sheet-actions .danger,.confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important;border:0!important}
+body[data-theme='light'] .sheet-actions .danger,body[data-theme='light'] .confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important}
+.sheet-actions .ghost,.confirm-box .ghost{background:rgba(255,255,255,.04)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+body[data-theme='light'] .confirm-box{background:#fff5f7;border-color:#e8b6c2}
+body[data-theme='light'] .confirm-title{color:#9e2442}
+body[data-theme='light'] .sheet-panel{background:#fff;border-color:#E6DCC6}
+body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
+@media(min-width:641px){.sheet{align-items:center;padding:24px}.sheet-panel{border-radius:18px;max-height:86vh}}
 
 </style>
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
@@ -251,7 +311,7 @@ body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webki
     <section id="sec-students" class="section">
       <div class="card"><h3>إدارة الطلاب</h3>
         <div class="toolbar"><input id="studentSearch" placeholder="بحث بالاسم/الهاتف/المعرف"><button class="ghost" id="reloadStudents">تحميل</button></div>
-        <div class="table-wrap"><table><thead><tr><th>ID</th><th>الاسم</th><th>الهاتف</th><th>الصف</th><th>المدرسة</th><th>إجراءات</th></tr></thead><tbody id="studentsTbody"></tbody></table></div>
+        <div class="user-list" id="studentsList"></div>
         <div id="studentDetails" class="card hidden" style="margin-top:14px">
           <div class="row" style="justify-content:space-between;align-items:center"><h3>ملف الطالب</h3><button type="button" class="ghost" onclick="document.getElementById('studentDetails').classList.add('hidden')">إغلاق</button></div>
           <div id="studentDetailsBody" class="muted">اختر طالبًا لعرض بياناته.</div>
@@ -314,6 +374,7 @@ body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webki
         <div class="toolbar"><select id="teacherApplicationStatus"><option value="pending">طلبات معلقة</option><option value="approved">مقبولة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherApplications">تحديث الطلبات</button></div>
         <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>الصفوف والمواد المطلوبة</th><th>التاريخ</th><th>الحالة / الإجراء</th></tr></thead><tbody id="teacherApplicationsTbody"><tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
+      <div class="card"><h3>المدرسون المسجلون</h3><p class="muted small">اضغط بيانات المستخدم لعرض كل ما تحتفظ به المنصة عن المدرس، أو لأرشفة الحساب وحذفه.</p><div class="user-list" id="teacherAccountsList"><div class="muted small">جارٍ التحميل...</div></div></div>
       <div class="card"><h3>حسابات المدرسين</h3><p class="muted small">إدارة حسابات المدرسين وصلاحياتهم ومحافظهم من صفحة مستقلة.</p><a class="hub-row ghost" href="./teacher-management.html"><span class="hub-text"><span class="hub-lbl">فتح إدارة حسابات المدرسين</span><span class="hub-desc">إضافة حساب مدرس، تعديل الصلاحيات، ومتابعة المحافظ</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a></div>
     </section>
 
@@ -366,7 +427,7 @@ body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webki
     <section id="sec-parents" class="section">
       <div class="card"><h3>طلبات انضمام أولياء الأمور</h3><p class="muted">لا يستطيع ولي الأمر تسجيل الدخول قبل موافقتك.</p><div class="toolbar"><button class="ghost" type="button" onclick="loadParentApplications()">تحديث الطلبات</button></div><div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="parentApplicationsTbody"></tbody></table></div></div>
       <div class="split">
-        <div class="card"><h3>حسابات أولياء الأمور</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>الاسم</th><th>المستخدم</th><th>الهاتف</th><th>الأبناء المعتمدون</th></tr></thead><tbody id="parentsTbody"></tbody></table></div></div>
+        <div class="card"><h3>حسابات أولياء الأمور</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>الاسم</th><th>المستخدم</th><th>الهاتف</th><th>الأبناء المعتمدون</th><th>بيانات</th></tr></thead><tbody id="parentsTbody"></tbody></table></div></div>
         <div class="card"><h3>طلبات الربط</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>ولي الأمر</th><th>الطالب</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody id="parentLinksTbody"></tbody></table></div></div>
       </div>
     </section>
@@ -594,6 +655,17 @@ body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webki
   </nav>
 </div>
 
+<div id="userSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="userSheetTitle">
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <div><div class="sheet-title" id="userSheetTitle">بيانات المستخدم</div><div class="sheet-sub" id="userSheetSub"></div></div>
+      <button class="ghost" id="userSheetClose" type="button" aria-label="إغلاق">إغلاق</button>
+    </div>
+    <div class="sheet-body" id="userSheetBody"></div>
+    <div class="sheet-actions" id="userSheetActions"></div>
+  </div>
+</div>
+
 <script>
 (()=>{
 const API = new URLSearchParams(location.search).get('api')==='preview' ? 'https://zm-academy-api-preview.ziadmohsen4567.workers.dev' : 'https://zm-academy-api.ziadmohsen4567.workers.dev';
@@ -799,7 +871,7 @@ async function boot(){
       $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
       $('#loginView').classList.add('hidden');
       $('#appView').classList.remove('hidden');
-      buildNav();checkHealth();await applySiteTheme();setSection(state.section);
+      buildNav();checkHealth();await applySiteTheme();setSection(state.section);openUserFromQuery();
       return;
     }catch(e){
       if(e.status===401||e.status===403){lastAuthError=e;continue;}
@@ -869,24 +941,79 @@ async function loadSystemStatus(){
   el.innerHTML=checks.map(([k,v,c])=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px"><span>${esc(k)}</span><span class="badge ${c}">${esc(v)}</span></div></div>`).join('')+summary;
 }
 async function loadStudents(){
-  const tb=$('#studentsTbody'); tb.innerHTML='<tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr>';
+  const box=$('#studentsList');
+  if(box) box.innerHTML='<div class="muted small" style="padding:10px">جارٍ التحميل...</div>';
   try{
     const data = await api('/api/admin/students');
     const rows = data.students||[];
     state.cache.students=rows;
     renderStudents(rows);
-  }catch(e){ tb.innerHTML=`<tr><td colspan="6">خطأ: ${esc(e.message)}</td></tr>`; }
+  }catch(e){ if(box) box.innerHTML=`<div class="msg err show">خطأ: ${esc(e.message)}</div>`; }
+}
+const userTypeLabel=(t)=>t==='parent'?'ولي أمر':t==='teacher'?'مدرس':'طالب';
+// One badge per row: the most important state wins, so the name keeps its width on a phone.
+function userStatusBadges(s){
+  if(s.archived_at) return '<span class="badge danger">مؤرشف</span>';
+  if(Number(s.is_active)===0) return '<span class="badge warn">موقوف</span>';
+  if(s.approval_status==='pending') return '<span class="badge warn">قيد المراجعة</span>';
+  if(s.approval_status==='rejected') return '<span class="badge danger">مرفوض</span>';
+  return '<span class="badge ok">نشط</span>';
 }
 function renderStudents(rows){
   const q=($('#studentSearch').value||'').trim().toLowerCase();
   const filtered=rows.filter(s=>!q||JSON.stringify(s).toLowerCase().includes(q));
-  const tb=$('#studentsTbody');
-  tb.innerHTML=filtered.length?filtered.map(s=>{
+  const box=$('#studentsList');
+  if(!box) return;
+  box.innerHTML=filtered.length?filtered.map(s=>{
+    const id=Number(s.id);
     const active=Number(s.is_active)!==0;
-    const approved=s.approval_status==='approved';
-    const approvalAction=s.approval_status==='pending'? `<button type="button" class="small" onclick="window.__reviewStudent(${Number(s.id)},'approved')">قبول الطالب</button> <button type="button" class="danger small" onclick="window.__reviewStudent(${Number(s.id)},'rejected')">رفض</button>` : `<span class="badge ${approved?'ok':'danger'}">${approved?'مقبول':'مرفوض'}</span>`;
-    return `<tr><td>${esc(s.id)}</td><td>${esc(s.name||'-')}</td><td>${esc(s.phone||'-')}</td><td>${esc(s.grade||'-')}</td><td>${esc(s.school||'-')}</td><td>${approvalAction} <span class="badge ${active?'ok':'danger'}">${active?'نشط':'موقوف'}</span> <button type="button" class="ghost small" onclick="window.__viewStudent(${Number(s.id)})">تفاصيل</button> <button type="button" class="ghost small" onclick="window.__toggleStudentStatus(${Number(s.id)},${active?'false':'true'})">${active?'إيقاف':'تفعيل'}</button></td></tr>`;
-  }).join(''):'<tr><td colspan="6" class="muted">لا توجد نتائج</td></tr>';
+    const archived=Boolean(s.archived_at);
+    const pending=s.approval_status==='pending';
+    return `<article class="u-row" data-archived="${archived?'1':'0'}">
+      <div class="u-head">
+        <div class="u-id"><span class="u-name">${esc(s.name||'بدون اسم')}</span><span class="u-sub">${esc(s.grade||'-')} · #${id}</span></div>
+        <div class="u-tags">${userStatusBadges(s)}<button type="button" class="ghost u-toggle" aria-expanded="false" onclick="window.__toggleUserRow(this)">بيانات</button></div>
+      </div>
+      <div class="u-body hidden">
+        <dl class="u-fields">
+          <div><dt>الهاتف</dt><dd>${esc(s.phone||'-')}</dd></div>
+          <div><dt>هاتف ولي الأمر</dt><dd>${esc(s.parent_phone||'-')}</dd></div>
+          <div><dt>المدرسة</dt><dd>${esc(s.school||'-')}</dd></div>
+          <div><dt>المحافظة</dt><dd>${esc(s.governorate||'-')}</dd></div>
+        </dl>
+        <div class="u-actions">
+          <button type="button" class="ghost" onclick="window.__viewStudent(${id})">تفاصيل الطالب</button>
+          ${pending?`<button type="button" onclick="window.__reviewStudent(${id},'approved')">قبول</button><button type="button" class="danger" onclick="window.__reviewStudent(${id},'rejected')">رفض</button>`:''}
+          ${archived?'':`<button type="button" class="ghost" onclick="window.__toggleStudentStatus(${id},${active?'false':'true'})">${active?'إيقاف':'تفعيل'}</button>`}
+          <button type="button" class="ghost" onclick="window.__openUser('student',${id})">بيانات المستخدم</button>
+        </div>
+      </div>
+    </article>`;
+  }).join(''):'<div class="muted small" style="padding:10px">لا توجد نتائج</div>';
+}
+window.__toggleUserRow=(btn)=>{
+  const row=btn.closest('.u-row'); if(!row) return;
+  const panel=row.querySelector('.u-body'); if(!panel) return;
+  const open=panel.classList.toggle('hidden')===false;
+  btn.setAttribute('aria-expanded',open?'true':'false');
+  btn.textContent=open?'إغلاق':'بيانات';
+};
+async function loadTeacherAccounts(){
+  const box=$('#teacherAccountsList'); if(!box) return;
+  box.innerHTML='<div class="muted small">جارٍ التحميل...</div>';
+  try{
+    const d=await api('/api/admin/platform/teacher-accounts');
+    const rows=d.teachers||[];
+    box.innerHTML=rows.length?rows.map(t=>{
+      const id=Number(t.id);
+      return `<article class="u-row" data-archived="${t.archived_at?'1':'0'}">
+        <div class="u-head">
+          <div class="u-id"><span class="u-name">${esc(t.display_name||t.username)}</span><span class="u-sub">${esc(t.username)} · ${esc(t.assignment_count||0)} إسناد</span></div>
+          <div class="u-tags">${userStatusBadges(t)}<button type="button" class="ghost u-toggle" onclick="window.__openUser('teacher',${id})">بيانات المستخدم</button></div>
+        </div>
+      </article>`;
+    }).join(''):'<div class="muted small">لا توجد حسابات مدرسين بعد.</div>';
+  }catch(e){ box.innerHTML=`<div class="muted small">تعذر تحميل حسابات المدرسين: ${esc(e.message)}</div>`; }
 }
 window.__viewStudent=async(id)=>{
   const panel=$('#studentDetails'), body=$('#studentDetailsBody');
@@ -915,6 +1042,142 @@ window.__toggleStudentStatus=async(id,active)=>{
   try{await api('/api/admin/students/'+id,{method:'PATCH',body:JSON.stringify({is_active:enabled})});showMsg(enabled?'تم تفعيل حساب الطالب':'تم إيقاف حساب الطالب',true);await loadStudents();if(!enabled&&$('#studentDetails').classList.contains('hidden')===false)window.__viewStudent(id);}
   catch(e){showMsg(e.message);}
 };
+
+/* ===== per-user data view: what the platform holds, plus archive and delete ===== */
+const userSheet={type:'',id:0,name:'',data:null};
+function closeUserSheet(){
+  const sheet=$('#userSheet'); if(!sheet) return;
+  sheet.classList.add('hidden');
+  document.body.style.overflow='';
+}
+async function openUserSheet(type,id){
+  const sheet=$('#userSheet'); if(!sheet) return;
+  const numericId=Number(id);
+  if(!['student','parent','teacher'].includes(type)||!Number.isSafeInteger(numericId)||numericId<=0) return;
+  sheet.classList.remove('hidden');
+  document.body.style.overflow='hidden';
+  userSheet.type=type; userSheet.id=numericId; userSheet.name='';
+  $('#userSheetTitle').textContent='بيانات '+userTypeLabel(type);
+  $('#userSheetSub').textContent='جارٍ التحميل...';
+  $('#userSheetBody').innerHTML='<div class="muted small">جارٍ تحميل ما تحتفظ به المنصة عن هذا الحساب...</div>';
+  $('#userSheetActions').innerHTML='';
+  try{
+    const d=await api('/api/admin/platform/users/'+type+'/'+numericId+'/data');
+    userSheet.name=(d.user&&d.user.name)||'';
+    userSheet.data=d;
+    renderUserSheet(d);
+  }catch(e){
+    $('#userSheetBody').innerHTML='<div class="msg err show">'+esc(e.message||'تعذر تحميل بيانات الحساب')+'</div>';
+  }
+}
+window.__openUser=(type,id)=>openUserSheet(type,id);
+function dataRows(items){
+  return (items||[]).map(x=>'<div class="data-row"><span>'+esc(x.label)+'</span><span>'+esc(String(x.value==null||x.value===''?'-':x.value))+'</span></div>').join('');
+}
+function renderUserSheet(d){
+  const u=d.user||{};
+  $('#userSheetTitle').textContent=(u.name||'مستخدم')+' · '+userTypeLabel(u.type);
+  $('#userSheetSub').textContent=['#'+u.id,u.status,u.approval].filter(Boolean).join(' · ');
+  const profile='<section class="data-group"><h4>البيانات الأساسية</h4>'+dataRows(d.profile)+'</section>';
+  const groups=(d.groups||[]).map(g=>'<section class="data-group"><h4>'+esc(g.label)+'</h4>'+dataRows(g.items)+(g.note?'<div class="muted small" style="margin-top:6px">'+esc(g.note)+'</div>':'')+'</section>').join('');
+  const removal=(d.removal||[]).map(r=>'<li>'+esc(r.label)+' — '+Number(r.count)+'</li>').join('');
+  const removalBlock=removal?'<section class="data-group"><h4>ما سيُحذف نهائيًا مع الحساب</h4><ul class="removal-list">'+removal+'</ul></section>':'';
+  const notes=(d.notes||[]).map(n=>'<div class="muted small">'+esc(n)+'</div>').join('');
+  $('#userSheetBody').innerHTML=profile+groups+removalBlock+notes;
+  const actions=$('#userSheetActions');
+  actions.innerHTML='';
+  const type=u.type,id=Number(u.id);
+  if(u.archived){
+    const restore=document.createElement('button');
+    restore.type='button'; restore.className='ghost'; restore.textContent='استعادة الحساب';
+    restore.addEventListener('click',()=>restoreUser(type,id));
+    actions.appendChild(restore);
+    const del=document.createElement('button');
+    del.type='button'; del.className='danger'; del.textContent='حذف نهائي';
+    del.addEventListener('click',()=>deleteUser(type,id,d));
+    actions.appendChild(del);
+  }else{
+    const archive=document.createElement('button');
+    archive.type='button'; archive.className='ghost'; archive.textContent='أرشفة الحساب';
+    archive.addEventListener('click',()=>archiveUser(type,id));
+    actions.appendChild(archive);
+    const close=document.createElement('button');
+    close.type='button'; close.className='ghost'; close.textContent='إغلاق';
+    close.addEventListener('click',closeUserSheet);
+    actions.appendChild(close);
+  }
+}
+function refreshUserLists(type){
+  if(type==='student') loadStudents().catch(()=>{});
+  else if(type==='parent') loadParents().catch(()=>{});
+  else loadTeacherAccounts().catch(()=>{});
+}
+async function archiveUser(type,id){
+  const name=userSheet.name||('#'+id);
+  if(!confirm('أرشفة حساب «'+name+'»؟\n\nسيختفي الحساب من القوائم ويتوقف الدخول، وتبقى كل السجلات ويمكن استعادته في أي وقت.'))return;
+  try{
+    await api('/api/admin/platform/users/'+type+'/'+id+'/archive',{method:'POST'});
+    showMsg('تمت أرشفة الحساب. يمكنك استعادته من نفس الشاشة.',true);
+    refreshUserLists(type);
+    await openUserSheet(type,id);
+  }catch(e){ showMsg(e.message||'تعذر أرشفة الحساب'); }
+}
+async function restoreUser(type,id){
+  const name=userSheet.name||('#'+id);
+  if(!confirm('استعادة حساب «'+name+'»؟\n\nسيعمل الدخول من جديد بنفس كلمة المرور والجهاز المعتمد.'))return;
+  try{
+    const d=await api('/api/admin/platform/users/'+type+'/'+id+'/restore',{method:'POST'});
+    showMsg(d.approvedNow?'تمت استعادة الحساب والموافقة عليه، والدخول يعمل الآن.':'تمت استعادة الحساب، والدخول يعمل الآن.',true);
+    refreshUserLists(type);
+    await openUserSheet(type,id);
+  }catch(e){ showMsg(e.message||'تعذر استعادة الحساب'); }
+}
+// The delete confirmation lives inside the sheet instead of a browser confirm box,
+// so the person's name and the exact list of what will be removed stay readable on a phone.
+function showDeleteConfirm(type,id,data){
+  const name=userSheet.name||('#'+id);
+  const removal=(data&&data.removal)||[];
+  const actions=$('#userSheetActions');
+  actions.innerHTML='';
+  const panel=document.createElement('div');
+  panel.className='confirm-box';
+  const items=removal.length
+    ? removal.map(r=>'<li>'+esc(r.label)+' — '+Number(r.count)+'</li>').join('')
+    : '<li>لا توجد سجلات مرتبطة بالحساب.</li>';
+  panel.innerHTML='<div class="confirm-title">تأكيد الحذف النهائي</div>'+
+    '<div class="confirm-name">'+esc(name)+'</div>'+
+    '<div class="muted small">سيُحذف هذا الحساب من المنصة نهائيًا ولا يمكن التراجع عنه. سيُحذف معه:</div>'+
+    '<ul class="removal-list">'+items+'</ul>';
+  const yes=document.createElement('button');
+  yes.type='button'; yes.className='danger'; yes.textContent='نعم، احذف نهائيًا';
+  yes.addEventListener('click',()=>performDelete(type,id,name));
+  const no=document.createElement('button');
+  no.type='button'; no.className='ghost'; no.textContent='إلغاء';
+  no.addEventListener('click',()=>{ if(userSheet.data) renderUserSheet(userSheet.data); });
+  panel.appendChild(yes);
+  panel.appendChild(no);
+  actions.appendChild(panel);
+  panel.scrollIntoView({block:'nearest'});
+}
+async function performDelete(type,id,name){
+  const actions=$('#userSheetActions');
+  if(actions) actions.innerHTML='<div class="muted small">جارٍ الحذف النهائي...</div>';
+  try{
+    await api('/api/admin/platform/users/'+type+'/'+id,{method:'DELETE'});
+    showMsg('تم حذف «'+name+'» نهائيًا.',true);
+    closeUserSheet();
+    refreshUserLists(type);
+  }catch(e){ showMsg(e.message||'تعذر حذف الحساب'); }
+}
+const deleteUser=showDeleteConfirm;
+function openUserFromQuery(){
+  const raw=new URLSearchParams(location.search).get('user')||'';
+  const match=raw.match(/^(student|parent|teacher):(\d+)$/);
+  if(match) openUserSheet(match[1],Number(match[2]));
+}
+$('#userSheetClose').addEventListener('click',closeUserSheet);
+$('#userSheet').addEventListener('click',(event)=>{ if(event.target===$('#userSheet')) closeUserSheet(); });
+document.addEventListener('keydown',(event)=>{ if(event.key==='Escape') closeUserSheet(); });
 async function loadSubjects(){
   const tb=$('#subjectsTbody'); tb.innerHTML='<tr><td colspan="4" class="muted">جارٍ التحميل...</td></tr>';
   try{
@@ -1154,7 +1417,7 @@ window.__rejectPasswordReset=async(id)=>{
 };
 
 async function loadParents(){
-  try{ const d=await api('/api/admin/platform/parents'); const rows=d.parents||[]; $('#parentsTbody').innerHTML=rows.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}</td><td>${esc(p.username)}</td><td>${esc(p.phone||'-')}</td><td>${esc(p.approved_children||0)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentsTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; }
+  try{ const d=await api('/api/admin/platform/parents'); const rows=d.parents||[]; $('#parentsTbody').innerHTML=rows.map(p=>`<tr><td>${p.id}</td><td>${esc(p.name)}${p.archived_at?' <span class="badge danger">مؤرشف</span>':''}</td><td>${esc(p.username)}</td><td>${esc(p.phone||'-')}</td><td>${esc(p.approved_children||0)}</td><td><button type="button" class="ghost small" onclick="window.__openUser('parent',${Number(p.id)})">بيانات المستخدم</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentsTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
   try{ const d=await api('/api/admin/platform/parent-links'); const rows=d.links||[]; $('#parentLinksTbody').innerHTML=rows.map(l=>`<tr><td>${l.id}</td><td>${esc(l.parent_name||l.parent_id)}</td><td>${esc(l.student_name||l.student_id)}</td><td><span class="badge ${l.status==='pending'?'warn':l.status==='approved'?'ok':'danger'}">${esc(l.status)}</span></td><td><button class="ghost" onclick="window.__linkAction(${l.id},'approved')">قبول</button> <button class="ghost" onclick="window.__linkAction(${l.id},'rejected')">رفض</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#parentLinksTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; }
   await loadParentApplications();
 }
@@ -1365,7 +1628,7 @@ async function loadSection(key){
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
-  if(key==='teachers') return loadTeacherApplications();
+  if(key==='teachers'){ await loadTeacherApplications(); return loadTeacherAccounts(); }
   if(key==='teacher-content') { await Promise.all([loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
   if(key==='more') return;
   if(key==='teacher-gallery') return loadTeacherGallery();
