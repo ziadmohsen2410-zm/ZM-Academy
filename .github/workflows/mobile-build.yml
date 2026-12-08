@@ -54,9 +54,12 @@ jobs:
         run: node scripts/configure-android-build.mjs
       - name: Generate ZM Academy launcher icons
         run: |
-          cp assets/icon-512.png assets/icon.png
-          cp assets/icon-512.png assets/splash.png
-          npx --yes @capacitor/assets generate --android --assetPath assets --iconBackgroundColor "#0B0B0B" --iconBackgroundColorDark "#0B0B0B"
+          cp assets/app-icon-legacy.png assets/icon.png
+          cp assets/app-icon-foreground.png assets/icon-foreground.png
+          cp assets/app-icon-background.png assets/icon-background.png
+          cp assets/app-splash.png assets/splash.png
+          npx --yes @capacitor/assets generate --android --assetPath assets
+          bash scripts/apply-android-icon-set.sh
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
       - name: Verify APK signing certificate
@@ -84,9 +87,12 @@ jobs:
           node scripts/secure-android.mjs
           npx cap sync android
           node scripts/configure-android-build.mjs
-          cp assets/icon-512.png assets/icon.png
-          cp assets/icon-512.png assets/splash.png
-          npx --yes @capacitor/assets generate --android --assetPath assets --iconBackgroundColor "#0B0B0B" --iconBackgroundColorDark "#0B0B0B"
+          cp assets/app-icon-legacy.png assets/icon.png
+          cp assets/app-icon-foreground.png assets/icon-foreground.png
+          cp assets/app-icon-background.png assets/icon-background.png
+          cp assets/app-splash.png assets/splash.png
+          npx --yes @capacitor/assets generate --android --assetPath assets
+          bash scripts/apply-android-icon-set.sh
       - name: Build standalone admin APK
         run: cd android && ./gradlew assembleDebug
       - name: Verify standalone admin APK signing certificate
