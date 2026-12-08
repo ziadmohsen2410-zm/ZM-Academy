@@ -1875,3 +1875,17 @@ test("user_notifications ships as an additive migration that leaves the broadcas
   assert.doesNotMatch(sql, /ALTER TABLE notifications/);
   assert.doesNotMatch(sql, /ALTER TABLE notification_reads/);
 });
+
+test("the assistant defaults to the model that answers, and a provider failure stays readable", () => {
+  const worker = read("worker.js");
+  assert.doesNotMatch(worker, /gemini-3\.8-flash/, "the model that returns 503 must not be the default");
+  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-3\.6-flash'/g) || []).length, 2);
+  assert.match(worker, /function logAiUpstreamError\(scope, resp, data\)/);
+  assert.match(worker, /console\.error\('ai_upstream_error', scope, Number\(resp\?\.status\) \|\| '', String\(providerMessage\)\.slice\(0, 300\)\)/);
+  assert.match(worker, /logAiUpstreamError\('admin_assistant', resp, data\)/);
+  assert.match(worker, /logAiUpstreamError\('student_assistant', resp, data\)/);
+  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 2600);
+  assert.match(student, /code:'AI_UPSTREAM_ERROR'/);
+  assert.doesNotMatch(student, /error:\s*data\?\.error/, "provider text must not reach the student");
+  assert.doesNotMatch(student, /error:'AI request failed'/);
+});
