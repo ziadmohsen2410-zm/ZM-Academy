@@ -1558,7 +1558,7 @@ async function route(request, env) {
       }
       const dimensions = imageDimensions(base64) || { width: size.width, height: size.height };
       await env.DB.prepare(
-        "UPDATE ai_requests SET model_id=?,status='success',latency_ms=?,error_detail=? WHERE id=?"
+        "UPDATE ai_requests SET model_id=?,status='success',latency_ms=?,error_detail=COALESCE(?,error_detail) WHERE id=?"
       ).bind(usedModel, Date.now() - startedAt,
         lastAttemptError ? String(lastAttemptError.model + ": " + lastAttemptError.message).slice(0, 300) : null,
         requestId).run();
