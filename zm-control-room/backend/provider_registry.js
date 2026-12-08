@@ -1,4 +1,6 @@
 const WORKERS_AI_ID = "cloudflare-workers-ai";
+const GEMINI_ID = "google-ai-studio";
+const GROQ_ID = "groq";
 
 export const DEFAULT_PROVIDER_ID = WORKERS_AI_ID;
 
@@ -53,14 +55,25 @@ function validModel(value) {
 // Provider -> model resolver. Adding a provider means adding one entry here and
 // one adapter below; nothing else in the route has to change.
 const PROVIDER_MODELS = {
-  [WORKERS_AI_ID]: (env) => env.ZM_AI_MODEL
+  [WORKERS_AI_ID]: (env) => env.ZM_AI_MODEL,
+  [GEMINI_ID]: (env) => env.ZM_AI_GEMINI_MODEL || "gemini-2.5-flash",
+  [GROQ_ID]: (env) => env.ZM_AI_GROQ_MODEL || "llama-3.3-70b-versatile"
 };
+
+// The other providers name their models plainly, not with the Workers AI @vendor/
+// prefix, so each provider validates its own naming.
+const PLAIN_MODEL_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/;
+
+function validModelFor(providerId, value) {
+  if (providerId === WORKERS_AI_ID) return validModel(value);
+  return typeof value === "string" && value.length <= 120 && PLAIN_MODEL_PATTERN.test(value.trim());
+}
 
 export function resolveProviderModel(env, providerId) {
   const resolver = PROVIDER_MODELS[providerId];
   if (typeof resolver !== "function") return "";
   const model = resolver(env || {});
-  return validModel(model) ? String(model).trim() : "";
+  return validModelFor(providerId, model) ? String(model).trim() : "";
 }
 
 export function listProviderIds(env = {}) {
@@ -143,7 +156,123 @@ export function createProviderRegistry(env = {}) {
     } : {})
   };
 
-  return [workersAi];
+  // Google AI Studio (Gemini), official free tier, key set by the owner as a secret.
+  const geminiKey = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+  const geminiModel = resolveProviderModel(env, GEMINI_ID);
+  const geminiConfigured = geminiKey.length >= 12 && Boolean(geminiModel);
+  const geminiGenerate = async ({ messages, systemPrompt, maxTokens = 1024, model: modelOverride }) => {
+    const activeModel = validModelFor(GEMINI_ID, modelOverride) ? String(modelOverride).trim() : geminiModel;
+    const contents = messages.map((message) => ({
+      role: message.role === "assistant" ? "model" : "user",
+      parts: [{ text: String(message.content || "") }]
+    }));
+    let response;
+    try {
+      response = await withDeadline(fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(activeModel) + ":generateContent",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: { maxOutputTokens: maxTokens }
+          })
+        }
+      ), GEMINI_ID);
+    } catch (error) {
+      throw normalizeProviderError(error, GEMINI_ID);
+    }
+    const raw = await response.text();
+    if (!response.ok) throw normalizeProviderError({ status: response.status, message: raw }, GEMINI_ID);
+    let data = {};
+    try { data = JSON.parse(raw); } catch { throw normalizeProviderError({ message: "unreadable answer" }, GEMINI_ID); }
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    return { response: parts.map((part) => part.text || "").join("") };
+  };
+  const gemini = {
+    id: GEMINI_ID,
+    name: "Google AI Studio",
+    status: geminiConfigured ? "configured" : "unavailable",
+    configured: geminiConfigured,
+    executable: geminiConfigured,
+    capabilities: ["assistant.chat"],
+    model: geminiConfigured ? geminiModel : null,
+    costApprovalRequired: false,
+    constraints: { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false },
+    ...(geminiConfigured ? {
+      generate: geminiGenerate,
+      stream: async (options) => bufferedStream(await geminiGenerate(options))
+    } : {})
+  };
+
+  // Groq, official free tier, OpenAI-shaped API.
+  const groqKey = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
+  const groqModel = resolveProviderModel(env, GROQ_ID);
+  const groqConfigured = groqKey.length >= 12 && Boolean(groqModel);
+  const groqGenerate = async ({ messages, systemPrompt, maxTokens = 1024, model: modelOverride }) => {
+    const activeModel = validModelFor(GROQ_ID, modelOverride) ? String(modelOverride).trim() : groqModel;
+    let response;
+    try {
+      response = await withDeadline(fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: "Bearer " + groqKey },
+        body: JSON.stringify({
+          model: activeModel,
+          messages: [{ role: "system", content: systemPrompt }, ...messages.map((message) => ({
+            role: message.role === "assistant" ? "assistant" : "user",
+            content: String(message.content || "")
+          }))],
+          max_tokens: maxTokens
+        })
+      }), GROQ_ID);
+    } catch (error) {
+      throw normalizeProviderError(error, GROQ_ID);
+    }
+    const raw = await response.text();
+    if (!response.ok) throw normalizeProviderError({ status: response.status, message: raw }, GROQ_ID);
+    let data = {};
+    try { data = JSON.parse(raw); } catch { throw normalizeProviderError({ message: "unreadable answer" }, GROQ_ID); }
+    return { response: String((data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "") };
+  };
+  const groq = {
+    id: GROQ_ID,
+    name: "Groq",
+    status: groqConfigured ? "configured" : "unavailable",
+    configured: groqConfigured,
+    executable: groqConfigured,
+    capabilities: ["assistant.chat"],
+    model: groqConfigured ? groqModel : null,
+    costApprovalRequired: false,
+    constraints: { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false },
+    ...(groqConfigured ? {
+      generate: groqGenerate,
+      stream: async (options) => bufferedStream(await groqGenerate(options))
+    } : {})
+  };
+
+  return [workersAi, gemini, groq];
+}
+
+// The chat route streams. These providers are called whole and handed back in the
+// same shape Workers AI streams, so a provider without its own stream never costs
+// the app its answer.
+function bufferedStream(answer) {
+  const text = String((answer && answer.response) || "");
+  const pieces = text.match(/[\s\S]{1,80}/g) || [text];
+  const encoder = new TextEncoder();
+  let index = 0;
+  return new ReadableStream({
+    pull(controller) {
+      if (index < pieces.length) {
+        controller.enqueue(encoder.encode("data: " + JSON.stringify({ response: pieces[index] }) + "\n\n"));
+        index += 1;
+        return;
+      }
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      controller.close();
+    }
+  });
 }
 
 export function getProviderAdapter(env, providerId, capability = "assistant.chat") {

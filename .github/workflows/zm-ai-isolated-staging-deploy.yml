@@ -536,6 +536,46 @@ jobs:
               print("   identity:", row.get("provider"), "| verified:", row.get("email_verified"))
           PY
 
+      - name: Compare the providers on one real Arabic question
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          token="$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/diag/session" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" | jq -r '.accessToken')"
+          test -n "$token" || { echo "no owner session token"; exit 1; }
+          echo "== which providers are configured =="
+          curl --silent --show-error --max-time 60 "$STAGING_URL/api/v1/catalog/providers" \
+            -H "Authorization: Bearer $token" \
+            | jq -r '.providers[] | "  \(.id) | configured=\(.configured) | enabled=\(.enabled) | model=\(.model)"'
+          question="اشرحلي الفرق بين الفلسفة والمنطق في سطرين، بأسلوب بسيط."
+          for provider in cloudflare-workers-ai google-ai-studio groq; do
+            body="$(jq -nc --arg p "$provider" --arg q "$question" '{providerId:$p, messages:[{role:"user", content:$q}]}')"
+            printf '%s' "$body" > "/tmp/ask-$provider.json"
+            code="$(curl --silent --show-error --max-time 120 -o "/tmp/ask-$provider.out" -w '%{http_code}' \
+              -X POST "$STAGING_URL/api/v1/ai/responses" \
+              -H "Authorization: Bearer $token" -H "content-type: application/json" \
+              -H "X-ZM-Debug: $BOOTSTRAP_SECRET" \
+              --data "@/tmp/ask-$provider.json")"
+            echo "== $provider http=$code =="
+            python3 - "/tmp/ask-$provider.out" <<'PY'
+          import json, sys
+          raw = open(sys.argv[1], "rb").read()
+          try:
+              data = json.loads(raw)
+          except Exception:
+              print("  not json:", raw[:200].decode("utf-8", "replace")); raise SystemExit(0)
+          if not data.get("success"):
+              print("  error:", json.dumps(data.get("error", {}), ensure_ascii=False)[:300]); raise SystemExit(0)
+          text = str(data.get("output") or data.get("text") or "")
+          print("  chars:", len(text), "| latencyMs:", data.get("latencyMs"))
+          print("  answer:", text[:240].replace("\n", " "))
+          PY
+          done
+
       - name: Prove sign in, confirmation and password reset end to end
         if: ${{ github.event.inputs.measure == 'true' }}
         env:
