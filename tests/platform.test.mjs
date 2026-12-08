@@ -1893,3 +1893,54 @@ test("the assistant defaults to the model that answers, and a provider failure s
   assert.doesNotMatch(student, /error:\s*data\?\.error/, "provider text must not reach the student");
   assert.doesNotMatch(student, /error:'AI request failed'/);
 });
+
+test("the admin screen states which build it is and reloads when a newer one is deployed", () => {
+  const admin = read("admin.html");
+  const version = JSON.parse(read("version.json"));
+  assert.match(admin, /id="adminBuildBadge"/);
+  assert.match(admin, new RegExp("ADMIN_BUILD_ID='" + version.build.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "'"));
+  assert.match(admin, /fetch\('\.\/version\.json\?ts='\+Date\.now\(\),\{cache:'no-store'\}\)/);
+  assert.match(admin, /location\.reload\(\)/);
+  assert.ok(version.build.length >= 10, "version.json needs a real build id");
+});
+
+test("the service worker serves pages network-first and never from a stale cache", () => {
+  const sw = read("sw.js");
+  assert.match(sw, /cache: 'no-store'/);
+  assert.match(sw, /request\.mode === 'navigate'/);
+  // pages go to the network first
+  assert.match(sw, /if \(isHTMLRequest\(e\.request\)\) \{[\s\S]*?await fetch\(new Request\(e\.request, \{ cache: 'no-store' \}\)\)/);
+  // old caches are cleared, current ones kept
+  assert.match(sw, /keys\.filter\(k => !keep\.has\(k\)\)/);
+  // no catch-all cache-first shortcut for documents
+  assert.doesNotMatch(sw, /const cached = await caches\.match\(e\.request\);\s*if \(cached\) return cached;\s*const fresh = await fetch\(e\.request\);\s*return fresh;\s*\}\)\(\)\);\s*\}\);/);
+});
+
+test("the admin app is downloadable from the site next to the student app", () => {
+  const apps = read("apps.html");
+  assert.match(apps, /href="\.\/downloads\/zm-academy-admin\.apk"/);
+  assert.match(apps, /download="zm-academy-admin\.apk"/);
+  const stat = fs.statSync(path.join(process.cwd(), "downloads/zm-academy-admin.apk"));
+  assert.ok(stat.size > 5 * 1024 * 1024, "admin APK should be a real build");
+});
+
+test("the assistant gets a long client timeout and a token cap, and a 502 carries the provider reason", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  const admin = read("admin.html");
+  // الرد الطويل هو اللي بيخلي الطالب يستنى، والكاب لازم يكون في الوركر.
+  assert.match(worker, /function aiMaxTokens\(env, fallback\)/);
+  assert.match(worker, /max_tokens:aiMaxTokens\(env,500\)/);
+  assert.match(worker, /max_tokens:aiMaxTokens\(env,mode==='builder'\?1400:800\)/);
+  assert.match(worker, /function aiErrorDetail\(resp, data, key, fallbackText\)/);
+  assert.equal((worker.match(/detail:aiErrorDetail\(/g) || []).length, 4);
+  assert.match(worker, /function aiRedact\(text, key\)/);
+  // صفحة الطالب: 60 ثانية وبدون إعادة محاولة على نداء الـ AI.
+  assert.match(student, /resilience:\{timeout:60000,retries:0\}/);
+  assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.requestInit,headers\},resilience\)/);
+  assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.init,headers:h\},resilience\)/);
+  assert.doesNotMatch(student, /resilience:\{timeout:60000,retries:[1-9]/);
+  // لوحة الإدارة: نفس المهلة على مساعد الإدارة.
+  assert.match(admin, /const \{timeout, \.\.\.init\} = opts;/);
+  assert.match(admin, /\/api\/admin\/platform\/ai',\{method:'POST',body:JSON\.stringify\(\{prompt,mode:\$\('#aiMode'\)\.value\}\),timeout:60000\}\)/);
+});
