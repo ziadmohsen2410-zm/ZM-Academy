@@ -34,7 +34,8 @@ jobs:
       - name: Generate Android project
         run: npx cap add android
       - name: Enable Android secure window
-        run: node scripts/secure-android.mjs
+        run: |
+          node scripts/secure-android.mjs
           node scripts/android-back-handler.mjs
       - name: Sync Capacitor
         run: npx cap sync android
@@ -72,6 +73,15 @@ jobs:
           echo "APK signing SHA1: $ACTUAL_SHA1"
           test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::APK was not signed with the stable ZM Academy key."; exit 1; }
           echo "APK signature verified."
+      - name: Verify the APK carries the Android back handler
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if ! unzip -p "$APK" 'classes*.dex' | grep -a -q 'zmHardwareBack'; then
+            echo "::error::The APK does not carry the zmHardwareBack hook, so hardware back would exit the app."
+            exit 1
+          fi
+          echo "Android back handler present in the built APK."
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -104,6 +114,15 @@ jobs:
           ACTUAL_SHA1="$(keytool -printcert -jarfile "$APK" | awk -F': ' '/SHA1:/{print $2; exit}')"
           EXPECTED_SHA1="F2:A9:C9:36:05:78:8D:56:0F:13:9A:0C:6B:08:58:05:2E:8E:C4:32"
           test "$ACTUAL_SHA1" = "$EXPECTED_SHA1" || { echo "::error::Admin APK signing certificate mismatch."; exit 1; }
+      - name: Verify the APK carries the Android back handler
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          if ! unzip -p "$APK" 'classes*.dex' | grep -a -q 'zmHardwareBack'; then
+            echo "::error::The APK does not carry the zmHardwareBack hook, so hardware back would exit the app."
+            exit 1
+          fi
+          echo "Android back handler present in the built APK."
       - name: Upload standalone admin APK
         uses: actions/upload-artifact@v4
         with:

@@ -61,3 +61,12 @@ test('Android hardware back walks the app history and only exits from home', () 
   assert.match(admin, /window\.zmHardwareBack=function\(\)\{/);
   assert.match(admin, /if\(zmNavStack\.length\)\{ goBack\(\); return true; \}/);
 });
+
+test('each Android variant runs the back handler as its own command and checks the built APK', () => {
+  const workflow = read('.github/workflows/mobile-build.yml');
+  // لو اتحط في نفس السطر بيبقى argument لسكربت تاني ومبيتنفذش خالص، والبناء بينجح وهو ناقص.
+  assert.doesNotMatch(workflow, /node scripts\/secure-android\.mjs[^\n]*android-back-handler/);
+  assert.equal((workflow.match(/^\s+node scripts\/android-back-handler\.mjs\s*$/gm) || []).length, 2);
+  assert.equal((workflow.match(/Verify the APK carries the Android back handler/g) || []).length, 2, 'both APK builds must prove the hook is inside the dex');
+  assert.match(workflow, /unzip -p "\$APK" 'classes\*\.dex' \| grep -a -q 'zmHardwareBack'/);
+});
