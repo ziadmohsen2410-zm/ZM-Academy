@@ -4,6 +4,11 @@ const configPath = new URL('../capacitor.config.json', import.meta.url);
 const config = JSON.parse(await readFile(configPath, 'utf8'));
 config.appId = 'com.zmacademy.admin';
 config.appName = 'ZM Academy Admin';
+// The app loads the live site, so point it straight at the admin panel instead of
+// the public landing page.
+config.server = Object.assign({}, config.server, {
+  url: 'https://ziadmohsen2410-zm.github.io/ZM-Academy/admin.html',
+});
 await writeFile(configPath, JSON.stringify(config, null, 2) + '\n');
 
 const launcher = `<!doctype html>
