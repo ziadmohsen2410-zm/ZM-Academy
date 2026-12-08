@@ -484,6 +484,13 @@ jobs:
                                 {"email": target, "password": "definitely-not-the-password", "returnSecureToken": True})
           print("sign in with a wrong password ->", status, "|", signin.get("error", {}).get("message"))
 
+          # Registering an address that exists changes nothing and answers EMAIL_EXISTS,
+          # which is exactly what his phone saw.
+          status, again = call("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + api_key,
+                               {"email": target, "password": "ZmAi-Not-His-Password-%d" % int(__import__("time").time()),
+                                "returnSecureToken": True})
+          print("register the same address again ->", status, "|", again.get("error", {}).get("message"))
+
           api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
           status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
           uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
@@ -506,7 +513,7 @@ jobs:
               print("   identity:", row.get("provider"), "| verified:", row.get("email_verified"))
           PY
 
-      - name: Prove email and password sign-in end to end
+      - name: Prove sign in, confirmation and password reset end to end
         if: ${{ github.event.inputs.measure == 'true' }}
         env:
           STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
@@ -516,7 +523,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, re, time, urllib.error, urllib.request
+          import base64, json, os, re, time, urllib.error, urllib.request
 
           config = json.loads(os.environ["FIREBASE_CONFIG_JSON"])
           api_key = config["client"][0]["api_key"][0]["current_key"]
@@ -524,6 +531,7 @@ jobs:
           staging = os.environ["STAGING_URL"]
           stamp = int(time.time())
           password = "ZmAi-Probe-%d!" % (stamp % 1000000)
+          new_password = "ZmAi-Reset-%d!" % (stamp % 1000000)
 
           def parse(raw):
               text = raw.decode("utf-8", "replace").strip()
@@ -534,26 +542,43 @@ jobs:
               except Exception:
                   return {"__raw": text[:400]}
 
-          def call(url, body=None, token=None, method=None):
+          def call(url, body=None, token=None):
               headers = {"content-type": "application/json", "accept": "application/json",
                          "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0"}
               if token:
                   headers["Authorization"] = "Bearer " + token
               data = json.dumps(body).encode() if body is not None else None
-              request = urllib.request.Request(url, data=data, headers=headers, method=method)
+              request = urllib.request.Request(url, data=data, headers=headers)
               try:
-                  with urllib.request.urlopen(request, timeout=60) as response:
+                  with urllib.request.urlopen(request, timeout=90) as response:
                       return response.status, parse(response.read())
               except urllib.error.HTTPError as error:
                   return error.code, parse(error.read())
 
-          print("project:", project)
-
-          # A real throwaway mailbox, so the confirmation link can actually be opened.
           def items_of(answer):
               if isinstance(answer, list):
                   return answer
               return answer.get("hydra:member") or []
+
+          def wait_for_code(mail_api, mail_token, label):
+              for attempt in range(18):
+                  time.sleep(5)
+                  status, inbox = call(mail_api + "/messages?page=1", token=mail_token)
+                  messages = items_of(inbox)
+                  if not messages:
+                      continue
+                  status, message = call(mail_api + "/messages/" + messages[0]["id"], token=mail_token)
+                  if not isinstance(message, dict):
+                      continue
+                  blob = " ".join(str(part) for part in (message.get("html") or [])) + " " + str(message.get("text") or "")
+                  found = re.search(r"oobCode=([A-Za-z0-9_-]+)", blob)
+                  if found:
+                      print(label, "arrived after", (attempt + 1) * 5, "seconds | subject:",
+                            str(message.get("subject"))[:60])
+                      return found.group(1)
+              return None
+
+          print("project:", project)
 
           mail_api = None
           mail_token = None
@@ -593,59 +618,67 @@ jobs:
           id_token = signup["idToken"]
 
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": id_token})
-          print("2. server before the address is confirmed ->", status,
-                "|", json.dumps(exchange, ensure_ascii=False)[:220])
+          limited = exchange.get("accessToken")
+          limited_user = exchange.get("user") or {}
+          print("2. sign in before confirming the address ->", status,
+                "| verified:", limited_user.get("emailVerified"), "| mode:", limited_user.get("accessMode"))
+          if status != 200 or not limited:
+              raise SystemExit("an unconfirmed account could not sign in: " + json.dumps(exchange, ensure_ascii=False)[:300])
+
+          status, me = call(staging + "/api/v1/me", token=limited)
+          print("3. the session reads the profile ->", status,
+                "| verified:", (me.get("user") or {}).get("emailVerified"))
+
+          status, image = call(staging + "/api/v1/ai/images", {"prompt": "a plain red square"}, token=limited)
+          print("4. a feature that waits for confirmation ->", status,
+                "| code:", ((image.get("error") or {}) if isinstance(image, dict) else {}).get("code"))
 
           status, sent = call("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + api_key,
                               {"requestType": "VERIFY_EMAIL", "idToken": id_token})
-          print("3. ask for the confirmation mail ->", status, "|", sent.get("error", {}).get("message", "ok"))
-
-          code = None
-          for attempt in range(18):
-              time.sleep(5)
-              status, inbox = call(mail_api + "/messages?page=1", token=mail_token)
-              messages = items_of(inbox)
-              if not messages:
-                  continue
-              status, message = call(mail_api + "/messages/" + messages[0]["id"], token=mail_token)
-              if not isinstance(message, dict):
-                  continue
-              blob = " ".join(str(part) for part in (message.get("html") or [])) + " " + str(message.get("text") or "")
-              found = re.search(r"oobCode=([A-Za-z0-9_-]+)", blob)
-              if found:
-                  code = found.group(1)
-                  print("4. confirmation mail arrived after", (attempt + 1) * 5, "seconds")
-                  break
+          print("5. ask for the confirmation mail ->", status, "|", sent.get("error", {}).get("message", "ok"))
+          code = wait_for_code(mail_api, mail_token, "6. confirmation mail")
           if not code:
               raise SystemExit("no confirmation mail arrived")
-
           status, applied = call("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + api_key, {"oobCode": code})
-          print("5. open the confirmation link ->", status, "|", applied.get("error", {}).get("message", "ok"))
+          print("7. open the confirmation link ->", status, "|", applied.get("error", {}).get("message", "ok"))
 
           status, signin = call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key,
                                 {"email": email, "password": password, "returnSecureToken": True})
-          print("6. sign in with that password ->", status, "|", signin.get("error", {}).get("message", "ok"))
           if status != 200:
-              raise SystemExit("sign in did not work")
+              raise SystemExit("sign in did not work: " + json.dumps(signin)[:200])
           token = signin["idToken"]
-
-          import base64
           payload = token.split(".")[1]
           payload += "=" * (-len(payload) % 4)
           claims = json.loads(base64.urlsafe_b64decode(payload).decode())
-          print("7. token claims -> email:", claims.get("email"), "| verified:", claims.get("email_verified"),
+          print("8. after confirming, the token says -> verified:", claims.get("email_verified"),
                 "| provider:", (claims.get("firebase") or {}).get("sign_in_provider"))
 
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": token})
           access = exchange.get("accessToken")
-          user = exchange.get("user") or {}
-          print("8. server accepts the token ->", status, "| email:", user.get("email"),
-                "| name:", user.get("displayName"), "| mode:", user.get("accessMode"))
+          full_user = exchange.get("user") or {}
+          print("9. the server accepts it ->", status, "| verified:", full_user.get("emailVerified"),
+                "| mode:", full_user.get("accessMode"), "| name:", full_user.get("displayName"))
+          if not access:
+              raise SystemExit("no session after confirming: " + json.dumps(exchange, ensure_ascii=False)[:300])
 
-          if access:
-              status, me = call(staging + "/api/v1/me", token=access)
-              print("9. that session reads the profile ->", status,
-                    "| email:", (me.get("user") or {}).get("email"))
+          status, image = call(staging + "/api/v1/ai/images", {"prompt": "a plain red square"}, token=access)
+          print("10. the same feature now ->", status,
+                "| bytes:", len(json.dumps(image)) if isinstance(image, dict) else 0,
+                "| code:", ((image.get("error") or {}) if isinstance(image, dict) else {}).get("code"))
+
+          # The reset path a person uses when the password is gone.
+          status, reset = call("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + api_key,
+                               {"requestType": "PASSWORD_RESET", "email": email})
+          print("11. ask for a password reset mail ->", status, "|", reset.get("error", {}).get("message", "ok"))
+          reset_code = wait_for_code(mail_api, mail_token, "12. reset mail")
+          if not reset_code:
+              raise SystemExit("no reset mail arrived")
+          status, changed = call("https://identitytoolkit.googleapis.com/v1/accounts:resetPassword?key=" + api_key,
+                                 {"oobCode": reset_code, "newPassword": new_password})
+          print("13. set a new password from the link ->", status, "|", changed.get("error", {}).get("message", "ok"))
+          status, relogin = call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key,
+                                 {"email": email, "password": new_password, "returnSecureToken": True})
+          print("14. sign in with the new password ->", status, "|", relogin.get("error", {}).get("message", "ok"))
 
           api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
           status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
@@ -654,28 +687,27 @@ jobs:
               raise SystemExit("staging database not found")
 
           def sql(statement, params):
-              return call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
-                          token=os.environ["CF_TOKEN"])
+              status, answer = call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
+                                    token=os.environ["CF_TOKEN"])
+              return status, (answer.get("result") or [{}])[0].get("results") or []
 
-          status, rows = sql("SELECT u.id, u.email, u.display_name, u.status, i.provider, i.email_verified "
+          status, rows = sql("SELECT u.email, u.display_name, u.status, i.provider, i.email_verified "
                              "FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id WHERE u.email=?", [email])
-          found = (rows.get("result") or [{}])[0].get("results") or []
-          print("10. the account row exists ->", status, "| rows:", len(found),
-                "| email:", found[0].get("email") if found else None,
-                "| name:", found[0].get("display_name") if found else None,
-                "| status:", found[0].get("status") if found else None,
-                "| provider:", found[0].get("provider") if found else None)
+          print("15. the account row ->", status, "| rows:", len(rows),
+                "| status:", rows[0].get("status") if rows else None,
+                "| provider:", rows[0].get("provider") if rows else None,
+                "| verified:", rows[0].get("email_verified") if rows else None)
 
           sql("DELETE FROM auth_identities WHERE email=?", [email])
           sql("DELETE FROM users WHERE email=?", [email])
           status, rows = sql("SELECT COUNT(*) AS left_over FROM users WHERE email=?", [email])
-          left = (rows.get("result") or [{}])[0].get("results") or [{}]
-          print("11. test account removed from the database ->", status,
-                "| left over:", left[0].get("left_over") if left else "unknown")
+          print("16. test account removed from the database ->", status,
+                "| left over:", (rows[0].get("left_over") if rows else "unknown"))
 
-          status, _ = call("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + api_key, {"idToken": token})
-          print("12. test account removed from the identity service ->", status)
+          status, _ = call("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + api_key,
+                           {"idToken": (relogin.get("idToken") or token)})
+          print("17. test account removed from the identity service ->", status)
           if mailbox_id:
               status, _ = call(mail_api + "/accounts/" + mailbox_id, token=mail_token, method="DELETE")
-              print("13. throwaway mailbox removed ->", status)
+              print("18. throwaway mailbox removed ->", status)
           PY

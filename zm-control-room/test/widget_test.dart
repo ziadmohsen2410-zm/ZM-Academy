@@ -62,6 +62,8 @@ void main() {
     expect(find.textContaining('إدارة المستخدمين والمنح'), findsNothing);
     // A new person has no display-name field until they choose to create an account.
     expect(find.text('الاسم اللي هيظهر'), findsNothing);
+    // A forgotten password has a way back, on the sign-in side only.
+    expect(find.text('نسيت كلمة المرور'), findsOneWidget);
 
     await tester.tap(find.text('إنشاء حساب'));
     await tester.pumpAndSettle();
@@ -69,6 +71,7 @@ void main() {
     expect(find.text('الاسم اللي هيظهر'), findsOneWidget);
     expect(find.text('إنشاء الحساب'), findsOneWidget);
     expect(find.text('المتابعة باستخدام Google'), findsNothing);
+    expect(find.text('نسيت كلمة المرور'), findsNothing);
   });
 
   testWidgets('settings holds account, advanced and about only', (tester) async {

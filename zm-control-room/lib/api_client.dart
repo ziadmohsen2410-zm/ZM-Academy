@@ -11,10 +11,13 @@ import 'package:http/http.dart' as http;
 const String zmAiApiBaseUrl = String.fromEnvironment('ZM_AI_API_BASE_URL');
 
 class ZmApiException implements Exception {
-  const ZmApiException(this.message, {this.statusCode});
+  const ZmApiException(this.message, {this.statusCode, this.code});
 
   final String message;
   final int? statusCode;
+
+  /// The server's own error code, kept so a screen can react to one case.
+  final String? code;
 
   @override
   String toString() => message;
@@ -92,14 +95,18 @@ class ZmApiClient {
   }
 
 
-  Future<void> registerWithEmail({
+  /// Creates the account, asks for the confirmation mail, and opens a session.
+  /// Returns the signed-in user, or null when the account was made but the
+  /// session could not be opened yet.
+  Future<Map<String, dynamic>?> registerWithEmail({
     required String email,
     required String password,
     required String displayName,
   }) async {
     _requireConfiguration();
+    late final UserCredential credential;
     try {
-      final credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
@@ -107,6 +114,14 @@ class ZmApiClient {
       await credential.user?.sendEmailVerification();
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code));
+    }
+    try {
+      final data = await _exchangeFirebaseUser(credential.user);
+      final user = data['user'];
+      return user is Map<String, dynamic> ? user : null;
+    } catch (_) {
+      // The account exists and the mail is on its way; signing in can wait.
+      return null;
     }
   }
 
@@ -122,6 +137,29 @@ class ZmApiClient {
       return await _exchangeFirebaseUser(credential.user);
     } on FirebaseAuthException catch (error) {
       throw ZmApiException(_firebaseMessage(error.code), statusCode: 401);
+    }
+  }
+
+  /// Sends a reset mail through the identity service, so an account can always be
+  /// recovered even when the password is forgotten or was never set here.
+  Future<void> sendPasswordResetEmail({required String email}) async {
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code));
+    }
+  }
+
+  /// Asks the identity service to send the confirmation mail again.
+  Future<void> resendVerificationEmail() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw const ZmApiException('سجّل الدخول الأول، وبعدها ابعت رسالة التأكيد.');
+    }
+    try {
+      await user.sendEmailVerification();
+    } on FirebaseAuthException catch (error) {
+      throw ZmApiException(_firebaseMessage(error.code));
     }
   }
 
@@ -205,9 +243,11 @@ class ZmApiClient {
     }
     await user.reload();
     final current = FirebaseAuth.instance.currentUser;
-    if (current == null || !current.emailVerified) {
-      throw const ZmApiException('أكد بريدك الإلكتروني من الرسالة اللي وصلتك، وبعدها سجّل الدخول.');
+    if (current == null) {
+      throw const ZmApiException('مفيش حساب مسجّل. جرّب تدخل تاني.');
     }
+    // An address that is not confirmed yet still gets a session: being inside the
+    // app is how a person can ask for the mail again instead of being shut out.
     final idToken = await current.getIdToken(true);
     if (idToken == null || idToken.isEmpty) {
       throw const ZmApiException('تعذر التحقق من حسابك. جرّب تاني.');
@@ -218,7 +258,7 @@ class ZmApiClient {
     } on ZmApiException catch (error) {
       if (error.statusCode == 409) {
         throw const ZmApiException(
-          'هذا البريد مرتبط بالفعل بحساب ZM AI. سجّل الدخول أولًا بالبريد وكلمة المرور، ثم استخدم زر ربط Google داخل الحساب لتفعيل الدخول به لاحقًا.',
+          'البريد ده مرتبط بحساب تاني. سجّل الدخول بالبريد وكلمة المرور، وبعدها اربط جوجل من داخل حسابك.',
           statusCode: 409,
         );
       }
@@ -232,14 +272,49 @@ class ZmApiClient {
     return data;
   }
 
+  String _arabicForServerCode(String? code, int status) {
+    switch (code) {
+      case 'EMAIL_NOT_VERIFIED':
+        return 'الحساب موجود بس محتاج تأكيد الإيميل. افتح الرسالة اللي بعتناها على بريدك.';
+      case 'UNAUTHENTICATED':
+        return status == 401
+            ? 'البريد أو كلمة المرور مش صح.'
+            : 'انتهت الجلسة؛ سجّل الدخول من جديد.';
+      case 'CONFLICT':
+        return 'البريد ده مسجل بالفعل. جرّب تسجيل الدخول.';
+      case 'FORBIDDEN':
+        return 'الحساب ده مش مسموح له بالخطوة دي.';
+      case 'VALIDATION_ERROR':
+        return 'البيانات ناقصة أو مش مظبوطة. راجعها وجرّب تاني.';
+      case 'RESOURCE_NOT_FOUND':
+        return 'مفيش حاجة بالاسم ده.';
+      case 'RATE_LIMITED':
+        return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
+      case 'PROVIDER_UNAVAILABLE':
+        return 'الخدمة مش متاحة دلوقتي. جرّب بعد شوية.';
+      case 'INTERNAL_ERROR':
+        return 'حصل خطأ عندنا. جرّب تاني.';
+      default:
+        return status == 401
+            ? 'البريد أو كلمة المرور مش صح.'
+            : 'تعذر إتمام الطلب. جرّب تاني.';
+    }
+  }
+
   String _firebaseMessage(String code) {
     switch (code) {
-      case 'email-already-in-use': return 'هذا البريد مسجل بالفعل. سجّل الدخول بدل إنشاء حساب جديد.';
+      case 'email-already-in-use':
+        return 'البريد ده مسجل بالفعل. سجّل الدخول، أو لو نسيته استخدم «نسيت كلمة المرور»، أو كمّل بحساب جوجل لو سجّلت بيه قبل كده.';
       case 'invalid-email': return 'صيغة البريد الإلكتروني غير صحيحة.';
       case 'weak-password': return 'كلمة المرور ضعيفة؛ استخدم كلمة مرور أقوى.';
       case 'user-not-found':
       case 'wrong-password':
-      case 'invalid-credential': return 'البريد أو كلمة المرور غير صحيحة.';
+      case 'invalid-credential':
+        return 'البريد أو كلمة المرور مش صح. لو الحساب جديد، افتح رسالة التأكيد. أو استخدم «نسيت كلمة المرور»، أو كمّل بحساب جوجل لو سجّلت بيه.';
+      case 'user-disabled': return 'الحساب ده موقوف. كلّم الدعم.';
+      case 'operation-not-allowed': return 'تسجيل الدخول بالبريد مش متاح دلوقتي.';
+      case 'requires-recent-login': return 'لازم تسجّل الدخول من جديد قبل الخطوة دي.';
+      case 'credential-already-in-use': return 'الحساب ده مربوط بطريقة دخول تانية.';
       case 'too-many-requests': return 'محاولات كثيرة؛ انتظر قليلًا ثم حاول مجددًا.';
       case 'network-request-failed': return 'تعذر الاتصال بخدمة تسجيل الدخول؛ تحقق من الإنترنت.';
       case 'account-exists-with-different-credential': return 'هذا البريد مرتبط بطريقة دخول أخرى؛ استخدم الطريقة الأصلية.';
@@ -341,11 +416,16 @@ class ZmApiClient {
         await _storage.delete(key: _tokenKey);
       }
       final error = decoded['error'];
-      final message =
-          error is Map<String, dynamic> && error['message'] is String
-              ? error['message'] as String
-              : 'تعذر إتمام الطلب (${response.statusCode}).';
-      throw ZmApiException(message, statusCode: response.statusCode);
+      final serverCode = error is Map<String, dynamic> && error['code'] is String
+          ? error['code'] as String
+          : null;
+      // The server speaks English on the wire; every sentence a person reads is
+      // Arabic and comes from here.
+      throw ZmApiException(
+        _arabicForServerCode(serverCode, response.statusCode),
+        statusCode: response.statusCode,
+        code: serverCode,
+      );
     }
     return decoded;
   }

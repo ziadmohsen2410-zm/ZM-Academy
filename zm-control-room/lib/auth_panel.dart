@@ -99,21 +99,48 @@ class _ZmAuthPanelState extends State<ZmAuthPanel> {
       _notice = null;
     });
     try {
-      await _api.registerWithEmail(
+      final user = await _api.registerWithEmail(
         email: _email.text,
         password: _password.text,
         displayName: _displayName.text,
       );
       if (!mounted) return;
       _password.clear();
+      if (user != null) {
+        widget.onSignedIn(user);
+        return;
+      }
       setState(() {
         _creating = false;
-        _notice = 'تم إنشاء الحساب. افتح الرسالة اللي وصلتك على بريدك وأكد الإيميل، وبعدها سجّل الدخول.';
+        _notice = 'أنشأنا حسابك وبعتنا رسالة تأكيد على بريدك. افتحها وأكد الإيميل، وبعدها سجّل الدخول.';
       });
     } on ZmApiException catch (error) {
       if (mounted) setState(() => _notice = error.message);
     } catch (_) {
       if (mounted) setState(() => _notice = 'تعذر إنشاء الحساب. جرّب تاني.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _forgotPassword() async {
+    if (_email.text.trim().isEmpty) {
+      setState(() => _notice = 'اكتب بريدك الأول، وبعدها اطلب تغيير كلمة المرور.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _notice = null;
+    });
+    try {
+      await _api.sendPasswordResetEmail(email: _email.text);
+      if (!mounted) return;
+      setState(() => _notice =
+          'بعتنا رسالة على بريدك فيها لينك تغيير كلمة المرور. لو مش لاقيها، بص في السبام.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _notice = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _notice = 'تعذر إرسال الرسالة. جرّب تاني.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -225,6 +252,14 @@ class _ZmAuthPanelState extends State<ZmAuthPanel> {
                   onPressed: _busy || !configured ? null : _google,
                   icon: const Icon(Icons.g_mobiledata_rounded),
                   label: const Text('المتابعة باستخدام Google'),
+                ),
+              ),
+              const SizedBox(height: 4),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: _busy || !configured ? null : _forgotPassword,
+                  child: const Text('نسيت كلمة المرور'),
                 ),
               ),
             ],

@@ -31,6 +31,12 @@ function json(request, env, data, status = 200, requestId = crypto.randomUUID())
   return new Response(JSON.stringify({ ...data, requestId }), { status, headers });
 }
 
+function unconfirmedAddress(request, env, principal, requestId) {
+  if (!principal || principal.emailVerified) return null;
+  return error(request, env, "EMAIL_NOT_VERIFIED",
+    "Confirm your email address before using this feature.", 403, {}, requestId);
+}
+
 function error(request, env, code, message, status = 400, details = {}, requestId = crypto.randomUUID()) {
   return json(request, env, { error: { code, message, retryable: false, details } }, status, requestId);
 }
@@ -216,11 +222,12 @@ async function verifyFirebaseIdToken(idToken, projectId) {
       !Number.isFinite(claims.exp) || claims.exp <= now ||
       !Number.isFinite(claims.iat) || claims.iat > now + 60 ||
       !Number.isFinite(claims.auth_time) || claims.auth_time > now + 60 ||
-      typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email) ||
-      claims.email_verified !== true) return null;
+      typeof claims.email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(claims.email)) return null;
   const provider = claims.firebase && claims.firebase.sign_in_provider;
   if (!["password", "google.com", "apple.com"].includes(provider)) return null;
-  return { ...claims, provider };
+  // An address that is not confirmed yet still signs in: a person must never be
+  // shut out of their own new account while a mail sits unopened.
+  return { ...claims, provider, verified: claims.email_verified === true };
 }
 
 // The size of a picture, read straight out of its header. The app needs it to
@@ -271,11 +278,16 @@ async function sessionFor(request, env) {
   const authorization = request.headers.get("Authorization") || "";
   if (!authorization.startsWith("Bearer ")) return null;
   const tokenHash = await sha256(authorization.slice(7).trim());
-  return env.DB.prepare(
-    "SELECT u.id,u.email,u.display_name,u.role,u.status,s.id AS session_id " +
+  const row = await env.DB.prepare(
+    "SELECT u.id,u.email,u.display_name,u.role,u.status,s.id AS session_id, " +
+    "(SELECT MAX(i.email_verified) FROM auth_identities i WHERE i.user_id=u.id) AS identity_verified " +
     "FROM sessions s JOIN users u ON u.id=s.user_id " +
     "WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>datetime('now') AND u.status='active'"
   ).bind(tokenHash).first();
+  if (!row) return null;
+  // An account with no linked sign-in method was made here with a password, so
+  // there is no address to confirm. Only an unconfirmed linked address blocks.
+  return { ...row, emailVerified: row.identity_verified === null || Number(row.identity_verified) === 1 };
 }
 async function protectedOwner(env, principal) {
   if (!principal || principal.role !== "owner") return false;
@@ -635,7 +647,7 @@ async function route(request, env) {
     const input = await readBody(request, 16384);
     const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
     if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
-    if (claims.provider !== "google.com") {
+    if (claims.provider !== "google.com" || claims.verified !== true) {
       return error(request, env, "VALIDATION_ERROR", "Only a verified Google sign-in can be linked here.", 400, {}, requestId);
     }
     const email = claims.email.trim().toLowerCase();
@@ -681,6 +693,7 @@ async function route(request, env) {
     const claims = await verifyFirebaseIdToken(input && input.idToken, projectId);
     if (!claims) return error(request, env, "UNAUTHENTICATED", "Firebase identity is invalid, expired, or its email is not verified.", 401, {}, requestId);
     const email = claims.email.trim().toLowerCase();
+    const verified = claims.verified === true;
     const identity = await env.DB.prepare(
       "SELECT u.id,u.email,u.display_name,u.role,u.status FROM auth_identities i JOIN users u ON u.id=i.user_id WHERE i.provider='firebase' AND i.provider_uid=?"
     ).bind(claims.sub).first();
@@ -697,10 +710,10 @@ async function route(request, env) {
         await env.DB.batch([
           env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash,role,status) VALUES(?,?,?,?,'user','active')")
             .bind(userId, email, displayName, unusablePasswordHash),
-          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,1)")
-            .bind(claims.sub, userId, email),
+          env.DB.prepare("INSERT INTO auth_identities(provider,provider_uid,user_id,email,email_verified) VALUES('firebase',?,?,?,?)")
+            .bind(claims.sub, userId, email, verified ? 1 : 0),
           env.DB.prepare("INSERT INTO audit_events(id,actor_id,action,target_type,target_id,outcome,details_json) VALUES(?,?,'auth.firebase_signup','user',?,'success',?)")
-            .bind(crypto.randomUUID(), userId, userId, JSON.stringify({ provider: claims.provider, emailVerified: true }))
+            .bind(crypto.randomUUID(), userId, userId, JSON.stringify({ provider: claims.provider, emailVerified: verified }))
         ]);
       } catch {
         return error(request, env, "CONFLICT", "The account could not be created because this identity or email is already registered.", 409, {}, requestId);
@@ -708,10 +721,15 @@ async function route(request, env) {
       user = { id: userId, email, display_name: displayName, role: "user", status: "active" };
     }
     if (user.status !== "active") return error(request, env, "FORBIDDEN", "This account is not active.", 403, {}, requestId);
+    // Keep the identity row honest about the address, in both directions.
+    await env.DB.prepare(
+      "UPDATE auth_identities SET email_verified=? WHERE provider='firebase' AND provider_uid=? AND email_verified<>?"
+    ).bind(verified ? 1 : 0, claims.sub, verified ? 1 : 0).run();
     const accessToken = await newSession(env, user.id);
     const isOwner = await protectedOwner(env, user);
     return json(request, env, { success: true, accessToken, tokenType: "Bearer", expiresIn: SESSION_SECONDS,
-      user: { id: user.id, email: user.email, displayName: user.display_name, accessMode: isOwner ? "owner_full_access" : "standard" } }, 200, requestId);
+      user: { id: user.id, email: user.email, displayName: user.display_name, emailVerified: verified,
+        accessMode: isOwner ? "owner_full_access" : "standard" } }, 200, requestId);
   }
 
   if (method === "POST" && path === PREFIX + "/auth/login") {
@@ -849,7 +867,8 @@ async function route(request, env) {
 
   if (method === "GET" && path === PREFIX + "/me") {
     return json(request, env, { success: true, user: { id: principal.id, email: principal.email,
-      displayName: principal.display_name, accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
+      displayName: principal.display_name, emailVerified: principal.emailVerified,
+      accessMode: owner ? "owner_full_access" : "standard" } }, 200, requestId);
   }
 
 
@@ -1096,6 +1115,8 @@ async function route(request, env) {
   }
 
   if (method === "POST" && path === PREFIX + "/research/search") {
+    const unconfirmed = unconfirmedAddress(request, env, principal, requestId);
+    if (unconfirmed) return unconfirmed;
     const input = await readBody(request, 8192);
     const query = clean(input && input.query, 300);
     const language = input && input.language === "ar" ? "ar" : "en";
@@ -1391,6 +1412,8 @@ async function route(request, env) {
   }
 
   if (method === "POST" && path === PREFIX + "/ai/images") {
+    const unconfirmed = unconfirmedAddress(request, env, principal, requestId);
+    if (unconfirmed) return unconfirmed;
     const input = await readBody(request, 8192);
     const prompt = clean(input && input.prompt, 600);
     if (!prompt || prompt.length < 3) {

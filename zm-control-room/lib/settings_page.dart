@@ -78,6 +78,7 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   final ZmApiClient _api = ZmApiClient();
   bool _signedIn = false;
+  String? _verifyNotice;
   Map<String, dynamic> _profile = {};
 
   @override
@@ -108,6 +109,19 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
+  Future<void> _resendVerification() async {
+    setState(() => _verifyNotice = null);
+    try {
+      await _api.resendVerificationEmail();
+      if (!mounted) return;
+      setState(() => _verifyNotice = 'بعتنالك رسالة تأكيد جديدة. بص على بريدك، ولو مش لاقيها شوف السبام.');
+    } on ZmApiException catch (error) {
+      if (mounted) setState(() => _verifyNotice = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _verifyNotice = 'تعذر إرسال الرسالة. جرّب تاني.');
+    }
+  }
+
   Future<void> _signOut() async {
     await _api.logout();
     if (!mounted) return;
@@ -132,6 +146,34 @@ class _AccountScreenState extends State<AccountScreen> {
             const SizedBox(height: 4),
             Text((_profile['email'] ?? '').toString(),
                 style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+            if (_profile['emailVerified'] == false) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: ZmColors.surface,
+                  border: Border.all(color: ZmColors.hairline),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('إيميلك لسه مش متأكد. افتح الرسالة اللي بعتناها على بريدك، ولو مش لاقيها ابعت واحدة تانية.',
+                        style: TextStyle(color: ZmColors.text, fontSize: ZmType.meta)),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _resendVerification,
+                      child: const Text('ابعت رسالة التأكيد تاني'),
+                    ),
+                    if (_verifyNotice != null) ...[
+                      const SizedBox(height: 6),
+                      Text(_verifyNotice!,
+                          style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             OutlinedButton(onPressed: _signOut, child: const Text('خروج')),
           ] else ...[
