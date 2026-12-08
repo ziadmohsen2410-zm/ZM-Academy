@@ -433,6 +433,14 @@ footer{
 .wmBrand .wmZm{color:#c99a4a}.wmBrand .wmAcademy{color:#5f5a52;margin-inline-start:.22em}
 .wmName{display:block;color:#4d4a45;font-family:'Cairo',Tahoma,Arial,sans-serif;font-size:calc(var(--wm-u,4px)*2.1*var(--wm-fit,1));font-weight:700;height:1.25em;line-height:1.25em}
 .wmPhone{display:block;color:#55524c;direction:ltr;font-family:'Montserrat','Cairo',Arial,sans-serif;font-size:calc(var(--wm-u,4px)*1.85*var(--wm-fit,1));font-weight:600;letter-spacing:.02em;height:1.25em;line-height:1.25em}
+.wmFooter{
+ position:absolute;left:50%;bottom:calc(var(--wm-u,4px)*1.6);transform:translateX(-50%);
+ z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;
+ white-space:nowrap;direction:ltr;text-align:center;
+ font-family:'Montserrat','Cairo',Tahoma,Arial,sans-serif;
+ font-size:calc(var(--wm-u,4px)*2.1);font-weight:700;letter-spacing:.06em;
+ color:#c99a4a;opacity:.85;text-shadow:0 0 2px rgba(255,255,255,.55);
+}
 .protectedImagePage,.protectedVideoFrame{position:relative;overflow:hidden;isolation:isolate}
 .protectedImagePage{display:inline-block;max-width:100%;margin:12px auto;border-radius:14px;box-shadow:0 8px 25px #0008}
 .protectedImagePage img{display:block;max-width:100%;max-height:78vh;height:auto;object-fit:contain}
@@ -1450,6 +1458,9 @@ function stopPdfViewer(){
  $("viewerMessage").textContent="جارٍ تجهيز المذكرة...";
 }
 
+// Academy footer line, printed at the foot of every page and image.
+const ZM_FOOTER_LINE='ZM Academy \u00B7 0111 533 6341';
+
 function createPersonalWatermark(){
  const overlay=document.createElement('div');
  overlay.className='pdfWatermark';
@@ -1475,6 +1486,8 @@ function createPersonalWatermark(){
   const phoneW=measure.measureText(studentPhone).width;
   const fit=Math.max(.55,Math.min(1,maxText/Math.max(nameW,phoneW,1)));
   overlay.style.setProperty('--wm-fit',String(fit));
+  // A clear strip at the foot of the page for the footer line, so it never covers a stamp.
+  const footerBand=u*6+u*2.1*1.4;
   const frag=document.createDocumentFragment();
   const rows=Math.ceil(h/pitchY)+1;
   for(let r=0;r<rows;r++){
@@ -1482,6 +1495,7 @@ function createPersonalWatermark(){
    for(let c=-1;c<4;c++){
     const x=c*pitchX+pitchX/2+offset-(pitchX*.0),y=r*pitchY+pitchY*.6;
     if(x<-pitchX*.5||x>w+pitchX*.5)continue;
+    if(y+w*.10>h-footerBand)continue;
     const stamp=document.createElement('div');stamp.className='wmStamp';
     stamp.style.left=x+'px';stamp.style.top=y+'px';
     const brand=document.createElement('div');brand.className='wmBrand';
@@ -1493,6 +1507,10 @@ function createPersonalWatermark(){
     stamp.append(brand,name,phone);frag.appendChild(stamp);
    }
   }
+  const footer=document.createElement('div');
+  footer.className='wmFooter';
+  footer.textContent=ZM_FOOTER_LINE;
+  frag.appendChild(footer);
   overlay.replaceChildren(frag);
  };
  if(typeof ResizeObserver==='function'){new ResizeObserver(layout).observe(overlay);}

@@ -30,3 +30,13 @@ test("personal watermark is always three single-line rows built from the student
   assert.match(html, /\.wmStamp\{[^}]*white-space:nowrap[^}]*rotate\(-30deg\)/s);
   assert.match(html, /\.wmBrand\{[^}]*height:1\.25em/);
 });
+
+test("academy footer line prints at the foot of every page and image, clear of the stamps", () => {
+  const start = html.indexOf("function createPersonalWatermark()");
+  const body = html.slice(start, html.indexOf("function openMaterialItem(", start));
+  assert.ok(html.includes("0111 533 6341"), "footer line must carry the academy number");
+  assert.match(html, /\.wmFooter\{[^}]*left:50%[^}]*bottom:calc/s);
+  assert.match(body, /wmFooter/, "the footer is built with the page watermark");
+  assert.match(body, /footerBand/, "the bottom strip stays clear of stamps");
+  assert.ok(html.includes("imageBox.append(image,createPersonalWatermark())"));
+});
