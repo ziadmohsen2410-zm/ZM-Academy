@@ -942,3 +942,16 @@ html[data-zm-mode="light"] body .step b{
   -webkit-text-fill-color:#8A6A12;
   border-color:rgba(176,121,27,.35)!important;
 }
+
+/* Light theme surfaces: cream, not blue */
+html[data-zm-mode="light"] body,
+body[data-theme="light"]{
+  --bg:#FBFAF6!important;
+  --panel:#FFFFFF!important;
+  --panel-2:#F7F2E4!important;
+  --surface:#FFFFFF!important;
+  --surface-2:#F8F4E9!important;
+  --line:rgba(176,121,27,.22)!important;
+  --text:#26211A!important;
+  --muted:#6B6152!important;
+}
