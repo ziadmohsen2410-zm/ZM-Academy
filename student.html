@@ -504,6 +504,16 @@ footer{
  body:has(#pdfViewer:not(.hidden))::after{content:"محتوى تعليمي محمي - ZM Academy";visibility:visible;display:block;text-align:center;padding:40px;font-weight:700}
 }
 </style>
+<style id="zm-ai-mic">
+/* mic: unmistakable at phone size, with an obvious listening state */
+#zmAiMic.zm-mic{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;padding:10px 14px;font-weight:700}
+#zmAiMic .zm-mic-idle,#zmAiMic .zm-mic-live{flex:0 0 auto}
+#zmAiMic .zm-mic-live{display:none}
+#zmAiMic.on{color:#0b0a08!important;background:linear-gradient(120deg,#D4AF62,#A9823D)!important;border-color:#D4AF62!important;animation:zmMicPulse 1.2s ease-out infinite}
+#zmAiMic.on .zm-mic-idle{display:none}
+#zmAiMic.on .zm-mic-live{display:block}
+@keyframes zmMicPulse{0%{box-shadow:0 0 0 0 rgba(212,175,98,.55)}70%{box-shadow:0 0 0 10px rgba(212,175,98,0)}100%{box-shadow:0 0 0 0 rgba(212,175,98,0)}}
+</style>
 <style id="zm-global-design-runtime">
 :root{--zm-primary:#D4AF62;--zm-secondary:#A9823D;--zm-bg:#070707;--zm-surface:#121212;--zm-text:#FCFBF8;--zm-muted:#BF8F35;--zm-radius:18px}
 html[data-zm-template="glass"] body{background-image:radial-gradient(circle at 10% 0%,color-mix(in srgb,var(--zm-primary) 20%,transparent),transparent 42%),radial-gradient(circle at 90% 100%,color-mix(in srgb,var(--zm-secondary) 18%,transparent),transparent 45%),linear-gradient(135deg,var(--zm-bg),var(--zm-surface))!important}
@@ -2480,12 +2490,19 @@ loadDashboard();
 @media(max-width:700px){#zmPlat .row{grid-template-columns:1fr}}
 </style>
 <button id="zmPlatBtn" type="button" aria-label="فتح خدمات المنصة" aria-controls="zmPlat" aria-expanded="false" title="خدمات المنصة"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l1.8 4.9 4.9 1.8-4.9 1.8L12 17l-1.8-4.9L5.3 10.3l4.9-1.8z"/></svg></span></button>
-<div id="zmPlat" aria-hidden="true"><div class="hd"><strong>خدمات المنصة</strong><button id="zmPlatClose" style="background:#090807;color:#fff;border:1px solid rgba(181,129,37,.2);border-radius:10px;padding:8px 12px">إغلاق</button></div><div class="tabs"><button data-t="notif" class="active">الإشعارات</button><button data-t="exams">الاختبارات</button><button data-t="ai">مساعد AI</button><button data-t="prefs">تخصيص الواجهة</button></div><div class="bd"><div id="zmPlatBody" class="muted">جارٍ التحميل...</div></div></div>
+<div id="zmPlat" aria-hidden="true"><div class="hd"><button id="zmAiBack" type="button" hidden>‹ رجوع</button><strong id="zmPlatTitle">خدمات المنصة</strong><button id="zmPlatClose" style="background:#090807;color:#fff;border:1px solid rgba(181,129,37,.2);border-radius:10px;padding:8px 12px">إغلاق</button></div><div class="tabs zm-home"><button type="button" class="zm-card-ai" data-t="ai"><span class="zm-card-ai-ic"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l1.8 4.9 4.9 1.8-4.9 1.8L12 17l-1.8-4.9L5.3 10.3l4.9-1.8z"/></svg></span><span class="zm-card-ai-tx"><strong>مساعد AI</strong><small>اسأل، اتكلم، وارجع لمحادثاتك المحفوظة</small></span><span class="zm-card-ai-go" aria-hidden="true">‹</span></button><button type="button" class="zm-row-btn" data-t="exams">الاختبارات</button><div class="zm-settings"><span class="zm-settings-lbl">إعدادات</span><div class="zm-settings-btns"><button type="button" class="zm-chip" data-t="notif">الإشعارات</button><button type="button" class="zm-chip" data-t="prefs">تخصيص الواجهة</button></div></div></div><div class="bd"><div id="zmPlatBody" class="muted">جارٍ التحميل...</div></div></div>
 <script>
 (()=>{const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';const key='zm_student_token';const getToken=()=>{try{return localStorage.getItem(key)||''}catch{return ''}};const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 async function api(path,opts={}){const {resilience,...init}=opts; const t=getToken(); const h={'Content-Type':'application/json',...(opts.headers||{})}; if(t) h.Authorization='Bearer '+t; const R=window.ZmResilient; let r; try{ r=R?await R.fetchWithRetry(API+path,{...init,headers:h},resilience):await fetch(API+path,{...init,headers:h}); }catch(e){ const c=(!opts.method||opts.method==='GET')&&R?R.readCache(API+path):null; if(c)return c; if(R)R.showBanner('مفيش اتصال بالسيرفر. جرّب تاني بعد لحظات.',()=>location.reload()); throw new Error('مفيش اتصال بالسيرفر.'); } const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){ const c=(!opts.method||opts.method==='GET')&&R&&(r.status>=500||r.status===429)?R.readCache(API+path):null; if(c){R.showBanner('السيرفر مش متاح دلوقتي — بنعرض آخر بيانات محفوظة عندك.',()=>location.reload());return c;} throw new Error(d.error||'خطأ'); } return d; }
-let tab='notif';
-function setTab(t){tab=t; document.querySelectorAll('#zmPlat .tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===t)); render();}
+let tab='';
+function setTab(t){
+ tab=t||'';
+ const panel=document.getElementById('zmPlat'); if(panel) panel.classList.toggle('ai-full',tab==='ai');
+ const back=document.getElementById('zmAiBack'); if(back) back.hidden=tab!=='ai';
+ const title=document.getElementById('zmPlatTitle'); if(title) title.textContent=tab==='ai'?'مساعد ZM Academy':'خدمات المنصة';
+ document.querySelectorAll('#zmPlat .tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===tab));
+ render();
+}
 
 /* محادثات المساعد + الإدخال بالصوت */
 let zmAiConvId=null;
@@ -2546,8 +2563,13 @@ async function aiOpenConversation(id){
  }catch(e){ aiNote(e&&e.message?e.message:'تعذر فتح المحادثة.'); }
 }
 // المايك بيملا خانة السؤال بس، والطالب بيراجع ويكتب ويبعت بنفسه.
+function aiMicState(on){
+ const btn=$('#zmAiMic'); if(!btn) return;
+ btn.classList.toggle('on',!!on);
+ btn.setAttribute('aria-pressed',on?'true':'false');
+ const label=btn.querySelector('.zm-mic-label'); if(label) label.textContent=on?'بسمعك…':'اتكلم';
+}
 function toggleAiVoice(){
- const btn=$('#zmAiMic');
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){ aiNote('الإدخال بالصوت مش متاح في نسخة الأندرويد من التطبيق. اكتب سؤالك هنا.'); return; }
  if(zmAiRec){ try{zmAiRec.stop()}catch(e){} return; }
@@ -2556,11 +2578,11 @@ function toggleAiVoice(){
   rec.lang='ar-EG'; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
   const base=($('#zmAiPrompt').value||'').trim();
   rec.onresult=ev=>{ let said=''; for(let i=ev.resultIndex;i<ev.results.length;i++) said+=ev.results[i][0].transcript; const field=$('#zmAiPrompt'); if(field) field.value=(base?base+' ':'')+said.trim(); };
-  rec.onerror=ev=>{ const code=(ev&&ev.error)||''; aiNote(code==='not-allowed'||code==='service-not-allowed'?'لازم تسمح للمتصفح بالمايك عشان تكلم المساعد.':'تعذر استخدام المايك'+(code?' ('+code+')':'')+'. اكتب سؤالك.'); };
-  rec.onend=()=>{ zmAiRec=null; if(btn) btn.classList.remove('on'); };
-  zmAiRec=rec; if(btn) btn.classList.add('on'); aiNote('بتسمع... اتكلم، وبعدين راجع النص قبل ما تبعت.');
+  rec.onerror=ev=>{ aiMicState(false); const code=(ev&&ev.error)||''; aiNote(code==='not-allowed'||code==='service-not-allowed'?'لازم تسمح للمتصفح بالمايك عشان تكلم المساعد.':'تعذر استخدام المايك'+(code?' ('+code+')':'')+'. اكتب سؤالك.'); };
+  rec.onend=()=>{ zmAiRec=null; aiMicState(false); aiNote(''); };
+  zmAiRec=rec; aiMicState(true); aiNote('بسمعك… اتكلم، وبعدين راجع النص قبل ما تبعت.');
   rec.start();
- }catch(e){ zmAiRec=null; aiNote('تعذر تشغيل المايك.'); }
+ }catch(e){ zmAiRec=null; aiMicState(false); aiNote('تعذر تشغيل المايك.'); }
 }
 
 /* in-app notifications (personal inbox) */
@@ -2588,9 +2610,10 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadStud
 setTimeout(loadStudentInbox,2500);
 setInterval(loadStudentInbox,90000);
 async function render(){const b=$('#zmPlatBody'); b.innerHTML='<div class="muted">جارٍ التحميل...</div>'; try{
+ if(!tab){ b.innerHTML='<div class="muted" style="padding:6px 2px">اختار خدمة من القائمة فوق.</div>'; }
  if(tab==='notif'){ const d=await api('/api/student/platform/notifications'); const rows=d.notifications||[]; b.innerHTML=rows.length?rows.map(n=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px"><strong>${esc(n.title)}</strong>${n.is_read?'<span class="muted">مقروء</span>':`<button data-read="${n.id}">تحديد كمقروء</button>`}</div><div class="muted">${esc(n.type)} - ${esc(n.created_at||'')}</div><div>${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>'; b.querySelectorAll('[data-read]').forEach(btn=>btn.onclick=async()=>{await api(`/api/student/platform/notifications/${btn.dataset.read}/read`,{method:'POST'}); render();}); }
  if(tab==='exams'){ const d=await api('/api/student/platform/exams'); const rows=d.exams||[]; b.innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.title)}</strong><div class="muted">${esc(e.description||'')}</div><div class="muted">المدة: ${esc(e.duration_minutes||'-')} دقيقة | المحاولات: ${esc(e.my_attempts||0)}/${esc(e.attempts_allowed||1)}</div><button data-start="${e.id}" data-active="${e.active_attempt_id||''}" ${!e.active_attempt_id&&Number(e.my_attempts||0)>=Number(e.attempts_allowed||1)?'disabled':''}>${e.active_attempt_id?'استكمال الاختبار':Number(e.my_attempts||0)>=Number(e.attempts_allowed||1)?'انتهت المحاولات':'بدء الاختبار'}</button>${e.last_attempt_id&&['submitted','graded'].includes(e.last_attempt_status)?` <button class="ghost" data-result="${e.last_attempt_id}" data-exam="${e.id}">عرض النتيجة</button>`:''}<div id="examBox-${e.id}"></div></div>`).join(''):'<div class="muted">لا توجد اختبارات منشورة.</div>'; b.querySelectorAll('[data-start]').forEach(btn=>btn.onclick=()=>startExam(btn.dataset.start,btn.dataset.active)); b.querySelectorAll('[data-result]').forEach(btn=>btn.onclick=()=>refreshExamResult(btn.dataset.result,document.getElementById('examBox-'+btn.dataset.exam))); }
- if(tab==='ai'){ b.innerHTML=`<div class="item"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>مساعد ZM Academy</strong><button id="zmAiNew" class="ghost">محادثة جديدة</button></div><div class="muted">مساعد تعليمي للطلاب. محادثاتك محفوظة على حسابك لوحدك.</div><div id="zmAiChats" style="margin:10px 0;display:flex;flex-direction:column;gap:6px"></div><div id="zmAiThread" style="display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:44vh;overflow:auto"></div><div style="display:flex;gap:8px;align-items:flex-start"><textarea id="zmAiPrompt" rows="3" style="flex:1" placeholder="اكتب سؤالك..."></textarea><button id="zmAiMic" type="button" class="ghost" title="إدخال بالصوت" aria-label="إدخال بالصوت" style="font-size:20px;line-height:1;padding:10px 12px">🎤</button></div><div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><button id="zmAiRun">إرسال</button><label class="muted" style="font-size:13px">المزود: <select id="zmAiProvider"><option value="">تلقائي</option><option value="gemini">Gemini</option><option value="nvidia">NVIDIA</option></select></label></div><div class="muted" id="zmAiNote" style="font-size:13px;margin-top:6px" hidden></div></div>`; $('#zmAiRun').onclick=async()=>{ const prompt=$('#zmAiPrompt').value.trim(); if(!prompt) return; const btn=$('#zmAiRun'); btn.disabled=true; try{ await aiAsk(prompt); } finally { btn.disabled=false; } }; $('#zmAiMic').onclick=()=>toggleAiVoice(); $('#zmAiNew').onclick=()=>{ zmAiConvId=null; aiRenderThread([]); aiLoadConversations(); const f=$('#zmAiPrompt'); if(f) f.focus(); }; aiLoadConversations(); if(zmAiConvId) aiOpenConversation(zmAiConvId);
+ if(tab==='ai'){ b.innerHTML=`<div class="item"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><strong>مساعد ZM Academy</strong><button id="zmAiNew" class="ghost">محادثة جديدة</button></div><div class="muted">مساعد تعليمي للطلاب. محادثاتك محفوظة على حسابك لوحدك.</div><div id="zmAiChats" style="margin:10px 0;display:flex;flex-direction:column;gap:6px"></div><div id="zmAiThread" style="display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:44vh;overflow:auto"></div><div style="display:flex;gap:8px;align-items:flex-start"><textarea id="zmAiPrompt" rows="3" style="flex:1" placeholder="اكتب سؤالك..."></textarea><button id="zmAiMic" type="button" class="ghost zm-mic" title="إدخال بالصوت" aria-label="إدخال بالصوت" aria-pressed="false"><svg class="zm-mic-idle" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg><svg class="zm-mic-live" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/><path d="M3.6 6.6 1.6 4.6"/><path d="M20.4 6.6 22.4 4.6"/><path d="M3.6 12 1 12"/><path d="M20.4 12 23 12"/></svg><span class="zm-mic-label">اتكلم</span></button></div><div class="muted" id="zmAiNote" style="font-size:13px;margin-top:8px;min-height:18px" hidden></div><div class="row" style="align-items:center;gap:10px;flex-wrap:wrap"><button id="zmAiRun">إرسال</button><label class="muted" style="font-size:13px">المزود: <select id="zmAiProvider"><option value="">تلقائي</option><option value="gemini">Gemini</option><option value="nvidia">NVIDIA</option></select></label></div></div>`; $('#zmAiRun').onclick=async()=>{ const prompt=$('#zmAiPrompt').value.trim(); if(!prompt) return; const btn=$('#zmAiRun'); btn.disabled=true; try{ await aiAsk(prompt); } finally { btn.disabled=false; } }; $('#zmAiMic').onclick=()=>toggleAiVoice(); $('#zmAiNew').onclick=()=>{ zmAiConvId=null; aiRenderThread([]); aiLoadConversations(); const f=$('#zmAiPrompt'); if(f) f.focus(); }; aiLoadConversations(); if(zmAiConvId) aiOpenConversation(zmAiConvId);
  async function aiAsk(prompt){
   const thread=$('#zmAiThread'); if(!thread) return;
   const field=$('#zmAiPrompt');
@@ -2779,11 +2802,12 @@ function applyPrefs(p){applyStudentPreferences(p);}
 try{ const cached=JSON.parse(localStorage.getItem('zm_student_prefs_cache')||'null'); if(cached) applyPrefs(cached); }catch{}
 const platformButton=document.getElementById('zmPlatBtn');
 const platformPanel=document.getElementById('zmPlat');
-const closePlatform=()=>{platformPanel.classList.remove('open');platformPanel.setAttribute('aria-hidden','true');platformButton.setAttribute('aria-expanded','false');};
-const openPlatform=()=>{platformPanel.classList.add('open');platformPanel.setAttribute('aria-hidden','false');platformButton.setAttribute('aria-expanded','true');render();};
+const closePlatform=()=>{platformPanel.classList.remove('open');platformPanel.classList.remove('ai-full');document.body.classList.remove('zm-plat-open');platformPanel.setAttribute('aria-hidden','true');platformButton.setAttribute('aria-expanded','false');tab='';const bk=document.getElementById('zmAiBack');if(bk)bk.hidden=true;const tt=document.getElementById('zmPlatTitle');if(tt)tt.textContent='خدمات المنصة';};
+const openPlatform=()=>{platformPanel.classList.add('open');platformPanel.setAttribute('aria-hidden','false');platformButton.setAttribute('aria-expanded','true');document.body.classList.add('zm-plat-open');render();};
 platformButton.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();if(platformPanel.classList.contains('open'))closePlatform();else openPlatform();});
 document.getElementById('zmPlatClose').addEventListener('click',closePlatform);
 document.querySelectorAll('#zmPlat .tabs button').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.t)));
+const platformBack=document.getElementById('zmAiBack'); if(platformBack) platformBack.addEventListener('click',()=>setTab(''));
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closePlatform();});
 })();
 </script>
@@ -2824,5 +2848,34 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closePlatform();})
 </style>
 <script id="zm-paid-ads-loader">(()=>{const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';const placement='student';const root=document.getElementById('zm-paid-ads-slot'),list=document.getElementById('zm-paid-ads-list');if(!root||!list)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const url=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/ads?placement='+encodeURIComponent(placement),{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{const ads=(d.ads||[]).filter(a=>a&&a.title).slice(0,8);if(!ads.length)return;list.innerHTML=ads.map(a=>{const image=url(a.image_url),link=url(a.link_url);const isVideo=/\.mp4(?:[?#]|$)/i.test(image);const media='<div class="zm-paid-media">'+(image?(isVideo?'<video controls playsinline preload="metadata" src="'+esc(image)+'"></video>':'<img loading="lazy" src="'+esc(image)+'" alt="">'):'')+'</div>';const cta=link?'<span class="zm-paid-cta">'+esc(a.cta_text||'اعرف المزيد')+'</span>':'';const content=media+'<div class="zm-paid-ad-copy"><b>'+esc(a.title)+'</b>'+(a.body?'<p>'+esc(a.body)+'</p>':'')+cta+'</div>';return link?'<a class="zm-paid-ad" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" data-ad-click="'+Number(a.id)+'">'+content+'</a>':'<div class="zm-paid-ad">'+content+'</div>'}).join('');list.querySelectorAll('.zm-paid-media img').forEach(im=>im.addEventListener('error',()=>im.remove()));list.querySelectorAll('.zm-paid-media video').forEach(v=>v.addEventListener('error',()=>v.remove()));const slides=[...list.children];let cur=0,timer=null;const show=i=>{cur=(i+slides.length)%slides.length;slides.forEach((s,k)=>s.classList.toggle('on',k===cur));dots&&[...dots.children].forEach((b,k)=>b.classList.toggle('on',k===cur))};let dots=null;if(slides.length>1){dots=document.createElement('div');dots.className='zm-paid-dots';slides.forEach((_,k)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','إعلان '+(k+1));b.addEventListener('click',()=>{show(k);start()});dots.appendChild(b)});list.after(dots)}const stop=()=>{clearInterval(timer);timer=null};const start=()=>{stop();if(slides.length>1&&!matchMedia('(prefers-reduced-motion:reduce)').matches)timer=setInterval(()=>show(cur+1),6000)};show(0);start();['touchstart','mouseenter','focusin'].forEach(ev=>root.addEventListener(ev,stop,{passive:true}));['mouseleave','focusout'].forEach(ev=>root.addEventListener(ev,start));root.hidden=false;ads.forEach(a=>{if(a&&Number.isFinite(Number(a.id)))fetch(API+'/api/public/ads/'+Number(a.id)+'/view',{method:'POST'}).catch(()=>{})});list.querySelectorAll('[data-ad-click]').forEach(el=>el.addEventListener('click',()=>fetch(API+'/api/public/ads/'+Number(el.dataset.adClick)+'/click',{method:'POST'}).catch(()=>{}),{once:true}))}).catch(()=>{})})();</script>
 <script src="./zm-datetime.js"></script>
+<style id="zm-platform-layout">
+/* Services home: one prominent AI card, exams on its own row, notifications and
+   customization grouped under one small settings row. No feature removed. */
+#zmPlat .tabs.zm-home{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:12px 14px;border-bottom:1px solid rgba(181,129,37,.14)}
+#zmPlat .zm-card-ai{display:flex;align-items:center;gap:12px;width:100%;min-height:78px;text-align:right;padding:14px;border-radius:16px;border:1px solid #D4AF62;background:linear-gradient(120deg,rgba(212,175,98,.2),rgba(169,130,61,.05));color:#FCFAF5;cursor:pointer}
+#zmPlat .zm-card-ai .zm-card-ai-ic{flex:0 0 auto;width:46px;height:46px;border-radius:14px;background:linear-gradient(120deg,#D4AF62,#A9823D);color:#0b0a08;display:flex;align-items:center;justify-content:center}
+#zmPlat .zm-card-ai .zm-card-ai-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#zmPlat .zm-card-ai strong{font-size:17px;line-height:1.2}
+#zmPlat .zm-card-ai small{color:#D2A85A;font-size:12.5px;line-height:1.35;white-space:normal}
+#zmPlat .zm-card-ai .zm-card-ai-go{flex:0 0 auto;color:#D4AF62;font-size:24px;line-height:1}
+#zmPlat .zm-row-btn{width:100%;min-height:54px;text-align:right;font-size:15.5px;font-weight:700;padding:12px 16px;border-radius:14px;border:1px solid rgba(181,129,37,.3);background:#0d0b08;color:#FCFAF5;cursor:pointer}
+#zmPlat .zm-settings{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#zmPlat .zm-settings-lbl{color:#BF8F35;font-size:12.5px;flex:0 0 auto}
+#zmPlat .zm-settings-btns{display:flex;gap:8px;flex:1;min-width:0}
+#zmPlat .zm-chip{flex:1;min-height:46px;font-size:13px;border-radius:12px;border:1px solid rgba(181,129,37,.26);background:#090807;color:#FCFAF5;padding:8px 6px;cursor:pointer}
+#zmPlat #zmAiBack{border:1px solid rgba(181,129,37,.3);border-radius:10px;padding:8px 12px;color:#FCFAF5;background:#090807;font-weight:700}
+/* the floating launcher must not sit on top of the panel or its composer */
+body.zm-plat-open #zmPlatBtn{display:none!important}
+/* The assistant takes the whole screen, and the chat gets the space. */
+#zmPlat.ai-full{inset:0!important;left:0!important;right:0!important;top:0!important;bottom:0!important;max-width:none!important;max-height:100vh!important;height:100vh!important;border-radius:0!important;border:0!important;display:flex!important;flex-direction:column;overflow:hidden!important}
+#zmPlat.ai-full .tabs.zm-home{display:none!important}
+#zmPlat.ai-full .bd{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 12px 12px}
+#zmPlat.ai-full #zmPlatBody{flex:1;min-height:0;display:flex;flex-direction:column}
+#zmPlat.ai-full #zmPlatBody>.item{flex:1;min-height:0;display:flex;flex-direction:column;margin:0}
+#zmPlat.ai-full #zmAiThread{flex:1;min-height:120px;max-height:none}
+#zmPlat.ai-full #zmAiChats{max-height:20vh;overflow:auto}
+#zmPlat.ai-full #zmAiPrompt{min-height:64px}
+#zmPlat.ai-full #zmAiRun{min-height:48px;font-size:16px;font-weight:800}
+</style>
 </body>
 </html>

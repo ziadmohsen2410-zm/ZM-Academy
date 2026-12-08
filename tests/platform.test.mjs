@@ -2036,12 +2036,40 @@ test("NVIDIA sits behind the same assistant route as a second provider", () => {
   assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
 });
 
+test("the services panel gives the assistant its own full screen and keeps every entry", () => {
+  const student = read("student.html");
+  // one prominent AI card, exams on its own row, settings grouped under one row
+  assert.match(student, /class="zm-card-ai" data-t="ai"/);
+  assert.match(student, /class="zm-row-btn" data-t="exams"/);
+  assert.match(student, /class="zm-chip" data-t="notif"/);
+  assert.match(student, /class="zm-chip" data-t="prefs"/);
+  assert.match(student, /zm-settings-lbl">إعدادات</);
+  // nothing was deleted: all four screens still render
+  assert.match(student, /if\(tab==='notif'\)/);
+  assert.match(student, /if\(tab==='exams'\)/);
+  assert.match(student, /if\(tab==='ai'\)/);
+  assert.match(student, /if\(tab==='prefs'\)/);
+  // the assistant opens full screen, with a way back to the services list
+  assert.match(student, /panel\.classList\.toggle\('ai-full',tab==='ai'\)/);
+  assert.match(student, /#zmPlat\.ai-full\{inset:0!important/);
+  assert.match(student, /id="zmAiBack"/);
+  assert.match(student, /platformBack\.addEventListener\('click',\(\)=>setTab\(''\)\)/);
+});
+
 test("the chat has a microphone that only fills the field, and says so when the WebView has none", () => {
   const student = read("student.html");
   assert.match(student, /id="zmAiMic"/);
   assert.match(student, /window\.SpeechRecognition\|\|window\.webkitSpeechRecognition/);
   assert.match(student, /rec\.lang='ar-EG'/);
   assert.match(student, /الإدخال بالصوت مش متاح في نسخة الأندرويد/);
+  // the button has to read as a mic at phone size: icon plus a visible label, not an emoji
+  assert.match(student, /class="ghost zm-mic"/);
+  assert.match(student, /class="zm-mic-label">اتكلم</);
+  assert.match(student, /aria-pressed="false"/);
+  assert.doesNotMatch(student, />🎤</, "no emoji-only mic button");
+  assert.match(student, /function aiMicState\(on\)/);
+  assert.match(student, /on\?'بسمعك…':'اتكلم'/);
+  assert.match(student, /aiMicState\(true\); aiNote\('بسمعك…/);
   const voice = student.slice(student.indexOf('function toggleAiVoice()'), student.indexOf('function toggleAiVoice()') + 1800);
   assert.ok(!/aiAsk\(|zmAiRun.*click\(\)/.test(voice), "voice input must not send the question on its own");
 });
