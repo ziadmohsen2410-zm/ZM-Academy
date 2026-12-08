@@ -48,8 +48,14 @@ jobs:
           echo "== create or reuse the test admin =="
           echo "== reset the isolated preview admin so setup can run =="
           wrangler d1 execute "$DB" --remote --command "DELETE FROM admin_sessions; DELETE FROM admin_users;" || true
-          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" --data "{\"setupKey\":\"$ADMIN_SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" -o /tmp/setup.json -w '%{http_code}')"
-          echo "setup HTTP $SETUP_CODE"
+          SETUP_CODE=""
+          for attempt in 1 2 3 4 5; do
+            SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" --data "{\"setupKey\":\"$ADMIN_SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" -o /tmp/setup.json -w '%{http_code}')"
+            echo "setup attempt $attempt HTTP $SETUP_CODE"
+            cat /tmp/setup.json; echo
+            if [ "$SETUP_CODE" = "201" ]; then break; fi
+            sleep 10
+          done
           curl -s -X POST "$API/api/admin/login" -H "$J" --data '{"username":"pwreset_admin","password":"AdminPass!2345"}' -o /tmp/login.json
           ADMIN_TOKEN="$(python3 -c "import json;print(json.load(open('/tmp/login.json')).get('token',''))")"
           test -n "$ADMIN_TOKEN"
