@@ -968,3 +968,7 @@ html[data-zm-mode="light"] body .stats-strip{
   background:linear-gradient(90deg,rgba(176,121,27,.09),rgba(217,164,65,.12))!important;
   border-bottom-color:rgba(176,121,27,.22)!important;
 }
+
+/* base top gap so a header never sits flush against the phone status bar */
+body{padding-top:max(10px,env(safe-area-inset-top))}
+@media(max-width:640px){body{padding-top:max(18px,env(safe-area-inset-top))}}

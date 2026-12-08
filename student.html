@@ -766,13 +766,13 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 </style>
 
 <style id="zm-dash-tiles-css">
-.zm-dash-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin:14px 0 18px;padding:0 2px}
-.zm-dash-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:96px;padding:14px 8px;border-radius:16px;border:1px solid var(--line);background:var(--surface2);color:var(--text);text-decoration:none;font-size:13px;line-height:1.35;text-align:center;word-break:keep-all;overflow-wrap:normal;hyphens:none;transition:transform .16s ease,border-color .16s ease}
+.zm-dash-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(116px,1fr));gap:10px;margin:12px 0 16px;padding:0 2px}
+.zm-dash-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:76px;padding:10px 6px;border-radius:16px;border:1px solid var(--line);background:var(--surface2);color:var(--text);text-decoration:none;font-size:12.5px;line-height:1.3;text-align:center;word-break:keep-all;overflow-wrap:normal;hyphens:none;transition:transform .16s ease,border-color .16s ease}
 .zm-dash-tile:active{transform:scale(.985)}
 .zm-dash-tile:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
-.zm-dash-tile svg{color:var(--primary);flex:none}
+.zm-dash-tile svg{color:var(--primary);flex:none;width:20px;height:20px}
 .zm-dash-tile span{max-width:100%}
-@supports(padding:max(0px)){body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+@supports(padding:max(0px)){body{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 </style>
 </head>
 
