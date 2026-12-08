@@ -64,6 +64,17 @@ jobs:
           bash scripts/apply-android-icon-set.sh
       - name: Build debug APK
         run: cd android && ./gradlew assembleDebug
+      - name: Verify the APK declares the microphone permission
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          AAPT="$(find "$SDK/build-tools" -name aapt -type f 2>/dev/null | sort -r | head -1)"
+          test -n "$AAPT" || { echo "::error::aapt was not found in the Android SDK."; exit 1; }
+          "$AAPT" dump permissions "$APK" | tee /tmp/zm-student-permissions.txt
+          grep -q 'android.permission.RECORD_AUDIO' /tmp/zm-student-permissions.txt || { echo "::error::The student APK does not declare RECORD_AUDIO, so the in-app microphone cannot work."; exit 1; }
+          echo "Student APK declares RECORD_AUDIO."
+
       - name: Verify APK signing certificate
         run: |
           set -euo pipefail
@@ -107,6 +118,17 @@ jobs:
           bash scripts/apply-android-icon-set.sh
       - name: Build standalone admin APK
         run: cd android && ./gradlew assembleDebug
+      - name: Verify the admin APK declares the microphone permission
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          AAPT="$(find "$SDK/build-tools" -name aapt -type f 2>/dev/null | sort -r | head -1)"
+          test -n "$AAPT" || { echo "::error::aapt was not found in the Android SDK."; exit 1; }
+          "$AAPT" dump permissions "$APK" | tee /tmp/zm-admin-permissions.txt
+          grep -q 'android.permission.RECORD_AUDIO' /tmp/zm-admin-permissions.txt || { echo "::error::The admin APK does not declare RECORD_AUDIO."; exit 1; }
+          echo "Admin APK declares RECORD_AUDIO."
+
       - name: Verify standalone admin APK signing certificate
         run: |
           set -euo pipefail
