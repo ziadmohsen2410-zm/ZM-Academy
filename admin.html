@@ -302,12 +302,12 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     </div>
   </aside>
   <main class="main">
-    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn bell" id="notifBellMobile" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCountMobile" hidden>0</span></button><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button></div>
+    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button><button class="ghost menu-btn bell" id="notifBellMobile" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCountMobile" hidden>0</span></button></div>
     <div class="topbar">
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p></div>
       <div class="actions">
         <input id="globalSearch" placeholder="بحث سريع..." style="min-width:220px">
-        <button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost bell" id="notifBell" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCount" hidden>0</span></button><button class="ghost" id="refreshBtn">تحديث</button>
+        <button class="ghost bell" id="notifBell" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCount" hidden>0</span></button><button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost" id="refreshBtn">تحديث</button>
         <button class="ghost" id="logoutBtn">خروج</button>
       </div>
     </div>
@@ -848,7 +848,7 @@ function setSection(key){
   const sec=$('#sec-'+key); if(sec) sec.classList.add('active');
   $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1]; $('#mobileDesc').textContent=meta[2];}
-  if(key==='more'){ buildMoreHub(); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
+  if(key==='more'){ buildMoreHub(); checkHealth().catch(()=>{}); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
   $$('#bottomNav button[data-sec]').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   closeSidebar();
   loadSection(key).catch(e=>showMsg(e.message||'خطأ'));
@@ -933,15 +933,31 @@ async function boot(){
     ? 'حساب الإدارة غير نشط أو لا يملك صلاحية الدخول. بيانات الجلسة محفوظة ولم يتم حذفها.'
     : 'انتهت صلاحية الجلسة المحفوظة. سجّل الدخول مرة أخرى.');
 }
+function setHealthBadge(label,cls,reason){
+  const badge=$('#healthBadge'); if(!badge) return;
+  badge.textContent=label; badge.className='badge '+cls;
+  badge.title=reason||'';
+  const hub=$('#moreHealth');
+  if(hub){ hub.textContent=label; hub.className='badge '+cls; hub.title=reason||''; }
+}
 async function checkHealth(){
-  try{
-    const response=await fetch(API+'/api/health',{cache:'no-store'});
-    const data=await response.json().catch(()=>null);
-    if(!response.ok||data?.success!==true||data?.database!=='connected') throw new Error('Health check failed');
-    $('#healthBadge').textContent='متصل'; $('#healthBadge').className='badge ok';
-  }catch{
-    $('#healthBadge').textContent='خطأ'; $('#healthBadge').className='badge danger';
+  let lastReason='';
+  for(let attempt=0;attempt<2;attempt++){
+    try{
+      const response=await fetch(API+'/api/health',{cache:'no-store',mode:'cors',credentials:'omit'});
+      const data=await response.json().catch(()=>null);
+      if(response.ok && data?.success===true && data?.database==='connected'){
+        setHealthBadge('متصل','ok','استجاب الخادم وقاعدة البيانات متصلة');
+        return;
+      }
+      lastReason='الخادم رد بحالة '+response.status+(data?.database?(' · قاعدة البيانات: '+data.database):'');
+    }catch(error){
+      lastReason='تعذر الوصول إلى الخادم من هذا المتصفح: '+String(error&&error.message||error);
+    }
+    await new Promise(r=>setTimeout(r,700));
   }
+  // A blocked or failed fetch is not proof the platform is down, so it must not read as خطأ.
+  setHealthBadge('تعذر التحقق','warn',lastReason);
 }
 function statCard(label,val){return `<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${esc(val)}</div></div>`;}
 async function loadDashboard(){

@@ -656,7 +656,11 @@ test("admin student directory uses a matching platform API route without hiding 
 
 test("admin health badge checks the HTTP response and database health payload", () => {
   const admin = read("admin.html");
-  assert.ok(admin.includes("!response.ok||data?.success!==true||data?.database!=='connected'"));
+  assert.ok(admin.includes("response.ok && data?.success===true && data?.database==='connected'"));
+  // a blocked or failed fetch must not be reported as an outage
+  assert.ok(admin.includes("setHealthBadge('تعذر التحقق','warn',lastReason)"));
+  assert.ok(!admin.includes("$('#healthBadge').textContent='خطأ'"));
+  assert.ok(admin.includes("for(let attempt=0;attempt<2;attempt++)"));
 });
 
 test("content managers can use the protected upload endpoint without media permission", () => {
