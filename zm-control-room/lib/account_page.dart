@@ -43,6 +43,7 @@ class _AccountPageState extends State<AccountPage> {
 
   @override
   void dispose() {
+    _ownerEmail.dispose();
     _ownerBootstrapPassword.dispose();
     _ownerDisplayName.dispose();
     _bootstrapSecret.dispose();
@@ -78,7 +79,7 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _bootstrapOwner() async {
-    if (_email.text.trim().isEmpty ||
+    if (_ownerEmail.text.trim().isEmpty ||
         _ownerDisplayName.text.trim().length < 2 ||
         _ownerBootstrapPassword.text.length < 12 ||
         _bootstrapSecret.text.length < 32) {
@@ -89,7 +90,7 @@ class _AccountPageState extends State<AccountPage> {
     setState(() { _loading = true; _message = null; });
     try {
       await _api.bootstrapOwner(
-        email: _email.text,
+        email: _ownerEmail.text,
         displayName: _ownerDisplayName.text,
         password: _ownerBootstrapPassword.text,
         bootstrapSecret: _bootstrapSecret.text,
@@ -114,7 +115,7 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _recoverOwnerPassword() async {
-    if (_email.text.trim().isEmpty ||
+    if (_ownerEmail.text.trim().isEmpty ||
         _ownerRecoveryPassword.text.length < 12 ||
         _ownerRecoverySecret.text.length < 32) {
       setState(() => _message =
@@ -124,13 +125,12 @@ class _AccountPageState extends State<AccountPage> {
     setState(() { _loading = true; _message = null; });
     try {
       await _api.recoverOwnerPassword(
-        email: _email.text,
+        email: _ownerEmail.text,
         newPassword: _ownerRecoveryPassword.text,
         recoverySecret: _ownerRecoverySecret.text,
       );
       _ownerRecoveryPassword.clear();
       _ownerRecoverySecret.clear();
-      _password.clear();
       if (mounted) {
         setState(() => _message =
             'تم تحديث كلمة مرور المالك وإلغاء الجلسات القديمة. سجّل الدخول بكلمة المرور الجديدة.');
@@ -391,6 +391,10 @@ class _AccountPageState extends State<AccountPage> {
             title: const Text('تهيئة أول مالك للنظام'),
             subtitle: const Text('تُستخدم مرة واحدة فقط بمفتاح سري من إعدادات Cloudflare.'),
             children: [
+              TextField(controller: _ownerEmail,
+                keyboardType: TextInputType.emailAddress, autocorrect: false,
+                decoration: const InputDecoration(labelText: 'بريد المالك', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
               TextField(controller: _ownerDisplayName,
                 decoration: const InputDecoration(labelText: 'اسم المالك', border: OutlineInputBorder())),
               const SizedBox(height: 8),
@@ -416,6 +420,10 @@ class _AccountPageState extends State<AccountPage> {
             title: const Text('استعادة كلمة مرور المالك'),
             subtitle: const Text('تُستخدم فقط إذا تعذّر تسجيل الدخول إلى حساب المالك.'),
             children: [
+              TextField(controller: _ownerEmail,
+                keyboardType: TextInputType.emailAddress, autocorrect: false,
+                decoration: const InputDecoration(labelText: 'بريد المالك', border: OutlineInputBorder())),
+              const SizedBox(height: 8),
               TextField(controller: _ownerRecoveryPassword, obscureText: true,
                 decoration: const InputDecoration(labelText: 'كلمة المرور الجديدة (12 حرفًا على الأقل)', border: OutlineInputBorder())),
               const SizedBox(height: 8),
