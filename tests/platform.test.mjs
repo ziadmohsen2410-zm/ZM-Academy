@@ -1904,7 +1904,8 @@ test("the assistant defaults to the model that answers, and a provider failure s
   assert.match(worker, /console\.error\('ai_upstream_error', scope, Number\(resp\?\.status\) \|\| '', String\(providerMessage\)\.slice\(0, 300\)\)/);
   assert.match(worker, /logAiUpstreamError\('admin_assistant', resp, data\)/);
   assert.match(worker, /logAiUpstreamError\('student_assistant', resp, data\)/);
-  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 5200);
+  const studentStart = worker.indexOf("path==='/api/student/platform/ai'");
+  const student = worker.slice(studentStart, worker.indexOf("path==='/api/student/platform/ai/conversations'", studentStart));
   assert.match(student, /code:'AI_UPSTREAM_ERROR'/);
   assert.doesNotMatch(student, /error:\s*data\?\.error/, "provider text must not reach the student");
   assert.doesNotMatch(student, /error:'AI request failed'/);
@@ -1965,7 +1966,8 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   assert.match(worker, /max_tokens:aiMaxTokens\(env,500\)/);
   assert.match(worker, /max_tokens:aiMaxTokens\(env,mode==='builder'\?1400:800\)/);
   assert.match(worker, /function aiErrorDetail\(resp, data, key, fallbackText\)/);
-  assert.equal((worker.match(/detail:aiErrorDetail\(/g) || []).length, 6);
+  assert.equal((worker.match(/aiErrorDetail\(/g) || []).length, 7, "one definition and three call sites per assistant route");
+  assert.doesNotMatch(worker.slice(worker.indexOf("path==='/api/student/platform/ai'")), /aiErrorDetail\(resp,data,key\)/, "the student route must not use an undefined key");
   assert.match(worker, /function aiRedact\(text, key\)/);
   // صفحة الطالب: الرد بيتكتب وهو بيوصل، بمهلة 60 ثانية وبدون إعادة محاولة.
   assert.match(student, /setTimeout\(\(\)=>ctl\.abort\(\),60000\)/);
@@ -2029,11 +2031,25 @@ test("NVIDIA sits behind the same assistant route as a second provider", () => {
   assert.match(worker, /function aiProvider\(env, wanted\)/);
   assert.match(worker, /https:\/\/integrate\.api\.nvidia\.com\/v1\/chat\/completions/);
   assert.match(worker, /env\.NVIDIA_API_KEY/);
-  assert.match(worker, /const provider = aiProvider\(env, b\?\.provider\)/);
+  assert.match(worker, /const requested = aiProvider\(env, b\?\.provider\)/);
+  assert.match(worker, /const chain = alternate\.key && alternate\.name !== requested\.name \? \[requested, alternate\] : \[requested\]/);
   assert.match(worker, /return primary\.key \? primary : build\(first === 'nvidia' \? 'gemini' : 'nvidia'\)/);
   assert.match(toml, /AI_PROVIDER/);
   assert.match(toml, /NVIDIA_API_URL/);
   assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
+});
+
+test("a refused provider falls back to the other one and the answer still names who replied", () => {
+  const worker = read("worker.js");
+  const studentStart = worker.indexOf("path==='/api/student/platform/ai'");
+  const student = worker.slice(studentStart, worker.indexOf("path==='/api/student/platform/ai/conversations'", studentStart));
+  assert.match(student, /for \(const provider of chain\)/);
+  assert.match(student, /'x-ai-provider': provider\.name/);
+  assert.match(student, /headers\['x-ai-fallback-from'\] = failed\.provider/);
+  assert.match(student, /provider:provider\.name/);
+  assert.doesNotMatch(student, /provider:requested\.name/, "the answer must never claim the provider that refused");
+  assert.match(student, /headers\['x-ai-fallback-detail'\] = encodeURIComponent\(JSON\.stringify\(failed\)\)/);
+  assert.match(worker, /"access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail"/);
 });
 
 test("the panel holds the assistant only, and the other entries live on the home row or the header", () => {

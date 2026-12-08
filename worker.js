@@ -41,6 +41,7 @@ function corsHeaders(request, env) {
       : {}),
     "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "Content-Type, Authorization",
+    "access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail",
     "access-control-max-age": "86400",
     // Defense-in-depth headers for every API response, including preflight responses.
     "X-Content-Type-Options": "nosniff",
@@ -6935,9 +6936,11 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       if (!(await consumeApiRateLimit(env,request,'student_ai',session.student_id,10,60))) return reply(request, env,{success:false,error:'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد دقيقة.',code:'RATE_LIMITED'},429);
       const aiDailyLimit = Math.max(1, Math.min(500, Number(env.STUDENT_AI_DAILY_LIMIT || 60)));
       if (!(await consumeApiRateLimit(env,request,'student_ai_daily',session.student_id,aiDailyLimit,86400))) return reply(request, env,{success:false,error:'وصلت إلى الحد اليومي لرسائل المساعد. جرّب تاني بعد 24 ساعة.',code:'AI_DAILY_LIMIT'},429);
-      const provider = aiProvider(env, b?.provider);
-      if (!provider.key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
-      const model = provider.model;
+      const requested = aiProvider(env, b?.provider);
+      if (!requested.key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
+      // المزود البديل بيتحدد هنا: لو المطلوب نفيديا والبديل جيميني مسجّل، والعكس.
+      const alternate = aiProvider(env, requested.name === 'nvidia' ? 'gemini' : 'nvidia');
+      const chain = alternate.key && alternate.name !== requested.name ? [requested, alternate] : [requested];
       // محادثة محفوظة: نفس المحادثة تكمل، ولو مفيش بتبدأ واحدة جديدة. لو جدول المحادثات
       // لسه مش موجود، المساعد بيشتغل زي الأول من غير حفظ.
       const historyReady = await aiHistoryReady(env);
@@ -6962,34 +6965,50 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       const conversationHeaders = conversationId ? { 'x-ai-conversation': String(conversationId) } : {};
       // b.stream=true: النص يوصل حرف بحرف بدل ما الطالب يستنى الرد كله.
       const stream = b?.stream === true;
-      try {
-        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
-        if (stream) payload.stream = true;
-        const resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload)});
-        const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
-        if (!resp.ok) {
+      // لو المزود المختار مسجّل بس المزود نفسه رفض الطلب، بنجرب المزود التاني المسجّل قبل ما نرجّع خطأ للطالب.
+      // الرد بيقول دايماً مين اللي رد فعلاً، والفشل بيتسجل في detail عشان يبان من عندنا.
+      let failed = null;
+      for (const provider of chain) {
+        const model = provider.model;
+        try {
+          const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
+          if (stream) payload.stream = true;
+          const resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload)});
+          const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
+          if (!resp.ok) {
+            const data = await resp.json().catch(()=>null);
+            logAiUpstreamError('student_assistant', resp, data);
+            await logRow('error');
+            failed = failed || { provider: provider.name, ...aiErrorDetail(resp,data,provider.key) };
+            continue;
+          }
+          if (stream && resp.body) {
+            await logRow('ok');
+            const body = historyReady && conversationId
+              ? aiPersistStream(env, ctx, resp.body, conversationId, session.student_id, provider.name, model)
+              : resp.body;
+            const headers = { ...conversationHeaders, 'x-ai-provider': provider.name };
+            if (failed) headers['x-ai-fallback-from'] = failed.provider;
+            if (failed) headers['x-ai-fallback-detail'] = encodeURIComponent(JSON.stringify(failed));
+            return streamReply(request, env, body, model, headers);
+          }
           const data = await resp.json().catch(()=>null);
-          logAiUpstreamError('student_assistant', resp, data);
-          await logRow('error');
-          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
+          const text = data?.choices?.[0]?.message?.content || '';
+          await logRow(text?'ok':'error');
+          if (!text) {
+            failed = failed || { provider: provider.name, ...aiErrorDetail(resp,data,provider.key) };
+            continue;
+          }
+          if (historyReady && conversationId) await aiAppendAssistant(env, conversationId, session.student_id, String(text).slice(0, 8000), provider.name, model);
+          const out = {success:true, text, model, provider:provider.name, conversation_id: conversationId || null};
+          if (failed) out.fallback_from = failed;
+          return reply(request, env, out, 200);
+        } catch(e) {
+          try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
+          failed = failed || { provider: provider.name, ...aiErrorDetail(null,null,provider.key,String(e?.message||e)) };
         }
-        if (stream && resp.body) {
-          await logRow('ok');
-          const body = historyReady && conversationId
-            ? aiPersistStream(env, ctx, resp.body, conversationId, session.student_id, provider.name, model)
-            : resp.body;
-          return streamReply(request, env, body, model, conversationHeaders);
-        }
-        const data = await resp.json().catch(()=>null);
-        const text = data?.choices?.[0]?.message?.content || '';
-        await logRow(text?'ok':'error');
-        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
-        if (historyReady && conversationId && text) await aiAppendAssistant(env, conversationId, session.student_id, String(text).slice(0, 8000), provider.name, model);
-        return reply(request, env, {success:true, text, model, provider:provider.name, conversation_id: conversationId || null}, 200);
-      } catch(e) {
-        try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
-        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,provider.key,String(e?.message||e))}, 502);
       }
+      return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:failed}, 502);
     }
     // قائمة محادثات الطالب المحفوظة.
     if (method === 'GET' && path === '/api/student/platform/ai/conversations') {
