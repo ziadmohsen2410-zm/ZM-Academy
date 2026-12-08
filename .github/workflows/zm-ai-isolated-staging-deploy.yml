@@ -439,6 +439,73 @@ jobs:
               | jq -r '.result[] | .name' | head -20
           done
 
+      - name: Look up the account he tried to create
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, urllib.error, urllib.request
+
+          config = json.loads(os.environ["FIREBASE_CONFIG_JSON"])
+          api_key = config["client"][0]["api_key"][0]["current_key"]
+          target = "ahmedsophymorsy40@gmail.com"
+
+          def parse(raw):
+              text = raw.decode("utf-8", "replace").strip()
+              if not text:
+                  return {"__empty": True}
+              try:
+                  return json.loads(text)
+              except Exception:
+                  return {"__raw": text[:400]}
+
+          def call(url, body=None, token=None):
+              headers = {"content-type": "application/json", "accept": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(url, data=data, headers=headers)
+              try:
+                  with urllib.request.urlopen(request, timeout=60) as response:
+                      return response.status, parse(response.read())
+              except urllib.error.HTTPError as error:
+                  return error.code, parse(error.read())
+
+          status, uri = call("https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=" + api_key,
+                             {"identifier": target, "continueUri": "http://localhost"})
+          print("identity service ->", status, "| registered:", uri.get("registered"),
+                "| methods:", uri.get("signinMethods"), "|", json.dumps(uri.get("error", {}), ensure_ascii=False)[:200])
+
+          status, signin = call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key,
+                                {"email": target, "password": "definitely-not-the-password", "returnSecureToken": True})
+          print("sign in with a wrong password ->", status, "|", signin.get("error", {}).get("message"))
+
+          api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
+          status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
+          uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
+          if not uuid:
+              raise SystemExit("staging database not found")
+
+          def sql(statement, params):
+              status, answer = call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
+                                    token=os.environ["CF_TOKEN"])
+              return status, (answer.get("result") or [{}])[0].get("results") or []
+
+          status, rows = sql("SELECT id, email, display_name, role, status, created_at FROM users WHERE email=? COLLATE NOCASE", [target])
+          print("users rows ->", status, "| count:", len(rows))
+          for row in rows:
+              print("   user:", row.get("email"), "| name:", row.get("display_name"), "| role:", row.get("role"),
+                    "| status:", row.get("status"), "| created:", row.get("created_at"))
+          status, rows = sql("SELECT provider, provider_uid, email, email_verified FROM auth_identities WHERE email=? COLLATE NOCASE", [target])
+          print("identity rows ->", status, "| count:", len(rows))
+          for row in rows:
+              print("   identity:", row.get("provider"), "| verified:", row.get("email_verified"))
+          PY
+
       - name: Prove email and password sign-in end to end
         if: ${{ github.event.inputs.measure == 'true' }}
         env:
