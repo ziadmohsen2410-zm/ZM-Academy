@@ -1523,6 +1523,34 @@ function createPersonalWatermark(){
  return overlay;
 }
 
+// The reserved strip takes the page's own bottom colour, so it reads as part of the page:
+// invisible under a light page, the same dark tone under a dark one. Only the strip is
+// painted; nothing is drawn over the page itself.
+function samplePageColor(media){
+ try{
+  const w=media.naturalWidth||media.width,h=media.naturalHeight||media.height;
+  if(!w||!h)return null;
+  const t=document.createElement("canvas");
+  t.width=24;t.height=6;
+  const g=t.getContext("2d",{willReadFrequently:true});
+  g.drawImage(media,0,Math.floor(h*.9),w,Math.max(1,Math.floor(h*.1)),0,0,24,6);
+  const d=g.getImageData(0,0,24,6).data,rs=[],gs=[],bs=[];
+  for(let i=0;i<d.length;i+=4){rs.push(d[i]);gs.push(d[i+1]);bs.push(d[i+2]);}
+  const median=a=>{a.sort((x,y)=>x-y);return a[a.length>>1];};
+  return [median(rs),median(gs),median(bs)];
+ }catch(e){return null;}
+}
+function refreshFooterBackings(){
+ document.querySelectorAll("#viewerPages .wmFooter").forEach(footer=>{
+  const box=footer.closest(".pdfPage,.protectedImagePage,.protectedVideoFrame");
+  const media=box&&box.querySelector("canvas,img");
+  if(!media)return;
+  const rgb=samplePageColor(media);
+  if(!rgb)return;
+  footer.style.background="rgb("+rgb.join(",")+")";
+ });
+}
+
 function openMaterialItem(item,resumePage=1){
  if(item?.type==='video'&&item?.external_url)return openProtectedVideo(item);
  if(item?.external_url){window.open(item.external_url,'_blank','noopener,noreferrer');return;}
@@ -1622,6 +1650,7 @@ async function openPdf(materialId,title,resumePage=1){
    const imageBox=document.createElement("div");imageBox.className="protectedImagePage";
    const image=document.createElement("img");image.src=activeImageObjectUrl;image.alt=title||"صورة تعليمية";image.loading="eager";
    imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);commitPdfZoomLayout();
+   image.addEventListener("load",refreshFooterBackings,{once:true});
    viewerMessage.textContent="تم فتح الصورة التعليمية.";
    return;
   }
@@ -1722,6 +1751,7 @@ async function openPdf(materialId,title,resumePage=1){
      c.width=off.width;c.height=off.height;
      c.getContext("2d").drawImage(off,0,0);
      item.rendered=true;
+     refreshFooterBackings();
      item.ratio=ratio;
     }
    }catch(e){
