@@ -353,7 +353,8 @@ footer{
  position:fixed;
  inset:0;
  z-index:1000;
- overflow:auto;
+ display:flex;flex-direction:column;
+ overflow:hidden;
  direction:ltr;
  padding:max(env(safe-area-inset-top, 0px), 30px) 8px max(env(safe-area-inset-bottom, 0px), 6px);
  background:#070707;
@@ -370,8 +371,8 @@ footer{
 #pdfViewer.zoomed .pdfPage{max-width:none}
 #pdfViewer.zoomed .pdfPage canvas{max-width:none}
 .viewerTop{
- position:sticky;
- top:0;
+ position:relative;
+ flex:none;
  direction:rtl;
  z-index:5;
  display:flex;
@@ -395,6 +396,8 @@ footer{
 #completePdfBtn{max-width:112px;overflow:hidden;text-overflow:ellipsis}
 .viewerTop strong{color:#C89B45}
 .viewerScrollSpace{position:relative;direction:ltr;min-width:100%;min-height:1px}
+/* The toolbar lives outside this box, so zooming and panning can never move it. */
+#viewerScroller{flex:1 1 auto;min-height:0;overflow:auto;direction:ltr;overscroll-behavior:contain;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
 .viewerPages{
  direction:ltr;
  display:flex;
@@ -403,7 +406,6 @@ footer{
  gap:16px;
  width:calc(100vw - 16px);
  transform-origin:top left;
- will-change:transform;
  touch-action:pan-x pan-y;
 }
 .pdfPage{
@@ -416,16 +418,30 @@ footer{
 }
 .pdfPage canvas{display:block;max-width:100%;height:auto}
 .pdfWatermark{
- position:absolute;z-index:3;inset:0;
- display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));
- align-items:center;justify-items:center;padding:8px 0;overflow:hidden;pointer-events:none;
- user-select:none;-webkit-user-select:none;
+ position:absolute;z-index:3;inset:0;overflow:hidden;pointer-events:none;
+ user-select:none;-webkit-user-select:none;contain:strict;
 }
-.wmStamp{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;max-width:100%;white-space:nowrap;opacity:.58;transform:rotate(-35deg);color:#0B0A09;text-align:center;line-height:1.16;text-shadow:0 1px 0 rgba(255,255,255,.18)}
-.wmBrand{display:flex;align-items:baseline;gap:3px;direction:ltr;font-family:'Montserrat',Arial,sans-serif;font-size:clamp(11px,1.8vw,17px);font-weight:800;letter-spacing:-.5px}
-.wmBrand .wmZm{color:#E2AD4F}.wmBrand .wmAcademy{color:#0B0A09}
-.wmName{color:#0D0C0B;font-family:'Cairo',Tahoma,Arial,sans-serif;font-size:clamp(9px,1.35vw,13px);font-weight:700;line-height:1.35}
-.wmPhone{color:#121110;direction:ltr;font-family:'Montserrat','Cairo',Arial,sans-serif;font-size:clamp(8px,1.15vw,11px);font-weight:600;letter-spacing:.15px;line-height:1.35}
+/* One stamp = exactly three single lines: ZM Academy / name / phone. Sizes come from the
+   page width (--wm-u = 1% of the page), so every page and every material looks the same. */
+.wmStamp{
+ position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ white-space:nowrap;text-align:center;transform:translate(-50%,-50%) rotate(-30deg);
+ transform-origin:center;opacity:.42;line-height:1.25;
+ text-shadow:0 0 2px rgba(255,255,255,.55),0 0 1px rgba(255,255,255,.7);
+}
+.wmBrand{display:block;direction:ltr;font-family:'Montserrat',Arial,sans-serif;font-size:calc(var(--wm-u,4px)*3.5);font-weight:800;letter-spacing:-.02em;height:1.25em;line-height:1.25em;overflow:visible}
+.wmBrand .wmZm{color:#c99a4a}.wmBrand .wmAcademy{color:#5f5a52;margin-inline-start:.22em}
+.wmName{display:block;color:#4d4a45;font-family:'Cairo',Tahoma,Arial,sans-serif;font-size:calc(var(--wm-u,4px)*2.1*var(--wm-fit,1));font-weight:700;height:1.25em;line-height:1.25em}
+.wmPhone{display:block;color:#55524c;direction:ltr;font-family:'Montserrat','Cairo',Arial,sans-serif;font-size:calc(var(--wm-u,4px)*1.85*var(--wm-fit,1));font-weight:600;letter-spacing:.02em;height:1.25em;line-height:1.25em}
+.wmFooter{
+ position:absolute;left:0;right:0;bottom:0;height:var(--wm-strip,22px);
+ z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;
+ display:flex;align-items:center;justify-content:center;
+ white-space:nowrap;direction:ltr;text-align:center;
+ font-family:'Montserrat','Cairo',Tahoma,Arial,sans-serif;
+ font-size:calc(var(--wm-u,4px)*2.1);font-weight:700;letter-spacing:.06em;
+ color:#c99a4a;
+}
 .protectedImagePage,.protectedVideoFrame{position:relative;overflow:hidden;isolation:isolate}
 .protectedImagePage{display:inline-block;max-width:100%;margin:12px auto;border-radius:14px;box-shadow:0 8px 25px #0008}
 .protectedImagePage img{display:block;max-width:100%;max-height:78vh;height:auto;object-fit:contain}
@@ -765,6 +781,26 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 }
 </style>
 
+<style id="zm-viewer-toolbar-v2">
+/* Viewer toolbar: two tidy rows, grouped controls, nothing truncated on a 360px phone.
+   Row 1 = pages | zoom. Row 2 = mark complete | close. Pinned outside the scroller. */
+#pdfViewer .viewerTop{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;flex-wrap:nowrap!important;min-height:0!important;padding:6px!important;margin:0 0 6px!important;direction:rtl}
+#pdfViewer .viewerTop #viewerTitle{display:none!important}
+#pdfViewer .viewerTop .vtRow{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;flex-wrap:nowrap!important;gap:8px!important;width:100%!important;min-width:0}
+#pdfViewer .viewerTop .vtGroup{display:flex!important;align-items:center;gap:2px!important;direction:ltr;padding:2px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid rgba(212,175,98,.28);flex:none}
+#pdfViewer .viewerTop .vtGroup[hidden]{display:none!important}
+#pdfViewer .viewerTop .vtPages{direction:rtl}
+#pdfViewer .viewerTop .vtPages .vtValue{direction:ltr}
+#pdfViewer .viewerTop .vtBtn{display:inline-flex!important;align-items:center;justify-content:center;width:38px!important;min-width:38px!important;height:38px!important;min-height:38px!important;padding:0!important;border-radius:10px!important;border:0!important;background:transparent!important;color:#f2d18a!important;box-shadow:none!important;font-size:0}
+#pdfViewer .viewerTop .vtBtn:active{background:rgba(242,209,138,.18)!important}
+#pdfViewer .viewerTop .vtBtn:disabled{opacity:.35}
+#pdfViewer .viewerTop .vtValue{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:0 4px;color:#fff;font:800 13px/1 'Cairo',Tahoma,Arial,sans-serif;font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+#pdfViewer #completePdfBtn{flex:1 1 auto!important;max-width:none!important;width:auto!important;min-width:0;height:40px!important;min-height:40px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;background:linear-gradient(135deg,#0C0B0A,#171310)!important;color:#FDFCF9!important;border:1px solid rgba(212,175,98,.7)!important;box-shadow:none!important}
+#pdfViewer #completePdfBtn[hidden]{display:none!important}
+#pdfViewer #closePdfBtn{flex:none!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:84px!important;height:40px!important;min-height:40px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap;color:#fff!important;background:linear-gradient(135deg,#b84b55,#842d3c)!important;border:1px solid rgba(255,170,170,.45)!important}
+#pdfViewer #closePdfBtn svg{flex:none}
+@media(max-width:380px){#pdfViewer .viewerTop .vtBtn{width:36px!important;min-width:36px!important}#pdfViewer .viewerTop .vtValue{min-width:46px;font-size:12px}#pdfViewer #closePdfBtn{min-width:78px!important;padding:0 10px!important}}
+</style>
 <style id="zm-dash-tiles-css">
 .zm-dash-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px -8px 14px;padding:0 2px}
 .zm-dash-tile{flex:0 0 calc((100% - 24px)/4);max-width:88px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:7px 3px;border-radius:15px;border:1px solid var(--line);background:var(--surface2);color:var(--text);text-decoration:none;font-size:11px;line-height:1.2;text-align:center;word-break:keep-all;overflow-wrap:normal;hyphens:none;transition:transform .16s ease,border-color .16s ease}
@@ -933,20 +969,29 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 <div id="pdfViewer" class="hidden">
  <div class="viewerTop">
   <strong id="viewerTitle">عرض المذكرة</strong>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-   <div class="viewerZoom" aria-label="التحكم في تكبير المذكرة">
-    <button id="pdfZoomOut" type="button" aria-label="تصغير">−</button>
-    <output id="pdfZoomValue">100%</output>
-    <button id="pdfZoomIn" type="button" aria-label="تكبير">+</button>
-    <button id="pdfZoomReset" type="button">ملاءمة</button>
+  <div class="vtRow">
+   <div class="vtGroup vtPages" id="pdfPageGroup" role="group" aria-label="الصفحات" hidden>
+    <button id="pdfPagePrev" class="vtBtn" type="button" aria-label="الصفحة السابقة" title="الصفحة السابقة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    <output id="pdfPageLabel" class="vtValue" aria-live="polite">1 / 1</output>
+    <button id="pdfPageNext" class="vtBtn" type="button" aria-label="الصفحة التالية" title="الصفحة التالية"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
    </div>
+   <div class="viewerZoom vtGroup" role="group" aria-label="التحكم في تكبير المذكرة">
+    <button id="pdfZoomOut" class="vtBtn" type="button" aria-label="تصغير" title="تصغير"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <output id="pdfZoomValue" class="vtValue">100%</output>
+    <button id="pdfZoomIn" class="vtBtn" type="button" aria-label="تكبير" title="تكبير"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="pdfZoomReset" class="vtBtn" type="button" aria-label="ملاءمة العرض" title="ملاءمة العرض"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+   </div>
+  </div>
+  <div class="vtRow">
    <button id="completePdfBtn" type="button" class="secondary">تحديد كمكتمل</button>
-   <button id="closePdfBtn" type="button">إغلاق</button>
+   <button id="closePdfBtn" type="button" aria-label="إغلاق المذكرة"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>إغلاق</span></button>
   </div>
  </div>
- <div id="viewerMessage" style="color:white;text-align:center;padding:10px">جارٍ تجهيز المذكرة...</div>
- <div id="viewerScrollSpace" class="viewerScrollSpace">
-  <div id="viewerPages" class="viewerPages"></div>
+ <div id="viewerScroller">
+  <div id="viewerMessage" style="color:white;text-align:center;padding:10px">جارٍ تجهيز المذكرة...</div>
+  <div id="viewerScrollSpace" class="viewerScrollSpace">
+   <div id="viewerPages" class="viewerPages"></div>
+  </div>
  </div>
 </div>
 
@@ -1405,6 +1450,8 @@ function stopPdfViewer(){
  }
 
  activePdfMaterialId=null;
+ pdfPageItems=[];pdfRenderPage=null;
+ updatePdfPageLabel();
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  $("pdfViewer").classList.add("hidden");
  setPdfZoom(1);
@@ -1412,23 +1459,96 @@ function stopPdfViewer(){
  $("viewerMessage").textContent="جارٍ تجهيز المذكرة...";
 }
 
+// Academy footer line, printed at the foot of every page and image.
+const ZM_FOOTER_LINE='ZM Academy \u00B7 0111 533 6341';
+
 function createPersonalWatermark(){
  const overlay=document.createElement('div');
  overlay.className='pdfWatermark';
  overlay.setAttribute('aria-hidden','true');
- const studentName=String(currentStudent?.name||'طالب ZM').trim();
- const studentPhone=String(currentStudent?.phone||'').trim();
- for(let i=0;i<12;i++){
-  const stamp=document.createElement('div');stamp.className='wmStamp';
-  const brand=document.createElement('div');brand.className='wmBrand';
-  const zm=document.createElement('span');zm.className='wmZm';zm.textContent='ZM';
-  const academy=document.createElement('span');academy.className='wmAcademy';academy.textContent='Academy';
-  brand.append(zm,academy);
-  const name=document.createElement('div');name.className='wmName';name.textContent=studentName;
-  const phone=document.createElement('div');phone.className='wmPhone';phone.textContent=studentPhone||'حساب مسجل';
-  stamp.append(brand,name,phone);overlay.appendChild(stamp);
- }
+ const studentName=String(currentStudent?.name||'طالب ZM').replace(/\s+/g,' ').trim();
+ const studentPhone=String(currentStudent?.phone||'').trim()||'حساب مسجل';
+ let lastKey='';
+ const layout=()=>{
+  const w=overlay.clientWidth,h=overlay.clientHeight;
+  if(!w||!h)return;
+  const key=w+'x'+h;
+  if(key===lastKey)return;
+  lastKey=key;
+  const u=w/100;
+  overlay.style.setProperty('--wm-u',u+'px');
+  // The same three lines everywhere: the name shrinks (never wraps) only when it would be
+  // wider than its cell, so a long name keeps the layout and a short one never changes it.
+  const pitchX=w*.34,pitchY=w*.235,maxText=pitchX*1.05;
+  const measure=document.createElement('canvas').getContext('2d');
+  measure.font='700 '+(u*2.1)+'px Cairo,Tahoma,Arial,sans-serif';
+  const nameW=measure.measureText(studentName).width;
+  measure.font='600 '+(u*1.85)+'px Montserrat,Cairo,Arial,sans-serif';
+  const phoneW=measure.measureText(studentPhone).width;
+  const fit=Math.max(.55,Math.min(1,maxText/Math.max(nameW,phoneW,1)));
+  overlay.style.setProperty('--wm-fit',String(fit));
+  // A reserved strip under the page holds the footer line, so it never sits on the page itself.
+  // The card's own background carries on under the page, and no stamp is drawn in the strip.
+  const footerBand=Math.max(14,Math.round(w*.062));
+  overlay.style.setProperty('--wm-strip',footerBand+'px');
+  const pageBox=overlay.parentElement;
+  if(pageBox)pageBox.style.paddingBottom=footerBand+'px';
+  const frag=document.createDocumentFragment();
+  const rows=Math.ceil(h/pitchY)+1;
+  for(let r=0;r<rows;r++){
+   const offset=(r%2)?pitchX/2:0;
+   for(let c=-1;c<4;c++){
+    const x=c*pitchX+pitchX/2+offset-(pitchX*.0),y=r*pitchY+pitchY*.6;
+    if(x<-pitchX*.5||x>w+pitchX*.5)continue;
+    if(y+w*.10>h-footerBand)continue;
+    const stamp=document.createElement('div');stamp.className='wmStamp';
+    stamp.style.left=x+'px';stamp.style.top=y+'px';
+    const brand=document.createElement('div');brand.className='wmBrand';
+    const zm=document.createElement('span');zm.className='wmZm';zm.textContent='ZM';
+    const academy=document.createElement('span');academy.className='wmAcademy';academy.textContent='Academy';
+    brand.append(zm,academy);
+    const name=document.createElement('div');name.className='wmName';name.textContent=studentName;
+    const phone=document.createElement('div');phone.className='wmPhone';phone.textContent=studentPhone;
+    stamp.append(brand,name,phone);frag.appendChild(stamp);
+   }
+  }
+  const footer=document.createElement('div');
+  footer.className='wmFooter';
+  footer.textContent=ZM_FOOTER_LINE;
+  frag.appendChild(footer);
+  overlay.replaceChildren(frag);
+ };
+ if(typeof ResizeObserver==='function'){new ResizeObserver(layout).observe(overlay);}
+ else requestAnimationFrame(layout);
  return overlay;
+}
+
+// The reserved strip takes the page's own bottom colour, so it reads as part of the page:
+// invisible under a light page, the same dark tone under a dark one. Only the strip is
+// painted; nothing is drawn over the page itself.
+function samplePageColor(media){
+ try{
+  const w=media.naturalWidth||media.width,h=media.naturalHeight||media.height;
+  if(!w||!h)return null;
+  const t=document.createElement("canvas");
+  t.width=24;t.height=6;
+  const g=t.getContext("2d",{willReadFrequently:true});
+  g.drawImage(media,0,Math.floor(h*.9),w,Math.max(1,Math.floor(h*.1)),0,0,24,6);
+  const d=g.getImageData(0,0,24,6).data,rs=[],gs=[],bs=[];
+  for(let i=0;i<d.length;i+=4){rs.push(d[i]);gs.push(d[i+1]);bs.push(d[i+2]);}
+  const median=a=>{a.sort((x,y)=>x-y);return a[a.length>>1];};
+  return [median(rs),median(gs),median(bs)];
+ }catch(e){return null;}
+}
+function refreshFooterBackings(){
+ document.querySelectorAll("#viewerPages .wmFooter").forEach(footer=>{
+  const box=footer.closest(".pdfPage,.protectedImagePage,.protectedVideoFrame");
+  const media=box&&box.querySelector("canvas,img");
+  if(!media)return;
+  const rgb=samplePageColor(media);
+  if(!rgb)return;
+  footer.style.background="rgb("+rgb.join(",")+")";
+ });
 }
 
 function openMaterialItem(item,resumePage=1){
@@ -1530,6 +1650,7 @@ async function openPdf(materialId,title,resumePage=1){
    const imageBox=document.createElement("div");imageBox.className="protectedImagePage";
    const image=document.createElement("img");image.src=activeImageObjectUrl;image.alt=title||"صورة تعليمية";image.loading="eager";
    imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);commitPdfZoomLayout();
+   image.addEventListener("load",refreshFooterBackings,{once:true});
    viewerMessage.textContent="تم فتح الصورة التعليمية.";
    return;
   }
@@ -1582,7 +1703,7 @@ async function openPdf(materialId,title,resumePage=1){
    box.style.minHeight=viewport.height+"px";
 
    const canvas=document.createElement("canvas");
-   const ratio=Math.min(window.devicePixelRatio||1,1.5);
+   const ratio=pdfTargetRatio({viewport});
 
    canvas.width=Math.floor(viewport.width*ratio);
    canvas.height=Math.floor(viewport.height*ratio);
@@ -1604,28 +1725,46 @@ async function openPdf(materialId,title,resumePage=1){
   }
 
   const renderOne=async item=>{
-   if(item.rendered||item.rendering||sequence!==pdfOpenSequence)return;
+   if(item.rendering||sequence!==pdfOpenSequence)return;
+   // Sharpness follows the zoom: device pixel ratio x zoom, so text is redrawn at the size
+   // it is shown at instead of a small bitmap being stretched.
+   const ratio=pdfTargetRatio(item);
+   if(item.rendered&&Math.abs((item.ratio||0)-ratio)<.05)return;
 
    item.rendering=true;
-   const ratio=Math.min(window.devicePixelRatio||1,1.5);
 
    try{
+    const off=document.createElement("canvas");
+    off.width=Math.floor(item.viewport.width*ratio);
+    off.height=Math.floor(item.viewport.height*ratio);
     pdfRenderTask=item.page.render({
-     canvasContext:item.canvas.getContext("2d"),
+     canvasContext:off.getContext("2d"),
      viewport:item.viewport,
      transform:ratio!==1?[ratio,0,0,ratio,0,0]:null
     });
 
     await pdfRenderTask.promise;
 
-    if(sequence===pdfOpenSequence)item.rendered=true;
+    if(sequence===pdfOpenSequence){
+     // Swap the finished bitmap in one step so the page never blinks while it sharpens.
+     const c=item.canvas;
+     c.width=off.width;c.height=off.height;
+     c.getContext("2d").drawImage(off,0,0);
+     item.rendered=true;
+     refreshFooterBackings();
+     item.ratio=ratio;
+    }
    }catch(e){
     if(e.name!=="RenderingCancelledException"&&sequence===pdfOpenSequence)throw e;
    }finally{
     item.rendering=false;
     pdfRenderTask=null;
+    if(sequence===pdfOpenSequence&&item.rendered&&Math.abs((item.ratio||0)-pdfTargetRatio(item))>=.05)schedulePdfSharpen();
    }
   };
+  pdfPageItems=pageElements;
+  pdfRenderPage=renderOne;
+  updatePdfPageLabel();
 
   pdfRenderObserver=new IntersectionObserver(entries=>{
    entries.forEach(entry=>{
@@ -1642,7 +1781,7 @@ async function openPdf(materialId,title,resumePage=1){
     }
    });
   },{
-   root:viewer,
+   root:pdfScroller(),
    rootMargin:"700px 0px",
    threshold:0.01
   });
@@ -1670,7 +1809,7 @@ async function openPdf(materialId,title,resumePage=1){
     if(saving&&reachedEnd)saving.then(()=>{if(activePdfMaterialId===id)$("completePdfBtn").textContent='مكتمل ✓';});
    }
   },{
-   root:viewer,
+   root:pdfScroller(),
    threshold:[.35,.6]
   });
 
@@ -1703,6 +1842,61 @@ async function openPdf(materialId,title,resumePage=1){
 // The scroll area is resized to the transformed document, so both axes remain pannable.
 let pdfZoom=1;
 const pdfZoomMin=1, pdfZoomMax=4;
+// Canvas bitmaps are capped so a 4x zoom on a phone cannot exhaust memory.
+const pdfMaxBitmapPixels=12e6;
+function pdfTargetRatio(item){
+ const dpr=Math.min(window.devicePixelRatio||1,3);
+ const vp=item&&item.viewport;
+ let ratio=dpr*pdfZoom;
+ if(vp&&vp.width&&vp.height)ratio=Math.min(ratio,Math.sqrt(pdfMaxBitmapPixels/(vp.width*vp.height)));
+ return Math.max(1,Math.round(ratio*100)/100);
+}
+let pdfPageItems=[],pdfRenderPage=null,pdfSharpenTimer=0;
+// Page indicator and previous/next, measured from the pages themselves.
+function pdfPageBoxes(){return pdfPageItems.map(x=>x.box);}
+function pdfCurrentPage(){
+ const boxes=pdfPageBoxes();if(!boxes.length)return 0;
+ const r=pdfScroller().getBoundingClientRect(),probe=r.top+r.height*.35;
+ let cur=1;
+ for(const box of boxes){if(box.getBoundingClientRect().top<=probe)cur=Number(box.dataset.page)||cur;else break;}
+ return cur;
+}
+function updatePdfPageLabel(){
+ const group=$("pdfPageGroup");if(!group)return;
+ const total=pdfPageItems.length;
+ group.hidden=total<1;
+ if(total<1)return;
+ const cur=pdfCurrentPage();
+ $("pdfPageLabel").textContent=cur+" / "+total;
+ $("pdfPagePrev").disabled=cur<=1;
+ $("pdfPageNext").disabled=cur>=total;
+}
+function goToPdfPage(page){
+ const box=pdfPageBoxes()[page-1];if(!box)return;
+ const sc=pdfScroller(),r=sc.getBoundingClientRect();
+ sc.scrollTo({top:Math.max(0,sc.scrollTop+box.getBoundingClientRect().top-r.top-4),behavior:"auto"});
+ updatePdfPageLabel();
+}
+$("pdfPagePrev")?.addEventListener("click",()=>goToPdfPage(Math.max(1,pdfCurrentPage()-1)));
+$("pdfPageNext")?.addEventListener("click",()=>goToPdfPage(Math.min(pdfPageItems.length,pdfCurrentPage()+1)));
+let pdfPageLabelFrame=0;
+pdfScroller()?.addEventListener("scroll",()=>{
+ if(pdfPageLabelFrame)return;
+ pdfPageLabelFrame=requestAnimationFrame(()=>{pdfPageLabelFrame=0;updatePdfPageLabel();});
+},{passive:true});
+
+function schedulePdfSharpen(){
+ clearTimeout(pdfSharpenTimer);
+ pdfSharpenTimer=setTimeout(()=>{
+  if(!pdfRenderPage)return;
+  const box=pdfScroller().getBoundingClientRect();
+  for(const item of pdfPageItems){
+   const r=item.box.getBoundingClientRect();
+   if(r.bottom<box.top-300||r.top>box.bottom+300)continue;
+   pdfRenderPage(item).catch(()=>{});
+  }
+ },160);
+}
 function pdfBaseSize(){
  const pages=$("viewerPages");
  if(!pages)return {width:1,height:1};
@@ -1718,12 +1912,13 @@ function commitPdfZoomLayout(){
  space.style.width=Math.ceil(size.width*pdfZoom)+"px";
  space.style.height=Math.ceil(size.height*pdfZoom)+"px";
 }
+function pdfScroller(){return $("viewerScroller")||$("pdfViewer");}
 function pdfViewerPoint(clientX,clientY){
- const viewer=$("pdfViewer"),rect=viewer.getBoundingClientRect();
+ const viewer=pdfScroller(),rect=viewer.getBoundingClientRect();
  return {x:clientX-rect.left,y:clientY-rect.top};
 }
 function applyPdfZoom(value,anchorX,anchorY,docX,docY){
- const viewer=$("pdfViewer"),pages=$("viewerPages"),label=$("pdfZoomValue");
+ const viewer=pdfScroller(),pages=$("viewerPages"),label=$("pdfZoomValue");
  if(!viewer||!pages)return;
  const oldZoom=pdfZoom;
  const next=Math.max(pdfZoomMin,Math.min(pdfZoomMax,Number(value)||1));
@@ -1733,14 +1928,16 @@ function applyPdfZoom(value,anchorX,anchorY,docX,docY){
  const contentY=Number.isFinite(docY)?docY:(viewer.scrollTop+pointY)/oldZoom;
  pdfZoom=next;
  pages.style.transform="scale("+pdfZoom+")";
- viewer.classList.toggle("zoomed",pdfZoom>1.001);
+ $("pdfViewer").classList.toggle("zoomed",pdfZoom>1.001);
  if(label)label.textContent=Math.round(pdfZoom*100)+"%";
  commitPdfZoomLayout();
  viewer.scrollLeft=Math.max(0,contentX*pdfZoom-pointX);
  viewer.scrollTop=Math.max(0,contentY*pdfZoom-pointY);
+ schedulePdfSharpen();
+ updatePdfPageLabel();
 }
 function setPdfZoom(value){
- const viewer=$("pdfViewer");
+ const viewer=pdfScroller();
  if(!viewer)return;
  applyPdfZoom(value,viewer.clientWidth/2,viewer.clientHeight/2);
 }
@@ -1748,7 +1945,7 @@ $("pdfZoomIn")?.addEventListener("click",()=>setPdfZoom(pdfZoom+.25));
 $("pdfZoomOut")?.addEventListener("click",()=>setPdfZoom(pdfZoom-.25));
 $("pdfZoomReset")?.addEventListener("click",()=>{
  setPdfZoom(1);
- $("pdfViewer")?.scrollTo({top:0,left:0,behavior:"smooth"});
+ pdfScroller()?.scrollTo({top:0,left:0,behavior:"smooth"});
 });
 let pdfPinchStartDistance=0,pdfPinchStartZoom=1,pdfPinchFrame=0,pdfPinchPendingZoom=1;
 let pdfPinchStartCenter={x:0,y:0},pdfPinchStartDoc={x:0,y:0};
@@ -1758,7 +1955,7 @@ function pdfTouchDistance(touches){
  return Math.hypot(dx,dy);
 }
 function pdfTouchCenter(touches){
- const viewer=$("pdfViewer"),rect=viewer.getBoundingClientRect();
+ const viewer=pdfScroller(),rect=viewer.getBoundingClientRect();
  return {
   x:(touches[0].clientX+touches[1].clientX)/2-rect.left,
   y:(touches[0].clientY+touches[1].clientY)/2-rect.top
@@ -1771,7 +1968,7 @@ function stopPdfPinch(){
 }
 $("pdfViewer")?.addEventListener("touchstart",ev=>{
  if(ev.touches.length===2&&ev.target.closest("#viewerPages")){
-  const viewer=$("pdfViewer");
+  const viewer=pdfScroller();
   pdfPinchStartDistance=pdfTouchDistance(ev.touches);
   pdfPinchStartZoom=pdfZoom;
   pdfPinchPendingZoom=pdfZoom;
