@@ -41,7 +41,7 @@ test('approving or rejecting a new account is written to the audit log', () => {
   assert.match(worker, /action: decision==='approved' \? 'student\.account\.approved' : 'student\.account\.rejected'/);
   assert.match(worker, /action:decision==='approved'\?'parent\.account\.approved':'parent\.account\.rejected'/);
   // وقرار الطالب بقى محتاج صلاحية، زي باقي إجراءات الإدارة.
-  assert.match(worker, /if \(method === "POST" && studentApprovalMatch\) \{\s*\n\s*if \(!hasPerm\(admin\.role, 'students'\)\)/);
+  assert.match(worker, /if \(method === "POST" && studentApprovalMatch\) \{\s*\n\s*const approvalActor = await env\.DB\.prepare\("SELECT display_name, username, role FROM admin_users WHERE id\=\?"\)\.bind\(session\.admin_id\)\.first\(\);\s*\n\s*if \(!hasPerm\(approvalActor\?\.role \|\| 'invalid', 'students'\)\)/);
 });
 
 test('the admin screen has the pending accounts list with approve and reject', () => {
