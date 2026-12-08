@@ -434,15 +434,13 @@ footer{
 .wmName{display:block;color:#4d4a45;font-family:'Cairo',Tahoma,Arial,sans-serif;font-size:calc(var(--wm-u,4px)*2.1*var(--wm-fit,1));font-weight:700;height:1.25em;line-height:1.25em}
 .wmPhone{display:block;color:#55524c;direction:ltr;font-family:'Montserrat','Cairo',Arial,sans-serif;font-size:calc(var(--wm-u,4px)*1.85*var(--wm-fit,1));font-weight:600;letter-spacing:.02em;height:1.25em;line-height:1.25em}
 .wmFooter{
- position:absolute;left:50%;bottom:calc(var(--wm-u,4px)*1.2);transform:translateX(-50%);
+ position:absolute;left:0;right:0;bottom:0;height:var(--wm-strip,22px);
  z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;
+ display:flex;align-items:center;justify-content:center;
  white-space:nowrap;direction:ltr;text-align:center;
- padding:calc(var(--wm-u,4px)*.85) calc(var(--wm-u,4px)*2.2);
- border-radius:999px;border:0;
- background:var(--wm-page-bg,rgba(255,255,255,.95));
  font-family:'Montserrat','Cairo',Tahoma,Arial,sans-serif;
  font-size:calc(var(--wm-u,4px)*2.1);font-weight:700;letter-spacing:.06em;
- color:#c99a4a;text-shadow:none;
+ color:#c99a4a;
 }
 .protectedImagePage,.protectedVideoFrame{position:relative;overflow:hidden;isolation:isolate}
 .protectedImagePage{display:inline-block;max-width:100%;margin:12px auto;border-radius:14px;box-shadow:0 8px 25px #0008}
@@ -1489,8 +1487,12 @@ function createPersonalWatermark(){
   const phoneW=measure.measureText(studentPhone).width;
   const fit=Math.max(.55,Math.min(1,maxText/Math.max(nameW,phoneW,1)));
   overlay.style.setProperty('--wm-fit',String(fit));
-  // A clear strip at the foot of the page for the footer line, so it never covers a stamp.
-  const footerBand=u*6+u*2.1*1.4;
+  // A reserved strip under the page holds the footer line, so it never sits on the page itself.
+  // The card's own background carries on under the page, and no stamp is drawn in the strip.
+  const footerBand=Math.max(14,Math.round(w*.062));
+  overlay.style.setProperty('--wm-strip',footerBand+'px');
+  const pageBox=overlay.parentElement;
+  if(pageBox)pageBox.style.paddingBottom=footerBand+'px';
   const frag=document.createDocumentFragment();
   const rows=Math.ceil(h/pitchY)+1;
   for(let r=0;r<rows;r++){
@@ -1519,34 +1521,6 @@ function createPersonalWatermark(){
  if(typeof ResizeObserver==='function'){new ResizeObserver(layout).observe(overlay);}
  else requestAnimationFrame(layout);
  return overlay;
-}
-
-// The footer rides on a soft pill of the page's own colour, so a page whose text runs to the
-// bottom edge never shows through it. The colour comes from the page itself, not a guess:
-// a light page gets its own paper tone, a dark page its own dark tone.
-function samplePageColor(media){
- try{
-  const w=media.naturalWidth||media.width,h=media.naturalHeight||media.height;
-  if(!w||!h)return null;
-  const t=document.createElement("canvas");
-  t.width=24;t.height=6;
-  const g=t.getContext("2d",{willReadFrequently:true});
-  g.drawImage(media,0,Math.floor(h*.9),w,Math.max(1,Math.floor(h*.1)),0,0,24,6);
-  const d=g.getImageData(0,0,24,6).data,rs=[],gs=[],bs=[];
-  for(let i=0;i<d.length;i+=4){rs.push(d[i]);gs.push(d[i+1]);bs.push(d[i+2]);}
-  const median=a=>{a.sort((x,y)=>x-y);return a[a.length>>1];};
-  return [median(rs),median(gs),median(bs)];
- }catch(e){return null;}
-}
-function refreshFooterBackings(){
- document.querySelectorAll("#viewerPages .wmFooter").forEach(footer=>{
-  const box=footer.closest(".pdfPage,.protectedImagePage,.protectedVideoFrame");
-  const media=box&&box.querySelector("canvas,img");
-  if(!media)return;
-  const rgb=samplePageColor(media);
-  if(!rgb)return;
-  footer.style.background="rgba("+rgb.join(",")+",.96)";
- });
 }
 
 function openMaterialItem(item,resumePage=1){
@@ -1648,7 +1622,6 @@ async function openPdf(materialId,title,resumePage=1){
    const imageBox=document.createElement("div");imageBox.className="protectedImagePage";
    const image=document.createElement("img");image.src=activeImageObjectUrl;image.alt=title||"صورة تعليمية";image.loading="eager";
    imageBox.append(image,createPersonalWatermark());pages.appendChild(imageBox);commitPdfZoomLayout();
-   image.addEventListener("load",refreshFooterBackings,{once:true});
    viewerMessage.textContent="تم فتح الصورة التعليمية.";
    return;
   }
@@ -1749,7 +1722,6 @@ async function openPdf(materialId,title,resumePage=1){
      c.width=off.width;c.height=off.height;
      c.getContext("2d").drawImage(off,0,0);
      item.rendered=true;
-     refreshFooterBackings();
      item.ratio=ratio;
     }
    }catch(e){
