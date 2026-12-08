@@ -4,9 +4,10 @@ Branch: `feat/ai-voice-and-history` (off `main` at `a2647ac`). Not merged, not d
 
 ## What this adds
 
-0. **Services panel, mobile first.** Two entries only: one prominent «مساعد AI»
-   card that opens the assistant as its own full-screen view (with «رجوع» to come
-   back), and «الاختبارات» on its own row. The rest lives in the header that was
+0. **Services panel, mobile first.** One entry only: the «مساعد AI» card, which
+   opens the assistant as its own full-screen view (with «رجوع» to come back).
+   «الاختبارات» moved into the home icon row beside تقديمي / المواد / ترتيب المواد,
+   styled as the same tile and opening the same exams screen. The rest lives in the header that was
    already there: notifications stay on the bell, and a new settings (gear) control
    next to the theme toggle opens the same customization screen as before, with its
    swatches, save and reset untouched. One screen shows at a time, and the floating

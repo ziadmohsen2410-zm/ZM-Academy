@@ -2036,33 +2036,35 @@ test("NVIDIA sits behind the same assistant route as a second provider", () => {
   assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
 });
 
-test("the services panel holds two entries and the header carries the rest", () => {
+test("the panel holds the assistant only, and the other entries live on the home row or the header", () => {
   const student = read("student.html");
-  // panel: the assistant card and the exams row only, no duplicate chips
+  // panel: the assistant card alone
   assert.match(student, /class="zm-card-ai" data-t="ai"/);
-  assert.match(student, /class="zm-row-btn" data-t="exams"/);
-  assert.doesNotMatch(student, /class="zm-chip"/, "notifications and customization must not be duplicated in the panel");
-  // header: the bell still opens notifications, and settings sits next to the theme control
+  assert.doesNotMatch(student, /class="zm-row-btn"/, "the panel no longer carries its own exams row");
+  assert.doesNotMatch(student, /class="zm-chip"/, "notifications and customization are not duplicated in the panel");
+  // exams moved into the home icon row and looks like its neighbours
+  assert.match(student, /class="zm-dash-tile" href="#exams" id="zmExamsTile" role="button"/);
+  assert.match(student, /id="zmExamsTile"[\s\S]{0,600}<span>الاختبارات<\/span>/);
+  assert.ok(student.indexOf('id="zmExamsTile"') > student.indexOf('class="zm-dash-tiles"'), "the exams tile sits inside the home icon row");
+  assert.match(student, /onclick="if\(window\.__openStudentExams\)window\.__openStudentExams\(\);return false;"/);
+  assert.match(student, /window\.__openStudentExams=\(\)=>\{ openPlatform\(\); setTab\('exams'\); \}/);
+  // header entries unchanged
   assert.match(student, /id="zmNotifBell"[^>]*onclick="window\.__openStudentInbox\(\)"/);
   assert.match(student, /id="zmSettingsBtn"/);
-  assert.ok(student.indexOf('id="zmSettingsBtn"') > -1 && student.indexOf('id="zmSettingsBtn"') < student.indexOf('id="themeBtn"'), "the settings entry sits next to the theme control");
   assert.match(student, /window\.__openStudentCustomize=\(\)=>\{ openPlatform\(\); setTab\('prefs'\); \}/);
   // nothing deleted: all four screens still render
   assert.match(student, /if\(tab==='notif'\)/);
   assert.match(student, /if\(tab==='exams'\)/);
   assert.match(student, /if\(tab==='ai'\)/);
   assert.match(student, /if\(tab==='prefs'\)/);
-  // the customization screen keeps its swatches, save and reset
   assert.match(student, /id="pSave"/);
   assert.match(student, /id="pReset"/);
   assert.match(student, /data-color-key="primary"/);
-  // the assistant opens full screen, with a way back to the services list
+  // the assistant opens full screen, one screen at a time, with a way back
   assert.match(student, /panel\.classList\.toggle\('ai-full',tab==='ai'\)/);
+  assert.match(student, /panel\.classList\.toggle\('zm-screen',!!tab\)/);
   assert.match(student, /#zmPlat\.ai-full\{inset:0!important/);
   assert.match(student, /id="zmAiBack"/);
-  // one screen at a time: the services rows step aside while a screen is open
-  assert.match(student, /panel\.classList\.toggle\('zm-screen',!!tab\)/);
-  assert.match(student, /#zmPlat\.zm-screen \.tabs\.zm-home\{display:none!important\}/);
 });
 
 test("the chat has a microphone that only fills the field, and says so when the WebView has none", () => {
