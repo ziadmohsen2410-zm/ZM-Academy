@@ -79,7 +79,7 @@ window.__viewChild=async(id)=>{
   $('#summaryBox').textContent='جارٍ تحميل بيانات الطالب...';$('#childDetails').textContent='جارٍ تحميل بيانات الطالب...';$('#summaryBox').scrollIntoView({behavior:'smooth',block:'start'});
   const d=await api(`/api/parent/children/${id}/overview`),s=d.student||{},st=d.stats||{};
   const statusLabel=v=>({pending:'قيد المراجعة',approved:'تمت الموافقة',completed:'مكتمل',rejected:'مرفوض',graded:'تم التصحيح',submitted:'تم التسليم',in_progress:'جارٍ'}[v]||v||'—');
-  const rows=(items,cols,empty)=>items.length?`<div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead><tbody>${items.map(x=>`<tr>${cols.map(c=>`<td>${c.render(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="muted">${empty}</div>`;
+  const rows=(items,cols,empty)=>items.length?`<div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead><tbody>${items.map(x=>`<tr>${cols.map(c=>`<td data-label="${c.label}">${c.render(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="muted">${empty}</div>`;
   $('#summaryBox').innerHTML=`<div class="grid">
    <div class="item"><strong>المواد</strong><div class="muted">${st.subjects||0}</div></div>
    <div class="item"><strong>المشتريات المتاحة</strong><div class="muted">${st.active_purchases||0}</div></div>

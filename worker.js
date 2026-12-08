@@ -5907,6 +5907,15 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`INSERT OR IGNORE INTO notification_reads(notification_id,user_type,user_id) VALUES(?, 'student', ?)`).bind(nid, session.student_id).run();
       return reply(request, env, {success:true});
     }
+    if (method==='GET' && path==='/api/student/platform/exam-results') {
+      // The student's own submitted attempts only. Respects each exam's show_results flag.
+      const rows = await env.DB.prepare(`SELECT a.id,a.exam_id,e.title,e.show_results,a.status,a.score,a.max_score,a.started_at,a.submitted_at,a.graded_at FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.student_id=? AND a.status IN ('submitted','graded') ORDER BY a.id DESC LIMIT 50`).bind(session.student_id).all();
+      const results = (rows.results||[]).map(r=>{
+        const show = Number(r.show_results)!==0 && r.status==='graded';
+        return {id:r.id,exam_id:r.exam_id,title:r.title,status:r.status,score:show?r.score:null,max_score:show?r.max_score:null,results_hidden:Number(r.show_results)===0,submitted_at:r.submitted_at,graded_at:r.graded_at};
+      });
+      return reply(request, env, {success:true, results});
+    }
     if (method==='GET' && path==='/api/student/platform/exams') {
       const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now')) ORDER BY e.id DESC LIMIT 100`).bind(session.student_id, session.student_id, session.student_id, session.student_id, session.student_id).all();
       return reply(request, env, {success:true, exams: rows.results||[]});

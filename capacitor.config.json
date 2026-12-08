@@ -4,8 +4,14 @@
   "webDir": "mobile-web",
   "bundledWebRuntime": false,
   "server": {
+    "url": "https://ziadmohsen2410-zm.github.io/ZM-Academy/",
+    "cleartext": false,
     "androidScheme": "https",
-    "cleartext": false
+    "errorPath": "offline.html",
+    "allowNavigation": [
+      "ziadmohsen2410-zm.github.io",
+      "zm-academy-api.ziadmohsen4567.workers.dev"
+    ]
   },
   "ios": {
     "contentInset": "automatic",
