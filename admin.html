@@ -501,7 +501,7 @@ const API = new URLSearchParams(location.search).get('api')==='preview' ? 'https
 const $ = (s)=>document.querySelector(s);
 const $$ = (s)=>Array.from(document.querySelectorAll(s));
 const esc = (s='')=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-const fmtDate = (v)=>v?new Date(v).toLocaleString('ar-EG'):'-';
+const fmtDate = (v)=>v?(window.ZMDate?window.ZMDate.fmt(v):new Date(v).toLocaleString('ar-EG')):'-';
 const tokenKey='zm_admin_token';
 const readAdminToken=()=>{try{return localStorage.getItem(tokenKey)||sessionStorage.getItem(tokenKey)||'';}catch{return '';}};
 const readAdminCookie=()=>{try{const item=document.cookie.split('; ').find(x=>x.startsWith(tokenKey+'='));return item?decodeURIComponent(item.slice(tokenKey.length+1)):'';}catch{return '';}};
@@ -1399,5 +1399,6 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 <script>/* Removed forced cache-reset reload: it could interrupt admin session restoration. */</script>
 <script src="./password-manager.js"></script>
 <script>window.zmAttachLoginAutofill?.('#loginUser','#loginPass');</script>
+<script src="./zm-datetime.js"></script>
 </body>
 </html>

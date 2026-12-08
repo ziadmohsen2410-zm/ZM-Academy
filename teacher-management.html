@@ -15,4 +15,5 @@ $('login').onclick=async()=>{try{const r=await fetch(API+'/api/admin/login',{met
 $('addAssignment').onclick=()=>addRow();
 $('create').onclick=async()=>{try{const rows=[...$('assignments').children].map(x=>({grade:x.querySelectorAll('input')[0].value.trim(),subject:x.querySelectorAll('input')[1].value.trim()}));if($('grade').value.trim()&&$('subject').value.trim())rows.unshift({grade:$('grade').value.trim(),subject:$('subject').value.trim()});const d=await req('/api/admin/platform/teacher-accounts',{method:'POST',body:JSON.stringify({display_name:$('teacherName').value,username:$('teacherUser').value,password:$('teacherPass').value,email:$('teacherEmail').value,assignments:rows})});$('msg').textContent='تم إنشاء الحساب بنجاح. رقم الحساب: '+d.id;$('msg').className='ok';$('teacherName').value=$('teacherUser').value=$('teacherPass').value=$('teacherEmail').value=$('grade').value=$('subject').value='';$('assignments').innerHTML='';await list()}catch(e){$('msg').textContent=e.message;$('msg').className='error'}};
 if(token)enter();
-</script></body></html>
+</script><script src="./zm-datetime.js"></script>
+</body></html>
