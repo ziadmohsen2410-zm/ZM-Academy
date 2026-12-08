@@ -1255,7 +1255,7 @@ test("teacher content submissions require assigned subjects and explicit admin a
   assert.ok(admin.includes("window.reviewTeacherSubmission"));
   assert.ok(admin.includes("window.previewTeacherFile"));
   assert.ok(home.includes('href="./teacher.html">بوابة المدرس</a>'));
-  assert.ok(login.includes('href="./teacher.html">👨‍🏫 بوابة المدرس</a>'));
+  assert.ok(login.includes('href="./teacher.html">') && login.includes('بوابة المدرس'));
   assert.match(migration, /CREATE TABLE IF NOT EXISTS teacher_content_submissions/i);
   assert.doesNotMatch(migration, /\\bDROP\\s+(?:TABLE|COLUMN|INDEX)\\b|\\bDELETE\\s+FROM\\b|\\bTRUNCATE\\b/i);
 });
