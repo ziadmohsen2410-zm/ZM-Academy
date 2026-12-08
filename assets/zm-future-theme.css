@@ -895,3 +895,14 @@ html[data-zm-mode="light"] :is(.btn.outline,.btn.ghost,.btn.secondary,button.out
 }
 body[data-theme="light"] .theme-icon,
 html[data-zm-mode="light"] .theme-icon{color:#80632E!important}
+
+/* Light theme: same control list as above, matched specificity so cream/gold wins */
+html[data-zm-mode="light"] body :is(button.ghost,button.secondary,button.outline,.btn.ghost,.btn.secondary,.btn.outline,.theme-toggle,.icon-btn,.reset-toggle,.reset-cancel),
+html body[data-theme="light"] :is(button.ghost,button.secondary,button.outline,.btn.ghost,.btn.secondary,.btn.outline,.theme-toggle,.icon-btn,.reset-toggle,.reset-cancel){
+  background:#FFFDF7!important;
+  color:#80632E!important;
+  -webkit-text-fill-color:#80632E;
+  border-color:rgba(176,121,27,.42)!important;
+}
+html[data-zm-mode="light"] body .theme-icon,
+html body[data-theme="light"] .theme-icon{color:#80632E!important}
