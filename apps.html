@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#06070c">
+<title>تطبيقات ZM Academy</title>
+<link rel="icon" type="image/png" href="./assets/brand-logo.png">
+<link rel="stylesheet" href="./assets/zm-future-theme.css?v=20">
+<style>
+:root{
+  --bg:#06070c; --panel:#101116; --panel2:#171a21; --text:#F7F3E8; --muted:#A9A296;
+  --accent:#D9A441; --accent-soft:#E7C77A; --line:rgba(217,164,65,.28);
+  --font:'Cairo',Tahoma,Arial,sans-serif;
+}
+body[data-theme="light"]{
+  --bg:#FBFAF6; --panel:#FFFFFF; --panel2:#F7F2E4; --text:#26211A; --muted:#6B6152;
+  --accent:#B0791B; --accent-soft:#8A6A12; --line:rgba(176,121,27,.28);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--text); font-family:var(--font);
+  min-height:100dvh; -webkit-text-size-adjust:100%;
+  padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px)
+          calc(env(safe-area-inset-bottom) + 26px) calc(env(safe-area-inset-left) + 12px);
+}
+a{color:inherit;text-decoration:none}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 18px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand img{width:38px;height:38px;border-radius:10px;object-fit:contain;background:var(--panel2);border:1px solid var(--line);padding:3px}
+.brand b{font-size:15px;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{display:block;font-size:10px;color:var(--muted);letter-spacing:2px}
+.icon-btn{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--accent-soft);font-size:16px;cursor:pointer}
+h1{font-size:23px;line-height:1.35;margin:6px 0 6px}
+.lead{color:var(--muted);font-size:13.5px;line-height:1.8;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+.app{
+  background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;
+  display:flex;flex-direction:column;gap:10px;min-width:0;
+}
+.app-head{display:flex;align-items:center;gap:10px;min-width:0}
+.app-icon{width:46px;height:46px;flex:none;border-radius:13px;display:grid;place-items:center;background:var(--panel2);border:1px solid var(--line);color:var(--accent)}
+.app h2{font-size:16px;margin:0;line-height:1.4}
+.app .meta{font-size:11.5px;color:var(--muted)}
+.app p{font-size:12.5px;line-height:1.75;color:var(--muted);margin:0}
+.btn{
+  display:flex;align-items:center;justify-content:center;gap:8px;margin-top:auto;
+  background:var(--accent);color:#100D06;border:1px solid var(--accent);
+  border-radius:14px;padding:12px 14px;font:700 14px/1 var(--font);cursor:pointer;min-height:46px;
+}
+.btn.ghost{background:transparent;color:var(--accent-soft);border-color:var(--line);cursor:default;opacity:.85}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--accent-soft);background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;align-self:flex-start}
+.note{margin-top:18px;font-size:12px;line-height:1.9;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.foot{margin-top:22px;display:flex;justify-content:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.foot a{color:var(--accent-soft);border-bottom:1px solid var(--line);padding-bottom:2px}
+svg{flex:none}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand">
+    <img src="./assets/brand-logo.png" alt="لوجو ZM Academy">
+    <div><b>ZM Academy</b><span>LEARN · THINK · EXCEL</span></div>
+  </div>
+  <button class="icon-btn" id="themeToggle" type="button" aria-label="تبديل الوضع الليلي">☾</button>
+</div>
+
+<h1>تطبيقات ZM Academy</h1>
+<p class="lead">نزّل تطبيق الأكاديمية على موبايلك. التطبيق بيفتح نفس الموقع الرسمي، فكل الدروس والتحديثات بتوصل لك أول بأول.</p>
+
+<div class="grid">
+  <section class="app">
+    <div class="app-head">
+      <div class="app-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>
+      </div>
+      <div>
+        <h2>تطبيق الطالب</h2>
+        <div class="meta">أندرويد · 14 ميجا · الإصدار الحالي</div>
+      </div>
+    </div>
+    <p>الدخول لحسابك، الدروس والمراجعات، الاختبارات، ومتابعة تقدمك من شاشة واحدة.</p>
+    <span class="tag">أندرويد</span>
+    <a class="btn" href="./downloads/zm-academy-student.apk" download="zm-academy-student.apk" rel="noopener">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 20h16"/></svg>
+      تحميل تطبيق الطالب
+    </a>
+  </section>
+
+  <section class="app">
+    <div class="app-head">
+      <div class="app-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.4l-1.9-5.6L4.5 10.9 10.1 9z"/><path d="M18.5 16.5 19.2 19l2.3.7-2.3.8-.7 2.4-.8-2.4-2.3-.8 2.3-.7z"/></svg>
+      </div>
+      <div>
+        <h2>ZM AI</h2>
+        <div class="meta">المساعد الذكي · قريبًا</div>
+      </div>
+    </div>
+    <p>مساعد يساعدك تفهم الدرس، تلخّص، وتجهّز أسئلة تدريبية على المنهج.</p>
+    <span class="tag">قريبًا</span>
+    <button class="btn ghost" type="button" disabled>لسه مش متاح</button>
+  </section>
+</div>
+
+<div class="note">
+  لو التحميل بدأ ووقف، جرّب من متصفح كروم على الموبايل. أندرويد ممكن يسألك مرة واحدة تسمح بالتثبيت من المتصفح، وبعدها التطبيق بيتثبت عادي. تحديثات الموقع بتظهر جوه التطبيق من غير ما تنزّله من جديد.
+</div>
+
+<div class="foot">
+  <a href="./index.html">الصفحة الرئيسية</a>
+  <a href="./login.html">تسجيل الدخول</a>
+  <a href="./register.html">تسجيل طالب جديد</a>
+</div>
+
+<script>
+(function(){
+  var KEY='zm_apps_theme';
+  var saved=null; try{ saved=localStorage.getItem(KEY); }catch(e){}
+  if(saved==='light'||saved==='dark') document.body.dataset.theme=saved;
+  var btn=document.getElementById('themeToggle');
+  function sync(){ btn.textContent = document.body.dataset.theme==='light' ? '☀' : '☾'; }
+  sync();
+  btn.addEventListener('click',function(){
+    var next = document.body.dataset.theme==='light' ? 'dark' : 'light';
+    document.body.dataset.theme=next;
+    try{ localStorage.setItem(KEY,next); }catch(e){}
+    sync();
+  });
+})();
+</script>
+</body>
+</html>
