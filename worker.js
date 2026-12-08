@@ -6971,7 +6971,7 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
           const data = await resp.json().catch(()=>null);
           logAiUpstreamError('student_assistant', resp, data);
           await logRow('error');
-          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
         }
         if (stream && resp.body) {
           await logRow('ok');
