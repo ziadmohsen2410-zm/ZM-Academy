@@ -542,13 +542,13 @@ jobs:
               except Exception:
                   return {"__raw": text[:400]}
 
-          def call(url, body=None, token=None):
+          def call(url, body=None, token=None, method=None):
               headers = {"content-type": "application/json", "accept": "application/json",
                          "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0"}
               if token:
                   headers["Authorization"] = "Bearer " + token
               data = json.dumps(body).encode() if body is not None else None
-              request = urllib.request.Request(url, data=data, headers=headers)
+              request = urllib.request.Request(url, data=data, headers=headers, method=method)
               try:
                   with urllib.request.urlopen(request, timeout=90) as response:
                       return response.status, parse(response.read())

@@ -74,14 +74,15 @@ void main() {
     expect(find.text('نسيت كلمة المرور'), findsNothing);
   });
 
-  testWidgets('settings holds account, advanced and about only', (tester) async {
+  testWidgets('settings shows account and about, and keeps owner tools away', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();
+
     expect(find.text('حسابي'), findsOneWidget);
-    expect(find.text('إعدادات متقدمة'), findsOneWidget);
     expect(find.text('عن التطبيق'), findsOneWidget);
-    expect(find.textContaining('GitHub'), findsNothing);
+    // Owner-only tools must not be reachable by a normal person or a tester.
+    expect(find.text('إعدادات متقدمة'), findsNothing);
   });
 }

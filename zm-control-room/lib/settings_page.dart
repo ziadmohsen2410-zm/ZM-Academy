@@ -6,9 +6,43 @@ import 'api_client.dart';
 import 'auth_panel.dart';
 import 'zm_theme.dart';
 
-/// Settings: حسابي، إعدادات متقدمة، عن التطبيق.
-class SettingsPage extends StatelessWidget {
+/// Settings: حسابي، وعن التطبيق. The owner tools appear only for the owner, so a
+/// normal person never opens a screen full of service state and grants.
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final ZmApiClient _api = ZmApiClient();
+  bool _owner = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOwnerState();
+  }
+
+  @override
+  void dispose() {
+    _api.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadOwnerState() async {
+    if (!_api.isConfigured) return;
+    try {
+      final token = await _api.readToken();
+      if (token == null || token.isEmpty) return;
+      final user = await _api.me();
+      if (!mounted) return;
+      setState(() => _owner = user['accessMode'] == 'owner_full_access');
+    } catch (_) {
+      // No session, or the server is out of reach: the owner tools stay hidden.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,19 +77,24 @@ class SettingsPage extends StatelessWidget {
             leading: const Icon(Icons.person_outline),
             title: const Text('حسابي'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AccountScreen()),
-            ),
+            onTap: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountScreen()),
+              );
+              // Signing in there can change who is here, and with it what is shown.
+              await _loadOwnerState();
+            },
           ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: const Text('إعدادات متقدمة'),
-            subtitle: const Text('للمالك فقط'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AccountPage()),
+          if (_owner)
+            ListTile(
+              leading: const Icon(Icons.tune),
+              title: const Text('إعدادات متقدمة'),
+              subtitle: const Text('للمالك فقط'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const AccountPage()),
+              ),
             ),
-          ),
           const ListTile(
             leading: Icon(Icons.info_outline),
             title: Text('عن التطبيق'),
