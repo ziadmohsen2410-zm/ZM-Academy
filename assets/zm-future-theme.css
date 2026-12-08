@@ -906,3 +906,22 @@ html body[data-theme="light"] :is(button.ghost,button.secondary,button.outline,.
 }
 html[data-zm-mode="light"] body .theme-icon,
 html body[data-theme="light"] .theme-icon{color:#80632E!important}
+
+/* Light theme accent: white/cream and gold, no blue left */
+html[data-zm-mode="light"] body,
+body[data-theme="light"]{
+  --accent:#B0791B!important;
+  --accent-2:#8A6A12!important;
+  --accent2:#8A6A12!important;
+  --zm-primary:#B0791B!important;
+  --zm-secondary:#8A6A12!important;
+  --blue:#B0791B!important;
+  --purple:#8A6A12!important;
+  --cyan:#B0791B!important;
+  --violet:#8A6A12!important;
+}
+html[data-zm-mode="light"],
+html[data-zm-mode="light"] body{
+  --zm-primary:#B0791B!important;
+  --zm-secondary:#8A6A12!important;
+}
