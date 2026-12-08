@@ -34,10 +34,10 @@ jobs:
 
       - name: Set the setup key on the preview worker
         run: |
-          SETUP_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
-          echo "::add-mask::$SETUP_KEY"
-          echo "SETUP_KEY=$SETUP_KEY" >> "$GITHUB_ENV"
-          printf '%s' "$SETUP_KEY" | wrangler secret put SETUP_KEY --config wrangler.preview.toml
+          ADMIN_SETUP_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
+          echo "::add-mask::$ADMIN_SETUP_KEY"
+          echo "ADMIN_SETUP_KEY=$ADMIN_SETUP_KEY" >> "$GITHUB_ENV"
+          printf '%s' "$ADMIN_SETUP_KEY" | wrangler secret put ADMIN_SETUP_KEY --config wrangler.preview.toml
 
       - name: Run the end-to-end flow
         run: |
@@ -48,7 +48,7 @@ jobs:
           echo "== create or reuse the test admin =="
           echo "== reset the isolated preview admin so setup can run =="
           wrangler d1 execute "$DB" --remote --command "DELETE FROM admin_sessions; DELETE FROM admin_users;" || true
-          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" -o /tmp/setup.json -w '%{http_code}')"
+          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" --data "{\"setupKey\":\"$ADMIN_SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" -o /tmp/setup.json -w '%{http_code}')"
           echo "setup HTTP $SETUP_CODE"
           curl -s -X POST "$API/api/admin/login" -H "$J" --data '{"username":"pwreset_admin","password":"AdminPass!2345"}' -o /tmp/login.json
           ADMIN_TOKEN="$(python3 -c "import json;print(json.load(open('/tmp/login.json')).get('token',''))")"
