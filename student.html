@@ -1686,6 +1686,7 @@ async function openPdf(materialId,title,resumePage=1){
   viewerMessage.textContent="عدد الصفحات: "+pdf.numPages;
 
   const pageElements=[];
+  const firstPageNo=Math.min(pdf.numPages,Math.max(1,Number(resumePage)||1));
 
   for(let n=1;n<=pdf.numPages;n++){
    if(sequence!==pdfOpenSequence)return;
@@ -1712,8 +1713,9 @@ async function openPdf(materialId,title,resumePage=1){
    canvas.style.width=viewport.width+"px";
    canvas.style.height=viewport.height+"px";
 
-   const watermark=createPersonalWatermark();
-   box.append(canvas,watermark);
+   const watermark=n===firstPageNo?createPersonalWatermark():null;
+   box.append(canvas);
+   if(watermark)box.append(watermark);
    pages.appendChild(box);
 
    pageElements.push({
@@ -1728,6 +1730,7 @@ async function openPdf(materialId,title,resumePage=1){
 
   const renderOne=async item=>{
    if(item.rendering||sequence!==pdfOpenSequence)return;
+   if(!item.box.querySelector(".pdfWatermark"))item.box.appendChild(createPersonalWatermark());
    // Sharpness follows the zoom: device pixel ratio x zoom, so text is redrawn at the size
    // it is shown at instead of a small bitmap being stretched.
    const ratio=pdfTargetRatio(item);
@@ -1830,6 +1833,18 @@ async function openPdf(materialId,title,resumePage=1){
 
   if(sequence===pdfOpenSequence){
    viewerMessage.textContent="تم فتح المذكرة. يتم تحميل الصفحات أثناء التصفح.";
+   // The remaining stamps are attached once the first page is on screen: building
+   // thirty-eight watermark grids up front was what held the first page back.
+   let next=0;
+   const attachNext=()=>{
+    if(sequence!==pdfOpenSequence)return;
+    for(let k=0;k<4&&next<pageElements.length;k++,next++){
+     const item=pageElements[next];
+     if(item&&!item.box.querySelector(".pdfWatermark"))item.box.appendChild(createPersonalWatermark());
+    }
+    if(next<pageElements.length)setTimeout(attachNext,60);
+   };
+   setTimeout(attachNext,80);
   }
 
  }catch(e){
