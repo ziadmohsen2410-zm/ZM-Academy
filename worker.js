@@ -2374,6 +2374,38 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, { success: true, message: "تم حذف المادة بنجاح." });
     }
 
+    // تنزيل ملف المادة على جهاز الإدارة. الملف بيتم من السيرفر للجهاز مباشرة،
+    // ومفيش أي إشعار أو أثر بيظهر للمدرس. السجل هنا إداري فقط.
+    const adminMaterialDownloadMatch = path.match(/^\/api\/admin\/materials\/(\d+)\/download$/);
+    if (method === 'GET' && adminMaterialDownloadMatch) {
+      if (!hasPerm(auth.admin.role, 'content')) return reply(request, env, {success:false,error:'Forbidden'}, 403);
+      const downloadId = Number(adminMaterialDownloadMatch[1]);
+      const material = await env.DB.prepare('SELECT id,title,file_key FROM materials WHERE id=?').bind(downloadId).first();
+      if (!material) return reply(request, env, {success:false,error:'المادة غير موجودة.'}, 404);
+      if (!material.file_key) return reply(request, env, {success:false,error:'المادة دي من غير ملف مرفوع على المنصة.'}, 409);
+      if (!env.GITHUB_STORAGE_TOKEN) return reply(request, env, {success:false,error:'التخزين غير مُهيأ.'}, 503);
+      const stored = await fetch(githubContentsUrl(material.file_key), { headers: githubHeaders(env, 'application/vnd.github.raw') });
+      if (!stored.ok) return reply(request, env, {success:false,error:'تعذر جلب ملف المادة من التخزين.'}, 502);
+      const ext = String(material.file_key).toLowerCase().split('.').pop() || 'bin';
+      const mime = ext === 'pdf' ? 'application/pdf'
+        : ext === 'mp4' ? 'video/mp4'
+        : ext === 'png' ? 'image/png'
+        : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
+        : ext === 'webp' ? 'image/webp'
+        : ext === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : ext === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        : 'application/octet-stream';
+      const safeTitle = String(material.title || ('material-' + downloadId)).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || ('material-' + downloadId);
+      await logAudit(env, { actor_type:'admin', actor_id:auth.admin.id, actor_label:auth.admin.username, action:'material.download', entity_type:'material', entity_id:downloadId, details_json:{title:String(material.title||'')}, ip: request.headers.get('CF-Connecting-IP') || null, user_agent: request.headers.get('user-agent') || null });
+      return new Response(stored.body, { status: 200, headers: {
+        ...corsHeaders(request, env),
+        'Content-Type': mime,
+        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(safeTitle + '.' + ext),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      }});
+    }
+
     // عرض جميع المحتويات للإدارة بما فيها المؤرشفة
     if (method === "GET" && path === "/api/admin/materials") {
       // Older D1 databases may predate file uploads and therefore lack materials.file_key.
@@ -6196,38 +6228,6 @@ if (method === "POST" && rejectPasswordMatch) {
       }
 
       return reply(request, env, {success:false,error:'إجراء غير معروف على الحساب.'},400);
-    }
-
-    // تنزيل ملف المادة على جهاز الإدارة. الملف بيتم من السيرفر للجهاز مباشرة،
-    // ومفيش أي إشعار أو أثر بيظهر للمدرس. السجل هنا إداري فقط.
-    const adminMaterialDownloadMatch = path.match(/^\/api\/admin\/materials\/(\d+)\/download$/);
-    if (method === 'GET' && adminMaterialDownloadMatch) {
-      if (!hasPerm(admin.role, 'content')) return reply(request, env, {success:false,error:'Forbidden'}, 403);
-      const downloadId = Number(adminMaterialDownloadMatch[1]);
-      const material = await env.DB.prepare('SELECT id,title,file_key FROM materials WHERE id=?').bind(downloadId).first();
-      if (!material) return reply(request, env, {success:false,error:'المادة غير موجودة.'}, 404);
-      if (!material.file_key) return reply(request, env, {success:false,error:'المادة دي من غير ملف مرفوع على المنصة.'}, 409);
-      if (!env.GITHUB_STORAGE_TOKEN) return reply(request, env, {success:false,error:'التخزين غير مُهيأ.'}, 503);
-      const stored = await fetch(githubContentsUrl(material.file_key), { headers: githubHeaders(env, 'application/vnd.github.raw') });
-      if (!stored.ok) return reply(request, env, {success:false,error:'تعذر جلب ملف المادة من التخزين.'}, 502);
-      const ext = String(material.file_key).toLowerCase().split('.').pop() || 'bin';
-      const mime = ext === 'pdf' ? 'application/pdf'
-        : ext === 'mp4' ? 'video/mp4'
-        : ext === 'png' ? 'image/png'
-        : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
-        : ext === 'webp' ? 'image/webp'
-        : ext === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        : ext === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
-        : 'application/octet-stream';
-      const safeTitle = String(material.title || ('material-' + downloadId)).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || ('material-' + downloadId);
-      await logAudit(env, { actor_type:'admin', actor_id:admin.id, actor_label:admin.username, action:'material.download', entity_type:'material', entity_id:downloadId, details_json:{title:String(material.title||'')}, ip, user_agent:ua });
-      return new Response(stored.body, { status: 200, headers: {
-        ...corsHeaders(request, env),
-        'Content-Type': mime,
-        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(safeTitle + '.' + ext),
-        'Cache-Control': 'no-store',
-        'X-Content-Type-Options': 'nosniff'
-      }});
     }
 
     // Exams

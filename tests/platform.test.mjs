@@ -2090,7 +2090,7 @@ test("a teacher's deletion request closes even when the material is gone or has 
   assert.match(worker, /UPDATE materials SET teacher_admin_id=NULL WHERE teacher_admin_id=\?/);
   assert.match(worker, /materials_kept:materialsKept/);
   // تنزيل ملف المادة للإدارة فقط، من السيرفر، من غير أثر عند المدرس.
-  assert.match(worker, /if \(!hasPerm\(admin\.role, 'content'\)\) return reply\(request, env, \{success:false,error:'Forbidden'\}, 403\);/);
+  assert.match(worker, /if \(!hasPerm\(auth\.admin\.role, 'content'\)\) return reply\(request, env, \{success:false,error:'Forbidden'\}, 403\);/);
   assert.match(worker, /action:'material\.download'/);
   assert.match(admin, /window\.downloadMaterialFile=async function/);
   assert.match(admin, /window\.downloadTeacherFile=async function/);

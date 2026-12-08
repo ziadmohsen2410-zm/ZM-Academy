@@ -262,6 +262,7 @@ body[data-theme='light'] .u-row{background:#FFFDF8;border-color:#E6DCC6}
 .confirm-box button{min-height:46px}
 /* a destructive action must never look like the normal gold button */
 .sheet-actions .danger,.confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important;border:0!important}
+.u-tags button.danger,.u-row button.danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important;border:0!important}
 body[data-theme='light'] .sheet-actions .danger,body[data-theme='light'] .confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important}
 .sheet-actions .ghost,.confirm-box .ghost{background:rgba(255,255,255,.04)!important;color:var(--text)!important;border:1px solid var(--line)!important}
 .notif-item{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -1253,7 +1254,7 @@ async function performDelete(type,id,name){
   if(actions) actions.innerHTML='<div class="muted small">جارٍ الحذف النهائي...</div>';
   try{
     const d=await api('/api/admin/platform/users/'+type+'/'+id,{method:'DELETE'});
-    const kept=Number(d&&d.materials_kept||0);
+    const kept=Number((d&&d.materials_kept)||(d&&d.data&&d.data.materials_kept)||0);
     showMsg('تم حذف «'+name+'» نهائيًا.'+(kept>0?' فضلت '+kept+' مادة على المنصة زي ما هي.':''),true);
     closeUserSheet();
     refreshUserLists(type);
