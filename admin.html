@@ -111,6 +111,76 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 #sec-homepage .home-image-field small{display:block;line-height:1.7;margin-top:7px}
 #sec-homepage .home-upload-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:4px}
 
+/* ===== Admin layout pass: app bar, sections, hub, phone tables ===== */
+.main{min-width:0}
+.card,.split>*,.grid>*{min-width:0}
+.item,td,th,.hub-desc,.card p,.card small{overflow-wrap:break-word}
+.card h3{line-height:1.5}
+.card>p.muted:first-of-type,.card>p.small:first-of-type{margin-top:-4px}
+.section.active{display:grid;gap:14px;align-content:start}
+.section.active>.card,.section.active>.split,.section.active>.grid{margin:0}
+
+/* app bar */
+.mobile-bar{display:none}
+@media(max-width:860px){
+  .mobile-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;padding:8px 12px}
+  .mobile-bar .menu-btn{width:44px;height:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center}
+  .mobile-bar .mb-text{min-width:0;text-align:center}
+  .mobile-bar .mb-title{font-size:15px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mobile-bar .mb-desc{font-size:11px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+
+  /* header: title lives in the app bar, so the top bar only carries the controls */
+  .topbar{display:block;padding:12px;margin-bottom:12px}
+  .topbar .title{display:none}
+  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;width:100%;align-items:stretch}
+  .topbar .actions>*{min-width:0;flex:none}
+  #globalSearch{width:100%;min-width:0!important;min-height:44px}
+  #themeToggleBtn{width:44px;min-width:44px;padding:0;min-height:44px;display:flex;align-items:center;justify-content:center}
+  #refreshBtn{min-height:44px;padding:0 14px;white-space:nowrap}
+  #logoutBtn{grid-column:1/-1;width:100%!important;min-height:44px}
+  .main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+}
+
+/* section hub */
+.hub-id-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hub-card{padding:14px}
+.hub-card>h3{font-size:13px;font-weight:800;color:var(--muted);margin:0 0 10px;letter-spacing:0}
+.hub-card .list{gap:8px}
+.hub-row{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);color:var(--text);font-weight:700;min-height:56px;box-shadow:none}
+.hub-row:hover,.hub-row:active{background:rgba(217,164,65,.08)}
+.hub-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.hub-lbl{font-size:14px;font-weight:800;line-height:1.4;color:var(--text)}
+.hub-desc{font-size:11.5px;font-weight:500;line-height:1.5;color:var(--muted)}
+.hub-chev{width:18px;height:18px;flex:none;color:var(--muted)}
+body[data-theme='light'] .hub-row{background:#FFFDF8!important;color:#26211A!important;border-color:#E6DCC6!important}
+body[data-theme='light'] .hub-lbl{color:#26211A!important}
+body[data-theme='light'] .hub-desc{color:#6B6152!important}
+body[data-theme='light'] .hub-chev{color:#8A6A12!important}
+body[data-theme='light'] .table-wrap tbody tr{background:#FFFDF8!important;border-color:#E6DCC6!important}
+
+/* phone: tables become stacked cards, one row per card, each cell labelled */
+@media(max-width:640px){
+  .table-wrap{overflow:visible;border:0;border-radius:0;background:transparent}
+  .table-wrap table{min-width:0!important;width:100%;display:block;border-collapse:separate}
+  .table-wrap thead{display:none}
+  .table-wrap tbody{display:block}
+  .table-wrap tbody tr{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);margin:0 0 10px}
+  .table-wrap tbody tr:last-child{margin-bottom:0}
+  .table-wrap td{display:block;border:0;padding:5px 0;font-size:13px;line-height:1.6;text-align:right}
+  .table-wrap td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--muted);line-height:1.5;margin-bottom:1px}
+  .table-wrap td button,.table-wrap td .badge{margin:2px 4px 2px 0}
+  .table-wrap td:empty{display:none}
+  .toolbar .muted.small{min-width:100%}
+}
+
+/* phone: form rows stack instead of squeezing fields into one line */
+@media(max-width:640px){
+  .row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;align-items:start}
+  .row>*{min-width:0!important;width:100%!important;flex:none!important}
+  .row:has(> :nth-child(3)){grid-template-columns:minmax(0,1fr)!important}
+  .row>*>input,.row>*>select,.row>*>textarea{width:100%}
+}
+
 </style>
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
 </head>
@@ -141,7 +211,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
     </div>
   </aside>
   <main class="main">
-    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" aria-label="القائمة">☰</button><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><button class="ghost menu-btn" id="mobileRefreshBtn" aria-label="تحديث">↻</button></div>
+    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button></div>
     <div class="topbar">
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p></div>
       <div class="actions">
@@ -219,13 +289,17 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
-    <section id="sec-teacher-content" class="section">
+    <section id="sec-teachers" class="section">
       <div class="card">
         <h3>طلبات انضمام المدرسين</h3>
         <p class="muted small">راجع بيانات المدرس والصفوف والمواد. عند الموافقة سيتم إنشاء الحساب وإسناد المواد، بما فيها المواد الجديدة المطلوبة.</p>
         <div class="toolbar"><select id="teacherApplicationStatus"><option value="pending">طلبات معلقة</option><option value="approved">مقبولة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherApplications">تحديث الطلبات</button></div>
         <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>الصفوف والمواد المطلوبة</th><th>التاريخ</th><th>الحالة / الإجراء</th></tr></thead><tbody id="teacherApplicationsTbody"><tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
+      <div class="card"><h3>حسابات المدرسين</h3><p class="muted small">إدارة حسابات المدرسين وصلاحياتهم ومحافظهم من صفحة مستقلة.</p><a class="hub-row ghost" href="./teacher-management.html"><span class="hub-text"><span class="hub-lbl">فتح إدارة حسابات المدرسين</span><span class="hub-desc">إضافة حساب مدرس، تعديل الصلاحيات، ومتابعة المحافظ</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a></div>
+    </section>
+
+    <section id="sec-teacher-content" class="section">
       <div class="card">
         <h3>طلبات انضمام الطلاب للمدرسين</h3>
         <p class="muted small">كل طلبات الارتباط بالمدرسين تمر بموافقة الإدارة فقط. يمكن للطالب اختيار أكثر من مدرس.</p>
@@ -486,13 +560,19 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-more" class="section">
+      <div class="card hub-intro"><div class="hub-id-row"><div style="min-width:0"><h3 style="margin:0">كل أقسام الإدارة</h3><p class="muted small" id="moreIdentity" style="margin:4px 0 0">الإدارة</p></div><span id="moreHealth" class="badge warn">غير معروف</span></div></div>
+      <div id="moreGroups"></div>
+      <div class="card"><h3>روابط مباشرة</h3><div class="list"><a class="hub-row ghost" href="./social-admin.html"><span class="hub-text"><span class="hub-lbl">إدارة مجتمع الأكاديمية</span><span class="hub-desc">المنشورات والرسائل والتعليقات</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a><a class="hub-row ghost" href="./teacher-management.html"><span class="hub-text"><span class="hub-lbl">إدارة حسابات المدرسين</span><span class="hub-desc">الحسابات والصلاحيات والمحافظ</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a></div></div>
+    </section>
+
   </main>
   <nav class="bottom-nav" id="bottomNav">
     <button data-sec="dashboard" class="active"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5h4v5"/></svg></span><span>الرئيسية</span></button>
     <button data-sec="students"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5.4 5.5-5.4s5.5 2.4 5.5 5.4"/><path d="M16.5 5.6a3 3 0 0 1 0 5.8"/><path d="M18 14.4c2 .6 3.5 2.4 3.5 4.6"/></svg></span><span>الطلاب</span></button>
     <button data-sec="content"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span><span>المحتوى</span></button>
     <button data-sec="orders"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>الطلبات</span></button>
-    <button data-sec="more"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span>المزيد</span></button>
+    <button data-sec="more"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span>الأقسام</span></button>
   </nav>
 </div>
 
@@ -579,14 +659,44 @@ const clearAdminToken=()=>{
 };
 const state={token:'', admin:null, section:'dashboard', cache:{}};
 const sectionGroups=[
-  {label:'الرئيسية', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة']]},
-  {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة'],['password-resets','استعادة كلمات المرور','طلبات الطلاب لإعادة تعيين كلمة المرور']]},
-  {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
-  {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
-  {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
+  {label:'نظرة عامة', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة على المنصة']]},
+  {label:'الحسابات والموافقات', items:[
+    ['students','الطلاب','إدارة الطلاب واعتمادهم'],
+    ['parents','أولياء الأمور','طلبات الانضمام وربط الأبناء'],
+    ['teachers','المدرسون','طلبات انضمام المدرسين وحساباتهم'],
+    ['devices','الأجهزة والجلسات','اعتماد أجهزة الطلاب والمدرسين وأولياء الأمور'],
+    ['password-resets','استعادة كلمات المرور','طلبات الطلاب لإعادة تعيين كلمة المرور'],
+    ['roles','الأدوار والصلاحيات','المستخدمون وصلاحياتهم'],
+  ]},
+  {label:'التعليم والمحتوى', items:[
+    ['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],
+    ['content','المحتوى','المواد والدروس'],
+    ['teacher-content','مراجعة محتوى المدرسين','طلبات المحتوى والحذف والارتباط'],
+    ['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],
+    ['exams','الاختبارات','إنشاء وإدارة الاختبارات'],
+    ['curriculum','المناهج والمراجع','كتب الوزارة والمراجع الرسمية'],
+  ]},
+  {label:'الطلبات والمدفوعات', items:[
+    ['orders','الطلبات والمدفوعات','المشتريات وإثباتات الدفع'],
+    ['ads','الإعلانات','الحملات الإعلانية ودفعها'],
+  ]},
+  {label:'الموقع والتواصل', items:[
+    ['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],
+    ['pages','محرر الصفحات','بناء ونشر الصفحات'],
+    ['theme','الثيم','الألوان والمظهر'],
+    ['media','الوسائط','الملفات والصور'],
+    ['notifications','الإشعارات','إرسال إشعارات'],
+  ]},
+  {label:'النظام', items:[
+    ['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],
+    ['ai','الذكاء الاصطناعي','مساعد الإدارة'],
+    ['backups','النسخ الاحتياطي','تصدير ونسخ احتياطي'],
+    ['settings','الإعدادات','إعدادات عامة'],
+    ['audit','السجل','سجل العمليات'],
+  ]},
 ];
-const sections=sectionGroups.flatMap(g=>g.items);
+
+const sections=[...sectionGroups.flatMap(g=>g.items),['more','كل الأقسام','اختيار سريع لكل أدوات الإدارة']];
 function showMsg(text, ok=false){const el=$('#appMsg');el.textContent=text;el.className='msg show '+(ok?'ok':'err');clearTimeout(showMsg.t);showMsg.t=setTimeout(()=>el.className='msg',5000);}
 function loginErrorMessage(e){
   const raw=String((e&&e.data&&e.data.error)||'').split(' — مرجع الخطأ:')[0].trim();
@@ -605,7 +715,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={'teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={more:'dashboard',teachers:'content','teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -617,7 +727,8 @@ function setSection(key){
   $$('.section').forEach(s=>s.classList.remove('active'));
   const sec=$('#sec-'+key); if(sec) sec.classList.add('active');
   $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
-  const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1];}
+  const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1]; $('#mobileDesc').textContent=meta[2];}
+  if(key==='more'){ buildMoreHub(); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
   $$('#bottomNav button[data-sec]').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   closeSidebar();
   loadSection(key).catch(e=>showMsg(e.message||'خطأ'));
@@ -1178,12 +1289,50 @@ async function loadAttendanceReport(){
   const d=await api('/api/admin/platform/attendance/report?'+q.toString());
   $('#attendanceReportTbody').innerHTML=(d.rows||[]).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.grade)}</td><td>${esc(r.marked_sessions)}</td><td>${esc(r.present||0)}</td><td>${esc(r.absent||0)}</td><td>${esc(r.late||0)}</td><td>${esc(r.excused||0)}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا توجد سجلات في الفترة المحددة.</td></tr>';
 }
+function buildMoreHub(){
+  const wrap=$('#moreGroups'); if(!wrap) return;
+  wrap.innerHTML='';
+  sectionGroups.forEach(g=>{
+    const items=g.items.filter(([k])=>canSeeSection(k));
+    if(!items.length) return;
+    const card=document.createElement('div'); card.className='card hub-card';
+    const h=document.createElement('h3'); h.textContent=g.label; card.appendChild(h);
+    const list=document.createElement('div'); list.className='list';
+    items.forEach(([k,label,desc])=>{
+      const b=document.createElement('button'); b.type='button'; b.className='hub-row ghost'; b.dataset.sec=k;
+      b.innerHTML='<span class="hub-text"><span class="hub-lbl">'+esc(label)+'</span><span class="hub-desc">'+esc(desc||'')+'</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>';
+      b.onclick=()=>setSection(k);
+      list.appendChild(b);
+    });
+    card.appendChild(list); wrap.appendChild(card);
+  });
+}
+// Phone layout: every table cell carries its column header, so wide tables read
+// as stacked cards on a narrow screen instead of scrolling sideways.
+function decorateMobileTables(scope){
+  (scope||document).querySelectorAll('table').forEach(table=>{
+    const ths=Array.from(table.querySelectorAll('thead th')).map(th=>(th.textContent||'').trim());
+    if(!ths.length) return;
+    table.querySelectorAll('tbody tr').forEach(tr=>{
+      Array.from(tr.children).forEach((cell,i)=>{
+        if(cell.tagName!=='TD') return;
+        const span=Number(cell.getAttribute('colspan')||1);
+        if(span>1||!ths[i]){ cell.removeAttribute('data-label'); return; }
+        cell.setAttribute('data-label',ths[i]);
+      });
+    });
+  });
+}
+const mobileTableObserver=new MutationObserver(()=>{ clearTimeout(decorateMobileTables.t); decorateMobileTables.t=setTimeout(()=>decorateMobileTables(document),120); });
+mobileTableObserver.observe(document.body,{childList:true,subtree:true});
 async function loadSection(key){
   if(key==='dashboard') return loadDashboard();
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
-  if(key==='teacher-content') { await Promise.all([loadTeacherApplications(),loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
+  if(key==='teachers') return loadTeacherApplications();
+  if(key==='teacher-content') { await Promise.all([loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
+  if(key==='more') return;
   if(key==='teacher-gallery') return loadTeacherGallery();
   if(key==='orders') return loadOrders();
   if(key==='devices') return loadDevices();
@@ -1259,9 +1408,9 @@ $('#tgSave').onclick=saveTeacherGallery;$('#tgCancel').onclick=resetTeacherGalle
 $('#logoutBtn').onclick=logout;
 $('#refreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
 $('#mobileRefreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
-$('#menuBtn').onclick=()=>openSidebar();
+$('#menuBtn').onclick=()=>setSection('more');
 $('#sidebarOverlay').onclick=()=>closeSidebar();
-$('#bottomNav').addEventListener('click',(e)=>{ const b=e.target.closest('button[data-sec]'); if(!b) return; const sec=b.dataset.sec; if(sec==='more'){ openSidebar(); return; } setSection(sec); });
+$('#bottomNav').addEventListener('click',(e)=>{ const b=e.target.closest('button[data-sec]'); if(!b) return; const sec=b.dataset.sec; setSection(sec); });
 $('#globalSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){const q=e.target.value.toLowerCase(); const found=sections.find(s=>s[1].toLowerCase().includes(q)||s[0].includes(q)); if(found) setSection(found[0]);}});
 document.addEventListener('keydown',e=>{if(e.key==='/' && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){e.preventDefault(); $('#globalSearch').focus();}});
 $('#studentSearch').addEventListener('input',()=>renderStudents(state.cache.students||[]));
