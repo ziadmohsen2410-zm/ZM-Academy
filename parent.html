@@ -23,7 +23,7 @@ button{border:0;border-radius:12px;padding:11px 14px;background:linear-gradient(
 table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;font-size:14px}.wrap{overflow:auto}
 @media(max-width:800px){.row,.grid{grid-template-columns:1fr}input,button,select,textarea{min-height:44px;font-size:16px}main{padding:14px}}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2F80FF;outline-offset:2px}
-</style>
+@media(max-width:600px){.rtable{overflow:visible!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style>
 <link rel="icon" type="image/jpeg" href="./assets/academy-logo.jpg"><link rel="apple-touch-icon" href="./assets/academy-logo.jpg"><link rel="stylesheet" href="./assets/zm-future-theme.css?v=5">
 </head>
 <body>
@@ -79,7 +79,7 @@ window.__viewChild=async(id)=>{
   $('#summaryBox').textContent='جارٍ تحميل بيانات الطالب...';$('#childDetails').textContent='جارٍ تحميل بيانات الطالب...';$('#summaryBox').scrollIntoView({behavior:'smooth',block:'start'});
   const d=await api(`/api/parent/children/${id}/overview`),s=d.student||{},st=d.stats||{};
   const statusLabel=v=>({pending:'قيد المراجعة',approved:'تمت الموافقة',completed:'مكتمل',rejected:'مرفوض',graded:'تم التصحيح',submitted:'تم التسليم',in_progress:'جارٍ'}[v]||v||'—');
-  const rows=(items,cols,empty)=>items.length?`<div class="wrap"><table><thead><tr>${cols.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead><tbody>${items.map(x=>`<tr>${cols.map(c=>`<td data-label="${c.label}">${c.render(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="muted">${empty}</div>`;
+  const rows=(items,cols,empty)=>items.length?`<div class="wrap rtable"><table><thead><tr>${cols.map(c=>`<th>${c.label}</th>`).join('')}</tr></thead><tbody>${items.map(x=>`<tr>${cols.map(c=>`<td data-label="${c.label}">${c.render(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:`<div class="muted">${empty}</div>`;
   $('#summaryBox').innerHTML=`<div class="grid">
    <div class="item"><strong>المواد</strong><div class="muted">${st.subjects||0}</div></div>
    <div class="item"><strong>المشتريات المتاحة</strong><div class="muted">${st.active_purchases||0}</div></div>

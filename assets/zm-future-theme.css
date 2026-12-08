@@ -791,7 +791,6 @@ html,body{width:100%;max-width:100%;min-width:0;overflow-x:hidden}
 img,video,iframe,canvas{max-width:100%}
 :where(.card,.panel,.login,.auth-card,.item){overflow-wrap:break-word;word-break:normal}
 :where(th,td,label,button,.muted,small,h1,h2,h3,h4){word-break:normal;overflow-wrap:normal;hyphens:none}
-@media(max-width:600px){.wrap table,.wrap thead,.wrap tbody,.wrap tr,.wrap td{display:block;width:100%;box-sizing:border-box}.wrap thead{display:none}.wrap tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.wrap td{display:flex;justify-content:space-between;align-items:baseline;gap:14px;border:0;padding:6px 0;text-align:left;overflow-wrap:break-word}.wrap td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}.wrap td>*{min-width:0}}
 :where(button,a,input,select,textarea){-webkit-tap-highlight-color:transparent}
 :where(button,input,select,textarea){touch-action:manipulation}
 :where(input,select,textarea){max-width:100%}
