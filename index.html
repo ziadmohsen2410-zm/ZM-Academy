@@ -318,11 +318,12 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
   content:"";
   display:block;
   width:100%;
-  height:clamp(240px,62vw,430px);
+  aspect-ratio:10/9;
+  height:auto;
   margin-bottom:18px;
   border-radius:20px;
   background-image:url('./assets/teachers-bg-dark.jpg');
-  background-size:cover;
+  background-size:100% auto;
   background-position:center top;
   background-repeat:no-repeat;
 }
@@ -331,7 +332,8 @@ body[data-theme="light"] #teachers.teacher-directory::before{
 }
 @media(min-width:900px){
   #teachers.teacher-directory::before{
-    height:420px;
+    aspect-ratio:auto;
+    height:460px;
     background-size:contain;
     background-position:center;
     background-color:#0a1020;
