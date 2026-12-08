@@ -925,3 +925,11 @@ html[data-zm-mode="light"] body{
   --zm-primary:#B0791B!important;
   --zm-secondary:#8A6A12!important;
 }
+
+/* Light theme: chips, links, icons and quote marks are gold, not blue */
+html[data-zm-mode="light"] body :is(.chip,.more,.icon,.quote,.tag,.badge,.eyebrow),
+body[data-theme="light"] :is(.chip,.more,.icon,.quote,.tag,.badge,.eyebrow){
+  color:#8A6A12!important;
+  -webkit-text-fill-color:#8A6A12;
+  border-color:rgba(176,121,27,.35)!important;
+}
