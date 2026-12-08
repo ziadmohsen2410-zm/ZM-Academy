@@ -16,6 +16,8 @@ body.light{
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--txt);font-family:Cairo,Tahoma,sans-serif;min-height:100vh;font-size:15px;line-height:1.7}
+/* status bar: the header card must not sit under the phone clock, wifi and battery */
+body{padding-top:env(safe-area-inset-top,0px)}
 a{color:inherit;text-decoration:none}
 button,input,textarea,select{font:inherit}
 h1,h2,h3{color:var(--txt);line-height:1.35}
@@ -41,7 +43,7 @@ label{color:var(--txt)}
 /* shell */
 .app{max-width:1120px;margin:auto;padding:18px}
 .top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);position:sticky;top:8px;z-index:5}
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);position:sticky;top:calc(8px + env(safe-area-inset-top,0px));z-index:5}
 .brand{font-weight:900;color:var(--gold);font-size:18px}
 .top .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .top .nav a{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);
@@ -51,7 +53,7 @@ label{color:var(--txt)}
   border:1px solid var(--line);background:var(--panel2);font-weight:800;font-size:13px;color:var(--txt);min-height:40px}
 .layout{display:grid;grid-template-columns:220px 1fr;gap:16px;margin-top:16px}
 .side,.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
-.side{height:max-content;position:sticky;top:84px}
+.side{height:max-content;position:sticky;top:calc(84px + env(safe-area-inset-top,0px))}
 .side a{display:block;padding:10px 12px;border-radius:10px;color:var(--muted);font-weight:700}
 .side a.active,.side a:hover{background:var(--panel2);color:var(--gold)}
 
@@ -85,7 +87,7 @@ label{color:var(--txt)}
   .side{position:static;display:flex;gap:6px;overflow:auto;padding:9px}
   .side a{white-space:nowrap}
   .app{padding:10px}
-  .top{top:4px}
+  .top{top:calc(4px + env(safe-area-inset-top,0px))}
   .teacher{flex-direction:column}
   .grid2{grid-template-columns:1fr}
   .form-actions button{width:100%}
