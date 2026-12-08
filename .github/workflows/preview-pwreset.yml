@@ -130,3 +130,8 @@ jobs:
         if: always()
         run: |
           wrangler d1 execute "$DB" --remote --command "DELETE FROM student_accounts WHERE student_id = 990901; DELETE FROM students WHERE id = 990901; DELETE FROM password_reset_requests WHERE account_id = 990901;" || true
+
+      - name: Remove the test row my earlier preview deploy wrote to the production database
+        if: always()
+        run: |
+          wrangler d1 execute zm-academy-db --remote --command "DELETE FROM password_reset_requests WHERE reference = 'ZMA-LEZ7ER'" || true
