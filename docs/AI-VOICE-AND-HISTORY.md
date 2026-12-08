@@ -4,7 +4,15 @@ Branch: `feat/ai-voice-and-history` (off `main` at `a2647ac`). Not merged, not d
 
 ## What this adds
 
-1. **Voice input in the student assistant.** A mic button next to the question box.
+0. **Services panel, mobile first.** One prominent «مساعد AI» card opens the
+   assistant as its own full-screen view (with «رجوع» to come back); «الاختبارات»
+   has its own row; «الإشعارات» and «تخصيص الواجهة» sit together in one small
+   «إعدادات» row and open the same screens as before. No entry was removed, and the
+   floating launcher no longer overlaps the panel or the composer.
+
+1. **Voice input in the student assistant.** A labelled mic button (icon + «اتكلم»)
+   next to the question box. While it records it fills gold, the icon changes, the
+   label reads «بسمعك…» and a line under the input says so; both reset when it stops.
    It fills the box with Arabic speech (`ar-EG`) and stops there: the student reads
    the text, edits it and presses send. Nothing is sent automatically.
    When the browser has no speech recognition, the button says so plainly and the
