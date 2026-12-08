@@ -26,6 +26,20 @@ Future<ZmAttachment?> pickAttachment(BuildContext context, {bool allowPhotos = t
         mainAxisSize: MainAxisSize.min,
         children: [
           const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('إرفاق ملف',
+                    style: TextStyle(color: ZmColors.text, fontSize: ZmType.title,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(height: 2),
+                Text(allowPhotos ? 'ملف PDF أو Word أو Excel، أو صورة' : 'PDF أو Word أو Excel',
+                    style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+              ],
+            ),
+          ),
           if (allowPhotos) ...[
             ListTile(
               leading: Icon(Icons.photo_camera_outlined, color: ZmColors.brand),

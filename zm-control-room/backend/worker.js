@@ -193,6 +193,42 @@ async function firebasePublicKeys() {
   return firebasePublicKeyCache.keys;
 }
 
+// The image model follows a precise English description and ignores an Arabic
+// wish. So the wish is rewritten first, inside the same request: subject and what
+// it is doing, setting, how many people, framing, light, style. One wait for the
+// person, and the model gets something it can actually draw.
+const IMAGE_REWRITE_SYSTEM = [
+  "You turn a short request, often in Arabic, into one detailed English prompt for an image model.",
+  "Answer with the prompt only: one paragraph, plain text, no quotes, no lists, no explanation, no preamble.",
+  "Always name: the main subject and what it is doing; the setting; how many people and their roles;",
+  "the camera framing and angle; the light; and the visual style.",
+  "Keep every concrete detail in the request and never contradict it.",
+  "If the request is vague, choose specific but ordinary details that fit it.",
+  "Never write that the image is a rendering, never add text or captions to appear in the picture."
+].join(" ");
+
+async function rewriteImagePrompt(env, request, shape) {
+  const model = resolveProviderModel(env, DEFAULT_PROVIDER_ID);
+  const framing = shape === "portrait" ? "vertical portrait framing" : shape === "landscape" ? "wide landscape framing" : "square framing";
+  try {
+    const answer = await env.AI.run(model, {
+      messages: [
+        { role: "system", content: IMAGE_REWRITE_SYSTEM },
+        { role: "user", content: `Request: ${request}\nFraming: ${framing}` }
+      ],
+      max_tokens: 260,
+      chat_template_kwargs: { enable_thinking: false }
+    });
+    const text = String(answer?.response || answer?.result?.response || "").trim()
+      .replace(/^```[a-z]*\s*/i, "").replace(/```$/,"").replace(/^["'\s]+|["'\s]+$/g, "");
+    if (text.length >= 40) return { prompt: text.slice(0, 1200), source: "rewritten" };
+    return { prompt: request, source: "original" };
+  } catch {
+    // A failed rewrite must never cost the person their picture.
+    return { prompt: request, source: "original" };
+  }
+}
+
 async function verifyFirebaseIdToken(idToken, projectId) {
   if (typeof idToken !== "string" || idToken.length < 100 || idToken.length > 8192) return null;
   const parts = idToken.split(".");
@@ -1469,13 +1505,17 @@ async function route(request, env) {
     // a multipart upload and the older shape model was deprecated, so the picture
     // comes back square and the app no longer offers a shape it cannot deliver.
     const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
+    // This model has no negative-prompt parameter, so what to avoid is folded
+    // into the rewritten prompt instead of a field it would ignore.
     const attempts = [
-      { model: primaryImageModel, params: { prompt, steps: 4 } }
+      { model: primaryImageModel, params: { prompt: drawPrompt, steps: 4 } }
     ];
+    const rewrite = await rewriteImagePrompt(env, prompt, shape);
+    const drawPrompt = rewrite.prompt;
     const startedAt = Date.now();
     await env.DB.prepare(
-      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status) VALUES(?,?,?,?,?,'started')"
-    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, primaryImageModel, prompt.length).run();
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,image_prompt_rewrite) VALUES(?,?,?,?,?,'started',?)"
+    ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, primaryImageModel, prompt.length, drawPrompt).run();
     try {
       let base64 = "";
       let usedModel = "";
@@ -1510,6 +1550,7 @@ async function route(request, env) {
       return json(request, env, {
         success: true, image: base64, shape,
         width: dimensions.width, height: dimensions.height,
+        promptSource: rewrite.source,
         latencyMs: Date.now() - startedAt
       }, 200, requestId);
     } catch (exception) {

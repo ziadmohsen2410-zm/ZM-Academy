@@ -23,6 +23,22 @@ void main() {
     expect(find.text('مهمة جديدة'), findsNothing);
   });
 
+  testWidgets('the attach button says what it does and opens a file sheet', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+
+    // Pictures are hidden for now, so the button names the files it takes instead
+    // of promising photos, and it is never a bare disabled plus.
+    expect(find.text('إرفاق ملف'), findsOneWidget);
+    await tester.tap(find.text('إرفاق ملف'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('PDF أو Word أو Excel'), findsOneWidget);
+    expect(find.text('ملف PDF أو Word أو Excel'), findsOneWidget);
+    expect(find.text('صورة من المعرض'), findsNothing);
+    expect(find.text('صورة من الكاميرا'), findsNothing);
+  });
+
   testWidgets('search tab asks one question in plain words', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.pumpAndSettle();

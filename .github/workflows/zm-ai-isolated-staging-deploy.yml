@@ -271,6 +271,8 @@ jobs:
         env:
           STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
           BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           token="$(curl --fail-with-body --silent --show-error --max-time 60 \
@@ -319,7 +321,27 @@ jobs:
           PY
           }
           probe square '{"prompt":"لوحة بسيطة لحرف ZM بلون دهبي","shape":"square"}'
-          probe portrait '{"prompt":"قطة بتقعد على شباك في القاهرة وقت الغروب","shape":"portrait"}'
+          probe teacher '{"prompt":"مدرس بين طلابه بيشرح الفلسفة والمنطق","shape":"landscape"}'
+
+          echo "== the words that actually reached the image model =="
+          python3 - <<'PY'
+          import json, os, urllib.request
+          api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
+          def call(url, body=None):
+              headers = {"Authorization": "Bearer " + os.environ["CF_TOKEN"], "content-type": "application/json"}
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(url, data=data, headers=headers)
+              with urllib.request.urlopen(request, timeout=60) as response:
+                  return json.loads(response.read().decode())
+          listing = call(api + "?per_page=100")
+          uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
+          answer = call(api + "/" + uuid + "/query", {"sql":
+              "SELECT created_at, input_chars, image_prompt_rewrite FROM ai_requests "
+              "WHERE image_prompt_rewrite IS NOT NULL ORDER BY created_at DESC LIMIT 3", "params": []})
+          for row in (answer.get("result") or [{}])[0].get("results", []):
+              print(" ", row.get("created_at"), "| arabic chars:", row.get("input_chars"))
+              print("   rewritten:", (row.get("image_prompt_rewrite") or "")[:400])
+          PY
 
       - name: Prove saved conversations end to end
         if: ${{ github.event.inputs.measure == 'true' }}

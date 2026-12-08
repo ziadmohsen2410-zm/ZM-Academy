@@ -582,21 +582,30 @@ class _AssistantPageState extends State<AssistantPage> {
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
         child: Row(
           children: [
-            IconButton(
-              onPressed: _messages.isEmpty ? null : _newChat,
-              tooltip: 'محادثة جديدة',
-              icon: Icon(Icons.add_comment_outlined, color: ZmColors.brand),
-            ),
-            IconButton(
-              onPressed: (_sending || _reading) ? null : _attach,
-              tooltip: 'إرفاق',
-              icon: _reading
-                  ? SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
-                    )
-                  : Icon(Icons.add_circle_outline, color: ZmColors.brand),
+            // Only offered when there is something to clear, so a tap always does
+            // something. A disabled icon here read as a broken button.
+            if (_messages.isNotEmpty)
+              IconButton(
+                onPressed: _newChat,
+                tooltip: 'محادثة جديدة',
+                icon: Icon(Icons.add_comment_outlined, color: ZmColors.brand),
+              ),
+            // Says what it does. Pictures are hidden until a model reads them, so
+            // a bare plus would promise photos it cannot deliver.
+            Tooltip(
+              message: 'إرفاق ملف PDF أو Word أو Excel',
+              child: TextButton.icon(
+                onPressed: (_sending || _reading) ? null : _attach,
+                icon: _reading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.brand),
+                      )
+                    : Icon(Icons.attach_file, size: 18, color: ZmColors.brand),
+                label: Text('إرفاق ملف',
+                    style: TextStyle(color: ZmColors.brand, fontSize: ZmType.meta)),
+              ),
             ),
             Expanded(
               child: TextField(
