@@ -474,7 +474,7 @@ body[data-theme='light'] .table-wrap tbody tr{background:#FFFDF8!important;borde
           <div class="row"><button id="runAiBtn">تنفيذ عبر AI</button></div>
           <p class="muted small">مساعد الذكاء الاصطناعي للإدارة والبناء والمحتوى. لا يتم تنفيذ أي أكواد مولدة تلقائيًا.</p>
         </div>
-        <div class="card"><h3>النتيجة</h3><pre id="aiResult" style="white-space:pre-wrap;word-break:break-word;background:#0B0A09;padding:14px;border-radius:12px;min-height:260px;margin:0"></pre><button class="ghost" id="applyAiHomepageBtn" style="display:none;margin-top:10px">تطبيق التصميم في محرر الصفحة الرئيسية</button></div>
+        <div class="card"><h3>النتيجة</h3><pre id="aiResult" style="white-space:pre-wrap;word-break:break-word;background:var(--surface3);padding:14px;border-radius:12px;min-height:260px;margin:0"></pre><button class="ghost" id="applyAiHomepageBtn" style="display:none;margin-top:10px">تطبيق التصميم في محرر الصفحة الرئيسية</button></div>
       </div>
     </section>
 
@@ -531,7 +531,7 @@ body[data-theme='light'] .table-wrap tbody tr{background:#FFFDF8!important;borde
     <section id="sec-backups" class="section">
       <div class="card"><h3>النسخ الاحتياطي والتقارير</h3>
         <div class="row"><button id="exportBackupBtn">تنزيل نسخة بيانات JSON</button><button class="ghost" id="exportCsvBtn">تصدير تحليلات CSV</button><button class="ghost" id="exportProgressCsvBtn">تصدير تقدم الطلاب CSV</button><button class="ghost" id="loadProgressBtn">عرض تقدم الطلاب</button></div>
-        <pre id="backupOut" style="white-space:pre-wrap;background:#0B0A09;padding:14px;border-radius:12px;margin-top:12px;max-height:360px;overflow:auto"></pre>
+        <pre id="backupOut" style="white-space:pre-wrap;background:var(--surface3);padding:14px;border-radius:12px;margin-top:12px;max-height:360px;overflow:auto"></pre>
         <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>الطالب</th><th>الصف</th><th>الدرس</th><th>آخر صفحة</th><th>مكتمل</th><th>آخر تحديث</th></tr></thead><tbody id="progressTbody"></tbody></table></div>
         <p class="muted small">ملف JSON يتضمن بيانات قاعدة البيانات بحد أقصى 5000 سجل لكل جدول. لا يتضمن الملفات المرفوعة أو الجلسات، ولا يُعد نسخة كاملة قابلة للاستعادة. راجع التحذيرات داخل الملف.</p>
       </div>
