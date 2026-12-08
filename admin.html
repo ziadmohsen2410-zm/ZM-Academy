@@ -266,7 +266,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
           <div><h3>طلبات استعادة كلمات المرور</h3><p class="muted small">طلبات الطلاب المعلقة بعد التحقق من اسم المستخدم ورقم الهاتف المسجل.</p></div>
           <button class="ghost" type="button" onclick="loadPasswordResetRequests()">تحديث الطلبات</button>
         </div>
-        <div class="table-wrap"><table><thead><tr><th>رقم الطلب</th><th>اسم الطالب</th><th>اسم المستخدم</th><th>الهاتف</th><th>الصف</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="passwordResetRequestsTbody"><tr><td colspan="7" class="muted">اضغط تحديث الطلبات للتحميل.</td></tr></tbody></table></div>
+        <div class="table-wrap"><table><thead><tr><th>رقم الطلب</th><th>النوع</th><th>اسم الحساب</th><th>اسم المستخدم</th><th>الهاتف</th><th>الصف</th><th>تاريخ الطلب</th><th>الإجراء</th></tr></thead><tbody id="passwordResetRequestsTbody"><tr><td colspan="7" class="muted">اضغط تحديث الطلبات للتحميل.</td></tr></tbody></table></div>
       </div>
     </section>
 
@@ -990,28 +990,27 @@ async function loadPasswordResetRequests(){
   try{
     const d=await api('/api/admin/password-reset-requests');
     const rows=d.requests||[];
+    const roleLabel=(role)=>role==='parent'?'ولي أمر':role==='teacher'?'مدرس':role==='student'?'طالب':(role||'—');
     tb.innerHTML=rows.map(r=>`<tr>
-      <td>${esc(r.id)}</td>
-      <td>${esc(r.student_name||'—')}</td>
+      <td>${esc(r.reference||r.id)}</td>
+      <td>${esc(roleLabel(r.role))}</td>
+      <td>${esc(r.account_name||'—')}</td>
       <td>${esc(r.username||'—')}</td>
       <td>${esc(r.phone||'—')}</td>
       <td>${esc(r.grade||'—')}</td>
       <td>${esc(fmtDate(r.created_at))}</td>
-      <td><button class="ghost small" type="button" onclick="window.__completePasswordReset(${Number(r.id)})">تعيين كلمة مرور</button>
+      <td><button class="ghost small" type="button" onclick="window.__approvePasswordReset(${Number(r.id)})">موافقة</button>
       <button class="danger small" type="button" onclick="window.__rejectPasswordReset(${Number(r.id)})">رفض الطلب</button></td>
-    </tr>`).join('')||'<tr><td colspan="7" class="muted">لا توجد طلبات استعادة معلقة.</td></tr>';
+    </tr>`).join('')||'<tr><td colspan="8" class="muted">لا توجد طلبات استعادة معلقة.</td></tr>';
   }catch(e){
     tb.innerHTML=`<tr><td colspan="7">تعذر تحميل الطلبات: ${esc(e.message)}</td></tr>`;
   }
 }
-window.__completePasswordReset=async(id)=>{
-  const password=prompt('اكتب كلمة المرور الجديدة للطالب (8 أحرف على الأقل):');
-  if(password===null)return;
-  if(password.length<8||password.length>100){showMsg('كلمة المرور يجب أن تكون من 8 إلى 100 حرف.');return;}
-  if(!confirm('تأكيد تعيين كلمة المرور الجديدة؟ سيتم إنهاء جلسات الطالب القديمة.'))return;
+window.__approvePasswordReset=async(id)=>{
+  if(!confirm('الموافقة على الطلب تفعّل كلمة المرور التي اختارها صاحب الحساب وتنهي جلساته القديمة. متابعة؟'))return;
   try{
-    await api('/api/admin/password-reset-requests/'+id+'/reset',{method:'POST',body:JSON.stringify({password})});
-    showMsg('تم تغيير كلمة المرور وإنهاء الجلسات القديمة.',true);
+    await api('/api/admin/password-reset-requests/'+id+'/approve',{method:'POST'});
+    showMsg('تم تفعيل كلمة المرور الجديدة وإنهاء الجلسات القديمة.',true);
     await loadPasswordResetRequests();
   }catch(e){showMsg(e.message);}
 };

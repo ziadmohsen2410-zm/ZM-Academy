@@ -762,6 +762,35 @@ async function ensurePasswordResetRequestsTable(env) {
       reviewed_by INTEGER
     )
   `).run();
+
+  // New flow: the person chooses their own password, the admin only approves.
+  const cols = ((await env.DB.prepare(`PRAGMA table_info(password_reset_requests)`).all()).results) || [];
+  const has = (name) => cols.some((c) => c.name === name);
+  const addColumn = async (name, ddl) => {
+    if (!has(name)) {
+      await env.DB.prepare(`ALTER TABLE password_reset_requests ADD COLUMN ${name} ${ddl}`).run();
+    }
+  };
+  await addColumn("role", "TEXT NOT NULL DEFAULT 'student'");
+  await addColumn("reference", "TEXT");
+  await addColumn("account_id", "INTEGER");
+  await addColumn("account_name", "TEXT");
+  await addColumn("new_password_hash", "TEXT");
+}
+
+const PASSWORD_RESET_REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function newPasswordResetReference() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += PASSWORD_RESET_REFERENCE_ALPHABET[bytes[i] % PASSWORD_RESET_REFERENCE_ALPHABET.length];
+  }
+  return `ZMA-${out}`;
+}
+
+function digitsOnly(value) {
+  return String(value == null ? "" : value).replace(/[^\d]/g, "");
 }
 
 // إنشاء جدول صور الطلاب
@@ -1216,65 +1245,131 @@ async function route(request, env) {
     });
   }
 
-  // طلب استعادة كلمة مرور الطالب
-if (method === "POST" && path === "/api/password-reset/request") {
-  await ensurePasswordResetRequestsTable(env);
+  // طلب استعادة كلمة المرور: الشخص يختار كلمة مرور جديدة، والإدارة توافق فقط
+  if (method === "POST" && path === "/api/password-reset/request") {
+    await ensurePasswordResetRequestsTable(env);
 
-  const body = await readBody(request);
-  const username = clean(body?.username, 40).toLowerCase();
-  const phone = clean(body?.phone, 30).replace(/[^\d]/g, "");
-
-  if (!username || !phone) {
-    return reply(request, env, {
-      success: false,
-      error: "اكتب اسم المستخدم ورقم الهاتف.",
-    }, 400);
-  }
-
-  const resetIpAllowed = await consumeApiRateLimit(env, request, "password-reset-ip", "*", 10, 3600);
-  const resetUserAllowed = await consumeApiRateLimit(env, request, "password-reset-user", username, 3, 3600);
-  if (!resetIpAllowed || !resetUserAllowed) {
-    return reply(request, env, {
+    const reference = newPasswordResetReference();
+    // Same answer and same reference shape whether or not the phone is registered.
+    const quietReply = () => reply(request, env, {
       success: true,
-      message: "إذا كانت البيانات صحيحة، سيصل طلبك للإدارة للمراجعة.",
+      message: "تم إرسال طلبك للإدارة للمراجعة. احتفظ برقم الطلب.",
+      reference,
     });
-  }
 
-  const account = await env.DB.prepare(`
-    SELECT a.student_id, a.username, s.phone
-    FROM student_accounts a
-    JOIN students s ON s.id = a.student_id
-    WHERE LOWER(a.username) = ?
-  `).bind(username).first();
+    const body = await readBody(request);
+    const role = ["student", "parent", "teacher"].includes(String(body?.role || ""))
+      ? String(body.role)
+      : "student";
+    const phoneDigits = digitsOnly(body?.phone);
+    const newPassword = String(body?.password || "");
 
-  const savedPhone = String(account?.phone || "").replace(/[^\d]/g, "");
+    if (phoneDigits.length < 8 || phoneDigits.length > 20) {
+      return reply(request, env, { success: false, error: "تأكد من كتابة رقم الهاتف بشكل صحيح." }, 400);
+    }
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      return reply(request, env, { success: false, error: "كلمة المرور الجديدة يجب أن تكون من 8 إلى 100 حرف." }, 400);
+    }
 
-  if (!account || savedPhone !== phone) {
-    return reply(request, env, {
-      success: true,
-      message: "إذا كانت البيانات صحيحة، سيصل طلبك للإدارة للمراجعة.",
-    });
-  }
+    const ipAllowed = await consumeApiRateLimit(env, request, "password-reset-ip", "*", 10, 3600);
+    const phoneAllowed = await consumeApiRateLimit(env, request, "password-reset-phone", phoneDigits.slice(-9), 5, 3600);
+    if (!ipAllowed || !phoneAllowed) return quietReply();
 
-  const existing = await env.DB.prepare(`
-    SELECT id FROM password_reset_requests
-    WHERE student_id = ? AND status = 'pending'
-    LIMIT 1
-  `).bind(account.student_id).first();
+    const phoneTail = `%${phoneDigits.slice(-9)}`;
+    const digitsOf = (col) => `REPLACE(REPLACE(REPLACE(REPLACE(${col},' ',''),'-',''),'(',''),')','')`;
 
-  if (!existing) {
+    let account = null;
+    if (role === "parent") {
+      account = await env.DB.prepare(`
+        SELECT id AS account_id, username AS username, name AS account_name
+        FROM parents
+        WHERE ${digitsOf("phone")} LIKE ?
+        ORDER BY id DESC
+        LIMIT 1
+      `).bind(phoneTail).first();
+    } else if (role === "teacher") {
+      account = await env.DB.prepare(`
+        SELECT u.id AS account_id, u.username AS username, t.display_name AS account_name
+        FROM teacher_applications t
+        JOIN admin_users u ON LOWER(u.username) = LOWER(t.username) AND u.role = 'teacher'
+        WHERE t.status = 'approved'
+          AND ${digitsOf("t.phone")} LIKE ?
+        ORDER BY t.id DESC
+        LIMIT 1
+      `).bind(phoneTail).first();
+    } else {
+      account = await env.DB.prepare(`
+        SELECT a.student_id AS account_id, a.username AS username, s.name AS account_name
+        FROM student_accounts a
+        JOIN students s ON s.id = a.student_id
+        WHERE ${digitsOf("s.phone")} LIKE ?
+        ORDER BY a.student_id DESC
+        LIMIT 1
+      `).bind(phoneTail).first();
+    }
+
+    if (!account || !account.account_id) return quietReply();
+
+    // An unapproved or old request must never grant access: drop stale pending rows first.
     await env.DB.prepare(`
-      INSERT INTO password_reset_requests
-        (student_id, username, phone, status)
-      VALUES (?, ?, ?, 'pending')
-    `).bind(account.student_id, username, phone).run();
-  }
+      DELETE FROM password_reset_requests
+      WHERE status = 'pending' AND role = ? AND account_id = ?
+        AND created_at < datetime('now', '-7 days')
+    `).bind(role, account.account_id).run();
 
-  return reply(request, env, {
-    success: true,
-    message: "إذا كانت البيانات صحيحة، سيصل طلبك للإدارة للمراجعة.",
-  });
-}
+    const newHash = await passwordHash(newPassword);
+    const openRequest = await env.DB.prepare(`
+      SELECT id FROM password_reset_requests
+      WHERE status = 'pending' AND role = ? AND account_id = ?
+      ORDER BY id DESC
+      LIMIT 1
+    `).bind(role, account.account_id).first();
+
+    if (openRequest) {
+      // One open request per account: the newest attempt replaces the older one.
+      await env.DB.prepare(`
+        UPDATE password_reset_requests
+        SET reference = ?, new_password_hash = ?, phone = ?, username = ?, account_name = ?
+        WHERE id = ? AND status = 'pending'
+      `).bind(
+        reference,
+        newHash,
+        phoneDigits,
+        account.username || "",
+        account.account_name || "",
+        openRequest.id
+      ).run();
+    } else {
+      await env.DB.prepare(`
+        INSERT INTO password_reset_requests
+          (student_id, username, phone, status, role, reference, account_id, account_name, new_password_hash)
+        VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?)
+      `).bind(
+        role === "student" ? account.account_id : 0,
+        account.username || "",
+        phoneDigits,
+        role,
+        reference,
+        account.account_id,
+        account.account_name || "",
+        newHash
+      ).run();
+    }
+
+    await logAudit(env, {
+      actor_type: "public",
+      actor_id: null,
+      actor_label: `password-reset:${role}`,
+      action: "password_reset_requested",
+      entity_type: "password_reset_request",
+      entity_id: reference,
+      details_json: JSON.stringify({ role, phone_last4: phoneDigits.slice(-4) }),
+      ip: request.headers.get("cf-connecting-ip") || null,
+      user_agent: request.headers.get("user-agent") || null,
+    });
+
+    return quietReply();
+  }
 
   // تسجيل خروج الإدارة
   if (method === "POST" && path === "/api/admin/logout") {
@@ -1408,10 +1503,12 @@ if (method === "GET" && path === "/api/admin/password-reset-requests") {
   const result = await env.DB.prepare(`
     SELECT
       r.id,
+      r.reference,
+      r.role,
+      r.account_name,
       r.username,
       r.phone,
       r.created_at,
-      s.name AS student_name,
       s.grade
     FROM password_reset_requests r
     LEFT JOIN students s ON s.id = r.student_id
@@ -1422,6 +1519,98 @@ if (method === "GET" && path === "/api/admin/password-reset-requests") {
   return reply(request, env, {
     success: true,
     requests: result.results || [],
+  });
+}
+
+// موافقة الإدارة على الطلب: تفعيل كلمة المرور التي اختارها صاحب الحساب
+const approvePasswordMatch = path.match(
+  /^\/api\/admin\/password-reset-requests\/(\d+)\/approve$/
+);
+
+if (method === "POST" && approvePasswordMatch) {
+  await ensurePasswordResetRequestsTable(env);
+
+  const requestId = Number(approvePasswordMatch[1]);
+  const row = await env.DB.prepare(`
+    SELECT id, reference, role, account_id, new_password_hash, created_at
+    FROM password_reset_requests
+    WHERE id = ? AND status = 'pending'
+    LIMIT 1
+  `).bind(requestId).first();
+
+  if (!row || !row.new_password_hash) {
+    return reply(request, env, {
+      success: false,
+      error: "الطلب غير موجود أو تمت مراجعته بالفعل.",
+    }, 404);
+  }
+
+  const ageRow = await env.DB.prepare(`
+    SELECT (julianday('now') - julianday(?)) * 24 AS hours
+  `).bind(row.created_at || "").first();
+  if (Number(ageRow?.hours || 0) > 24 * 7) {
+    return reply(request, env, {
+      success: false,
+      error: "الطلب قديم ولا يمكن اعتماده. اطلب من صاحب الحساب إرسال طلب جديد.",
+    }, 410);
+  }
+
+  const statements = [];
+  if (row.role === "parent") {
+    statements.push(env.DB.prepare(
+      "UPDATE parents SET password_hash = ?, updated_at = datetime('now') WHERE id = ?"
+    ).bind(row.new_password_hash, row.account_id));
+    statements.push(env.DB.prepare(
+      "DELETE FROM parent_sessions WHERE parent_id = ?"
+    ).bind(row.account_id));
+  } else if (row.role === "teacher") {
+    statements.push(env.DB.prepare(
+      "UPDATE admin_users SET password_hash = ? WHERE id = ? AND role = 'teacher'"
+    ).bind(row.new_password_hash, row.account_id));
+    statements.push(env.DB.prepare(
+      "DELETE FROM admin_sessions WHERE admin_id = ?"
+    ).bind(row.account_id));
+  } else {
+    statements.push(env.DB.prepare(
+      "UPDATE student_accounts SET password_hash = ? WHERE student_id = ?"
+    ).bind(row.new_password_hash, row.account_id));
+    statements.push(env.DB.prepare(
+      "DELETE FROM student_sessions WHERE student_id = ?"
+    ).bind(row.account_id));
+  }
+  statements.push(env.DB.prepare(`
+    UPDATE password_reset_requests
+    SET status = 'approved',
+        new_password_hash = NULL,
+        reviewed_at = CURRENT_TIMESTAMP,
+        reviewed_by = ?
+    WHERE id = ? AND status = 'pending'
+  `).bind(session.admin_id, requestId));
+
+  const approveResults = await env.DB.batch(statements);
+  const closed = approveResults[approveResults.length - 1]?.meta?.changes || 0;
+  if (!closed) {
+    return reply(request, env, {
+      success: false,
+      error: "تمت مراجعة الطلب بالفعل. حدّث القائمة وحاول مرة أخرى.",
+    }, 409);
+  }
+
+  await logAudit(env, {
+    actor_type: "admin",
+    actor_id: session.admin_id,
+    actor_label: null,
+    action: "password_reset_approved",
+    entity_type: "password_reset_request",
+    entity_id: row.reference || String(requestId),
+    details_json: JSON.stringify({ role: row.role, account_id: row.account_id }),
+    ip: request.headers.get("cf-connecting-ip") || null,
+    user_agent: request.headers.get("user-agent") || null,
+  });
+
+  return reply(request, env, {
+    success: true,
+    message: "تم تفعيل كلمة المرور الجديدة وإنهاء الجلسات القديمة.",
   });
 }
 
