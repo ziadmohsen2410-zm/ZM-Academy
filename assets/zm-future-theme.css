@@ -971,4 +971,4 @@ html[data-zm-mode="light"] body .stats-strip{
 
 /* base top gap so a header never sits flush against the phone status bar */
 body{padding-top:max(10px,env(safe-area-inset-top))}
-@media(max-width:640px){body{padding-top:max(18px,env(safe-area-inset-top))}}
+@media(max-width:640px){body{padding-top:max(30px,env(safe-area-inset-top))}}
