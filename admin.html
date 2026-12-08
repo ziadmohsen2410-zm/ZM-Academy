@@ -132,12 +132,16 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
   /* header: title lives in the app bar, so the top bar only carries the controls */
   .topbar{display:block;padding:12px;margin-bottom:12px}
   .topbar .title{display:none}
-  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;width:100%;align-items:stretch}
+  /* one controls row: تحديث, then the bell, then the theme toggle */
+  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:8px;width:100%;align-items:stretch}
   .topbar .actions>*{min-width:0;flex:none}
-  #globalSearch{width:100%;min-width:0!important;min-height:44px}
-  #themeToggleBtn{width:44px;min-width:44px;padding:0;min-height:44px;display:flex;align-items:center;justify-content:center}
-  #refreshBtn{min-height:44px;padding:0 14px;white-space:nowrap}
-  #logoutBtn{grid-column:1/-1;width:100%!important;min-height:44px}
+  #globalSearch{grid-column:1/-1;grid-row:1;width:100%;min-width:0!important;min-height:44px}
+  #refreshBtn{grid-column:1;grid-row:2;width:100%;min-height:44px;padding:0 14px;white-space:nowrap}
+  #notifBell{grid-column:2;grid-row:2;width:44px;min-width:44px;padding:0;min-height:44px;display:flex;align-items:center;justify-content:center;position:relative}
+  #themeToggleBtn{grid-column:3;grid-row:2;width:44px;min-width:44px;padding:0;min-height:44px;display:flex;align-items:center;justify-content:center}
+  /* the controls row carries the bell on phones; the app bar must not repeat it */
+  #notifBellMobile{display:none!important}
+  #logoutBtn{grid-column:1/-1;grid-row:3;width:100%!important;min-height:44px}
   .main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
 }
 
@@ -308,7 +312,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p><span class="badge" id="adminBuildBadge" title="نسخة الواجهة التي تعرضها الآن">2026-12-08.1705</span></div>
       <div class="actions">
         <input id="globalSearch" placeholder="بحث سريع..." style="min-width:220px">
-        <button class="ghost bell" id="notifBell" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCount" hidden>0</span></button><button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost" id="refreshBtn">تحديث</button>
+        <button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost bell" id="notifBell" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCount" hidden>0</span></button><button class="ghost" id="refreshBtn">تحديث</button>
         <button class="ghost" id="logoutBtn">خروج</button>
       </div>
     </div>
