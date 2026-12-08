@@ -6169,23 +6169,21 @@ if (method === "POST" && rejectPasswordMatch) {
         if (!account.archived_at) {
           return reply(request, env, {success:false,error:'أرشف الحساب أولًا، ثم احذفه نهائيًا.'},409);
         }
+        // مواد المدرس ملك المنصة والطلاب: الحساب يمشي والمواد تفضل مكانها.
+        // بنفك ارتباطها بالحساب بدل ما نحذفها، فتفضل ظاهرة في قائمة المحتوى وملفاتها زي ما هي.
+        let materialsKept = 0;
         if (accountType === 'teacher' && tables.has('materials')) {
           const owned = await safeRows(env, 'SELECT COUNT(*) AS n FROM materials WHERE teacher_admin_id=?', accountId);
-          const materialCount = Number(owned[0]?.n || 0);
-          if (materialCount > 0) {
-            return reply(request, env, {
-              success:false,
-              code:'TEACHER_MATERIALS_PENDING',
-              materials:materialCount,
-              error:'هذا المدرس عنده ' + materialCount + ' مادة على المنصة. حدد مصيرها أولًا (حذف المواد أو نقلها لمدرس آخر) وبعد كده احذف الحساب.'
-            }, 409);
-          }
+          materialsKept = Number(owned[0]?.n || 0);
         }
         const removal = await accountRemovalList(env, accountType, accountId, tables);
         const photo = accountType === 'student' && tables.has('student_photos')
           ? (await safeRows(env, 'SELECT file_key FROM student_photos WHERE student_id=?', accountId))[0]
           : null;
         await deleteAccountRows(env, accountType, accountId, tables);
+        if (materialsKept > 0) {
+          await env.DB.prepare('UPDATE materials SET teacher_admin_id=NULL WHERE teacher_admin_id=?').bind(accountId).run();
+        }
         if (photo?.file_key) {
           try {
             await deleteStudentPhotoFromGitHub(env, photo.file_key, accountId);
@@ -6193,11 +6191,43 @@ if (method === "POST" && rejectPasswordMatch) {
             console.error('Student photo cleanup failed:', error?.message || error);
           }
         }
-        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'account.delete',entity_type:accountType,entity_id:accountId,details_json:{type:accountType,removed:removal},ip,user_agent:ua});
-        return reply(request, env, {success:true,deleted:true,removed:removal});
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'account.delete',entity_type:accountType,entity_id:accountId,details_json:{type:accountType,removed:removal,materials_kept:materialsKept},ip,user_agent:ua});
+        return reply(request, env, {success:true,deleted:true,removed:removal,materials_kept:materialsKept});
       }
 
       return reply(request, env, {success:false,error:'إجراء غير معروف على الحساب.'},400);
+    }
+
+    // تنزيل ملف المادة على جهاز الإدارة. الملف بيتم من السيرفر للجهاز مباشرة،
+    // ومفيش أي إشعار أو أثر بيظهر للمدرس. السجل هنا إداري فقط.
+    const adminMaterialDownloadMatch = path.match(/^\/api\/admin\/materials\/(\d+)\/download$/);
+    if (method === 'GET' && adminMaterialDownloadMatch) {
+      if (!hasPerm(admin.role, 'content')) return reply(request, env, {success:false,error:'Forbidden'}, 403);
+      const downloadId = Number(adminMaterialDownloadMatch[1]);
+      const material = await env.DB.prepare('SELECT id,title,file_key FROM materials WHERE id=?').bind(downloadId).first();
+      if (!material) return reply(request, env, {success:false,error:'المادة غير موجودة.'}, 404);
+      if (!material.file_key) return reply(request, env, {success:false,error:'المادة دي من غير ملف مرفوع على المنصة.'}, 409);
+      if (!env.GITHUB_STORAGE_TOKEN) return reply(request, env, {success:false,error:'التخزين غير مُهيأ.'}, 503);
+      const stored = await fetch(githubContentsUrl(material.file_key), { headers: githubHeaders(env, 'application/vnd.github.raw') });
+      if (!stored.ok) return reply(request, env, {success:false,error:'تعذر جلب ملف المادة من التخزين.'}, 502);
+      const ext = String(material.file_key).toLowerCase().split('.').pop() || 'bin';
+      const mime = ext === 'pdf' ? 'application/pdf'
+        : ext === 'mp4' ? 'video/mp4'
+        : ext === 'png' ? 'image/png'
+        : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg'
+        : ext === 'webp' ? 'image/webp'
+        : ext === 'docx' ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : ext === 'pptx' ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+        : 'application/octet-stream';
+      const safeTitle = String(material.title || ('material-' + downloadId)).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || ('material-' + downloadId);
+      await logAudit(env, { actor_type:'admin', actor_id:admin.id, actor_label:admin.username, action:'material.download', entity_type:'material', entity_id:downloadId, details_json:{title:String(material.title||'')}, ip, user_agent:ua });
+      return new Response(stored.body, { status: 200, headers: {
+        ...corsHeaders(request, env),
+        'Content-Type': mime,
+        'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(safeTitle + '.' + ext),
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff'
+      }});
     }
 
     // Exams

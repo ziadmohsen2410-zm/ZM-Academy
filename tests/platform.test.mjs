@@ -146,6 +146,7 @@ test("admin can archive and restore subjects and materials without deleting reco
   assert.match(admin, /api\/admin\/materials\/\$\{id\}\/\$\{action\}/);
   assert.ok(worker.includes('^\\/api\\/admin\\/subjects\\/(\\d+)\\/(archive|restore)$'));
   assert.ok(worker.includes('^\\/api\\/admin\\/materials\\/(\\d+)\\/(archive|restore)$'));
+  assert.ok(worker.includes('/api\\/admin\\/materials\\/(\\d+)\\/download$'), 'admin material download route');
 });
 
 test("private provider credentials are not embedded in public pages", () => {
@@ -2083,9 +2084,18 @@ test("a teacher's deletion request closes even when the material is gone or has 
   assert.match(worker, /المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب\./);
   // حذف المادة نهائيًا بيشيل طلبات الحذف المعلقة عليها.
   assert.match(worker, /addDelete\("teacher_content_deletion_requests", 1, `"material_id" = \$\{id\} AND "status" = 'pending'`\)/);
-  // حساب مدرس عنده مواد مش بيتحذف من السيرفر.
-  assert.match(worker, /code:'TEACHER_MATERIALS_PENDING'/);
+  // مواد المدرس ملك المنصة: الحساب يمشي والمواد تفضل، بنفك ارتباطها بس.
+  assert.doesNotMatch(worker, /TEACHER_MATERIALS_PENDING/);
   assert.match(worker, /SELECT COUNT\(\*\) AS n FROM materials WHERE teacher_admin_id=\?/);
+  assert.match(worker, /UPDATE materials SET teacher_admin_id=NULL WHERE teacher_admin_id=\?/);
+  assert.match(worker, /materials_kept:materialsKept/);
+  // تنزيل ملف المادة للإدارة فقط، من السيرفر، من غير أثر عند المدرس.
+  assert.match(worker, /if \(!hasPerm\(admin\.role, 'content'\)\) return reply\(request, env, \{success:false,error:'Forbidden'\}, 403\);/);
+  assert.match(worker, /action:'material\.download'/);
+  assert.match(admin, /window\.downloadMaterialFile=async function/);
+  assert.match(admin, /window\.downloadTeacherFile=async function/);
+  assert.match(admin, /data-material-action="download"/);
+  assert.match(admin, /هتفضل في قائمة المحتوى وملفاتها زي ما هي/);
   // شاشة المستخدمين فيها مدخل حذف للمدرس في جدول الأدوار وفي كارت المدرس.
   assert.match(admin, /\$\{a\.role==='teacher'\?` <button class="ghost small" onclick="window\.__openUser\('teacher',\$\{a\.id\}\)">حذف الحساب<\/button>`:''\}/);
   assert.match(admin, /class="danger" onclick="window\.__openUser\('teacher',\$\{id\}\)">حذف الحساب<\/button>/);

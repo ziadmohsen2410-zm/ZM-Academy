@@ -1231,10 +1231,12 @@ function showDeleteConfirm(type,id,data){
   const items=removal.length
     ? removal.map(r=>'<li>'+esc(r.label)+' — '+Number(r.count)+'</li>').join('')
     : '<li>لا توجد سجلات مرتبطة بالحساب.</li>';
+  const keptNote=type==='teacher'?'<div class="muted small">مواد المدرس على المنصة مش هتتحذف: هتفضل في قائمة المحتوى وملفاتها زي ما هي.</div>':'';
   panel.innerHTML='<div class="confirm-title">تأكيد الحذف النهائي</div>'+
     '<div class="confirm-name">'+esc(name)+'</div>'+
     '<div class="muted small">سيُحذف هذا الحساب من المنصة نهائيًا ولا يمكن التراجع عنه. سيُحذف معه:</div>'+
-    '<ul class="removal-list">'+items+'</ul>';
+    '<ul class="removal-list">'+items+'</ul>'+
+    keptNote;
   const yes=document.createElement('button');
   yes.type='button'; yes.className='danger'; yes.textContent='نعم، احذف نهائيًا';
   yes.addEventListener('click',()=>performDelete(type,id,name));
@@ -1250,8 +1252,9 @@ async function performDelete(type,id,name){
   const actions=$('#userSheetActions');
   if(actions) actions.innerHTML='<div class="muted small">جارٍ الحذف النهائي...</div>';
   try{
-    await api('/api/admin/platform/users/'+type+'/'+id,{method:'DELETE'});
-    showMsg('تم حذف «'+name+'» نهائيًا.',true);
+    const d=await api('/api/admin/platform/users/'+type+'/'+id,{method:'DELETE'});
+    const kept=Number(d&&d.materials_kept||0);
+    showMsg('تم حذف «'+name+'» نهائيًا.'+(kept>0?' فضلت '+kept+' مادة على المنصة زي ما هي.':''),true);
     closeUserSheet();
     refreshUserLists(type);
   }catch(e){ showMsg(e.message||'تعذر حذف الحساب'); }
@@ -1336,7 +1339,7 @@ async function loadTeacherSubmissions(){
   const labels={pending:'بانتظار المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'};
   const types={pdf:'PDF',image:'صورة',video:'فيديو',link:'رابط'};
   tb.innerHTML=(d.submissions||[]).map(x=>{
-   const attachment=x.file_key?'<button class="ghost small" type="button" onclick="window.previewTeacherFile('+Number(x.id)+')">معاينة الملف ↗</button>':x.external_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.external_url)+'">فتح الرابط ↗</a>':'—';
+   const attachment=x.file_key?'<button class="ghost small" type="button" onclick="window.previewTeacherFile('+Number(x.id)+')">معاينة الملف ↗</button> <button class="ghost small" type="button" onclick="window.downloadTeacherFile('+Number(x.id)+')">تنزيل</button>':x.external_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.external_url)+'">فتح الرابط ↗</a>':'—';
    const action=x.status==='pending'?'<button class="small" data-price="'+Number(x.price||0)+'" data-free="'+Number(x.is_free||0)+'" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'approved\')">موافقة ونشر</button> <button class="danger small" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
    return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div><div class="muted small">'+(Number(x.is_free)===1?'مجاني':'السعر المقترح: '+Number(x.price||0)+' جنيه')+'</div></td><td>'+attachment+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'</td><td>'+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+action+'</td></tr>';
   }).join('')||'<tr><td colspan="7" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
@@ -1352,6 +1355,34 @@ window.previewTeacherFile=async function(id){
   else{const link=document.createElement('a');link.href=url;link.download='teacher-content-'+Number(id);link.click();}
   setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(e){if(previewWindow)previewWindow.close();showMsg(e.message||'تعذر معاينة الملف');}
+};
+window.downloadTeacherFile=async function(id){
+ try{
+  const response=await fetch(API+'/api/admin/platform/teacher-content/submissions/'+Number(id)+'/file',{headers:{Authorization:'Bearer '+state.token}});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'تعذر تنزيل الملف');}
+  const blob=await response.blob(),url=URL.createObjectURL(blob);
+  const name=(response.headers.get('content-disposition')||'').match(/filename\*=UTF-8''([^;]+)/i);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name?decodeURIComponent(name[1]):('teacher-content-'+Number(id));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  showMsg('تم تنزيل الملف على جهازك.',true);
+ }catch(e){showMsg(e.message||'تعذر تنزيل الملف');}
+};
+window.downloadMaterialFile=async function(id,title){
+ try{
+  const response=await fetch(API+'/api/admin/materials/'+Number(id)+'/download',{headers:{Authorization:'Bearer '+state.token}});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'تعذر تنزيل الملف');}
+  const blob=await response.blob(),url=URL.createObjectURL(blob);
+  const name=(response.headers.get('content-disposition')||'').match(/filename\*=UTF-8''([^;]+)/i);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name?decodeURIComponent(name[1]):((title||'material-'+Number(id)));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  showMsg('تم تنزيل الملف على جهازك.',true);
+ }catch(e){showMsg(e.message||'تعذر تنزيل الملف');}
 };
 window.reviewTeacherSubmission=async function(id,decision){
  let note=window.prompt(decision==='approved'?'ملاحظة اختيارية للموافقة:':'سبب رفض المحتوى (مطلوب):','');
@@ -1397,7 +1428,7 @@ async function loadMaterials(){
   const tb=$('#materialsTbody'); tb.innerHTML='<tr><td colspan="5" class="muted">جارٍ التحميل...</td></tr>';
   try{
     const d=await api('/api/admin/materials'); const rows=d.materials||d.data||[];
-    tb.innerHTML=rows.map(m=>`<tr><td>${esc(m.id)}</td><td>${esc(m.title||m.name||'-')}</td><td>${esc(m.subject_name||m.subject_id||'-')}</td><td>${esc(m.price ?? (m.is_free?0:'-'))}</td><td>${Number(m.is_archived)===1?'<span class="badge warn">مؤرشف</span>':'<span class="badge ok">نشط</span>'} <button type="button" class="ghost small" data-material-action="edit" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}" data-material-subject="${Number(m.subject_id)}" data-material-type="${esc(m.type||'lesson')}" data-material-price="${Number(m.price||0)}" data-material-free="${Number(m.is_free||0)}">تعديل</button> <button type="button" class="ghost small" data-material-action="${Number(m.is_archived)===1?'restore':'archive'}" data-material-id="${Number(m.id)}">${Number(m.is_archived)===1?'استعادة':'أرشفة'}</button> <button type="button" class="danger small" data-material-action="delete" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'المادة')}">حذف نهائي</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد محتوى</td></tr>';
+    tb.innerHTML=rows.map(m=>`<tr><td>${esc(m.id)}</td><td>${esc(m.title||m.name||'-')}</td><td>${esc(m.subject_name||m.subject_id||'-')}</td><td>${esc(m.price ?? (m.is_free?0:'-'))}</td><td>${Number(m.is_archived)===1?'<span class="badge warn">مؤرشف</span>':'<span class="badge ok">نشط</span>'} <button type="button" class="ghost small" data-material-action="edit" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}" data-material-subject="${Number(m.subject_id)}" data-material-type="${esc(m.type||'lesson')}" data-material-price="${Number(m.price||0)}" data-material-free="${Number(m.is_free||0)}">تعديل</button> <button type="button" class="ghost small" data-material-action="${Number(m.is_archived)===1?'restore':'archive'}" data-material-id="${Number(m.id)}">${Number(m.is_archived)===1?'استعادة':'أرشفة'}</button>${m.file_key?` <button type="button" class="ghost small" data-material-action="download" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}">تنزيل</button>`:''} <button type="button" class="danger small" data-material-action="delete" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'المادة')}">حذف نهائي</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد محتوى</td></tr>';
   }catch(e){ tb.innerHTML=`<tr><td colspan="5">خطأ: ${esc(e.message)}</td></tr>`; }
 }
 window.__toggleMaterialArchive=async(id,action)=>{
@@ -1415,7 +1446,7 @@ $('#materialsTbody').addEventListener('click',async(event)=>{
   if(!Number.isInteger(id)||id<1) return showMsg('معرّف المحتوى غير صالح');
   button.disabled=true;
   const original=button.textContent;
-  button.textContent=action==='delete'?'جارٍ الحذف...':action==='restore'?'جارٍ الاستعادة...':'جارٍ الأرشفة...';
+  button.textContent=action==='download'?'جارٍ التنزيل...':action==='delete'?'جارٍ الحذف...':action==='restore'?'جارٍ الاستعادة...':'جارٍ الأرشفة...';
   try{
     if(action==='edit'){
       $('#matEditId').value=String(id);
@@ -1432,7 +1463,8 @@ $('#materialsTbody').addEventListener('click',async(event)=>{
       showMsg('تم تحميل بيانات المحتوى للتعديل. اضغط حفظ التعديلات بعد الانتهاء.',true);
       return;
     }
-    if(action==='delete') await window.__deleteMaterial(id,button.dataset.materialTitle||'المادة');
+    if(action==='download') await window.downloadMaterialFile(id,button.dataset.materialTitle||'المادة');
+    else if(action==='delete') await window.__deleteMaterial(id,button.dataset.materialTitle||'المادة');
     else if(action==='archive'||action==='restore') await window.__toggleMaterialArchive(id,action);
   }finally{
     if(button.isConnected){button.disabled=false;button.textContent=original;}
