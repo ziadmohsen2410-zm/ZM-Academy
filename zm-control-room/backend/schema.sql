@@ -91,6 +91,8 @@ CREATE TABLE IF NOT EXISTS ai_requests (
   output_chars INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL CHECK(status IN ('started','success','failed')),
   latency_ms INTEGER NOT NULL DEFAULT 0,
+  -- Kept on the server only (migration 0012); the app gets one plain Arabic line.
+  error_detail TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
 );

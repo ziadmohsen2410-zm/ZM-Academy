@@ -1,6 +1,7 @@
 const WORKERS_AI_ID = "cloudflare-workers-ai";
 const GEMINI_ID = "google-ai-studio";
 const GROQ_ID = "groq";
+const NVIDIA_ID = "nvidia";
 
 export const DEFAULT_PROVIDER_ID = WORKERS_AI_ID;
 
@@ -58,8 +59,19 @@ function validModel(value) {
 // one adapter below; nothing else in the route has to change.
 const PROVIDER_MODELS = {
   [WORKERS_AI_ID]: (env) => env.ZM_AI_MODEL,
-  [GEMINI_ID]: (env) => env.ZM_AI_GEMINI_MODEL || "gemini-2.5-flash",
-  [GROQ_ID]: (env) => env.ZM_AI_GROQ_MODEL || "llama-3.3-70b-versatile"
+  // gemini-2.5-flash answers 404 "no longer available to new users" for keys
+  // created after the 2.5 retirement, and a 404 is not retryable, so every chat
+  // failed over with "rejected". The current Flash-Lite answers the same prompt.
+  [GEMINI_ID]: (env) => env.ZM_AI_GEMINI_MODEL || "gemini-3.5-flash-lite",
+  // llama-3.3-70b-versatile was shut down on 2026-08-16; requests to the retired
+  // id return 404 for free and developer tiers. gpt-oss-120b is the replacement
+  // Groq names for it. (qwen/qwen3.6-27b, the other suggestion, was itself
+  // retired on 2026-09-14.)
+  [GROQ_ID]: (env) => env.ZM_AI_GROQ_MODEL || "openai/gpt-oss-120b",
+  // NVIDIA NIM. Thinking is switched off per request, so a short question is
+  // answered in a few hundred milliseconds instead of spending the whole token
+  // budget on hidden reasoning and handing back an empty answer.
+  [NVIDIA_ID]: (env) => env.ZM_AI_NVIDIA_MODEL || "nvidia/nemotron-3.5-lightning-30b-a3b"
 };
 
 // The other providers name their models plainly, not with the Workers AI @vendor/
@@ -253,7 +265,67 @@ export function createProviderRegistry(env = {}) {
     } : {})
   };
 
-  return [workersAi, gemini, groq];
+  // NVIDIA NIM, official free tier, OpenAI-shaped API, key set by the owner as a secret.
+  const nvidiaKey = typeof env.NVIDIA_API_KEY === "string" ? env.NVIDIA_API_KEY.trim() : "";
+  const nvidiaModel = resolveProviderModel(env, NVIDIA_ID);
+  const nvidiaConfigured = nvidiaKey.length >= 12 && Boolean(nvidiaModel);
+  const nvidiaPost = async (payload) => {
+    const response = await withDeadline(fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: "Bearer " + nvidiaKey },
+      body: JSON.stringify(payload)
+    }), NVIDIA_ID);
+    const raw = await response.text();
+    if (!response.ok) throw normalizeProviderError({ status: response.status, message: raw }, NVIDIA_ID);
+    let data = {};
+    try { data = JSON.parse(raw); } catch { throw normalizeProviderError({ message: "unreadable answer" }, NVIDIA_ID); }
+    return { response: String((data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || "") };
+  };
+  const nvidiaGenerate = async ({ messages, systemPrompt, maxTokens = 1024, model: modelOverride }) => {
+    const activeModel = validModelFor(NVIDIA_ID, modelOverride) ? String(modelOverride).trim() : nvidiaModel;
+    const payload = {
+      model: activeModel,
+      messages: [{ role: "system", content: systemPrompt }, ...messages.map((message) => ({
+        role: message.role === "assistant" ? "assistant" : "user",
+        content: String(message.content || "")
+      }))],
+      max_tokens: maxTokens,
+      stream: false
+    };
+    try {
+      return await nvidiaPost({ ...payload, chat_template_kwargs: { enable_thinking: false } });
+    } catch (error) {
+      if (error && error.code === "PROVIDER_TIMEOUT") throw error;
+      const text = String((error && (error.upstream || error.message)) || "");
+      // A model that rejects the tuning hint instead of ignoring it must not cost
+      // us the answer: retry once with the plain request.
+      if (/chat_template|unexpected|unknown|invalid/i.test(text)) {
+        try {
+          return await nvidiaPost(payload);
+        } catch (retryError) {
+          throw normalizeProviderError(retryError, NVIDIA_ID);
+        }
+      }
+      throw error;
+    }
+  };
+  const nvidia = {
+    id: NVIDIA_ID,
+    name: "NVIDIA NIM",
+    status: nvidiaConfigured ? "configured" : "unavailable",
+    configured: nvidiaConfigured,
+    executable: nvidiaConfigured,
+    capabilities: ["assistant.chat"],
+    model: nvidiaConfigured ? nvidiaModel : null,
+    costApprovalRequired: false,
+    constraints: { upstreamQuotasApply: true, providerTermsApply: true, thirdPartyCostsMayApply: false },
+    ...(nvidiaConfigured ? {
+      generate: nvidiaGenerate,
+      stream: async (options) => bufferedStream(await nvidiaGenerate(options))
+    } : {})
+  };
+
+  return [workersAi, gemini, groq, nvidia];
 }
 
 // The chat route streams. These providers are called whole and handed back in the

@@ -172,6 +172,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           set -euo pipefail
           put_key() {
@@ -185,6 +186,7 @@ jobs:
           }
           put_key GEMINI_API_KEY "$GEMINI_API_KEY"
           put_key GROQ_API_KEY "$GROQ_API_KEY"
+          put_key NVIDIA_API_KEY "$NVIDIA_API_KEY"
 
       - name: Deploy isolated staging Worker
         run: |
@@ -572,7 +574,7 @@ jobs:
             -H "Authorization: Bearer $token" \
             | jq -r '.providers[] | "  \(.id) | configured=\(.configured) | enabled=\(.enabled) | model=\(.model)"'
           question="اشرحلي الفرق بين الفلسفة والمنطق في سطرين، بأسلوب بسيط."
-          for provider in cloudflare-workers-ai google-ai-studio groq; do
+          for provider in cloudflare-workers-ai google-ai-studio groq nvidia; do
             body="$(jq -nc --arg p "$provider" --arg q "$question" '{providerId:$p, messages:[{role:"user", content:$q}]}')"
             printf '%s' "$body" > "/tmp/ask-$provider.json"
             code="$(curl --silent --show-error --max-time 120 -o "/tmp/ask-$provider.out" -w '%{http_code}' \

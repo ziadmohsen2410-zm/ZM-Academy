@@ -6,17 +6,19 @@ import {
   getProviderAdapter,
   listProviderMetadata,
   normalizeProviderError,
+  providerChain,
   withDeadline
 } from "../zm-control-room/backend/provider_registry.js";
 import { SHORT_MESSAGE_MAX_CHARS, SYSTEM_PROMPT, classifyRequest } from "../zm-control-room/backend/ai_gateway.js";
 
 test("provider registry exposes only configured server-side adapters", () => {
   const registry = createProviderRegistry({});
-  assert.equal(registry.length, 1);
+  assert.equal(registry.length, 4);
   assert.equal(registry[0].id, "cloudflare-workers-ai");
   assert.equal(registry[0].configured, false);
   assert.equal(registry[0].executable, false);
   assert.equal(getProviderAdapter({}, "cloudflare-workers-ai"), null);
+  assert.equal(getProviderAdapter({}, "nvidia"), null);
 });
 
 test("configured Workers AI adapter supports chat only and keeps credentials private", () => {
@@ -26,14 +28,14 @@ test("configured Workers AI adapter supports chat only and keeps credentials pri
     API_KEY: "must-never-be-returned"
   };
   const registry = createProviderRegistry(env);
-  assert.equal(registry.length, 1);
+  assert.equal(registry.length, 4);
   assert.equal(registry[0].configured, true);
   assert.equal(registry[0].executable, true);
   assert.deepEqual(registry[0].capabilities, ["assistant.chat"]);
   assert.equal(registry[0].costApprovalRequired, true);
 
   const metadata = listProviderMetadata(env);
-  assert.equal(metadata.length, 1);
+  assert.equal(metadata.length, 4);
   assert.equal("generate" in metadata[0], false);
   assert.equal(JSON.stringify(metadata).includes("must-never-be-returned"), false);
   // The model identifier is part of the owner-facing catalog entry, but it is
@@ -181,4 +183,118 @@ test("provider adapter normalizes thrown upstream errors", async () => {
     (error) => error.code === "PROVIDER_TEMPORARY_FAILURE" &&
       error.retryable === true && !error.message.includes("private upstream detail")
   );
+});
+
+test("every provider is listed with its model and none is executable without its key", () => {
+  const registry = createProviderRegistry({});
+  assert.deepEqual(registry.map((provider) => provider.id), ["cloudflare-workers-ai", "google-ai-studio", "groq", "nvidia"]);
+  for (const provider of registry) {
+    assert.equal(provider.configured, false);
+    assert.equal(provider.executable, false);
+    assert.equal(provider.model, null);
+  }
+});
+
+test("the defaults are model ids that are still served today", () => {
+  const env = {
+    GEMINI_API_KEY: "gemini-key-long-enough",
+    GROQ_API_KEY: "groq-key-long-enough",
+    NVIDIA_API_KEY: "nvapi-test-key-0123456789"
+  };
+  const registry = createProviderRegistry(env);
+  const modelOf = (id) => registry.find((provider) => provider.id === id).model;
+  // gemini-2.5-flash answers 404 for keys made after the 2.5 retirement, and
+  // llama-3.3-70b-versatile was shut down on 2026-08-16.
+  assert.equal(modelOf("google-ai-studio"), "gemini-3.5-flash-lite");
+  assert.equal(modelOf("groq"), "openai/gpt-oss-120b");
+  assert.equal(modelOf("nvidia"), "nvidia/nemotron-3.5-lightning-30b-a3b");
+});
+
+test("the NVIDIA adapter calls NIM with the key in the header and thinking off", async () => {
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url: String(url), options });
+    return new Response(JSON.stringify({ choices: [{ message: { content: "أهلاً يا زياد" } }] }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  };
+  try {
+    const env = { NVIDIA_API_KEY: "nvapi-test-key-0123456789" };
+    const adapter = getProviderAdapter(env, "nvidia", "assistant.chat");
+    const result = await adapter.generate({
+      messages: [{ role: "user", content: "ازيك" }],
+      systemPrompt: "system",
+      maxTokens: 300
+    });
+    assert.deepEqual(result, { response: "أهلاً يا زياد" });
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "https://integrate.api.nvidia.com/v1/chat/completions");
+    assert.equal(calls[0].options.headers.authorization, "Bearer nvapi-test-key-0123456789");
+    const body = JSON.parse(calls[0].options.body);
+    assert.equal(body.model, "nvidia/nemotron-3.5-lightning-30b-a3b");
+    assert.equal(body.max_tokens, 300);
+    assert.deepEqual(body.chat_template_kwargs, { enable_thinking: false });
+    assert.deepEqual(body.messages[0], { role: "system", content: "system" });
+    assert.deepEqual(body.messages[1], { role: "user", content: "ازيك" });
+    // The key is never part of what the app can read.
+    assert.equal(JSON.stringify(listProviderMetadata(env)).includes("nvapi-test-key"), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("an NVIDIA model that rejects the thinking hint still answers", async () => {
+  const bodies = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    bodies.push(JSON.parse(options.body));
+    if (bodies.length === 1) {
+      return new Response(JSON.stringify({ error: { message: "unknown field chat_template_kwargs" } }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: "تمام" } }] }), { status: 200 });
+  };
+  try {
+    const adapter = getProviderAdapter({ NVIDIA_API_KEY: "nvapi-test-key-0123456789" }, "nvidia");
+    const result = await adapter.generate({ messages: [{ role: "user", content: "ازيك" }], systemPrompt: "system" });
+    assert.deepEqual(result, { response: "تمام" });
+    assert.equal(bodies.length, 2);
+    assert.equal("chat_template_kwargs" in bodies[1], false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("a retired model id is reported as a rejection, not a retry", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({
+    error: { code: 404, message: "models/gemini-2.5-flash is no longer available to new users" }
+  }), { status: 404 });
+  try {
+    const adapter = getProviderAdapter({ GEMINI_API_KEY: "gemini-key-long-enough" }, "google-ai-studio");
+    await assert.rejects(
+      () => adapter.generate({ messages: [{ role: "user", content: "ازيك" }], systemPrompt: "system" }),
+      (error) => error.code === "PROVIDER_REQUEST_FAILED" && error.retryable === false && error.status === 404
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("the chain follows AI_PROVIDER_CHAIN and appends providers it does not name", () => {
+  const env = {
+    AI: { run: async () => ({ response: "ok" }) },
+    ZM_AI_MODEL: "@cf/test-model",
+    GEMINI_API_KEY: "gemini-key-long-enough",
+    NVIDIA_API_KEY: "nvapi-test-key-0123456789",
+    AI_PROVIDER_CHAIN: "google-ai-studio,nvidia"
+  };
+  assert.deepEqual(providerChain(env), ["google-ai-studio", "nvidia", "cloudflare-workers-ai"]);
+  // A provider with no key is skipped even when the chain names it.
+  const withoutGroqKey = {
+    AI: { run: async () => ({ response: "ok" }) },
+    ZM_AI_MODEL: "@cf/test-model",
+    AI_PROVIDER_CHAIN: "groq,cloudflare-workers-ai"
+  };
+  assert.deepEqual(providerChain(withoutGroqKey), ["cloudflare-workers-ai"]);
 });
