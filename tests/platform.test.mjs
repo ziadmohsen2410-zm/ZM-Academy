@@ -1720,7 +1720,9 @@ test("student content viewer renders repeated account-specific watermarks on PDF
   assert.ok(student.includes("pitchX=w*.34"),"Stamps sit on a fixed three-column grid");
   assert.ok(student.includes("rotate(-30deg)"));
   assert.ok(student.includes("imageBox.append(image,createPersonalWatermark())"));
-  assert.ok(student.includes("box.append(canvas,watermark)"));
+  assert.ok(student.includes("box.append(canvas)"),"each page box is built with its canvas");
+  assert.ok(student.includes("if(watermark)box.append(watermark)"),"the landing page carries its stamps from the start");
+  assert.ok(student.includes('if(!item.box.querySelector(".pdfWatermark"))item.box.appendChild(createPersonalWatermark())'),"no page is ever drawn before its stamps are attached");
   assert.ok(student.includes("frame.append(media,createPersonalWatermark())"));
 });
 
@@ -1731,7 +1733,7 @@ test("protected student PDFs use authenticated byte-range loading with a safe fu
   assert.match(worker, /const requestedRange = request\.headers\.get\("Range"\)/);
   assert.match(worker, /upstreamHeaders\.Range = requestedRange/);
   assert.match(worker, /"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag"/);
-  assert.match(worker, /status: githubResponse\.status/);
+  assert.match(worker, /return new Response\(githubResponse\.body, \{ status: 206/);
   assert.match(student, /Range":"bytes=0-0"/);
   assert.match(student, /rangeChunkSize:65536/);
   assert.match(student, /disableAutoFetch:true/);
@@ -1739,6 +1741,17 @@ test("protected student PDFs use authenticated byte-range loading with a safe fu
   assert.match(student, /createPersonalWatermark\(\)/);
 });
 
+
+test("protected materials are kept at the edge and in the browser so a second open is free", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /caches\.default/);
+  assert.match(worker, /__material-cache/);
+  assert.match(worker, /"Cache-Control": "private, max-age=600, must-revalidate"/);
+  assert.match(worker, /If-None-Match/);
+  assert.match(worker, /ctx\.waitUntil/);
+  const route = worker.slice(worker.indexOf("const materialViewMatch"), worker.indexOf("__material-cache"));
+  assert.ok(route.includes("hasPurchase") && route.includes("session.student_id"), "cache hits stay behind the access checks");
+});
 
 test("student protected viewer applies browser-level copy, context-menu, drag and print deterrents", () => {
   const student = read("student.html");

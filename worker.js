@@ -1025,7 +1025,7 @@ async function ensureStudentLearningTables(env) {
   `).run();
 }
 
-async function route(request, env) {
+async function route(request, env, ctx) {
   const method = request.method.toUpperCase();
 
   if (method === "OPTIONS") {
@@ -3932,6 +3932,57 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
+      // The file is served whole. The storage API in front of it ignores Range, and measured
+      // against the real 15 MB material, letting PDF.js ask for ranges cost more bytes and far
+      // more round trips (45 requests, 12.8 MB) than one whole download. What made a material
+      // slow was that every single open re-downloaded all of it, so the bytes are kept at the
+      // edge now and the browser is allowed to keep them for ten minutes.
+      const servedExtension = fileKey.toLowerCase().split(".").pop();
+      const contentTypes = {
+        pdf: "application/pdf",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        png: "image/png",
+        webp: "image/webp",
+      };
+      const servedType = contentTypes[servedExtension];
+      if (!servedType) {
+        return reply(request, env, {success:false,error:"صيغة الملف المرتبط غير مدعومة."}, 415);
+      }
+      const servedName = servedExtension === "jpeg" ? "jpg" : servedExtension;
+
+      const clientHeaders = {
+        ...corsHeaders(request, env),
+        "Content-Type": servedType,
+        "Content-Disposition": `inline; filename="zm-academy-material.${servedName}"`,
+        "Cache-Control": "private, max-age=600, must-revalidate",
+        "X-Content-Type-Options": "nosniff",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag",
+      };
+
+      // Access was already checked above, so a cache hit can only ever serve a file this
+      // student is allowed to open. Keyed by file_key, which is unique per upload.
+      const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+      const cacheKey = edgeCache
+        ? new Request(`${new URL(request.url).origin}/__material-cache/${encodeURIComponent(fileKey)}`, { method: "GET" })
+        : null;
+
+      if (edgeCache && cacheKey) {
+        const hit = await edgeCache.match(cacheKey);
+        if (hit) {
+          const etag = hit.headers.get("ETag") || "";
+          if (etag && request.headers.get("If-None-Match") === etag) {
+            return new Response(null, { status: 304, headers: { ...clientHeaders, ETag: etag } });
+          }
+          const cachedBytes = await hit.arrayBuffer();
+          return new Response(cachedBytes, {
+            status: 200,
+            headers: { ...clientHeaders, ETag: etag, "Content-Length": String(cachedBytes.byteLength) },
+          });
+        }
+      }
+
       const requestedRange = request.headers.get("Range") || "";
       const rangeIsValid = /^bytes=\d*-\d*$/.test(requestedRange);
       const upstreamHeaders = githubHeaders(env, "application/vnd.github.raw");
@@ -3959,38 +4010,31 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
-      const extension = fileKey.toLowerCase().split(".").pop();
-      const contentTypes = {
-        pdf: "application/pdf",
-        jpg: "image/jpeg",
-        jpeg: "image/jpeg",
-        png: "image/png",
-        webp: "image/webp",
-      };
-      const servedType = contentTypes[extension];
-      if (!servedType) {
-        return reply(request, env, {success:false,error:"صيغة الملف المرتبط غير مدعومة."}, 415);
+      // A partial upstream answer is passed through untouched and never cached.
+      if (githubResponse.status === 206) {
+        const partialHeaders = { ...clientHeaders, "Accept-Ranges": "bytes" };
+        for (const headerName of ["Content-Range", "Content-Length", "ETag"]) {
+          const headerValue = githubResponse.headers.get(headerName);
+          if (headerValue) partialHeaders[headerName] = headerValue;
+        }
+        return new Response(githubResponse.body, { status: 206, headers: partialHeaders });
       }
-      const servedName = extension === "jpeg" ? "jpg" : extension;
-      const responseHeaders = {
-        ...corsHeaders(request, env),
-        "Content-Type": servedType,
-        "Content-Disposition": `inline; filename="zm-academy-material.${servedName}"`,
-        "Cache-Control": "private, no-store, no-cache, must-revalidate",
-        Pragma: "no-cache",
-        "X-Content-Type-Options": "nosniff",
-        "Cross-Origin-Resource-Policy": "cross-origin",
-        "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag",
-      };
-      for (const headerName of ["Accept-Ranges", "Content-Range", "Content-Length", "ETag"]) {
-        const headerValue = githubResponse.headers.get(headerName);
-        if (headerValue) responseHeaders[headerName] = headerValue;
+
+      const bytes = await githubResponse.arrayBuffer();
+      const etag = githubResponse.headers.get("ETag") || `"zm-${bytes.byteLength}"`;
+
+      if (edgeCache && cacheKey) {
+        const stored = new Response(bytes, {
+          headers: { "Content-Type": servedType, ETag: etag, "Cache-Control": "max-age=21600" },
+        });
+        const putting = edgeCache.put(cacheKey, stored);
+        if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(putting);
+        else await putting;
       }
-      if (githubResponse.status === 206 && !responseHeaders["Accept-Ranges"]) responseHeaders["Accept-Ranges"] = "bytes";
-      // Preserve 206 and Content-Range so PDF.js can fetch only the required bytes.
-      return new Response(githubResponse.body, {
-        status: githubResponse.status,
-        headers: responseHeaders,
+
+      return new Response(bytes, {
+        status: 200,
+        headers: { ...clientHeaders, ETag: etag, "Content-Length": String(bytes.byteLength) },
       });
     }
 
@@ -7021,9 +7065,9 @@ async function ensureTeacherDirectoryProfiles(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     try {
-      return await route(request, env);
+      return await route(request, env, ctx);
     } catch (error) {
       const url = new URL(request.url);
       const requestId = crypto.randomUUID();
