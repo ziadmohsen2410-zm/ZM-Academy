@@ -2056,6 +2056,25 @@ test("a refused provider falls back to the other one and the answer still names 
   assert.match(worker, /"access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail"/);
 });
 
+test("the Android app asks for the microphone the same way it asks for notifications", () => {
+  const secure = read("scripts/secure-android.mjs");
+  const plugin = read("scripts/android/ZMSpeechPlugin.java");
+  const student = read("student.html");
+  // RECORD_AUDIO في المانيفست، والطلب وقت التشغيل زي الإشعارات.
+  assert.match(secure, /android\.permission\.RECORD_AUDIO/);
+  assert.match(plugin, /Manifest\.permission\.RECORD_AUDIO/);
+  assert.match(plugin, /requestPermissionForAlias\("microphone", call, "microphoneCallback"\)/);
+  // WebView مالوش Web Speech API، فالمايك من SpeechRecognizer بتاع أندرويد.
+  assert.match(plugin, /RecognizerIntent\.ACTION_RECOGNIZE_SPEECH/);
+  assert.match(plugin, /EXTRA_LANGUAGE, "ar-EG"/);
+  assert.match(secure, /registerPlugin\(ZMSpeechPlugin\.class\)/);
+  // الصفحة بتجرب الجسر الأصلي الأول، وWeb Speech API بعد كده، وبعدهم رسالة واضحة.
+  const bridge = student.indexOf('Capacitor.Plugins.ZMSpeech');
+  const web = student.indexOf('window.SpeechRecognition||window.webkitSpeechRecognition');
+  assert.ok(bridge > 0 && web > 0 && bridge < web, "the native bridge must be tried before the browser API");
+  assert.match(student, /لازم تسمح للميكروفون من إعدادات التطبيق/);
+});
+
 test("the panel holds the assistant only, and the other entries live on the home row or the header", () => {
   const student = read("student.html");
   // panel: the assistant card alone
@@ -2092,7 +2111,7 @@ test("the chat has a microphone that only fills the field, and says so when the 
   assert.match(student, /id="zmAiMic"/);
   assert.match(student, /window\.SpeechRecognition\|\|window\.webkitSpeechRecognition/);
   assert.match(student, /rec\.lang='ar-EG'/);
-  assert.match(student, /الإدخال بالصوت مش متاح في نسخة الأندرويد/);
+  assert.match(student, /الإدخال بالصوت مش متاح هنا/);
   // the button has to read as a mic at phone size: icon plus a visible label, not an emoji
   assert.match(student, /class="ghost zm-mic"/);
   assert.match(student, /class="zm-mic-label">اتكلم</);
