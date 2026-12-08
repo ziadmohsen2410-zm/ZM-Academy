@@ -17,6 +17,7 @@ class _AccountPageState extends State<AccountPage> {
   final _ownerDisplayName = TextEditingController();
   final _bootstrapSecret = TextEditingController();
   final _ownerRecoveryPassword = TextEditingController();
+  final _ownerEmail = TextEditingController();
   final _ownerRecoverySecret = TextEditingController();
   final _recipientId = TextEditingController();
   final _userQuery = TextEditingController();
