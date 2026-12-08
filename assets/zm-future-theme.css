@@ -961,3 +961,10 @@ body[data-theme="light"] .about,
 html[data-zm-mode="light"] body .about{
   background:linear-gradient(115deg,#FFFDF7,#F8F2E3)!important;
 }
+
+/* Light theme: stats strip is cream and gold, not blue */
+body[data-theme="light"] .stats-strip,
+html[data-zm-mode="light"] body .stats-strip{
+  background:linear-gradient(90deg,rgba(176,121,27,.09),rgba(217,164,65,.12))!important;
+  border-bottom-color:rgba(176,121,27,.22)!important;
+}
