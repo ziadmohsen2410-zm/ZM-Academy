@@ -123,7 +123,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
     <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
     <div class="row" style="margin-top:14px"><button id="loginBtn" type="submit">تسجيل الدخول</button></div>
     </form>
-    <p class="muted small" style="margin-top:14px">يتم التحقق من الصلاحيات على الخادم. تأكد من نشر Worker المحدث.</p>
+    <p class="muted small" style="margin-top:14px">الدخول مخصص لحسابات الإدارة فقط.</p>
   </div>
 </div>
 
@@ -587,6 +587,12 @@ const sectionGroups=[
 ];
 const sections=sectionGroups.flatMap(g=>g.items);
 function showMsg(text, ok=false){const el=$('#appMsg');el.textContent=text;el.className='msg show '+(ok?'ok':'err');clearTimeout(showMsg.t);showMsg.t=setTimeout(()=>el.className='msg',5000);}
+function loginErrorMessage(e){
+  const raw=String((e&&e.data&&e.data.error)||'').split(' — مرجع الخطأ:')[0].trim();
+  if(/^Invalid username or password\.?$/i.test(raw)) return 'اسم المستخدم أو كلمة المرور غير صحيحة.';
+  if(raw && !/^HTTP \d+/.test(raw)) return raw;
+  return 'تعذر تسجيل الدخول. تحقق من الاتصال وحاول مرة أخرى.';
+}
 function showLoginMsg(text){const el=$('#loginMsg');el.textContent=text;el.style.display=text?'block':'none';}
 async function api(path, opts={}){
   const headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
@@ -635,7 +641,7 @@ async function login(){
     state.token=data.token; await saveAdminToken(state.token);
     await boot();
     await window.zmSaveLoginCredential?.(username,password);
-  }catch(e){ showLoginMsg(e.message||'فشل تسجيل الدخول'); }
+  }catch(e){ showLoginMsg(loginErrorMessage(e)); }
   finally{$('#loginBtn').disabled=false;}
 }
 async function logout(){
@@ -649,16 +655,7 @@ async function boot(){
     state.token='';
     $('#appView').classList.add('hidden');
     $('#loginView').classList.remove('hidden');
-    let storageInfo=[];
-    try{storageInfo.push('localStorage: '+(localStorage.getItem(tokenKey)?'يوجد رمز':'فارغ'));}catch(e){storageInfo.push('localStorage: غير متاح');}
-    try{storageInfo.push('sessionStorage: '+(sessionStorage.getItem(tokenKey)?'يوجد رمز':'فارغ'));}catch(e){storageInfo.push('sessionStorage: غير متاح');}
-    try{storageInfo.push('Cookie: '+(readAdminCookie()?'يوجد رمز':'فارغ/غير مقروء'));}catch(e){storageInfo.push('Cookie: غير متاح');}
-    try{
-      const db=await openAdminTokenDB();
-      const saved=await new Promise((resolve)=>{const tx=db.transaction('tokens','readonly');const req=tx.objectStore('tokens').get(tokenKey);req.onsuccess=()=>resolve(!!req.result);req.onerror=()=>resolve(false);tx.oncomplete=()=>db.close();tx.onerror=()=>db.close();});
-      storageInfo.push('IndexedDB: '+(saved?'يوجد رمز':'فارغ'));
-    }catch(e){storageInfo.push('IndexedDB: غير متاح');}
-    showLoginMsg('لم يتم العثور على جلسة الإدارة المحفوظة بعد التحديث. تشخيص التخزين: '+storageInfo.join(' | ')+'. سجّل الدخول مرة واحدة ثم حدّث الصفحة، وأرسل لي هذه الرسالة كما هي.');
+    showLoginMsg('');
     return;
   }
   let lastAuthError=null;
@@ -689,7 +686,7 @@ async function boot(){
       }
       $('#appView').classList.add('hidden');
       $('#loginView').classList.remove('hidden');
-      showLoginMsg('تعذر الاتصال للتحقق من جلسة الإدارة. لم يتم حذف بيانات الدخول؛ أعد المحاولة عند عودة الاتصال. '+(e.message||''));
+      showLoginMsg('تعذر الاتصال بالخادم للتحقق من جلستك. لم يتم حذف بيانات الدخول؛ أعد المحاولة عند عودة الاتصال.');
       return;
     }
   }
@@ -702,7 +699,7 @@ async function boot(){
   const authStatus=lastAuthError&&lastAuthError.status;
   showLoginMsg(authStatus===403
     ? 'حساب الإدارة غير نشط أو لا يملك صلاحية الدخول. بيانات الجلسة محفوظة ولم يتم حذفها.'
-    : 'الخادم رفض الجلسة المحفوظة (401). لم نحذف بيانات الدخول؛ أعد المحاولة أو سجّل الدخول إذا انتهت الجلسة.');
+    : 'انتهت صلاحية الجلسة المحفوظة. سجّل الدخول مرة أخرى.');
 }
 async function checkHealth(){
   try{
@@ -1394,7 +1391,7 @@ async function loadProgress(){ try{ const d=await api('/api/admin/platform/progr
 $('#loadProgressBtn') && ($('#loadProgressBtn').onclick=loadProgress);
 
 // boot
-boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').classList.remove('hidden');showLoginMsg('تعذر استعادة جلسة الإدارة بسبب خطأ أثناء تشغيل الصفحة: '+(error?.message||'خطأ غير معروف')+'. لم يتم حذف بيانات الدخول.');}catch{}});
+boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').classList.remove('hidden');showLoginMsg('تعذر فتح لوحة الإدارة. أعد تحميل الصفحة أو سجّل الدخول من جديد.');}catch{}});
 })();
 </script>
 <script>/* Removed forced cache-reset reload: it could interrupt admin session restoration. */</script>
