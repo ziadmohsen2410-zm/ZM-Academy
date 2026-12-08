@@ -183,7 +183,7 @@ class _AccountPageState extends State<AccountPage> {
     } catch (error) {
       if (mounted) {
         setState(() => _message =
-            'تعذر إكمال تسجيل الدخول بالبريد الإلكتروني. نوع الخطأ: ${error.runtimeType}.');
+            'تعذر إكمال تسجيل الدخول بالبريد الإلكتروني. جرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -208,7 +208,7 @@ class _AccountPageState extends State<AccountPage> {
       );
       _password.clear();
       if (mounted) {
-        setState(() => _message = 'تم إنشاء الحساب. افتح رسالة Firebase وأكد بريدك الإلكتروني، ثم ارجع وسجّل الدخول.');
+        setState(() => _message = 'تم إنشاء الحساب. افتح الرسالة اللي وصلتك على بريدك وأكد الإيميل، وبعدها ارجع وسجّل الدخول.');
       }
     } on ZmApiException catch (error) {
       if (mounted) setState(() => _message = error.message);
@@ -228,7 +228,7 @@ class _AccountPageState extends State<AccountPage> {
     } catch (error) {
       if (mounted) {
         setState(() => _message =
-            'تعذر إكمال تسجيل الدخول عبر Google. نوع الخطأ: ${error.runtimeType}. راجع إعدادات Google في Firebase أو ربط الحساب.');
+            'تعذر إكمال تسجيل الدخول عبر Google. جرّب تاني، أو استخدم البريد وكلمة المرور.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -248,7 +248,7 @@ class _AccountPageState extends State<AccountPage> {
     } catch (error) {
       if (mounted) {
         setState(() => _message =
-            'تعذر ربط Google. نوع الخطأ: ${error.runtimeType}.');
+            'تعذر ربط Google. جرّب تاني.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);

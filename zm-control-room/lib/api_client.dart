@@ -201,16 +201,16 @@ class ZmApiClient {
 
   Future<Map<String, dynamic>> _exchangeFirebaseUser(User? user) async {
     if (user == null) {
-      throw const ZmApiException('لم يتم العثور على حساب Firebase صالح.');
+      throw const ZmApiException('مفيش حساب مسجّل. جرّب تدخل تاني.');
     }
     await user.reload();
     final current = FirebaseAuth.instance.currentUser;
     if (current == null || !current.emailVerified) {
-      throw const ZmApiException('أكد بريدك الإلكتروني من رسالة Firebase أولًا، ثم سجّل الدخول مرة أخرى.');
+      throw const ZmApiException('أكد بريدك الإلكتروني من الرسالة اللي وصلتك، وبعدها سجّل الدخول.');
     }
     final idToken = await current.getIdToken(true);
     if (idToken == null || idToken.isEmpty) {
-      throw const ZmApiException('تعذر الحصول على رمز تحقق صالح من Firebase.');
+      throw const ZmApiException('تعذر التحقق من حسابك. جرّب تاني.');
     }
     late final Map<String, dynamic> data;
     try {
@@ -243,7 +243,7 @@ class ZmApiClient {
       case 'too-many-requests': return 'محاولات كثيرة؛ انتظر قليلًا ثم حاول مجددًا.';
       case 'network-request-failed': return 'تعذر الاتصال بخدمة تسجيل الدخول؛ تحقق من الإنترنت.';
       case 'account-exists-with-different-credential': return 'هذا البريد مرتبط بطريقة دخول أخرى؛ استخدم الطريقة الأصلية.';
-      default: return 'تعذر تسجيل الدخول عبر Firebase ($code).';
+      default: return 'تعذر تسجيل الدخول. جرّب تاني.';
     }
   }
 
