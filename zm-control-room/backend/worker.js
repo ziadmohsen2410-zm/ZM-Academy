@@ -208,25 +208,37 @@ const IMAGE_REWRITE_SYSTEM = [
 ].join(" ");
 
 async function rewriteImagePrompt(env, request, shape) {
-  const model = resolveProviderModel(env, DEFAULT_PROVIDER_ID);
+  const primary = resolveProviderModel(env, DEFAULT_PROVIDER_ID);
+  const fallback = "@cf/meta/llama-3.1-8b-instruct";
   const framing = shape === "portrait" ? "vertical portrait framing" : shape === "landscape" ? "wide landscape framing" : "square framing";
-  try {
-    const answer = await env.AI.run(model, {
-      messages: [
-        { role: "system", content: IMAGE_REWRITE_SYSTEM },
-        { role: "user", content: `Request: ${request}\nFraming: ${framing}` }
-      ],
-      max_tokens: 260,
-      chat_template_kwargs: { enable_thinking: false }
-    });
-    const text = String(answer?.response || answer?.result?.response || "").trim()
-      .replace(/^```[a-z]*\s*/i, "").replace(/```$/,"").replace(/^["'\s]+|["'\s]+$/g, "");
-    if (text.length >= 40) return { prompt: text.slice(0, 1200), source: "rewritten" };
-    return { prompt: request, source: "original" };
-  } catch {
-    // A failed rewrite must never cost the person their picture.
-    return { prompt: request, source: "original" };
+  const messages = [
+    { role: "system", content: IMAGE_REWRITE_SYSTEM },
+    { role: "user", content: `Request: ${request}\nFraming: ${framing}` }
+  ];
+  const attempts = [
+    { model: primary, params: { messages, max_tokens: 300, chat_template_kwargs: { enable_thinking: false } } },
+    { model: primary, params: { messages, max_tokens: 300 } },
+    { model: fallback, params: { messages, max_tokens: 300 } }
+  ];
+  const notes = [];
+  for (const attempt of attempts) {
+    if (!attempt.model) continue;
+    try {
+      const answer = await env.AI.run(attempt.model, attempt.params);
+      const raw = answer?.response ?? answer?.result?.response ?? "";
+      const text = String(raw).trim()
+        .replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").replace(/^["'\s]+|["'\s]+$/g, "")
+        .replace(/\s+/g, " ");
+      if (text.length >= 40 && !/^\[object /.test(text)) {
+        return { prompt: text.slice(0, 1200), source: "rewritten", note: null };
+      }
+      notes.push(`${attempt.model}: answered ${text.length} characters`);
+    } catch (error) {
+      notes.push(`${attempt.model}: ${String((error && error.message) || error).slice(0, 120)}`);
+    }
   }
+  // A failed rewrite must never cost the person their picture.
+  return { prompt: request, source: "original", note: notes.join(" | ").slice(0, 300) };
 }
 
 async function verifyFirebaseIdToken(idToken, projectId) {
@@ -1516,6 +1528,10 @@ async function route(request, env) {
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,image_prompt_rewrite) VALUES(?,?,?,?,?,'started',?)"
     ).bind(requestId, principal.id, DEFAULT_PROVIDER_ID, primaryImageModel, prompt.length, drawPrompt).run();
+    if (rewrite.note) {
+      await env.DB.prepare("UPDATE ai_requests SET error_detail=? WHERE id=?")
+        .bind(String("rewrite: " + rewrite.note).slice(0, 300), requestId).run();
+    }
     try {
       let base64 = "";
       let usedModel = "";
