@@ -7,6 +7,11 @@ ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io,https://localhost,capacit
 # Must stay equal to the default in worker.js: a deploy replaces the Worker's plain
 # vars, so a value set only in the dashboard would be dropped by the next deploy.
 AI_MODEL = "gemini-flash-lite-latest"
+# مزود المساعد الافتراضي: gemini أو nvidia. المفتاح سيكرت (AI_API_KEY / NVIDIA_API_KEY).
+AI_PROVIDER = "gemini"
+# NVIDIA NIM (نفس شكل OpenAI). المفتاح مش هنا: لازم يتحط سيكرت NVIDIA_API_KEY.
+NVIDIA_API_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+NVIDIA_MODEL = "meta/llama-3.3-70b-instruct"
 
 [[d1_databases]]
 binding = "DB"

@@ -6935,16 +6935,37 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       if (!(await consumeApiRateLimit(env,request,'student_ai',session.student_id,10,60))) return reply(request, env,{success:false,error:'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد دقيقة.',code:'RATE_LIMITED'},429);
       const aiDailyLimit = Math.max(1, Math.min(500, Number(env.STUDENT_AI_DAILY_LIMIT || 60)));
       if (!(await consumeApiRateLimit(env,request,'student_ai_daily',session.student_id,aiDailyLimit,86400))) return reply(request, env,{success:false,error:'وصلت إلى الحد اليومي لرسائل المساعد. جرّب تاني بعد 24 ساعة.',code:'AI_DAILY_LIMIT'},429);
-      const key = env.AI_API_KEY || env.OPENAI_API_KEY || '';
-      if (!key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
-      const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-      const model = env.AI_MODEL || 'gemini-flash-lite-latest';
+      const provider = aiProvider(env, b?.provider);
+      if (!provider.key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
+      const model = provider.model;
+      // محادثة محفوظة: نفس المحادثة تكمل، ولو مفيش بتبدأ واحدة جديدة. لو جدول المحادثات
+      // لسه مش موجود، المساعد بيشتغل زي الأول من غير حفظ.
+      const historyReady = await aiHistoryReady(env);
+      let conversationId = Number(b?.conversation_id) || 0;
+      let history = [];
+      if (historyReady) {
+        if (conversationId) {
+          const own = await env.DB.prepare('SELECT id FROM ai_conversations WHERE id = ? AND student_id = ?').bind(conversationId, session.student_id).first();
+          if (!own) return reply(request, env, {success:false,error:'المحادثة غير موجودة.',code:'AI_CONVERSATION_NOT_FOUND'}, 404);
+        } else {
+          const created = await env.DB.prepare(`INSERT INTO ai_conversations(student_id, title, message_count, created_at, updated_at, last_message_at) VALUES(?,?,0,datetime('now'),datetime('now'),datetime('now'))`).bind(session.student_id, aiConversationTitle(prompt)).run();
+          conversationId = Number(created?.meta?.last_row_id) || 0;
+          await aiTrimConversations(env, session.student_id);
+        }
+        const rows = await env.DB.prepare('SELECT role, content FROM ai_conversation_messages WHERE conversation_id = ? AND student_id = ? ORDER BY id DESC LIMIT 12').bind(conversationId, session.student_id).all();
+        history = (rows.results || []).reverse()
+          .map(r => ({ role: r.role === 'assistant' ? 'assistant' : 'user', content: String(r.content || '').slice(0, 4000) }))
+          .filter(m => m.content);
+        await env.DB.prepare(`INSERT INTO ai_conversation_messages(conversation_id, student_id, role, content, created_at) VALUES(?,?, 'user', ?, datetime('now'))`).bind(conversationId, session.student_id, prompt).run();
+        await aiTouchConversation(env, conversationId, session.student_id, 1);
+      }
+      const conversationHeaders = conversationId ? { 'x-ai-conversation': String(conversationId) } : {};
       // b.stream=true: النص يوصل حرف بحرف بدل ما الطالب يستنى الرد كله.
       const stream = b?.stream === true;
       try {
-        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5};
+        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
         if (stream) payload.stream = true;
-        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify(payload)});
+        const resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload)});
         const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
         if (!resp.ok) {
           const data = await resp.json().catch(()=>null);
@@ -6954,17 +6975,48 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         }
         if (stream && resp.body) {
           await logRow('ok');
-          return streamReply(request, env, resp.body, model);
+          const body = historyReady && conversationId
+            ? aiPersistStream(env, ctx, resp.body, conversationId, session.student_id, provider.name, model)
+            : resp.body;
+          return streamReply(request, env, body, model, conversationHeaders);
         }
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || '';
         await logRow(text?'ok':'error');
-        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
-        return reply(request, env, {success:true, text, model}, 200);
+        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
+        if (historyReady && conversationId && text) await aiAppendAssistant(env, conversationId, session.student_id, String(text).slice(0, 8000), provider.name, model);
+        return reply(request, env, {success:true, text, model, provider:provider.name, conversation_id: conversationId || null}, 200);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
-        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
+        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,provider.key,String(e?.message||e))}, 502);
       }
+    }
+    // قائمة محادثات الطالب المحفوظة.
+    if (method === 'GET' && path === '/api/student/platform/ai/conversations') {
+      if (!(await aiHistoryReady(env))) return reply(request, env, {success:true, ready:false, conversations:[]}, 200);
+      const rows = await env.DB.prepare('SELECT id, title, message_count, updated_at, created_at FROM ai_conversations WHERE student_id = ? ORDER BY updated_at DESC, id DESC LIMIT 50').bind(session.student_id).all();
+      return reply(request, env, {success:true, ready:true, conversations: rows.results || []}, 200);
+    }
+    // فتح محادثة قديمة: الرسايل بترجع بالترتيب، وملكية الطالب بتتشيك قبل أي حاجة.
+    const aiConversationMatch = path.match(/^\/api\/student\/platform\/ai\/conversations\/(\d+)$/);
+    if (method === 'GET' && aiConversationMatch) {
+      if (!(await aiHistoryReady(env))) return reply(request, env, {success:false, error:'المحادثات المحفوظة غير مفعّلة بعد.', code:'AI_HISTORY_NOT_READY'}, 503);
+      const id = Number(aiConversationMatch[1]);
+      const conversation = await env.DB.prepare('SELECT id, title, message_count, created_at, updated_at FROM ai_conversations WHERE id = ? AND student_id = ?').bind(id, session.student_id).first();
+      if (!conversation) return reply(request, env, {success:false, error:'المحادثة غير موجودة.', code:'AI_CONVERSATION_NOT_FOUND'}, 404);
+      const rows = await env.DB.prepare('SELECT id, role, content, provider, model, created_at FROM ai_conversation_messages WHERE conversation_id = ? AND student_id = ? ORDER BY id ASC LIMIT 500').bind(id, session.student_id).all();
+      return reply(request, env, {success:true, conversation, messages: rows.results || []}, 200);
+    }
+    // حذف محادثة: الرسايل والمحادثة، ومحصورة على الطالب صاحبها.
+    const aiConversationDeleteMatch = path.match(/^\/api\/student\/platform\/ai\/conversations\/(\d+)\/delete$/);
+    if (method === 'POST' && aiConversationDeleteMatch) {
+      if (!(await aiHistoryReady(env))) return reply(request, env, {success:false, error:'المحادثات المحفوظة غير مفعّلة بعد.', code:'AI_HISTORY_NOT_READY'}, 503);
+      const id = Number(aiConversationDeleteMatch[1]);
+      const own = await env.DB.prepare('SELECT id FROM ai_conversations WHERE id = ? AND student_id = ?').bind(id, session.student_id).first();
+      if (!own) return reply(request, env, {success:false, error:'المحادثة غير موجودة.', code:'AI_CONVERSATION_NOT_FOUND'}, 404);
+      await env.DB.prepare('DELETE FROM ai_conversation_messages WHERE conversation_id = ? AND student_id = ?').bind(id, session.student_id).run();
+      await env.DB.prepare('DELETE FROM ai_conversations WHERE id = ? AND student_id = ?').bind(id, session.student_id).run();
+      return reply(request, env, {success:true, deleted:id}, 200);
     }
     return reply(request, env, {success:false,error:'Not found'},404);
   }
@@ -6982,8 +7034,111 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
 
 
 
+// مزودين المساعد: جيميني الافتراضي، ونفيديا بديل بنفس شكل OpenAI عشان نقارن على نفس السؤال.
+// لو المزود المطلوب مفيهوش مفتاح بنرجع للتاني المسجّل، والرد بيقول أي مزود اتستخدم.
+function aiProvider(env, wanted) {
+  const build = (name) => name === 'nvidia'
+    ? {
+        name,
+        key: clean(env.NVIDIA_API_KEY, 300),
+        endpoint: clean(env.NVIDIA_API_URL, 300) || 'https://integrate.api.nvidia.com/v1/chat/completions',
+        model: clean(env.NVIDIA_MODEL, 120) || 'meta/llama-3.3-70b-instruct'
+      }
+    : {
+        name: 'gemini',
+        key: clean(env.AI_API_KEY || env.OPENAI_API_KEY, 300),
+        endpoint: clean(env.AI_API_URL, 300) || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+        model: clean(env.AI_MODEL, 120) || 'gemini-flash-lite-latest'
+      };
+  const ask = clean(wanted, 20).toLowerCase();
+  const fallback = clean(env.AI_PROVIDER, 20).toLowerCase() === 'nvidia' ? 'nvidia' : 'gemini';
+  const first = ask === 'nvidia' || ask === 'gemini' ? ask : fallback;
+  const primary = build(first);
+  return primary.key ? primary : build(first === 'nvidia' ? 'gemini' : 'nvidia');
+}
+
+// ===== محادثات المساعد المحفوظة =====
+// الجداول بتاعت المحادثات مش بتتعمل من الكود؛ لازم الميجريشن تتطبق أولاً.
+// لغاية ما تتطبق، المساعد بيفضل يشتغل زي اليوم من غير حفظ، ومفيش أي تغيير في الداتابيز.
+let aiHistoryTables = null;
+async function aiHistoryReady(env) {
+  if (aiHistoryTables !== null) return aiHistoryTables;
+  try {
+    await env.DB.prepare('SELECT 1 FROM ai_conversations LIMIT 1').all();
+    aiHistoryTables = true;
+  } catch {
+    aiHistoryTables = false;
+  }
+  return aiHistoryTables;
+}
+function aiConversationTitle(prompt) {
+  const t = String(prompt || '').replace(/\s+/g, ' ').trim();
+  if (!t) return 'محادثة جديدة';
+  return t.length > 60 ? t.slice(0, 60) + '…' : t;
+}
+async function aiTouchConversation(env, conversationId, studentId, added) {
+  try {
+    await env.DB.prepare(`UPDATE ai_conversations SET updated_at = datetime('now'), last_message_at = datetime('now'), message_count = message_count + ? WHERE id = ? AND student_id = ?`)
+      .bind(Number(added) || 0, conversationId, studentId).run();
+  } catch (e) { try { console.error('ai_conversation_touch_failed', String(e?.message || e).slice(0, 200)); } catch {} }
+}
+// حد أقصى 100 محادثة للطالب: الأقدم بتتشال هي ورسايلها، والطالب نفسه مش بيتأثر.
+async function aiTrimConversations(env, studentId) {
+  try {
+    await env.DB.prepare(`DELETE FROM ai_conversations WHERE student_id = ? AND id NOT IN (SELECT id FROM ai_conversations WHERE student_id = ? ORDER BY updated_at DESC, id DESC LIMIT 100)`)
+      .bind(studentId, studentId).run();
+    await env.DB.prepare(`DELETE FROM ai_conversation_messages WHERE student_id = ? AND conversation_id NOT IN (SELECT id FROM ai_conversations WHERE student_id = ?)`)
+      .bind(studentId, studentId).run();
+  } catch (e) { try { console.error('ai_conversation_trim_failed', String(e?.message || e).slice(0, 200)); } catch {} }
+}
+async function aiAppendAssistant(env, conversationId, studentId, text, provider, model) {
+  try {
+    await env.DB.prepare(`INSERT INTO ai_conversation_messages(conversation_id, student_id, role, content, provider, model, created_at) VALUES(?,?, 'assistant', ?, ?, ?, datetime('now'))`)
+      .bind(conversationId, studentId, text, provider || null, model || null).run();
+    await aiTouchConversation(env, conversationId, studentId, 1);
+  } catch (e) { try { console.error('ai_history_save_failed', String(e?.message || e).slice(0, 200)); } catch {} }
+}
+function aiTextFromSse(raw) {
+  let text = '';
+  for (const line of String(raw || '').split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('data:')) continue;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === '[DONE]') continue;
+    try {
+      const d = JSON.parse(payload);
+      const delta = d?.choices?.[0]?.delta?.content;
+      if (delta) text += delta;
+    } catch {}
+  }
+  return text.slice(0, 8000);
+}
+// بيمرر الستريم زي ما هو وبيجمع نص الرد عشان يتحفظ في المحادثة بعد ما يخلص.
+function aiPersistStream(env, ctx, body, conversationId, studentId, provider, model) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let raw = '';
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await reader.read();
+      if (done) {
+        const text = aiTextFromSse(raw);
+        if (text) {
+          const saving = aiAppendAssistant(env, conversationId, studentId, text, provider, model);
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(saving);
+          else await saving;
+        }
+        controller.close();
+        return;
+      }
+      raw += decoder.decode(value, { stream: true });
+      controller.enqueue(value);
+    }
+  });
+}
+
 // بيرجّع رد المزود كما هو (SSE) عشان الصفحة ترسم النص وهو بيتولد.
-function streamReply(request, env, body, model) {
+function streamReply(request, env, body, model, extraHeaders) {
   return new Response(body, {
     status: 200,
     headers: {
@@ -6992,6 +7147,7 @@ function streamReply(request, env, body, model) {
       "cache-control": "no-cache, no-transform",
       "x-accel-buffering": "no",
       ...(model ? { "x-ai-model": model } : {}),
+      ...(extraHeaders || {})
     },
   });
 }

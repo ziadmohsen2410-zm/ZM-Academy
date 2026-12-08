@@ -1899,12 +1899,12 @@ test("user_notifications ships as an additive migration that leaves the broadcas
 test("the assistant defaults to the model that answers, and a provider failure stays readable", () => {
   const worker = read("worker.js");
   assert.doesNotMatch(worker, /gemini-3\.8-flash/, "the model that returns 503 must not be the default");
-  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-flash-lite-latest'/g) || []).length, 2);
+  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-flash-lite-latest'/g) || []).length, 1);
   assert.match(worker, /function logAiUpstreamError\(scope, resp, data\)/);
   assert.match(worker, /console\.error\('ai_upstream_error', scope, Number\(resp\?\.status\) \|\| '', String\(providerMessage\)\.slice\(0, 300\)\)/);
   assert.match(worker, /logAiUpstreamError\('admin_assistant', resp, data\)/);
   assert.match(worker, /logAiUpstreamError\('student_assistant', resp, data\)/);
-  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 2600);
+  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 5200);
   assert.match(student, /code:'AI_UPSTREAM_ERROR'/);
   assert.doesNotMatch(student, /error:\s*data\?\.error/, "provider text must not reach the student");
   assert.doesNotMatch(student, /error:'AI request failed'/);
@@ -1969,7 +1969,8 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   assert.match(worker, /function aiRedact\(text, key\)/);
   // صفحة الطالب: الرد بيتكتب وهو بيوصل، بمهلة 60 ثانية وبدون إعادة محاولة.
   assert.match(student, /setTimeout\(\(\)=>ctl\.abort\(\),60000\)/);
-  assert.match(student, /body:JSON\.stringify\(\{prompt,stream:true\}\)/);
+  assert.match(student, /const body=\{prompt,stream:true\}/);
+  assert.match(student, /body:JSON\.stringify\(body\)/);
   assert.match(student, /r\.body\.getReader\(\)/);
   assert.doesNotMatch(student, /retries:[1-9]/);
   assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.requestInit,headers\},resilience\)/);
@@ -1981,6 +1982,66 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   // الرد بيقول أنهي موديل جاوب، والستريم بيحمل نفس المعلومة في الهيدر.
   assert.match(worker, /return streamReply\(request, env, resp\.body, model\)/);
   assert.match(worker, /"x-ai-model": model/);
-  assert.match(worker, /\{success:true, text, model\}/);
+  assert.match(worker, /\{success:true, text, model, provider:provider\.name, conversation_id:/);
   assert.match(admin, /\/api\/admin\/platform\/ai',\{method:'POST',headers,body:JSON\.stringify\(\{prompt,mode,stream:true\}\)/);
+});
+
+
+test("the assistant keeps a student's conversations and only that student can open them", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  const migration = read("migrations/009_student_ai_conversations.sql");
+  // Schema: two additive tables and the indexes that serve the two reads.
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS ai_conversations/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS ai_conversation_messages/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_ai_conversations_student ON ai_conversations\(student_id, updated_at DESC\)/);
+  assert.match(migration, /CREATE INDEX IF NOT EXISTS idx_ai_conversation_messages_thread ON ai_conversation_messages\(conversation_id, id\)/);
+  assert.doesNotMatch(migration, /ALTER TABLE|DROP |DELETE FROM/, "the migration stays additive");
+  // The Worker never creates these tables itself: no schema change without approval.
+  assert.doesNotMatch(worker, /CREATE TABLE IF NOT EXISTS ai_conversations/);
+  assert.doesNotMatch(worker, /CREATE TABLE IF NOT EXISTS ai_conversation_messages/);
+  assert.match(worker, /async function aiHistoryReady\(env\)/);
+  assert.match(worker, /SELECT 1 FROM ai_conversations LIMIT 1/);
+  // Every read and write of a conversation is scoped to the signed-in student.
+  assert.match(worker, /SELECT id FROM ai_conversations WHERE id = \? AND student_id = \?/);
+  assert.match(worker, /SELECT id, title, message_count, created_at, updated_at FROM ai_conversations WHERE id = \? AND student_id = \?/);
+  assert.match(worker, /SELECT id, role, content, provider, model, created_at FROM ai_conversation_messages WHERE conversation_id = \? AND student_id = \? ORDER BY id ASC/);
+  assert.match(worker, /DELETE FROM ai_conversation_messages WHERE conversation_id = \? AND student_id = \?/);
+  assert.match(worker, /ORDER BY updated_at DESC, id DESC LIMIT 50/);
+  // The streamed answer is saved when the stream ends, and the reply names its conversation.
+  assert.match(worker, /function aiPersistStream\(env, ctx, body, conversationId, studentId, provider, model\)/);
+  assert.match(worker, /function aiTextFromSse\(raw\)/);
+  assert.match(worker, /'x-ai-conversation': String\(conversationId\)/);
+  assert.match(worker, /const rows = await env\.DB\.prepare\('SELECT role, content FROM ai_conversation_messages WHERE conversation_id = \? AND student_id = \? ORDER BY id DESC LIMIT 12'\)/);
+  // Client: the thread is drawn from the saved messages, not from a single answer box.
+  assert.match(student, /id="zmAiThread"/);
+  assert.match(student, /id="zmAiChats"/);
+  assert.match(student, /async function aiLoadConversations\(\)/);
+  assert.match(student, /async function aiOpenConversation\(id\)/);
+  assert.match(student, /if\(zmAiConvId\) body\.conversation_id=zmAiConvId/);
+  assert.match(student, /r\.headers\.get\('x-ai-conversation'\)/);
+  assert.doesNotMatch(student, /id="zmAiOut"/, "the single answer box is gone");
+});
+
+test("NVIDIA sits behind the same assistant route as a second provider", () => {
+  const worker = read("worker.js");
+  const toml = read("wrangler.toml");
+  assert.match(worker, /function aiProvider\(env, wanted\)/);
+  assert.match(worker, /https:\/\/integrate\.api\.nvidia\.com\/v1\/chat\/completions/);
+  assert.match(worker, /env\.NVIDIA_API_KEY/);
+  assert.match(worker, /const provider = aiProvider\(env, b\?\.provider\)/);
+  assert.match(worker, /return primary\.key \? primary : build\(first === 'nvidia' \? 'gemini' : 'nvidia'\)/);
+  assert.match(toml, /AI_PROVIDER/);
+  assert.match(toml, /NVIDIA_API_URL/);
+  assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
+});
+
+test("the chat has a microphone that only fills the field, and says so when the WebView has none", () => {
+  const student = read("student.html");
+  assert.match(student, /id="zmAiMic"/);
+  assert.match(student, /window\.SpeechRecognition\|\|window\.webkitSpeechRecognition/);
+  assert.match(student, /rec\.lang='ar-EG'/);
+  assert.match(student, /الإدخال بالصوت مش متاح في نسخة الأندرويد/);
+  const voice = student.slice(student.indexOf('function toggleAiVoice()'), student.indexOf('function toggleAiVoice()') + 1800);
+  assert.ok(!/aiAsk\(|zmAiRun.*click\(\)/.test(voice), "voice input must not send the question on its own");
 });
