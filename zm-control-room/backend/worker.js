@@ -207,67 +207,27 @@ const IMAGE_REWRITE_SYSTEM = [
   "Never write that the image is a rendering, never add text or captions to appear in the picture."
 ].join(" ");
 
-// Workers AI hands back a stream of server-sent events; this turns it into one
-// string so the prompt can be used before the picture is drawn.
-async function collectStreamText(stream) {
-  if (!stream || typeof stream.getReader !== "function") {
-    return typeof stream?.response === "string" ? stream.response : "";
-  }
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  let pending = "";
-  for (;;) {
-    const step = await reader.read();
-    if (step.done) break;
-    pending += decoder.decode(step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value), { stream: true });
-    const lines = pending.split("\n");
-    pending = lines.pop() ?? "";
-    for (const line of lines) {
-      const trimmed = line.trim();
-      if (!trimmed.startsWith("data:")) continue;
-      const payload = trimmed.slice(5).trim();
-      if (!payload || payload === "[DONE]") continue;
-      try {
-        const parsed = JSON.parse(payload);
-        if (typeof parsed.response === "string") text += parsed.response;
-      } catch { /* a partial line is not an answer */ }
-    }
-  }
-  return text;
-}
-
 async function rewriteImagePrompt(env, request, shape) {
-  const primary = resolveProviderModel(env, DEFAULT_PROVIDER_ID);
-  const fallback = "@cf/meta/llama-3.1-8b-instruct";
   const framing = shape === "portrait" ? "vertical portrait framing" : shape === "landscape" ? "wide landscape framing" : "square framing";
-  const messages = [
-    { role: "system", content: IMAGE_REWRITE_SYSTEM },
-    { role: "user", content: `Request: ${request}\nFraming: ${framing}` }
-  ];
-  // Measured on this account: the tuned model answers nothing when it is asked
-  // whole, and answers normally when it is asked as a stream. So the stream is the
-  // shape that works, and its text is collected before the picture is drawn.
-  const attempts = [
-    { model: primary, stream: true, params: { messages, max_tokens: 300, stream: true, chat_template_kwargs: { enable_thinking: false } } },
-    { model: primary, stream: true, params: { messages, max_tokens: 300, stream: true } },
-    { model: primary, params: { messages, max_tokens: 300, chat_template_kwargs: { enable_thinking: false } } }
-  ];
   const notes = [];
-  for (const attempt of attempts) {
-    if (!attempt.model) continue;
+  // The rewrite goes through the same provider path that answers chat, because
+  // that path is the one measured to work. Providers are tried in the same order
+  // chat uses, so the best configured one does the work and a missing key or a
+  // rate limit simply moves to the next.
+  for (const providerId of providerChain(env)) {
     try {
-      const answer = await env.AI.run(attempt.model, attempt.params);
-      const raw = attempt.stream ? await collectStreamText(answer) : (answer?.response ?? answer?.result?.response ?? "");
-      const text = String(raw).trim()
+      const answer = await runProvider(env, providerId,
+        [{ role: "user", content: `Request: ${request}\nFraming: ${framing}` }],
+        { systemPrompt: IMAGE_REWRITE_SYSTEM, maxTokens: 400 });
+      const text = String(answer && answer.text || "").trim()
         .replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").replace(/^["'\s]+|["'\s]+$/g, "")
         .replace(/\s+/g, " ");
       if (text.length >= 40 && !/^\[object /.test(text)) {
-        return { prompt: text.slice(0, 1200), source: "rewritten", note: null };
+        return { prompt: text.slice(0, 1200), source: "rewritten", note: notes.join(" | ") || null };
       }
-      notes.push(`${attempt.model}: answered ${text.length} characters`);
+      notes.push(`${providerId}: answered ${text.length} characters`);
     } catch (error) {
-      notes.push(`${attempt.model}: ${String((error && error.message) || error).slice(0, 120)}`);
+      notes.push(`${providerId}: ${String((error && error.message) || error).slice(0, 100)}`);
     }
   }
   // A failed rewrite must never cost the person their picture.
