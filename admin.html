@@ -178,6 +178,7 @@ body[data-theme='light'] .table-wrap tbody tr{background:#FFFDF8!important;borde
   .row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;align-items:start}
   .row>*{min-width:0!important;width:100%!important;flex:none!important}
   .row:has(> :nth-child(3)){grid-template-columns:minmax(0,1fr)!important}
+  .row>div:has(.upload-panel),.row>div:has(input[type=file]){grid-column:1/-1}
   .row>*>input,.row>*>select,.row>*>textarea{width:100%}
 }
 
@@ -1323,6 +1324,23 @@ function decorateMobileTables(scope){
     });
   });
 }
+// File pickers: the browser's own control shows English "Choose File / No file
+// chosen" on a phone. Wrap every remaining raw file input in the same Arabic
+// picker the content section already uses. Upload logic is untouched: the input
+// keeps its id and its change event.
+function arabicFilePickers(){
+  $$('input[type=file]').forEach(inp=>{
+    if(inp.closest('.upload-panel')||inp.classList.contains('file-input-hidden')) return;
+    const wrap=document.createElement('div'); wrap.className='upload-panel';
+    const lbl=document.createElement('label'); lbl.className='file-pick'; lbl.setAttribute('for',inp.id); lbl.textContent='اختيار ملف';
+    const name=document.createElement('span'); name.className='file-name'; name.textContent='لم يتم اختيار ملف';
+    inp.parentNode.insertBefore(wrap,inp);
+    inp.classList.add('file-input-hidden');
+    wrap.appendChild(lbl); wrap.appendChild(inp); wrap.appendChild(name);
+    inp.addEventListener('change',()=>{ name.textContent=(inp.files&&inp.files[0])?inp.files[0].name:'لم يتم اختيار ملف'; });
+  });
+}
+arabicFilePickers();
 const mobileTableObserver=new MutationObserver(()=>{ clearTimeout(decorateMobileTables.t); decorateMobileTables.t=setTimeout(()=>decorateMobileTables(document),120); });
 mobileTableObserver.observe(document.body,{childList:true,subtree:true});
 async function loadSection(key){
