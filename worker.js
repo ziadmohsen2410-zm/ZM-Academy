@@ -7061,7 +7061,7 @@ function aiProvider(env, wanted) {
         name,
         key: clean(env.NVIDIA_API_KEY, 300),
         endpoint: clean(env.NVIDIA_API_URL, 300) || 'https://integrate.api.nvidia.com/v1/chat/completions',
-        model: clean(env.NVIDIA_MODEL, 120) || 'nvidia/nemotron-3.5-lightning-30b-a3b'
+        model: clean(env.NVIDIA_MODEL, 120) || 'z-ai/glm-5.3-flash'
       }
     : {
         name: 'gemini',
