@@ -3,29 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover">
-<meta name="theme-color" content="#071226">
+<meta name="theme-color" content="#070606">
 <title>ZM Academy | لوحة التحكم</title>
 <link rel="icon" type="image/png" href="./assets/brand-logo.png">
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
-:root{color-scheme:dark;--bg:#061329;--bg2:#091a34;--surface:#0b1d39;--surface2:#10264a;--surface3:#0d2142;--text:#f7f9ff;--muted:#b7c5df;--primary:#2678ff;--secondary:#9565f5;--ok:#27c499;--warn:#f4b84b;--danger:#e85d75;--line:#183866;--radius:18px;--shadow:0 18px 50px rgba(0,0,0,.28);--font:'Cairo',Tahoma,Arial,sans-serif}body[data-theme='light']{color-scheme:light;--bg:#f3f7ff;--bg2:#eaf1ff;--surface:#fff;--surface2:#edf3ff;--surface3:#e4edff;--text:#17233d;--muted:#596b8b;--line:#d5e1f4;--shadow:0 12px 32px rgba(37,74,130,.10)}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:linear-gradient(180deg,#fff,#edf3ff);border-color:var(--line)}body[data-theme='light'] .card,body[data-theme='light'] .login{background:linear-gradient(145deg,#fff,#f2f6ff);border-color:var(--line)}body[data-theme='light'] .topbar{background:rgba(255,255,255,.88)}body[data-theme='light'] .item{background:#f7f9ff}body[data-theme='light'] th{color:#263958;background:#eaf1ff}body[data-theme='light'] td{border-color:#dfe7f4}body[data-theme='light'] label,body[data-theme='light'] .card h3{color:#263958}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff;color:#17233d;border-color:#cbd8ed}body[data-theme='light'] .nav button{color:#536582}body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button:hover{color:#145ed5;background:#e8f0ff}body[data-theme='light'] .msg.err{color:#9e2442}body[data-theme='light'] .msg.ok{color:#087a5c}
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 10% 0,rgba(47,128,255,.12),transparent 30%),radial-gradient(ellipse at 90% 10%,rgba(155,123,255,.14),transparent 30%),var(--bg);color:var(--text);font-family:var(--font)}body{overflow-x:hidden}
+:root{color-scheme:dark;--bg:#070606;--bg2:#0B0A09;--surface:#111110;--surface2:#1A1917;--surface3:#141312;--text:#F7F3E8;--muted:#A9A296;--primary:#D9A441;--secondary:#B0791B;--ok:#27c499;--warn:#f4b84b;--danger:#e85d75;--line:rgba(217,164,65,.28);--radius:18px;--shadow:0 18px 50px rgba(0,0,0,.28);--font:'Cairo',Tahoma,Arial,sans-serif}body[data-theme='light']{color-scheme:light;--bg:#FBFAF6;--bg2:#F7F2E4;--surface:#fff;--surface2:#F7F2E4;--surface3:#F1EADA;--text:#26211A;--muted:#6B6152;--line:rgba(176,121,27,.28);--shadow:0 12px 32px rgba(176,121,27,.10)}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:linear-gradient(180deg,#fff,#F7F2E4);border-color:var(--line)}body[data-theme='light'] .card,body[data-theme='light'] .login{background:linear-gradient(145deg,#fff,#F7F2E4);border-color:var(--line)}body[data-theme='light'] .topbar{background:rgba(255,255,255,.88)}body[data-theme='light'] .item{background:#FFFDF8}body[data-theme='light'] th{color:#3A342A;background:#F7F2E4}body[data-theme='light'] td{border-color:#E6DCC6}body[data-theme='light'] label,body[data-theme='light'] .card h3{color:#3A342A}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff;color:#26211A;border-color:#E6DCC6}body[data-theme='light'] .nav button{color:#6B6152}body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button:hover{color:#8A6A12;background:#F1EADA}body[data-theme='light'] .msg.err{color:#9e2442}body[data-theme='light'] .msg.ok{color:#087a5c}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 10% 0,rgba(217,164,65,.12),transparent 30%),radial-gradient(ellipse at 90% 10%,rgba(217,164,65,.14),transparent 30%),var(--bg);color:var(--text);font-family:var(--font)}body{overflow-x:hidden}
 a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit}
-button{border:0;border-radius:12px;padding:10px 14px;background:linear-gradient(120deg,var(--primary),var(--secondary));color:#fff;font-weight:800;cursor:pointer}button:hover{filter:brightness(1.06)}button.ghost{background:rgba(255,255,255,.04);color:var(--text);border:1px solid var(--line)}button.danger{background:linear-gradient(120deg,#d94b72,#8b4bd9);color:#fff}button.ok{background:linear-gradient(120deg,#22b88f,#3ea0ff);color:#041018}
-input,select,textarea{width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);outline:none}input:focus,select:focus,textarea:focus{border-color:rgba(47,128,255,.55);box-shadow:0 0 0 3px rgba(47,128,255,.12)}textarea{min-height:100px;resize:vertical}
-label{display:block;font-size:13px;color:#c6d6f2;margin:10px 0 6px}
+button{border:0;border-radius:12px;padding:10px 14px;background:linear-gradient(120deg,var(--primary),var(--secondary));color:#fff;font-weight:800;cursor:pointer}button:hover{filter:brightness(1.06)}button.ghost{background:rgba(255,255,255,.04);color:var(--text);border:1px solid var(--line)}button.danger{background:linear-gradient(120deg,#d94b72,#7A2233);color:#fff}button.ok{background:linear-gradient(120deg,#22b88f,#D9A441);color:#041018}
+input,select,textarea{width:100%;padding:12px 13px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--text);outline:none}input:focus,select:focus,textarea:focus{border-color:rgba(217,164,65,.55);box-shadow:0 0 0 3px rgba(217,164,65,.12)}textarea{min-height:100px;resize:vertical}
+label{display:block;font-size:13px;color:#D8CFBF;margin:10px 0 6px}
 .app{display:grid;grid-template-columns:280px 1fr;min-height:100vh}
-.sidebar{position:sticky;top:0;height:100vh;padding:18px;border-left:1px solid var(--line);background:linear-gradient(180deg,rgba(13,27,53,.98),rgba(7,18,38,.98));overflow:auto}
+.sidebar{position:sticky;top:0;height:100vh;padding:18px;border-left:1px solid var(--line);background:linear-gradient(180deg,rgba(11,10,9,.98),rgba(7,6,6,.98));overflow:auto}
 .brand{display:flex;gap:12px;align-items:center;padding:10px;border-radius:16px;background:rgba(255,255,255,.03);margin-bottom:16px}.brand img{width:46px;height:46px;border-radius:14px;object-fit:cover;border:1px solid var(--line)}.brand h1{font-size:18px;margin:0}.brand p{margin:2px 0 0;color:var(--muted);font-size:12px}
-.nav{display:flex;flex-direction:column;gap:6px}.nav button{width:100%;text-align:right;background:transparent;color:var(--muted);border:1px solid transparent;padding:11px 12px;border-radius:12px}.nav button.active,.nav button:hover{background:rgba(47,128,255,.08);color:var(--text);border-color:rgba(47,128,255,.14)}
+.nav{display:flex;flex-direction:column;gap:6px}.nav button{width:100%;text-align:right;background:transparent;color:var(--muted);border:1px solid transparent;padding:11px 12px;border-radius:12px}.nav button.active,.nav button:hover{background:rgba(217,164,65,.08);color:var(--text);border-color:rgba(217,164,65,.14)}
 .main{padding:22px;min-width:0}
-.topbar{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;padding:14px 16px;background:rgba(13,27,53,.55);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(8px)}.topbar .title h2{margin:0;font-size:26px}.topbar .title p{margin:4px 0 0;color:var(--muted);font-size:13px}.topbar .actions{display:flex;gap:8px;flex-wrap:wrap}
+.topbar{display:flex;gap:12px;justify-content:space-between;align-items:center;margin-bottom:18px;flex-wrap:wrap;padding:14px 16px;background:rgba(11,10,9,.55);border:1px solid var(--line);border-radius:16px;backdrop-filter:blur(8px)}.topbar .title h2{margin:0;font-size:26px}.topbar .title p{margin:4px 0 0;color:var(--muted);font-size:13px}.topbar .actions{display:flex;gap:8px;flex-wrap:wrap}
 .grid{display:grid;gap:14px}.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
-.card{background:linear-gradient(160deg,rgba(18,27,51,.96),rgba(12,19,36,.96));border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}.card h3{margin:0 0 12px;font-size:16px;color:#cfe0ff}
-.stat .k{font-size:30px;font-weight:800;margin:6px 0;background:linear-gradient(90deg,#2F80FF,#7B61FF);-webkit-background-clip:text;background-clip:text;color:transparent}.stat .l{color:var(--muted);font-size:13px;font-weight:700}
+.card{background:linear-gradient(160deg,rgba(26,25,23,.96),rgba(26,25,23,.96));border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow)}.card h3{margin:0 0 12px;font-size:16px;color:#E7C77A}
+.stat .k{font-size:30px;font-weight:800;margin:6px 0;background:linear-gradient(90deg,#D9A441,#B0791B);-webkit-background-clip:text;background-clip:text;color:transparent}.stat .l{color:var(--muted);font-size:13px;font-weight:700}
 .section{display:none}.section.active{display:block}
-.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px}table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;font-size:14px;vertical-align:top}th{color:#c7d8f5;background:rgba(255,255,255,.02);position:sticky;top:0}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px}table{width:100%;border-collapse:collapse;min-width:700px}th,td{padding:11px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;font-size:14px;vertical-align:top}th{color:#E7C77A;background:rgba(255,255,255,.02);position:sticky;top:0}
 .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;font-size:12px;border:1px solid var(--line);background:rgba(255,255,255,.04)}.badge.ok{color:#8ff0cc;border-color:rgba(69,224,179,.25);background:rgba(69,224,179,.08)}.badge.warn{color:#ffe0a3;border-color:rgba(255,204,102,.25);background:rgba(255,204,102,.08)}.badge.danger{color:#ffb1c5;border-color:rgba(255,107,147,.25);background:rgba(255,107,147,.08)}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
 .material-form{display:grid;gap:12px}.upload-panel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px;border:1px dashed var(--line);border-radius:14px;background:rgba(255,255,255,.025)}.file-input-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important}.file-pick{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 16px;margin:0;border-radius:12px;border:1px solid var(--line);background:linear-gradient(120deg,#343A44,#20242C);color:#F5F3EF;font-weight:800;cursor:pointer}.file-pick:focus-within,.file-pick:focus{outline:3px solid var(--zm-focus);outline-offset:2px}.file-name{flex:1;min-width:150px;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.upload-panel #addMaterialBtn{min-width:150px;min-height:46px;margin:0}body[data-theme='light'] .upload-panel{background:#faf9f6}body[data-theme='light'] .file-pick{background:#343A44;color:#fff}
@@ -33,20 +33,21 @@ label{display:block;font-size:13px;color:#c6d6f2;margin:10px 0 6px}
 .muted{color:var(--muted)}.small{font-size:12px}
 .list{display:flex;flex-direction:column;gap:10px}.item{padding:14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02)}
 .split{display:grid;grid-template-columns:1.3fr .7fr;gap:14px}
-.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 20% 10%,rgba(47,128,255,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(123,97,255,.12),transparent 35%),var(--bg)}.login{width:min(460px,100%);background:linear-gradient(145deg,rgba(24,36,68,.95),rgba(18,27,51,.95));backdrop-filter:blur(12px);box-shadow:0 24px 60px rgba(0,0,0,.35);border:1px solid #1B3157}
+.login-wrap{min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 20% 10%,rgba(217,164,65,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(217,164,65,.12),transparent 35%),var(--bg)}.login{width:min(460px,100%);background:linear-gradient(145deg,rgba(26,25,23,.95),rgba(26,25,23,.95));backdrop-filter:blur(12px);box-shadow:0 24px 60px rgba(0,0,0,.35);border:1px solid rgba(217,164,65,.35)}
 .msg{padding:12px 14px;border-radius:12px;margin-bottom:14px;border:1px solid var(--line);display:none}.msg.show{display:block}.msg.ok{background:rgba(69,224,179,.08);color:#b8ffe8;border-color:rgba(69,224,179,.2)}.msg.err{background:rgba(255,107,147,.08);color:#ffd0dc;border-color:rgba(255,107,147,.2)}
 .hidden{display:none!important}
-.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(47,128,255,.12);color:#aee8ff;font-size:12px}
-kbd{background:#0b1222;border:1px solid var(--line);padding:2px 6px;border-radius:6px;font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(217,164,65,.12);color:#E7C77A;font-size:12px}
+kbd{background:#141312;border:1px solid var(--line);padding:2px 6px;border-radius:6px;font-size:12px}
 /* mobile-first additions */
-.mobile-bar{display:none;position:sticky;top:0;z-index:60;background:rgba(10,15,28,.96);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 14px;align-items:center;justify-content:space-between;gap:10px}
+.mobile-bar{display:none;position:sticky;top:0;z-index:60;background:rgba(10,9,8,.96);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 14px;align-items:center;justify-content:space-between;gap:10px}
 .mobile-bar .menu-btn{width:44px;height:44px;padding:0;font-size:22px;line-height:1}
 .mobile-bar .mb-title{font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidebar-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:70}
-.bottom-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(13,27,53,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}
+.bottom-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(11,10,9,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}
 .bottom-nav button{flex:1;background:transparent;color:var(--muted);border:1px solid transparent;padding:8px 4px;border-radius:12px;font-size:11px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-.bottom-nav button.active{color:var(--primary);background:rgba(47,128,255,.08);border-color:rgba(47,128,255,.14)}
-.bottom-nav .ico{font-size:18px;line-height:1}
+.bottom-nav button.active{color:var(--primary);background:rgba(217,164,65,.08);border-color:rgba(217,164,65,.14)}
+.bottom-nav .ico{display:flex;align-items:center;justify-content:center;width:20px;height:20px;font-size:0}.bottom-nav .ico svg{width:20px;height:20px;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linecap:round;stroke-linejoin:round}#themeToggleBtn .ico{display:flex;align-items:center;justify-content:center;font-size:0}#themeToggleBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#themeToggleBtn .moon{display:none}body[data-theme="light"] #themeToggleBtn .moon{display:flex}body[data-theme="light"] #themeToggleBtn .sun{display:none}#bottomNav button{background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;min-height:46px;padding:6px 2px;border-radius:10px;gap:1px;font-size:10px}#bottomNav button.active{background:rgba(217,164,65,.10)!important;color:var(--primary)!important}
+@media(max-width:640px){#logoutBtn{flex:1 0 100%!important;width:100%!important;min-height:44px;order:99}}
 @media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}}
 @media(max-width:860px){
   .app{grid-template-columns:1fr}
@@ -69,14 +70,14 @@ kbd{background:#0b1222;border:1px solid var(--line);padding:2px 6px;border-radiu
   .stats{grid-template-columns:1fr 1fr;gap:10px}.stat .k{font-size:22px}
 }
 
-body[data-theme='light']{background:var(--bg)!important;color:var(--text)!important}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:#fff!important;color:#17233d!important}body[data-theme='light'] .brand,body[data-theme='light'] .topbar,body[data-theme='light'] .card,body[data-theme='light'] .login,body[data-theme='light'] .item{background:#fff!important;color:#17233d!important;border-color:#d5e1f4!important}body[data-theme='light'] .nav button{color:#536582!important}body[data-theme='light'] .nav button.active,body[data-theme='light'] .bottom-nav button.active{background:#e7efff!important;color:#155ed0!important}body[data-theme='light'] .card h3,body[data-theme='light'] label,body[data-theme='light'] th,body[data-theme='light'] td,body[data-theme='light'] .topbar h2{color:#17233d!important}body[data-theme='light'] .muted,body[data-theme='light'] .small{color:#596b8b!important}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff!important;color:#17233d!important;border-color:#cbd8ed!important}body[data-theme='light'] button:not(.ghost){color:#fff!important}body[data-theme='light'] button.ghost{background:#edf3ff!important;color:#174b9b!important;border-color:#cbd8ed!important}body[data-theme='light'] .msg.err{background:#fff0f3;color:#9e2442!important}body[data-theme='light'] .msg.ok{background:#e8fff6;color:#087a5c!important}body[data-theme='light'] .table-wrap{border-color:#d5e1f4}body[data-theme='light'] th{background:#eaf1ff!important}body[data-theme='light'] td{border-bottom-color:#dfe7f4!important}body[data-theme='light'] .badge{color:#344968}body[data-theme='light'] .pill{color:#174b9b;background:#e7efff}
+body[data-theme='light']{background:var(--bg)!important;color:var(--text)!important}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:#fff!important;color:#26211A!important}body[data-theme='light'] .brand,body[data-theme='light'] .topbar,body[data-theme='light'] .card,body[data-theme='light'] .login,body[data-theme='light'] .item{background:#fff!important;color:#26211A!important;border-color:#E6DCC6!important}body[data-theme='light'] .nav button{color:#6B6152!important}body[data-theme='light'] .nav button.active,body[data-theme='light'] .bottom-nav button.active{background:#F1EADA!important;color:#8A6A12!important}body[data-theme='light'] .card h3,body[data-theme='light'] label,body[data-theme='light'] th,body[data-theme='light'] td,body[data-theme='light'] .topbar h2{color:#26211A!important}body[data-theme='light'] .muted,body[data-theme='light'] .small{color:#6B6152!important}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff!important;color:#26211A!important;border-color:#E6DCC6!important}body[data-theme='light'] button:not(.ghost){color:#fff!important}body[data-theme='light'] button.ghost{background:#F7F2E4!important;color:#8A6A12!important;border-color:#E6DCC6!important}body[data-theme='light'] .msg.err{background:#fff0f3;color:#9e2442!important}body[data-theme='light'] .msg.ok{background:#e8fff6;color:#087a5c!important}body[data-theme='light'] .table-wrap{border-color:#E6DCC6}body[data-theme='light'] th{background:#F7F2E4!important}body[data-theme='light'] td{border-bottom-color:#E6DCC6!important}body[data-theme='light'] .badge{color:#3A342A}body[data-theme='light'] .pill{color:#8A6A12;background:#F1EADA}
 
 /* ZM Academy admin layout refinement — mobile-first */
 #sec-homepage>.homepage-editor-card{padding:clamp(16px,2.5vw,28px);overflow:hidden}
 #sec-homepage .homepage-intro{padding:0 0 16px;margin-bottom:18px;border-bottom:1px solid var(--line)}
 #sec-homepage .homepage-intro h3{font-size:clamp(18px,2vw,22px);margin:0 0 6px;color:var(--text)}
 #sec-homepage .homepage-intro p{margin:0;line-height:1.8}
-#sec-homepage h4{display:flex;align-items:center;gap:10px;margin:26px 0 14px;padding:12px 14px;border:1px solid var(--line);border-right:3px solid var(--primary);border-radius:12px;background:linear-gradient(100deg,rgba(38,120,255,.10),rgba(149,101,245,.045));font-size:15px;color:var(--text)}
+#sec-homepage h4{display:flex;align-items:center;gap:10px;margin:26px 0 14px;padding:12px 14px;border:1px solid var(--line);border-right:3px solid var(--primary);border-radius:12px;background:linear-gradient(100deg,rgba(217,164,65,.10),rgba(176,121,27,.045));font-size:15px;color:var(--text)}
 #sec-homepage h4:first-of-type{margin-top:8px}
 #sec-homepage .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;align-items:start;margin:0 0 14px}
 #sec-homepage .row>*{min-width:0;width:100%;flex:none}
@@ -110,8 +111,87 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 #sec-homepage .home-image-field small{display:block;line-height:1.7;margin-top:7px}
 #sec-homepage .home-upload-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;margin-top:10px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:4px}
 
+/* ===== Admin layout pass: app bar, sections, hub, phone tables ===== */
+.main{min-width:0}
+.card,.split>*,.grid>*{min-width:0}
+.item,td,th,.hub-desc,.card p,.card small{overflow-wrap:break-word}
+.card h3{line-height:1.5}
+.card>p.muted:first-of-type,.card>p.small:first-of-type{margin-top:-4px}
+.section.active{display:grid;gap:14px;align-content:start}
+.section.active>.card,.section.active>.split,.section.active>.grid{margin:0}
+
+/* app bar */
+.mobile-bar{display:none}
+@media(max-width:860px){
+  .mobile-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center;padding:8px 12px}
+  .mobile-bar .menu-btn{width:44px;height:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center}
+  .mobile-bar .mb-text{min-width:0;text-align:center}
+  .mobile-bar .mb-title{font-size:15px;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mobile-bar .mb-desc{font-size:11px;line-height:1.4;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+
+  /* header: title lives in the app bar, so the top bar only carries the controls */
+  .topbar{display:block;padding:12px;margin-bottom:12px}
+  .topbar .title{display:none}
+  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) auto 44px;gap:8px;width:100%;align-items:stretch}
+  .topbar .actions>*{min-width:0;flex:none}
+  #globalSearch{width:100%;min-width:0!important;min-height:44px}
+  #themeToggleBtn{width:44px;min-width:44px;padding:0;min-height:44px;display:flex;align-items:center;justify-content:center}
+  #refreshBtn{min-height:44px;padding:0 14px;white-space:nowrap}
+  #logoutBtn{grid-column:1/-1;width:100%!important;min-height:44px}
+  .main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+}
+
+/* section hub */
+.hub-id-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.hub-card{padding:14px}
+.hub-card>h3{font-size:13px;font-weight:800;color:var(--muted);margin:0 0 10px;letter-spacing:0}
+.hub-card .list{gap:8px}
+.hub-row{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);color:var(--text);font-weight:700;min-height:56px;box-shadow:none}
+.hub-row:hover,.hub-row:active{background:rgba(217,164,65,.08)}
+.hub-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.hub-lbl{font-size:14px;font-weight:800;line-height:1.4;color:var(--text)}
+.hub-desc{font-size:11.5px;font-weight:500;line-height:1.5;color:var(--muted)}
+.hub-chev{width:18px;height:18px;flex:none;color:var(--muted)}
+body[data-theme='light'] .hub-row{background:#FFFDF8!important;color:#26211A!important;border-color:#E6DCC6!important}
+body[data-theme='light'] .hub-lbl{color:#26211A!important}
+body[data-theme='light'] .hub-desc{color:#6B6152!important}
+body[data-theme='light'] .hub-chev{color:#8A6A12!important}
+body[data-theme='light'] .table-wrap tbody tr{background:#FFFDF8!important;border-color:#E6DCC6!important}
+
+/* phone: tables become stacked cards, one row per card, each cell labelled */
+@media(max-width:640px){
+  .table-wrap{overflow:visible;border:0;border-radius:0;background:transparent}
+  .table-wrap table{min-width:0!important;width:100%;display:block;border-collapse:separate}
+  .table-wrap thead{display:none}
+  .table-wrap tbody{display:block}
+  .table-wrap tbody tr{display:block;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);margin:0 0 10px}
+  .table-wrap tbody tr:last-child{margin-bottom:0}
+  .table-wrap td{display:block;border:0;padding:5px 0;font-size:13px;line-height:1.6;text-align:right}
+  .table-wrap td[data-label]::before{content:attr(data-label);display:block;font-size:11px;font-weight:700;color:var(--muted);line-height:1.5;margin-bottom:1px}
+  .table-wrap td button,.table-wrap td .badge{margin:2px 4px 2px 0}
+  .table-wrap td:empty{display:none}
+  .toolbar .muted.small{min-width:100%}
+}
+
+/* phone: form rows stack instead of squeezing fields into one line */
+@media(max-width:640px){
+  .row{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;align-items:start}
+  .row>*{min-width:0!important;width:100%!important;flex:none!important}
+  .row:has(> :nth-child(3)){grid-template-columns:minmax(0,1fr)!important}
+  .row>div:has(.upload-panel),.row>div:has(input[type=file]){grid-column:1/-1}
+  .row>*>input,.row>*>select,.row>*>textarea{width:100%}
+}
+
+/* sidebar links stay quiet text, not filled buttons (the shared button theme
+   was turning every nav item into a gold pill) */
+.nav button{background:transparent!important;background-image:none!important;box-shadow:none!important;color:var(--muted);border:1px solid transparent;text-align:right;font-weight:700}
+.nav button.active,.nav button:hover{background:rgba(217,164,65,.08)!important;color:var(--text)!important;border-color:rgba(217,164,65,.14)}
+body[data-theme='light'] .nav button{color:#6B6152!important}
+body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button:hover{background:#F1EADA!important;color:#8A6A12!important;border-color:#E6DCC6}
+#sec-more{max-width:760px}
+
 </style>
-<link rel="stylesheet" href="./assets/zm-future-theme.css?v=20">
+<link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
 </head>
 <body>
 <div id="loginView" class="login-wrap">
@@ -132,21 +212,21 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
   <aside class="sidebar" id="sidebar">
     <div class="brand"><img src="./assets/brand-logo.png" alt="ZM"><div><h1>ZM Academy</h1><p id="adminIdentity">الإدارة</p></div></div>
     <div class="nav" id="nav"></div>
-    <a href="./social-admin.html" style="display:block;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:rgba(47,128,255,.08);font-weight:800">📰 إدارة مجتمع الأكاديمية</a>
-    <a href="./teacher-management.html" style="display:block;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:rgba(149,101,245,.10);font-weight:800">👨‍🏫 إدارة حسابات المدرسين</a>
+    <a href="./social-admin.html" style="display:block;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:rgba(217,164,65,.08);font-weight:800"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="M4 5.5h11v13H6a2 2 0 0 1-2-2z"/><path d="M15 8h3.5a1.5 1.5 0 0 1 1.5 1.5v7a2 2 0 0 1-2 2H15"/><path d="M7 9h5"/><path d="M7 12h5"/></svg> إدارة مجتمع الأكاديمية</a>
+    <a href="./teacher-management.html" style="display:block;margin-top:10px;padding:12px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:rgba(176,121,27,.10);font-weight:800"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c0-3 2.5-5.5 5.5-5.5S14.5 16 14.5 19"/><path d="M17 6.5a2.5 2.5 0 0 1 0 5"/><path d="M18.5 13.5c1.6.6 2.7 2 2.7 3.8"/></svg> إدارة حسابات المدرسين</a>
     <div style="margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:14px" class="small muted">
       <div>اختصار: <kbd>/</kbd> للبحث</div>
       <div style="margin-top:6px">الحالة: <span id="healthBadge" class="badge warn">غير معروف</span></div>
     </div>
   </aside>
   <main class="main">
-    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" aria-label="القائمة">☰</button><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><button class="ghost menu-btn" id="mobileRefreshBtn" aria-label="تحديث">↻</button></div>
+    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button></div>
     <div class="topbar">
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p></div>
       <div class="actions">
         <input id="globalSearch" placeholder="بحث سريع..." style="min-width:220px">
-        <button class="ghost" id="themeToggleBtn" type="button">☀️ / 🌙</button><button class="ghost" id="refreshBtn">تحديث</button>
-        <button class="danger" id="logoutBtn">خروج</button>
+        <button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost" id="refreshBtn">تحديث</button>
+        <button class="ghost" id="logoutBtn">خروج</button>
       </div>
     </div>
     <div id="appMsg" class="msg"></div>
@@ -210,7 +290,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
             <input id="matEditId" type="hidden" value="">
             <div class="row"><input id="matTitle" placeholder="عنوان الدرس" aria-label="عنوان الدرس"><select id="matSubjectId" aria-label="المادة الدراسية"><option value="">اختر المادة</option></select><select id="matType" aria-label="نوع المحتوى"><option value="lesson">درس</option><option value="pdf">ملف PDF</option><option value="video">فيديو / رابط خارجي</option><option value="worksheet">ورقة عمل</option></select></div>
             <div class="row"><input id="matPrice" placeholder="السعر" type="number" min="0" aria-label="السعر"><select id="matFree" aria-label="حالة السعر"><option value="0">مدفوع</option><option value="1">مجاني</option></select></div>
-            <div class="upload-panel"><label class="file-pick" for="matFile"><span aria-hidden="true">📎</span> اختيار ملف من الهاتف</label><input id="matFile" class="file-input-hidden" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="اختيار ملف PDF أو صورة"><span id="matFileName" class="file-name" aria-live="polite">لم يتم اختيار ملف</span><button id="addMaterialBtn" type="button">إضافة المحتوى</button><button id="cancelMaterialEditBtn" type="button" class="ghost" hidden>إلغاء التعديل</button></div>
+            <div class="upload-panel"><label class="file-pick" for="matFile"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px"><path d="M8 12.5l5.4-5.4a2.6 2.6 0 0 1 3.7 3.7l-6.4 6.4a4 4 0 0 1-5.7-5.7l6.6-6.6"/></svg></span> اختيار ملف من الهاتف</label><input id="matFile" class="file-input-hidden" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" aria-label="اختيار ملف PDF أو صورة"><span id="matFileName" class="file-name" aria-live="polite">لم يتم اختيار ملف</span><button id="addMaterialBtn" type="button">إضافة المحتوى</button><button id="cancelMaterialEditBtn" type="button" class="ghost" hidden>إلغاء التعديل</button></div>
             <p class="muted small">الصيغ المدعومة: PDF وJPG وPNG وWEBP — الحد الأقصى 50 ميجابايت. ملفات الفيديو تُضاف كرابط خارجي، وليس برفع ملف فيديو.</p>
           </div>
           <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>ID</th><th>العنوان</th><th>المادة</th><th>السعر</th><th>إجراءات</th></tr></thead><tbody id="materialsTbody"></tbody></table></div>
@@ -218,13 +298,17 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
-    <section id="sec-teacher-content" class="section">
+    <section id="sec-teachers" class="section">
       <div class="card">
         <h3>طلبات انضمام المدرسين</h3>
         <p class="muted small">راجع بيانات المدرس والصفوف والمواد. عند الموافقة سيتم إنشاء الحساب وإسناد المواد، بما فيها المواد الجديدة المطلوبة.</p>
         <div class="toolbar"><select id="teacherApplicationStatus"><option value="pending">طلبات معلقة</option><option value="approved">مقبولة</option><option value="rejected">مرفوضة</option><option value="">كل الطلبات</option></select><button class="ghost" id="reloadTeacherApplications">تحديث الطلبات</button></div>
         <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>التواصل</th><th>الصفوف والمواد المطلوبة</th><th>التاريخ</th><th>الحالة / الإجراء</th></tr></thead><tbody id="teacherApplicationsTbody"><tr><td colspan="6" class="muted">جارٍ التحميل...</td></tr></tbody></table></div>
       </div>
+      <div class="card"><h3>حسابات المدرسين</h3><p class="muted small">إدارة حسابات المدرسين وصلاحياتهم ومحافظهم من صفحة مستقلة.</p><a class="hub-row ghost" href="./teacher-management.html"><span class="hub-text"><span class="hub-lbl">فتح إدارة حسابات المدرسين</span><span class="hub-desc">إضافة حساب مدرس، تعديل الصلاحيات، ومتابعة المحافظ</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a></div>
+    </section>
+
+    <section id="sec-teacher-content" class="section">
       <div class="card">
         <h3>طلبات انضمام الطلاب للمدرسين</h3>
         <p class="muted small">كل طلبات الارتباط بالمدرسين تمر بموافقة الإدارة فقط. يمكن للطالب اختيار أكثر من مدرس.</p>
@@ -338,7 +422,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 
     <section id="sec-pages" class="section">
       <div class="split">
-        <div class="card"><h3>Page Builder (أساسي آمن)</h3>
+        <div class="card"><h3>محرر الصفحات (نسخة آمنة)</h3>
           <p class="muted small">يحفظ مخطط JSON آمن للصفحة. لا يتم تنفيذ JavaScript. استخدمه لبناء أقسام/بطاقات/نصوص/روابط.</p>
           <div class="row"><input id="pageKey" placeholder="مفتاح الصفحة مثل home أو about-us" value="home"><input id="pageTitle" placeholder="عنوان الصفحة" value="الصفحة الرئيسية"></div>
           <label>محتوى JSON</label><textarea id="pageJson" style="min-height:260px;font-family:monospace;direction:ltr;text-align:left"></textarea>
@@ -379,10 +463,10 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 
     <section id="sec-theme" class="section">
       <div class="split">
-        <div class="card"><h3>Theme & Design Studio</h3>
+        <div class="card"><h3>استوديو الثيم والتصميم</h3>
           <div class="row"><div><label>الوضع الافتراضي</label><select id="themeMode"><option value="dark">داكن</option><option value="light">فاتح</option><option value="system">حسب النظام</option></select></div><div><label>القالب</label><select id="themeTemplate"><option value="future">Future</option><option value="glass">Glass</option><option value="minimal">Minimal</option><option value="luxury">Luxury</option></select></div></div>
-          <div class="row"><div><label>Primary</label><input id="themePrimary" type="color" value="#2F80FF"></div><div><label>Secondary</label><input id="themeSecondary" type="color" value="#7B61FF"></div></div>
-          <div class="row"><div><label>Background</label><input id="themeBg" type="color" value="#071226"></div><div><label>Surface</label><input id="themeSurface" type="color" value="#111b34"></div></div>
+          <div class="row"><div><label>Primary</label><input id="themePrimary" type="color" value="#D9A441"></div><div><label>Secondary</label><input id="themeSecondary" type="color" value="#B0791B"></div></div>
+          <div class="row"><div><label>Background</label><input id="themeBg" type="color" value="#070606"></div><div><label>Surface</label><input id="themeSurface" type="color" value="#111110"></div></div>
           <label>نصف القطر</label><input id="themeRadius" value="18px">
           <div class="row" style="margin-top:10px"><button id="saveThemeBtn">حفظ الثيم</button><button class="ghost" id="previewThemeBtn">معاينة</button></div>
         </div>
@@ -392,13 +476,13 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 
     <section id="sec-ai" class="section">
       <div class="split">
-        <div class="card"><h3>مساعد الإدارة / AI Builder / Content Studio</h3>
+        <div class="card"><h3>مساعد الإدارة والمحتوى</h3>
           <label>الوضع</label><select id="aiMode"><option value="admin_assistant">مساعد الإدارة</option><option value="builder">AI Builder</option><option value="content_studio">Content Studio</option></select>
           <label>الأمر / الطلب</label><textarea id="aiPrompt" style="min-height:160px" placeholder="اكتب طلبك هنا..."></textarea>
           <div class="row"><button id="runAiBtn">تنفيذ عبر AI</button></div>
           <p class="muted small">مساعد الذكاء الاصطناعي للإدارة والبناء والمحتوى. لا يتم تنفيذ أي أكواد مولدة تلقائيًا.</p>
         </div>
-        <div class="card"><h3>النتيجة</h3><pre id="aiResult" style="white-space:pre-wrap;word-break:break-word;background:#091123;padding:14px;border-radius:12px;min-height:260px;margin:0"></pre><button class="ghost" id="applyAiHomepageBtn" style="display:none;margin-top:10px">تطبيق التصميم في محرر الصفحة الرئيسية</button></div>
+        <div class="card"><h3>النتيجة</h3><pre id="aiResult" style="white-space:pre-wrap;word-break:break-word;background:var(--surface3);padding:14px;border-radius:12px;min-height:260px;margin:0"></pre><button class="ghost" id="applyAiHomepageBtn" style="display:none;margin-top:10px">تطبيق التصميم في محرر الصفحة الرئيسية</button></div>
       </div>
     </section>
 
@@ -455,7 +539,7 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
     <section id="sec-backups" class="section">
       <div class="card"><h3>النسخ الاحتياطي والتقارير</h3>
         <div class="row"><button id="exportBackupBtn">تنزيل نسخة بيانات JSON</button><button class="ghost" id="exportCsvBtn">تصدير تحليلات CSV</button><button class="ghost" id="exportProgressCsvBtn">تصدير تقدم الطلاب CSV</button><button class="ghost" id="loadProgressBtn">عرض تقدم الطلاب</button></div>
-        <pre id="backupOut" style="white-space:pre-wrap;background:#091123;padding:14px;border-radius:12px;margin-top:12px;max-height:360px;overflow:auto"></pre>
+        <pre id="backupOut" style="white-space:pre-wrap;background:var(--surface3);padding:14px;border-radius:12px;margin-top:12px;max-height:360px;overflow:auto"></pre>
         <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>الطالب</th><th>الصف</th><th>الدرس</th><th>آخر صفحة</th><th>مكتمل</th><th>آخر تحديث</th></tr></thead><tbody id="progressTbody"></tbody></table></div>
         <p class="muted small">ملف JSON يتضمن بيانات قاعدة البيانات بحد أقصى 5000 سجل لكل جدول. لا يتضمن الملفات المرفوعة أو الجلسات، ولا يُعد نسخة كاملة قابلة للاستعادة. راجع التحذيرات داخل الملف.</p>
       </div>
@@ -485,13 +569,19 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
       </div>
     </section>
 
+    <section id="sec-more" class="section">
+      <div class="card hub-intro"><div class="hub-id-row"><div style="min-width:0"><h3 style="margin:0">كل أقسام الإدارة</h3><p class="muted small" id="moreIdentity" style="margin:4px 0 0">الإدارة</p></div><span id="moreHealth" class="badge warn">غير معروف</span></div></div>
+      <div id="moreGroups"></div>
+      <div class="card"><h3>روابط مباشرة</h3><div class="list"><a class="hub-row ghost" href="./social-admin.html"><span class="hub-text"><span class="hub-lbl">إدارة مجتمع الأكاديمية</span><span class="hub-desc">المنشورات والرسائل والتعليقات</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a><a class="hub-row ghost" href="./teacher-management.html"><span class="hub-text"><span class="hub-lbl">إدارة حسابات المدرسين</span><span class="hub-desc">الحسابات والصلاحيات والمحافظ</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg></a></div></div>
+    </section>
+
   </main>
   <nav class="bottom-nav" id="bottomNav">
-    <button data-sec="dashboard" class="active"><span class="ico">🏠</span><span>الرئيسية</span></button>
-    <button data-sec="students"><span class="ico">👥</span><span>الطلاب</span></button>
-    <button data-sec="content"><span class="ico">📚</span><span>المحتوى</span></button>
-    <button data-sec="orders"><span class="ico">🧾</span><span>الطلبات</span></button>
-    <button data-sec="more"><span class="ico">☰</span><span>المزيد</span></button>
+    <button data-sec="dashboard" class="active"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5h4v5"/></svg></span><span>الرئيسية</span></button>
+    <button data-sec="students"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5.4 5.5-5.4s5.5 2.4 5.5 5.4"/><path d="M16.5 5.6a3 3 0 0 1 0 5.8"/><path d="M18 14.4c2 .6 3.5 2.4 3.5 4.6"/></svg></span><span>الطلاب</span></button>
+    <button data-sec="content"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span><span>المحتوى</span></button>
+    <button data-sec="orders"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>الطلبات</span></button>
+    <button data-sec="more"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span>الأقسام</span></button>
   </nav>
 </div>
 
@@ -578,14 +668,44 @@ const clearAdminToken=()=>{
 };
 const state={token:'', admin:null, section:'dashboard', cache:{}};
 const sectionGroups=[
-  {label:'الرئيسية', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة']]},
-  {label:'الإدارة', items:[['students','الطلاب','إدارة الطلاب'],['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],['parents','أولياء الأمور','حسابات وربط'],['orders','الطلبات','مراجعة الطلبات'],['devices','الأجهزة','طلبات الأجهزة'],['password-resets','استعادة كلمات المرور','طلبات الطلاب لإعادة تعيين كلمة المرور']]},
-  {label:'التعليم', items:[['content','المحتوى','المواد والدروس'],['teacher-content','محتوى المدرسين','مراجعة واعتماد إضافات المدرسين'],['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],['exams','الاختبارات','إنشاء وإدارة الاختبارات']]},
-  {label:'التواصل', items:[['ads','الإعلانات','إدارة الإعلانات'],['notifications','الإشعارات','إرسال إشعارات']]},
-  {label:'التصميم', items:[['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],['curriculum','المناهج والمراجع','إدارة كتب الوزارة والمراجع الرسمية'],['pages','محرر الصفحات','بناء ونشر الصفحات'],['theme','الثيم','الألوان والمظهر'],['media','الوسائط','الملفات والصور']]},
-  {label:'النظام', items:[['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],['ai','الذكاء الاصطناعي','مساعد AI'],['roles','الأدوار','المستخدمون والصلاحيات'],['backups','النسخ','تصدير ونسخ احتياطي'],['settings','الإعدادات','إعدادات عامة'],['audit','السجل','سجل العمليات']]},
+  {label:'نظرة عامة', items:[['dashboard','لوحة المعلومات','نظرة عامة سريعة على المنصة']]},
+  {label:'الحسابات والموافقات', items:[
+    ['students','الطلاب','إدارة الطلاب واعتمادهم'],
+    ['parents','أولياء الأمور','طلبات الانضمام وربط الأبناء'],
+    ['teachers','المدرسون','طلبات انضمام المدرسين وحساباتهم'],
+    ['devices','الأجهزة والجلسات','اعتماد أجهزة الطلاب والمدرسين وأولياء الأمور'],
+    ['password-resets','استعادة كلمات المرور','طلبات الطلاب لإعادة تعيين كلمة المرور'],
+    ['roles','الأدوار والصلاحيات','المستخدمون وصلاحياتهم'],
+  ]},
+  {label:'التعليم والمحتوى', items:[
+    ['attendance','الحضور والغياب','تسجيل ومتابعة الحضور'],
+    ['content','المحتوى','المواد والدروس'],
+    ['teacher-content','مراجعة محتوى المدرسين','طلبات المحتوى والحذف والارتباط'],
+    ['teacher-gallery','معرض المدرسين','صور وأسماء المدرسين الظاهرة للطلاب'],
+    ['exams','الاختبارات','إنشاء وإدارة الاختبارات'],
+    ['curriculum','المناهج والمراجع','كتب الوزارة والمراجع الرسمية'],
+  ]},
+  {label:'الطلبات والمدفوعات', items:[
+    ['orders','الطلبات والمدفوعات','المشتريات وإثباتات الدفع'],
+    ['ads','الإعلانات','الحملات الإعلانية ودفعها'],
+  ]},
+  {label:'الموقع والتواصل', items:[
+    ['homepage','الصفحة الرئيسية','محتوى الموقع الرئيسي'],
+    ['pages','محرر الصفحات','بناء ونشر الصفحات'],
+    ['theme','الثيم','الألوان والمظهر'],
+    ['media','الوسائط','الملفات والصور'],
+    ['notifications','الإشعارات','إرسال إشعارات'],
+  ]},
+  {label:'النظام', items:[
+    ['security','مركز الأمن السيبراني','مراقبة الحماية والجلسات'],
+    ['ai','الذكاء الاصطناعي','مساعد الإدارة'],
+    ['backups','النسخ الاحتياطي','تصدير ونسخ احتياطي'],
+    ['settings','الإعدادات','إعدادات عامة'],
+    ['audit','السجل','سجل العمليات'],
+  ]},
 ];
-const sections=sectionGroups.flatMap(g=>g.items);
+
+const sections=[...sectionGroups.flatMap(g=>g.items),['more','كل الأقسام','اختيار سريع لكل أدوات الإدارة']];
 function showMsg(text, ok=false){const el=$('#appMsg');el.textContent=text;el.className='msg show '+(ok?'ok':'err');clearTimeout(showMsg.t);showMsg.t=setTimeout(()=>el.className='msg',5000);}
 function loginErrorMessage(e){
   const raw=String((e&&e.data&&e.data.error)||'').split(' — مرجع الخطأ:')[0].trim();
@@ -604,7 +724,7 @@ async function api(path, opts={}){
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
 function openSidebar(){ $('#sidebar')?.classList.add('open'); $('#sidebarOverlay')?.classList.add('open'); }
-const sectionPermission={'teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
+const sectionPermission={more:'dashboard',teachers:'content','teacher-gallery':'roles',dashboard:'dashboard',homepage:'page_builder',curriculum:'page_builder',students:'students',attendance:'attendance',parents:'parents',orders:'orders',devices:'devices','password-resets':'students',content:'content','teacher-content':'content',exams:'exams',ads:'ads',notifications:'notifications',pages:'page_builder',theme:'theme',media:'media',ai:'ai',roles:'roles',backups:'backups',settings:'settings',audit:'audit',security:'audit'};
 function canSeeSection(key){
   const permissions=state.admin?.permissions||[];
   const needed=sectionPermission[key]||key;
@@ -616,7 +736,8 @@ function setSection(key){
   $$('.section').forEach(s=>s.classList.remove('active'));
   const sec=$('#sec-'+key); if(sec) sec.classList.add('active');
   $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
-  const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1];}
+  const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1]; $('#mobileDesc').textContent=meta[2];}
+  if(key==='more'){ buildMoreHub(); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
   $$('#bottomNav button[data-sec]').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   closeSidebar();
   loadSection(key).catch(e=>showMsg(e.message||'خطأ'));
@@ -626,8 +747,8 @@ function buildNav(){
   sectionGroups.forEach(g=>{
     const visibleItems=g.items.filter(([k])=>canSeeSection(k));
     if(!visibleItems.length) return;
-    const h=document.createElement('div'); h.textContent=g.label; h.style.cssText='font-size:12px;color:#8ea2c4;margin:10px 6px 4px;font-weight:700'; nav.appendChild(h);
-    visibleItems.forEach(([k,label])=>{const b=document.createElement('button'); b.textContent=label; b.dataset.sec=k; b.onclick=()=>setSection(k); if(k===state.section)b.classList.add('active'); nav.appendChild(b);});
+    const h=document.createElement('div'); h.textContent=g.label; h.style.cssText='font-size:12px;color:#A9A296;margin:10px 6px 4px;font-weight:700'; nav.appendChild(h);
+    visibleItems.forEach(([k,label])=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=label; b.dataset.sec=k; b.onclick=()=>setSection(k); if(k===state.section)b.classList.add('active'); nav.appendChild(b);});
   });
   $$('#bottomNav button[data-sec]').forEach(b=>{if(b.dataset.sec!=='more') b.classList.toggle('hidden',!canSeeSection(b.dataset.sec));});
 }
@@ -669,7 +790,7 @@ async function boot(){
       $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
       $('#loginView').classList.add('hidden');
       $('#appView').classList.remove('hidden');
-      buildNav();checkHealth();applyAdminTheme({mode:localStorage.getItem('zm_admin_theme_mode')||'dark'});setSection(state.section);
+      buildNav();checkHealth();await applySiteTheme();setSection(state.section);
       return;
     }catch(e){
       if(e.status===401||e.status===403){lastAuthError=e;continue;}
@@ -679,7 +800,7 @@ async function boot(){
         $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
         $('#loginView').classList.add('hidden');
         $('#appView').classList.remove('hidden');
-        buildNav();applyAdminTheme({mode:localStorage.getItem('zm_admin_theme_mode')||'dark'});checkHealth();
+        buildNav();await applySiteTheme();checkHealth();
         showMsg('تعذر الاتصال بالخادم مؤقتًا. لم يتم تسجيل خروجك؛ تم الاحتفاظ بجلسة الإدارة، وستعود المزامنة عند رجوع الاتصال.');
         setSection(state.section);
         return;
@@ -1066,7 +1187,7 @@ async function loadHomepage(){
     const x=homepageDraft, t=x.theme||{}, h=x.hero||{}, a=x.about||{}, b=x.branding||{}, n=x.announcement||{}, sec=x.sections||{};
     setHomeValue('homeBrandName',x.brandName||'ZM Academy');setHomeValue('homeTagline',x.tagline||'');
     setHomeValue('homeMode',t.mode||'dark');setHomeValue('homeTemplate',t.template||'future');
-    setHomeValue('homePrimary',t.primary||'#D4AF62');setHomeValue('homeSecondary',t.secondary||'#A9823D');setHomeValue('homeBackground',t.background||'#070707');setHomeValue('homeSurface',t.surface||'#121212');setHomeValue('homeText',t.text||'#FFFFFF');setHomeValue('homeMuted',t.muted||'#9AA9C4');setHomeValue('homeFont',t.font||'cairo');setHomeValue('homeCorners',t.corners||'normal');setHomeValue('homeButtons',t.buttons||'gradient');setHomeValue('homeCards',t.cards||'solid');setHomeValue('homeMotion',t.motion||'on');
+    setHomeValue('homePrimary',t.primary||'#D9A441');setHomeValue('homeSecondary',t.secondary||'#B0791B');setHomeValue('homeBackground',t.background||'#070707');setHomeValue('homeSurface',t.surface||'#121212');setHomeValue('homeText',t.text||'#FFFFFF');setHomeValue('homeMuted',t.muted||'#A9A296');setHomeValue('homeFont',t.font||'cairo');setHomeValue('homeCorners',t.corners||'normal');setHomeValue('homeButtons',t.buttons||'gradient');setHomeValue('homeCards',t.cards||'solid');setHomeValue('homeMotion',t.motion||'on');
     setHomeValue('homeEyebrow',h.eyebrow||'');setHomeValue('homeHeroTitle',h.title||'');setHomeValue('homeHighlight',h.highlight||'');setHomeValue('homeHeroDescription',h.description||'');
     setHomeValue('homePrimaryText',h.primaryText||'');setHomeValue('homePrimaryUrl',h.primaryUrl||'');setHomeValue('homeSecondaryText',h.secondaryText||'');setHomeValue('homeSecondaryUrl',h.secondaryUrl||'');
     setHomeValue('homeAboutTitle',a.title||'');setHomeValue('homeAboutDescription',a.description||'');
@@ -1105,14 +1226,15 @@ window.__rollbackPage=async(key,version_id)=>{ if(!confirm('استرجاع هذ�
 function getPageContent(){ try{ return JSON.parse($('#pageJson').value||'{}'); }catch{ return {blocks:[]}; } }
 function setPageContent(c){ $('#pageJson').value=JSON.stringify(c,null,2); renderPagePreview(c); renderBlocksEditor(c); }
 const safePreviewLink=value=>{const raw=String(value||'').trim();if(!raw||raw.startsWith('//'))return '#';if(/^https:\/\//i.test(raw)||raw.startsWith('/')||raw.startsWith('#')||raw.startsWith('./'))return raw;return '#';};
-function renderPagePreview(content){ const blocks=content?.blocks||[]; if(!blocks.length){ $('#pagePreview').innerHTML='<div class="muted">لا توجد كتل. أضف JSON أو استخدم الأزرار.</div>'; return; } $('#pagePreview').innerHTML=blocks.map(b=>{ if(b.type==='hero') return `<div style="padding:18px;border-radius:14px;background:linear-gradient(120deg,rgba(47,128,255,.18),rgba(123,97,255,.18));margin-bottom:10px"><h2 style="margin:0 0 8px">${esc(b.title||'')}</h2><p class="muted">${esc(b.text||'')}</p>${b.buttonText?`<a href="${esc(safePreviewLink(b.buttonUrl))}" style="display:inline-block;padding:8px 12px;border-radius:10px;background:linear-gradient(120deg,var(--primary),var(--secondary));color:#08101f;font-weight:700">${esc(b.buttonText)}</a>`:''}</div>`; if(b.type==='card') return `<div class="item"><strong>${esc(b.title||'')}</strong><div class="muted small">${esc(b.text||'')}</div></div>`; if(b.type==='announcement') return `<div class="item" style="border-color:rgba(255,204,102,.3)"><strong>${esc(b.title||'إعلان')}</strong><div>${esc(b.text||'')}</div></div>`; if(b.type==='text') return `<div class="item"><div>${esc(b.text||'')}</div></div>`; return `<div class="item"><strong>${esc(b.type||'block')}</strong><pre class="small" style="white-space:pre-wrap">${esc(JSON.stringify(b,null,2))}</pre></div>`; }).join(''); }
+function renderPagePreview(content){ const blocks=content?.blocks||[]; if(!blocks.length){ $('#pagePreview').innerHTML='<div class="muted">لا توجد كتل. أضف JSON أو استخدم الأزرار.</div>'; return; } $('#pagePreview').innerHTML=blocks.map(b=>{ if(b.type==='hero') return `<div style="padding:18px;border-radius:14px;background:linear-gradient(120deg,rgba(217,164,65,.18),rgba(217,164,65,.18));margin-bottom:10px"><h2 style="margin:0 0 8px">${esc(b.title||'')}</h2><p class="muted">${esc(b.text||'')}</p>${b.buttonText?`<a href="${esc(safePreviewLink(b.buttonUrl))}" style="display:inline-block;padding:8px 12px;border-radius:10px;background:linear-gradient(120deg,var(--primary),var(--secondary));color:#0B0A09;font-weight:700">${esc(b.buttonText)}</a>`:''}</div>`; if(b.type==='card') return `<div class="item"><strong>${esc(b.title||'')}</strong><div class="muted small">${esc(b.text||'')}</div></div>`; if(b.type==='announcement') return `<div class="item" style="border-color:rgba(255,204,102,.3)"><strong>${esc(b.title||'إعلان')}</strong><div>${esc(b.text||'')}</div></div>`; if(b.type==='text') return `<div class="item"><div>${esc(b.text||'')}</div></div>`; return `<div class="item"><strong>${esc(b.type||'block')}</strong><pre class="small" style="white-space:pre-wrap">${esc(JSON.stringify(b,null,2))}</pre></div>`; }).join(''); }
 function renderBlocksEditor(content){ const blocks=content?.blocks||[]; const el=$('#blocksEditor'); if(!el) return; if(!blocks.length){ el.innerHTML='<div class="muted small">لا توجد كتل بعد.</div>'; return; } el.innerHTML=blocks.map((b,i)=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><strong>${esc(b.type)} #${i+1}</strong><div><button class="ghost small" onclick="moveBlock(${i},-1)">↑</button> <button class="ghost small" onclick="moveBlock(${i},1)">↓</button> <button class="ghost small" onclick="removeBlock(${i})">حذف</button></div></div><label>العنوان</label><input value="${esc(b.title||'')}" oninput="updateBlock(${i},'title',this.value)"><label>النص</label><textarea oninput="updateBlock(${i},'text',this.value)">${esc(b.text||'')}</textarea>${b.type==='hero'?`<label>نص الزر</label><input value="${esc(b.buttonText||'')}" oninput="updateBlock(${i},'buttonText',this.value)"><label>رابط الزر</label><input value="${esc(b.buttonUrl||'')}" oninput="updateBlock(${i},'buttonUrl',this.value)">`:''}</div>`).join(''); }
 window.addBlock=(type)=>{ const c=getPageContent(); c.blocks=c.blocks||[]; const base={type,title:'',text:''}; if(type==='hero'){ base.title='عنوان'; base.text='نص'; base.buttonText='زر'; base.buttonUrl='#'; } if(type==='announcement'){ base.title='إعلان'; base.text='نص الإعلان'; } c.blocks.push(base); setPageContent(c); };
 window.removeBlock=(i)=>{ const c=getPageContent(); c.blocks.splice(i,1); setPageContent(c); };
 window.moveBlock=(i,d)=>{ const c=getPageContent(); const j=i+d; if(j<0||j>=c.blocks.length) return; const [x]=c.blocks.splice(i,1); c.blocks.splice(j,0,x); setPageContent(c); };
 window.updateBlock=(i,k,v)=>{ const c=getPageContent(); if(!c.blocks[i]) return; c.blocks[i][k]=v; $('#pageJson').value=JSON.stringify(c,null,2); renderPagePreview(c); };
 window.applyPageTemplate=(type)=>{ const map={hero:{blocks:[{type:'hero',title:'مرحبًا بك في ZM Academy',text:'منصة تعليمية متقدمة',buttonText:'ابدأ الآن',buttonUrl:'./register.html'}]},cards:{blocks:[{type:'card',title:'محتوى منظم',text:'دروس وملفات واختبارات.'},{type:'card',title:'متابعة مستمرة',text:'تقارير ونتائج واضحة.'}]},announcement:{blocks:[{type:'announcement',title:'تنبيه',text:'رسالة مهمة للطلاب.'}]}}; const c=map[type]||{blocks:[]}; setPageContent(c); };
-function applyAdminTheme(t={}){const root=document.documentElement;let mode=t.mode||localStorage.getItem('zm_admin_theme_mode')||'dark';if(mode==='system')mode=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';const light=mode==='light';const vars={primary:t.primary||'#D4AF62',secondary:t.secondary||'#A9823D',bg:light?'#FFFFFF':(t.background||'#070707'),bg2:light?'#F8F6F0':'#0D0D0D',surface:light?'#fff':(t.surface||'#121212'),surface2:light?'#FBF9F4':'#191919',surface3:light?'#F3EFE5':'#22201A',text:light?'#27231B':'#F7F3E8',muted:light?'#716A5D':'#B8B1A2',line:light?'#E8DFC9':'rgba(212,175,98,.24)',radius:t.radius||'18px'};Object.entries(vars).forEach(([k,v])=>root.style.setProperty('--'+k,v));root.style.colorScheme=light?'light':'dark';root.dataset.zmMode=light?'light':'dark';root.dataset.theme=light?'light':'dark';document.body.dataset.zmMode=light?'light':'dark';document.body.dataset.theme=light?'light':'dark';document.body.classList.toggle('light',light);try{localStorage.setItem('zm_admin_theme_mode',light?'light':'dark');}catch{}const b=$('#themeToggleBtn');if(b)b.textContent=light?'🌙 الوضع الداكن':'☀️ الوضع الفاتح';}
+async function applySiteTheme(){const stored=localStorage.getItem('zm_admin_theme_mode');if(stored){applyAdminTheme({mode:stored});return;}let mode='dark';try{const d=await api('/api/public/settings');mode=(d&&d.settings&&d.settings.theme&&d.settings.theme.mode)||'dark';}catch{}applyAdminTheme({mode,persist:false});}
+function applyAdminTheme(t={}){const root=document.documentElement;let mode=t.mode||localStorage.getItem('zm_admin_theme_mode')||'dark';if(mode==='system')mode=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';const light=mode==='light';const vars={primary:t.primary||'#D9A441',secondary:t.secondary||'#B0791B',bg:light?'#FFFFFF':(t.background||'#070707'),bg2:light?'#F8F6F0':'#0D0D0D',surface:light?'#fff':(t.surface||'#121212'),surface2:light?'#FBF9F4':'#191919',surface3:light?'#F3EFE5':'#22201A',text:light?'#27231B':'#F7F3E8',muted:light?'#716A5D':'#B8B1A2',line:light?'#E8DFC9':'rgba(212,175,98,.24)',radius:t.radius||'18px'};Object.entries(vars).forEach(([k,v])=>root.style.setProperty('--'+k,v));root.style.colorScheme=light?'light':'dark';root.dataset.zmMode=light?'light':'dark';root.dataset.theme=light?'light':'dark';document.body.dataset.zmMode=light?'light':'dark';document.body.dataset.theme=light?'light':'dark';document.body.classList.toggle('light',light);try{if(t.persist!==false)localStorage.setItem('zm_admin_theme_mode',light?'light':'dark');}catch{}const b=$('#themeToggleBtn');if(b)b.setAttribute('aria-label',light?'الوضع الداكن':'الوضع الفاتح');}
 function bindAdminThemeToggle(){
   const button=$('#themeToggleBtn');
   if(!button||button.dataset.themeBound==='1')return;
@@ -1135,7 +1257,7 @@ function bindAdminThemeToggle(){
   });
 }
 bindAdminThemeToggle();
-async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D4AF62'; $('#themeSecondary').value=t.secondary||'#A9823D'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
+async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
 async function loadAudit(){ try{ const d=await api('/api/admin/platform/audit?limit=100'); const rows=d.logs||[]; $('#auditTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td><td><div class="small" style="max-width:360px;white-space:pre-wrap">${esc((r.details_json||'').slice(0,300))}</div></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#auditTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
@@ -1176,12 +1298,67 @@ async function loadAttendanceReport(){
   const d=await api('/api/admin/platform/attendance/report?'+q.toString());
   $('#attendanceReportTbody').innerHTML=(d.rows||[]).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.grade)}</td><td>${esc(r.marked_sessions)}</td><td>${esc(r.present||0)}</td><td>${esc(r.absent||0)}</td><td>${esc(r.late||0)}</td><td>${esc(r.excused||0)}</td></tr>`).join('')||'<tr><td colspan="7" class="muted">لا توجد سجلات في الفترة المحددة.</td></tr>';
 }
+function buildMoreHub(){
+  const wrap=$('#moreGroups'); if(!wrap) return;
+  wrap.innerHTML='';
+  sectionGroups.forEach(g=>{
+    const items=g.items.filter(([k])=>canSeeSection(k));
+    if(!items.length) return;
+    const card=document.createElement('div'); card.className='card hub-card';
+    const h=document.createElement('h3'); h.textContent=g.label; card.appendChild(h);
+    const list=document.createElement('div'); list.className='list';
+    items.forEach(([k,label,desc])=>{
+      const b=document.createElement('button'); b.type='button'; b.className='hub-row ghost'; b.dataset.sec=k;
+      b.innerHTML='<span class="hub-text"><span class="hub-lbl">'+esc(label)+'</span><span class="hub-desc">'+esc(desc||'')+'</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>';
+      b.onclick=()=>setSection(k);
+      list.appendChild(b);
+    });
+    card.appendChild(list); wrap.appendChild(card);
+  });
+}
+// Phone layout: every table cell carries its column header, so wide tables read
+// as stacked cards on a narrow screen instead of scrolling sideways.
+function decorateMobileTables(scope){
+  (scope||document).querySelectorAll('table').forEach(table=>{
+    const ths=Array.from(table.querySelectorAll('thead th')).map(th=>(th.textContent||'').trim());
+    if(!ths.length) return;
+    table.querySelectorAll('tbody tr').forEach(tr=>{
+      Array.from(tr.children).forEach((cell,i)=>{
+        if(cell.tagName!=='TD') return;
+        const span=Number(cell.getAttribute('colspan')||1);
+        if(span>1||!ths[i]){ cell.removeAttribute('data-label'); return; }
+        cell.setAttribute('data-label',ths[i]);
+      });
+    });
+  });
+}
+// File pickers: the browser's own control shows English "Choose File / No file
+// chosen" on a phone. Wrap every remaining raw file input in the same Arabic
+// picker the content section already uses. Upload logic is untouched: the input
+// keeps its id and its change event.
+function arabicFilePickers(){
+  $$('input[type=file]').forEach(inp=>{
+    if(inp.closest('.upload-panel')||inp.classList.contains('file-input-hidden')) return;
+    const wrap=document.createElement('div'); wrap.className='upload-panel';
+    const lbl=document.createElement('label'); lbl.className='file-pick'; lbl.setAttribute('for',inp.id); lbl.textContent='اختيار ملف';
+    const name=document.createElement('span'); name.className='file-name'; name.textContent='لم يتم اختيار ملف';
+    inp.parentNode.insertBefore(wrap,inp);
+    inp.classList.add('file-input-hidden');
+    wrap.appendChild(lbl); wrap.appendChild(inp); wrap.appendChild(name);
+    inp.addEventListener('change',()=>{ name.textContent=(inp.files&&inp.files[0])?inp.files[0].name:'لم يتم اختيار ملف'; });
+  });
+}
+arabicFilePickers();
+const mobileTableObserver=new MutationObserver(()=>{ clearTimeout(decorateMobileTables.t); decorateMobileTables.t=setTimeout(()=>decorateMobileTables(document),120); });
+mobileTableObserver.observe(document.body,{childList:true,subtree:true});
 async function loadSection(key){
   if(key==='dashboard') return loadDashboard();
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
   if(key==='content'){ await loadSubjects(); return loadMaterials(); }
-  if(key==='teacher-content') { await Promise.all([loadTeacherApplications(),loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
+  if(key==='teachers') return loadTeacherApplications();
+  if(key==='teacher-content') { await Promise.all([loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
+  if(key==='more') return;
   if(key==='teacher-gallery') return loadTeacherGallery();
   if(key==='orders') return loadOrders();
   if(key==='devices') return loadDevices();
@@ -1257,9 +1434,9 @@ $('#tgSave').onclick=saveTeacherGallery;$('#tgCancel').onclick=resetTeacherGalle
 $('#logoutBtn').onclick=logout;
 $('#refreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
 $('#mobileRefreshBtn').onclick=()=>loadSection(state.section).catch(e=>showMsg(e.message));
-$('#menuBtn').onclick=()=>openSidebar();
+$('#menuBtn').onclick=()=>setSection('more');
 $('#sidebarOverlay').onclick=()=>closeSidebar();
-$('#bottomNav').addEventListener('click',(e)=>{ const b=e.target.closest('button[data-sec]'); if(!b) return; const sec=b.dataset.sec; if(sec==='more'){ openSidebar(); return; } setSection(sec); });
+$('#bottomNav').addEventListener('click',(e)=>{ const b=e.target.closest('button[data-sec]'); if(!b) return; const sec=b.dataset.sec; setSection(sec); });
 $('#globalSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){const q=e.target.value.toLowerCase(); const found=sections.find(s=>s[1].toLowerCase().includes(q)||s[0].includes(q)); if(found) setSection(found[0]);}});
 document.addEventListener('keydown',e=>{if(e.key==='/' && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){e.preventDefault(); $('#globalSearch').focus();}});
 $('#studentSearch').addEventListener('input',()=>renderStudents(state.cache.students||[]));
@@ -1377,7 +1554,7 @@ $('#saveThemeBtn').onclick=async()=>{ try{ const theme={mode:$('#themeMode').val
 $('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim()}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
 $('#aiMode').addEventListener('change',()=>{if($('#aiMode').value!=='builder')$('#applyAiHomepageBtn').style.display='none';});
 $('#runAiBtn').onclick=async()=>{ const prompt=$('#aiPrompt').value.trim(); if(!prompt) return showMsg('اكتب الطلب أولًا'); $('#runAiBtn').disabled=true; $('#applyAiHomepageBtn').style.display='none'; $('#aiResult').textContent='جارٍ التنفيذ...'; try{ const d=await api('/api/admin/platform/ai',{method:'POST',body:JSON.stringify({prompt,mode:$('#aiMode').value})}); $('#aiResult').textContent=d.text||JSON.stringify(d,null,2); if($('#aiMode').value==='builder'&&d.text) $('#applyAiHomepageBtn').style.display='inline-block'; }catch(e){ $('#aiResult').textContent='خطأ: '+(e.data?.error||e.message); } finally{ $('#runAiBtn').disabled=false; } };
-$('#applyAiHomepageBtn').onclick=async()=>{try{await loadHomepage();const generated=JSON.parse($('#aiResult').textContent);if(!generated||typeof generated!=='object'||Array.isArray(generated))throw new Error('النتيجة ليست إعدادات صفحة صالحة');const x={...homepageDraft,...generated,theme:{...(homepageDraft.theme||{}),...(generated.theme||{})},hero:{...(homepageDraft.hero||{}),...(generated.hero||{})},about:{...(homepageDraft.about||{}),...(generated.about||{})},branding:{...(homepageDraft.branding||{}),...(generated.branding||{})},announcement:{...(homepageDraft.announcement||{}),...(generated.announcement||{})},sections:{...(homepageDraft.sections||{}),...(generated.sections||{})}};homepageDraft=x;homepageDraftDirty=true;const t=x.theme||{},h=x.hero||{},a=x.about||{},b=x.branding||{},n=x.announcement||{},sec=x.sections||{};setHomeValue('homeBrandName',x.brandName||'ZM Academy');setHomeValue('homeTagline',x.tagline||'');setHomeValue('homeMode',t.mode||'dark');setHomeValue('homeTemplate',t.template||'future');setHomeValue('homePrimary',t.primary||'#D4AF62');setHomeValue('homeSecondary',t.secondary||'#A9823D');setHomeValue('homeBackground',t.background||'#070707');setHomeValue('homeSurface',t.surface||'#121212');setHomeValue('homeText',t.text||'#FFFFFF');setHomeValue('homeMuted',t.muted||'#9AA9C4');setHomeValue('homeFont',t.font||'cairo');setHomeValue('homeCorners',t.corners||'normal');setHomeValue('homeButtons',t.buttons||'gradient');setHomeValue('homeCards',t.cards||'solid');setHomeValue('homeMotion',t.motion||'on');setHomeValue('homeEyebrow',h.eyebrow||'');setHomeValue('homeHeroTitle',h.title||'');setHomeValue('homeHighlight',h.highlight||'');setHomeValue('homeHeroDescription',h.description||'');setHomeValue('homePrimaryText',h.primaryText||'');setHomeValue('homePrimaryUrl',h.primaryUrl||'');setHomeValue('homeSecondaryText',h.secondaryText||'');setHomeValue('homeSecondaryUrl',h.secondaryUrl||'');setHomeValue('homeAboutTitle',a.title||'');setHomeValue('homeAboutDescription',a.description||'');setHomeValue('homeLogoUrl',b.logoUrl||'');setHomeValue('homeHeroImageUrl',b.heroImageUrl||'');setHomeValue('homeWhatsapp',b.whatsapp||'');setHomeValue('homeFacebook',b.facebook||'');setHomeValue('homeYoutube',b.youtube||'');setHomeValue('homeTelegram',b.telegram||'');$('#homeAnnouncementEnabled').checked=!!n.enabled;setHomeValue('homeAnnouncementText',n.text||'');setHomeValue('homeAnnouncementButton',n.buttonText||'');setHomeValue('homeAnnouncementUrl',n.url||'');$('#homeShowSubjects').checked=sec.subjects!==false;$('#homeShowCurriculum').checked=sec.curriculum!==false;$('#homeShowLibrary').checked=sec.library!==false;$('#homeShowAbout').checked=sec.about!==false;$('#homeShowJoin').checked=sec.join!==false;state.section='homepage';$$('.section').forEach(el=>el.classList.remove('active'));$('#sec-homepage').classList.add('active');$$('#nav button').forEach(el=>el.classList.toggle('active',el.dataset.sec==='homepage'));const meta=sections.find(v=>v[0]==='homepage');if(meta){$('#sectionTitle').textContent=meta[1];$('#sectionDesc').textContent=meta[2];$('#mobileTitle').textContent=meta[1];}$('#homepageStatus').textContent='تم تطبيق مسودة AI في النموذج. راجعها ثم اضغط حفظ مسودة أو نشر.';closeSidebar();showMsg('تم تطبيق تصميم AI في محرر الصفحة الرئيسية. لم يتم حفظه أو نشره بعد.',true);}catch(e){showMsg('تعذر تطبيق النتيجة: '+e.message);}};
+$('#applyAiHomepageBtn').onclick=async()=>{try{await loadHomepage();const generated=JSON.parse($('#aiResult').textContent);if(!generated||typeof generated!=='object'||Array.isArray(generated))throw new Error('النتيجة ليست إعدادات صفحة صالحة');const x={...homepageDraft,...generated,theme:{...(homepageDraft.theme||{}),...(generated.theme||{})},hero:{...(homepageDraft.hero||{}),...(generated.hero||{})},about:{...(homepageDraft.about||{}),...(generated.about||{})},branding:{...(homepageDraft.branding||{}),...(generated.branding||{})},announcement:{...(homepageDraft.announcement||{}),...(generated.announcement||{})},sections:{...(homepageDraft.sections||{}),...(generated.sections||{})}};homepageDraft=x;homepageDraftDirty=true;const t=x.theme||{},h=x.hero||{},a=x.about||{},b=x.branding||{},n=x.announcement||{},sec=x.sections||{};setHomeValue('homeBrandName',x.brandName||'ZM Academy');setHomeValue('homeTagline',x.tagline||'');setHomeValue('homeMode',t.mode||'dark');setHomeValue('homeTemplate',t.template||'future');setHomeValue('homePrimary',t.primary||'#D9A441');setHomeValue('homeSecondary',t.secondary||'#B0791B');setHomeValue('homeBackground',t.background||'#070707');setHomeValue('homeSurface',t.surface||'#121212');setHomeValue('homeText',t.text||'#FFFFFF');setHomeValue('homeMuted',t.muted||'#A9A296');setHomeValue('homeFont',t.font||'cairo');setHomeValue('homeCorners',t.corners||'normal');setHomeValue('homeButtons',t.buttons||'gradient');setHomeValue('homeCards',t.cards||'solid');setHomeValue('homeMotion',t.motion||'on');setHomeValue('homeEyebrow',h.eyebrow||'');setHomeValue('homeHeroTitle',h.title||'');setHomeValue('homeHighlight',h.highlight||'');setHomeValue('homeHeroDescription',h.description||'');setHomeValue('homePrimaryText',h.primaryText||'');setHomeValue('homePrimaryUrl',h.primaryUrl||'');setHomeValue('homeSecondaryText',h.secondaryText||'');setHomeValue('homeSecondaryUrl',h.secondaryUrl||'');setHomeValue('homeAboutTitle',a.title||'');setHomeValue('homeAboutDescription',a.description||'');setHomeValue('homeLogoUrl',b.logoUrl||'');setHomeValue('homeHeroImageUrl',b.heroImageUrl||'');setHomeValue('homeWhatsapp',b.whatsapp||'');setHomeValue('homeFacebook',b.facebook||'');setHomeValue('homeYoutube',b.youtube||'');setHomeValue('homeTelegram',b.telegram||'');$('#homeAnnouncementEnabled').checked=!!n.enabled;setHomeValue('homeAnnouncementText',n.text||'');setHomeValue('homeAnnouncementButton',n.buttonText||'');setHomeValue('homeAnnouncementUrl',n.url||'');$('#homeShowSubjects').checked=sec.subjects!==false;$('#homeShowCurriculum').checked=sec.curriculum!==false;$('#homeShowLibrary').checked=sec.library!==false;$('#homeShowAbout').checked=sec.about!==false;$('#homeShowJoin').checked=sec.join!==false;state.section='homepage';$$('.section').forEach(el=>el.classList.remove('active'));$('#sec-homepage').classList.add('active');$$('#nav button').forEach(el=>el.classList.toggle('active',el.dataset.sec==='homepage'));const meta=sections.find(v=>v[0]==='homepage');if(meta){$('#sectionTitle').textContent=meta[1];$('#sectionDesc').textContent=meta[2];$('#mobileTitle').textContent=meta[1];}$('#homepageStatus').textContent='تم تطبيق مسودة AI في النموذج. راجعها ثم اضغط حفظ مسودة أو نشر.';closeSidebar();showMsg('تم تطبيق تصميم AI في محرر الصفحة الرئيسية. لم يتم حفظه أو نشره بعد.',true);}catch(e){showMsg('تعذر تطبيق النتيجة: '+e.message);}};
 $('#reloadAudit').onclick=loadAudit;
 $('#reloadSecurity') && ($('#reloadSecurity').onclick=loadSecurityCenter);
 $('#createAdminBtn') && ($('#createAdminBtn').onclick=async()=>{ try{ const body={username:$('#newAdminUser').value.trim(), password:$('#newAdminPass').value, display_name:$('#newAdminName').value.trim(), role:$('#newAdminRole').value}; if(!body.username||!body.password) return showMsg('اسم المستخدم وكلمة المرور مطلوبان'); await api('/api/admin/platform/admin-users',{method:'POST',body:JSON.stringify(body)}); showMsg('تم إنشاء المستخدم الإداري',true); $('#newAdminUser').value=''; $('#newAdminPass').value=''; $('#newAdminName').value=''; loadRoles(); }catch(e){ showMsg(e.message); } });
