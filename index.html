@@ -311,6 +311,18 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 .teacher-directory-empty{grid-column:1/-1;color:var(--muted);text-align:center;padding:20px}
 @media(max-width:520px){.teacher-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.teacher-directory-info{padding:10px}.teacher-directory-info h3{font-size:14px}}
 </style>
+<style id="zm-teachers-bg">
+#teachers.teacher-directory{
+  background-image:linear-gradient(rgba(4,10,24,.82),rgba(4,10,24,.9)),url('./assets/teachers-bg-dark.jpg');
+  background-size:cover;
+  background-position:center top;
+  background-repeat:no-repeat;
+}
+body[data-theme="light"] #teachers.teacher-directory{
+  background-image:linear-gradient(rgba(255,255,255,.86),rgba(246,248,255,.92)),url('./assets/teachers-bg-light.jpg');
+}
+#teachers .section-head{position:relative;z-index:1}
+</style>
 </head>
 <body>
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
