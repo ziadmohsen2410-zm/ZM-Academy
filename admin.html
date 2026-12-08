@@ -190,6 +190,15 @@ body[data-theme='light'] .nav button{color:#6B6152!important}
 body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button:hover{background:#F1EADA!important;color:#8A6A12!important;border-color:#E6DCC6}
 #sec-more{max-width:760px}
 
+/* bottom nav legibility: inactive items readable, active item the brightest */
+#bottomNav button{color:#CFC7B8!important;-webkit-text-fill-color:#CFC7B8!important;font-weight:700}
+#bottomNav button .ico{color:inherit}
+#bottomNav button.active{color:#F0C766!important;-webkit-text-fill-color:#F0C766!important;background:rgba(217,164,65,.12)!important}
+#bottomNav button>span:not(.ico){font-size:10px;line-height:1.5;white-space:nowrap}
+body[data-theme='light'] #bottomNav{background:#fff!important;border-top-color:#E6DCC6!important}
+body[data-theme='light'] #bottomNav button{color:#6B6152!important;-webkit-text-fill-color:#6B6152!important}
+body[data-theme='light'] #bottomNav button.active{color:#8A6A12!important;-webkit-text-fill-color:#8A6A12!important;background:#F1EADA!important}
+
 </style>
 <link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
 </head>

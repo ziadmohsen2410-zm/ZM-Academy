@@ -66,7 +66,7 @@ svg{flex:none}
     <img src="./assets/brand-logo.png" alt="لوجو ZM Academy">
     <div><b>ZM Academy</b><span>LEARN · THINK · EXCEL</span></div>
   </div>
-  <button class="icon-btn" id="themeToggle" type="button" aria-label="تبديل الوضع الليلي">☾</button>
+  <button class="icon-btn" id="themeToggle" type="button" aria-label="تبديل الوضع الليلي"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></button>
 </div>
 
 <h1>تطبيقات ZM Academy</h1>
@@ -123,7 +123,7 @@ svg{flex:none}
   var saved=null; try{ saved=localStorage.getItem(KEY); }catch(e){}
   if(saved==='light'||saved==='dark') document.body.dataset.theme=saved;
   var btn=document.getElementById('themeToggle');
-  function sync(){ btn.textContent = document.body.dataset.theme==='light' ? '☀' : '☾'; }
+  function sync(){ btn.innerHTML = document.body.dataset.theme==='light' ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg>' : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>'; }
   sync();
   btn.addEventListener('click',function(){
     var next = document.body.dataset.theme==='light' ? 'dark' : 'light';
