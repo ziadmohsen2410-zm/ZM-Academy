@@ -379,6 +379,7 @@ jobs:
               payload = json.loads(error.read().decode())
               message = str(payload.get("error", {}).get("message", ""))
               print("project:", project)
+          print("test address:", email)
               print("error message:", message)
               if "PASSWORD_LOGIN_DISABLED" in message or "OPERATION_NOT_ALLOWED" in message:
                   print("result: email and password sign-in is DISABLED in this Firebase project")
@@ -493,6 +494,15 @@ jobs:
           email = "zmai-probe-%d@example.com" % stamp
           password = "ZmAi-Probe-%d!" % (stamp % 1000000)
 
+          def parse(raw):
+              text = raw.decode("utf-8", "replace").strip()
+              if not text:
+                  return {"__empty": True}
+              try:
+                  return json.loads(text)
+              except Exception:
+                  return {"__raw": text[:300]}
+
           def call(url, body=None, token=None):
               headers = {"content-type": "application/json"}
               if token:
@@ -501,9 +511,9 @@ jobs:
               request = urllib.request.Request(url, data=data, headers=headers)
               try:
                   with urllib.request.urlopen(request, timeout=90) as response:
-                      return response.status, json.loads(response.read().decode() or "{}")
+                      return response.status, parse(response.read())
               except urllib.error.HTTPError as error:
-                  return error.code, json.loads(error.read().decode() or "{}")
+                  return error.code, parse(error.read())
 
           print("project:", project)
           status, signup = call("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + api_key,
