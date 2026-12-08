@@ -99,3 +99,9 @@ Gemini and says so in the response (`provider: "gemini"`).
   or recording audio and transcribing it on the worker.
 - Answers render light markdown (bold, inline code, headings, rules) after escaping
   the text. Tables and nested lists still show as plain lines.
+
+## إصلاح 2026-12-08 (بعد النشر الأول)
+
+- **خطأ في مسار الأخطاء:** `worker.js` في مسار الطالب كان بينادي `aiErrorDetail(resp,data,key)` والمتغير اسمه `provider.key`، فكان بيرمي `ReferenceError: key is not defined` ويضيع سبب رفض المزود. اتصلح.
+- **بديل تلقائي:** لو المزود المختار مسجّل بس رفض الطلب (أو الشبكة فشلت)، الوركر بيجرب المزود التاني المسجّل قبل ما يرجّع خطأ للطالب. الرد بيقول مين رد فعلاً: `provider` في JSON، و`x-ai-provider` في الستريم. الفشل بيتسجل في `x-ai-fallback-from` و`x-ai-fallback-detail` (مشفّر) عشان يبان من عندنا من غير ما الطالب يشوفه، وبيفضل في `ai_logs` كـ`error`.
+- **هيدرز مقروءة من الصفحة:** `access-control-expose-headers` بقى بيكشف `x-ai-conversation` و`x-ai-model` و`x-ai-provider` و`x-ai-fallback-*`. قبل كده الصفحة على أصل تاني مكانتش بتقدر تقرا رقم المحادثة، فكان كل سؤال بيفتح محادثة جديدة بدل ما يكمل نفس المحادثة.
