@@ -1505,13 +1505,13 @@ async function route(request, env) {
     // a multipart upload and the older shape model was deprecated, so the picture
     // comes back square and the app no longer offers a shape it cannot deliver.
     const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
+    const rewrite = await rewriteImagePrompt(env, prompt, shape);
+    const drawPrompt = rewrite.prompt;
     // This model has no negative-prompt parameter, so what to avoid is folded
     // into the rewritten prompt instead of a field it would ignore.
     const attempts = [
       { model: primaryImageModel, params: { prompt: drawPrompt, steps: 4 } }
     ];
-    const rewrite = await rewriteImagePrompt(env, prompt, shape);
-    const drawPrompt = rewrite.prompt;
     const startedAt = Date.now();
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,image_prompt_rewrite) VALUES(?,?,?,?,?,'started',?)"
