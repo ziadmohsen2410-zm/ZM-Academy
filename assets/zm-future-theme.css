@@ -933,3 +933,12 @@ body[data-theme="light"] :is(.chip,.more,.icon,.quote,.tag,.badge,.eyebrow){
   -webkit-text-fill-color:#8A6A12;
   border-color:rgba(176,121,27,.35)!important;
 }
+
+/* Light theme: step numbers are gold too */
+body[data-theme="light"] .step b,
+body[data-theme="light"] .steps b,
+html[data-zm-mode="light"] body .step b{
+  color:#8A6A12!important;
+  -webkit-text-fill-color:#8A6A12;
+  border-color:rgba(176,121,27,.35)!important;
+}
