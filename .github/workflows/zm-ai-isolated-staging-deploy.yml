@@ -598,6 +598,64 @@ jobs:
           PY
           done
 
+      - name: Read why the provider compare failed
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/d1/database"
+          uuid="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CF_TOKEN" "$api?per_page=100" \
+            | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          test -n "$uuid" || { echo "staging database not found"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
+            -X POST "$api/$uuid/query" \
+            --data '{"sql":"SELECT created_at, model_id, status, latency_ms, error_detail FROM ai_requests ORDER BY created_at DESC LIMIT 12"}' \
+            | jq -r '.result[0].results[] | "\(.created_at) | model=\(.model_id) | \(.status) | \(.latency_ms)ms | detail=\((.error_detail // "")[0:500])"'
+
+      - name: Call each provider directly with the repository secret
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+          q = "اشرحلي الفرق بين الفلسفة والمنطق في سطرين."
+          def go(label, url, headers, body):
+              req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                  headers={"content-type": "application/json", "user-agent": "ZM-AI-Probe/1.0", **headers})
+              t = time.time()
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      status, raw = r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  status, raw = e.code, e.read()
+              except Exception as e:
+                  status, raw = "ERR", repr(e).encode()
+              ms = int((time.time() - t) * 1000)
+              print("== %s | key set: %s | HTTP %s | %d ms ==" % (label, "yes", status, ms))
+              print("  " + raw.decode("utf-8", "replace")[:300].replace("\n", " "))
+          key = os.environ.get("GEMINI_API_KEY", "")
+          print("GEMINI key length:", len(key))
+          go("google gemini-3.5-flash-lite",
+             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
+             {"x-goog-api-key": key}, {"contents": [{"parts": [{"text": q}]}]})
+          key = os.environ.get("GROQ_API_KEY", "")
+          print("GROQ key length:", len(key))
+          go("groq openai/gpt-oss-120b", "https://api.groq.com/openai/v1/chat/completions",
+             {"authorization": "Bearer " + key},
+             {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": q}], "max_tokens": 200})
+          key = os.environ.get("NVIDIA_API_KEY", "")
+          print("NVIDIA key length:", len(key))
+          go("nvidia nemotron-3.5-lightning-30b-a3b", "https://integrate.api.nvidia.com/v1/chat/completions",
+             {"authorization": "Bearer " + key},
+             {"model": "nvidia/nemotron-3.5-lightning-30b-a3b", "messages": [{"role": "user", "content": q}], "max_tokens": 200})
+          PY
+
       - name: Prove sign in, confirmation and password reset end to end
         if: ${{ github.event.inputs.measure == 'true' }}
         env:
