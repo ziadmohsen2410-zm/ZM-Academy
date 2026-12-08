@@ -5538,6 +5538,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!requestRow)return reply(request,env,{success:false,error:'طلب الحذف غير موجود.'},404);
         if(requestRow.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة طلب الحذف من قبل.'},409);
         let closingNote = note || null;
+        let materialHidden = false;
         if(decision==='approved'){
           // الملكية بتتأكد من الطلب نفسه مش من عمود المالك بس: المواد القديمة ممكن يكون
           // teacher_admin_id بتاعها NULL، والمادة ممكن تكون اتحذفت خلاص من شاشة المحتوى.
@@ -5550,13 +5551,24 @@ if (method === "POST" && rejectPasswordMatch) {
             await ensureArchivedMaterialsTable(env);
             const archived=await env.DB.prepare('INSERT OR IGNORE INTO archived_materials(material_id) VALUES(?)').bind(requestRow.material_id).run();
             if(!archived.success&&archived.error)return reply(request,env,{success:false,error:'تعذر إخفاء المحتوى. لم يتم اعتماد طلب الحذف.'},500);
+            materialHidden = true;
           } else {
-            closingNote = closingNote || 'المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب.';
+            // المادة ممكن تكون اتحذفت خلاص، أو تكون موجودة بس ملكيتها مش مؤكدة للطلب ده.
+            // الرسالة اللي بتوصل للإدارة لازم تقول اللي حصل فعلًا.
+            const stillThere = await env.DB.prepare('SELECT id FROM materials WHERE id=?').bind(requestRow.material_id).first();
+            closingNote = closingNote || (stillThere
+              ? 'المحتوى موجود لكن ملكيته مش مؤكدة لهذا الطلب، فاتقفل الطلب من غير حذف.'
+              : 'المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب.');
           }
         }
         await env.DB.prepare(`UPDATE teacher_content_deletion_requests SET status=?,review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'`).bind(decision,closingNote,admin.id,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.delete.'+decision,entity_type:'teacher_content_deletion_request',entity_id:id,details_json:{submission_id:requestRow.submission_id,material_id:requestRow.material_id},ip,user_agent:ua});
-        return reply(request,env,{success:true,status:decision,message:decision==='approved'?'تمت الموافقة على طلب الحذف وإخفاء المحتوى عن الطلاب.':'تم رفض طلب الحذف، وسيظل المحتوى منشورًا.'});
+        const message = decision === 'approved'
+          ? (materialHidden
+              ? 'تمت الموافقة على طلب الحذف وإخفاء المحتوى عن الطلاب.'
+              : 'تم إغلاق طلب الحذف. ' + (closingNote || 'المحتوى لم يعد على المنصة.'))
+          : 'تم رفض طلب الحذف، وسيظل المحتوى منشورًا.';
+        return reply(request,env,{success:true,status:decision,hidden:materialHidden,note:closingNote,message});
       }
 
       if (path === '/api/admin/platform/teacher-content/submissions') {
