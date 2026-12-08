@@ -1801,3 +1801,33 @@ test("student rows are compact cards and every field stays reachable", () => {
   assert.ok(admin.includes("u-fields"));
   assert.match(admin, /\.u-head\{[^}]*min-height:54px/);
 });
+
+test("the admin screen states which build it is and reloads when a newer one is deployed", () => {
+  const admin = read("admin.html");
+  const version = JSON.parse(read("version.json"));
+  assert.match(admin, /id="adminBuildBadge"/);
+  assert.match(admin, new RegExp("ADMIN_BUILD_ID='" + version.build.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "'"));
+  assert.match(admin, /fetch\('\.\/version\.json\?ts='\+Date\.now\(\),\{cache:'no-store'\}\)/);
+  assert.match(admin, /location\.reload\(\)/);
+  assert.ok(version.build.length >= 10, "version.json needs a real build id");
+});
+
+test("the service worker serves pages network-first and never from a stale cache", () => {
+  const sw = read("sw.js");
+  assert.match(sw, /cache: 'no-store'/);
+  assert.match(sw, /request\.mode === 'navigate'/);
+  // pages go to the network first
+  assert.match(sw, /if \(isHTMLRequest\(e\.request\)\) \{[\s\S]*?await fetch\(new Request\(e\.request, \{ cache: 'no-store' \}\)\)/);
+  // old caches are cleared, current ones kept
+  assert.match(sw, /keys\.filter\(k => !keep\.has\(k\)\)/);
+  // no catch-all cache-first shortcut for documents
+  assert.doesNotMatch(sw, /const cached = await caches\.match\(e\.request\);\s*if \(cached\) return cached;\s*const fresh = await fetch\(e\.request\);\s*return fresh;\s*\}\)\(\)\);\s*\}\);/);
+});
+
+test("the admin app is downloadable from the site next to the student app", () => {
+  const apps = read("apps.html");
+  assert.match(apps, /href="\.\/downloads\/zm-academy-admin\.apk"/);
+  assert.match(apps, /download="zm-academy-admin\.apk"/);
+  const stat = fs.statSync(path.join(process.cwd(), "downloads/zm-academy-admin.apk"));
+  assert.ok(stat.size > 5 * 1024 * 1024, "admin APK should be a real build");
+});
