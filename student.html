@@ -772,6 +772,26 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 }
 </style>
 
+<style id="zm-viewer-toolbar-v2">
+/* Viewer toolbar: two tidy rows, grouped controls, nothing truncated on a 360px phone.
+   Row 1 = pages | zoom. Row 2 = mark complete | close. Pinned outside the scroller. */
+#pdfViewer .viewerTop{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;flex-wrap:nowrap!important;min-height:0!important;padding:6px!important;margin:0 0 6px!important;direction:rtl}
+#pdfViewer .viewerTop #viewerTitle{display:none!important}
+#pdfViewer .viewerTop .vtRow{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;flex-wrap:nowrap!important;gap:8px!important;width:100%!important;min-width:0}
+#pdfViewer .viewerTop .vtGroup{display:flex!important;align-items:center;gap:2px!important;direction:ltr;padding:2px;border-radius:13px;background:rgba(255,255,255,.07);border:1px solid rgba(212,175,98,.28);flex:none}
+#pdfViewer .viewerTop .vtGroup[hidden]{display:none!important}
+#pdfViewer .viewerTop .vtPages{direction:rtl}
+#pdfViewer .viewerTop .vtPages .vtValue{direction:ltr}
+#pdfViewer .viewerTop .vtBtn{display:inline-flex!important;align-items:center;justify-content:center;width:38px!important;min-width:38px!important;height:38px!important;min-height:38px!important;padding:0!important;border-radius:10px!important;border:0!important;background:transparent!important;color:#f2d18a!important;box-shadow:none!important;font-size:0}
+#pdfViewer .viewerTop .vtBtn:active{background:rgba(242,209,138,.18)!important}
+#pdfViewer .viewerTop .vtBtn:disabled{opacity:.35}
+#pdfViewer .viewerTop .vtValue{display:inline-flex;align-items:center;justify-content:center;min-width:52px;padding:0 4px;color:#fff;font:800 13px/1 'Cairo',Tahoma,Arial,sans-serif;font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
+#pdfViewer #completePdfBtn{flex:1 1 auto!important;max-width:none!important;width:auto!important;min-width:0;height:40px!important;min-height:40px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;background:linear-gradient(135deg,#0C0B0A,#171310)!important;color:#FDFCF9!important;border:1px solid rgba(212,175,98,.7)!important;box-shadow:none!important}
+#pdfViewer #completePdfBtn[hidden]{display:none!important}
+#pdfViewer #closePdfBtn{flex:none!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:84px!important;height:40px!important;min-height:40px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap;color:#fff!important;background:linear-gradient(135deg,#b84b55,#842d3c)!important;border:1px solid rgba(255,170,170,.45)!important}
+#pdfViewer #closePdfBtn svg{flex:none}
+@media(max-width:380px){#pdfViewer .viewerTop .vtBtn{width:36px!important;min-width:36px!important}#pdfViewer .viewerTop .vtValue{min-width:46px;font-size:12px}#pdfViewer #closePdfBtn{min-width:78px!important;padding:0 10px!important}}
+</style>
 <style id="zm-dash-tiles-css">
 .zm-dash-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px -8px 14px;padding:0 2px}
 .zm-dash-tile{flex:0 0 calc((100% - 24px)/4);max-width:88px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:7px 3px;border-radius:15px;border:1px solid var(--line);background:var(--surface2);color:var(--text);text-decoration:none;font-size:11px;line-height:1.2;text-align:center;word-break:keep-all;overflow-wrap:normal;hyphens:none;transition:transform .16s ease,border-color .16s ease}
@@ -940,15 +960,22 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 <div id="pdfViewer" class="hidden">
  <div class="viewerTop">
   <strong id="viewerTitle">عرض المذكرة</strong>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-   <div class="viewerZoom" aria-label="التحكم في تكبير المذكرة">
-    <button id="pdfZoomOut" type="button" aria-label="تصغير">−</button>
-    <output id="pdfZoomValue">100%</output>
-    <button id="pdfZoomIn" type="button" aria-label="تكبير">+</button>
-    <button id="pdfZoomReset" type="button">ملاءمة</button>
+  <div class="vtRow">
+   <div class="vtGroup vtPages" id="pdfPageGroup" role="group" aria-label="الصفحات" hidden>
+    <button id="pdfPagePrev" class="vtBtn" type="button" aria-label="الصفحة السابقة" title="الصفحة السابقة"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+    <output id="pdfPageLabel" class="vtValue" aria-live="polite">1 / 1</output>
+    <button id="pdfPageNext" class="vtBtn" type="button" aria-label="الصفحة التالية" title="الصفحة التالية"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
    </div>
+   <div class="viewerZoom vtGroup" role="group" aria-label="التحكم في تكبير المذكرة">
+    <button id="pdfZoomOut" class="vtBtn" type="button" aria-label="تصغير" title="تصغير"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <output id="pdfZoomValue" class="vtValue">100%</output>
+    <button id="pdfZoomIn" class="vtBtn" type="button" aria-label="تكبير" title="تكبير"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+    <button id="pdfZoomReset" class="vtBtn" type="button" aria-label="ملاءمة العرض" title="ملاءمة العرض"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+   </div>
+  </div>
+  <div class="vtRow">
    <button id="completePdfBtn" type="button" class="secondary">تحديد كمكتمل</button>
-   <button id="closePdfBtn" type="button">إغلاق</button>
+   <button id="closePdfBtn" type="button" aria-label="إغلاق المذكرة"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span>إغلاق</span></button>
   </div>
  </div>
  <div id="viewerScroller">
@@ -1415,6 +1442,7 @@ function stopPdfViewer(){
 
  activePdfMaterialId=null;
  pdfPageItems=[];pdfRenderPage=null;
+ updatePdfPageLabel();
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
  $("pdfViewer").classList.add("hidden");
  setPdfZoom(1);
@@ -1683,6 +1711,7 @@ async function openPdf(materialId,title,resumePage=1){
   };
   pdfPageItems=pageElements;
   pdfRenderPage=renderOne;
+  updatePdfPageLabel();
 
   pdfRenderObserver=new IntersectionObserver(entries=>{
    entries.forEach(entry=>{
@@ -1770,6 +1799,39 @@ function pdfTargetRatio(item){
  return Math.max(1,Math.round(ratio*100)/100);
 }
 let pdfPageItems=[],pdfRenderPage=null,pdfSharpenTimer=0;
+// Page indicator and previous/next, measured from the pages themselves.
+function pdfPageBoxes(){return pdfPageItems.map(x=>x.box);}
+function pdfCurrentPage(){
+ const boxes=pdfPageBoxes();if(!boxes.length)return 0;
+ const r=pdfScroller().getBoundingClientRect(),probe=r.top+r.height*.35;
+ let cur=1;
+ for(const box of boxes){if(box.getBoundingClientRect().top<=probe)cur=Number(box.dataset.page)||cur;else break;}
+ return cur;
+}
+function updatePdfPageLabel(){
+ const group=$("pdfPageGroup");if(!group)return;
+ const total=pdfPageItems.length;
+ group.hidden=total<1;
+ if(total<1)return;
+ const cur=pdfCurrentPage();
+ $("pdfPageLabel").textContent=cur+" / "+total;
+ $("pdfPagePrev").disabled=cur<=1;
+ $("pdfPageNext").disabled=cur>=total;
+}
+function goToPdfPage(page){
+ const box=pdfPageBoxes()[page-1];if(!box)return;
+ const sc=pdfScroller(),r=sc.getBoundingClientRect();
+ sc.scrollTo({top:Math.max(0,sc.scrollTop+box.getBoundingClientRect().top-r.top-4),behavior:"auto"});
+ updatePdfPageLabel();
+}
+$("pdfPagePrev")?.addEventListener("click",()=>goToPdfPage(Math.max(1,pdfCurrentPage()-1)));
+$("pdfPageNext")?.addEventListener("click",()=>goToPdfPage(Math.min(pdfPageItems.length,pdfCurrentPage()+1)));
+let pdfPageLabelFrame=0;
+pdfScroller()?.addEventListener("scroll",()=>{
+ if(pdfPageLabelFrame)return;
+ pdfPageLabelFrame=requestAnimationFrame(()=>{pdfPageLabelFrame=0;updatePdfPageLabel();});
+},{passive:true});
+
 function schedulePdfSharpen(){
  clearTimeout(pdfSharpenTimer);
  pdfSharpenTimer=setTimeout(()=>{
@@ -1819,6 +1881,7 @@ function applyPdfZoom(value,anchorX,anchorY,docX,docY){
  viewer.scrollLeft=Math.max(0,contentX*pdfZoom-pointX);
  viewer.scrollTop=Math.max(0,contentY*pdfZoom-pointY);
  schedulePdfSharpen();
+ updatePdfPageLabel();
 }
 function setPdfZoom(value){
  const viewer=pdfScroller();
