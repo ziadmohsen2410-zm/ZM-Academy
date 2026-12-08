@@ -374,11 +374,33 @@ async function requireAdmin(request, env) {
   return await adminSession(request, env);
 }
 
+const tableColumnsPromises = new WeakMap();
+
+// One PRAGMA table_info per table per isolate, shared by every schema check.
+function tableColumns(env, table) {
+  let perDb = tableColumnsPromises.get(env.DB);
+  if (!perDb) {
+    perDb = new Map();
+    tableColumnsPromises.set(env.DB, perDb);
+  }
+  if (!perDb.has(table)) {
+    const probe = env.DB.prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .then((result) => (result.results || []).map((item) => item.name))
+      .catch((error) => {
+        perDb.delete(table);
+        throw error;
+      });
+    perDb.set(table, probe);
+  }
+  return perDb.get(table);
+}
+
 async function hasDatabaseColumn(env, table, column) {
   const allowed = new Set(["admin_users", "students", "parents"]);
   if (!allowed.has(table) || !/^[a-z_]+$/.test(column)) return false;
-  const result = await env.DB.prepare(`PRAGMA table_info("${table}")`).all();
-  return (result.results || []).some((item) => item.name === column);
+  const columns = await tableColumns(env, table);
+  return columns.includes(column);
 }
 
 // Schema lookups stay valid for the life of an isolate, so remember the columns
@@ -888,16 +910,21 @@ async function ensureStudentLearningTables(env) {
   ]);
   // Upgrade legacy tables safely: older installs may not have these columns.
   const ensureLocalColumn = async (table, column, ddl) => {
-    let info = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+    let info = { results: (await tableColumns(env, table)).map((name) => ({ name })) };
     if ((info.results || []).some(item => item.name === column)) return;
     try {
       await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`).run();
       knownSchemaSet(env.DB).add(`${table}.${column}`);
+      const cached = tableColumnsPromises.get(env.DB);
+      if (cached && cached.has(table)) {
+        const names = await cached.get(table).catch(() => null);
+        if (names && !names.includes(column)) names.push(column);
+      }
     } catch (error) {
-      info = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+      info = { results: (await tableColumns(env, table)).map((name) => ({ name })) };
       if (!(info.results || []).some(item => item.name === column)) throw error;
     }
-    info = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+    info = { results: (await tableColumns(env, table)).map((name) => ({ name })) };
     if (!(info.results || []).some(item => item.name === column)) {
       throw new Error(`Student learning schema verification failed: ${table}.${column}`);
     }
@@ -4227,10 +4254,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // allowed later SELECT statements to fail with an opaque internal 500.
     const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
-    const inspect = async () => {
-      const result = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
-      return result.results || [];
-    };
+    const inspect = async () => (await tableColumns(env, table)).map((name) => ({ name }));
     let columns = await inspect();
     if (!columns.length) {
       // Core tables must exist before extending them. Optional tables such as
@@ -4243,6 +4267,12 @@ if (method === "POST" && rejectPasswordMatch) {
     if (columns.some(item => item.name === column)) return true;
     try {
       await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`).run();
+      knownSchemaSet(env.DB).add(`${table}.${column}`);
+      const cachedTables = tableColumnsPromises.get(env.DB);
+      if (cachedTables && cachedTables.has(table)) {
+        const names = await cachedTables.get(table).catch(() => null);
+        if (names && !names.includes(column)) names.push(column);
+      }
     } catch (error) {
       columns = await inspect();
       if (!columns.some(item => item.name === column)) {
@@ -4253,6 +4283,23 @@ if (method === "POST" && rejectPasswordMatch) {
     columns = await inspect();
     if (!columns.some(item => item.name === column)) throw new Error(`Database schema verification failed for ${table}.${column}.`);
     return true;
+  }
+  async function runSchemaStatements(env, statements, logLabel, what) {
+    if (!statements.length) return;
+    try {
+      await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)));
+      return;
+    } catch (error) {
+      // Fall back to one statement at a time so the failing statement is reported the same way as before.
+      for (let i = 0; i < statements.length; i++) {
+        try {
+          await env.DB.prepare(statements[i]).run();
+        } catch (inner) {
+          console.error(logLabel + ':', { statement: i + 1, message: inner?.message || String(inner) });
+          throw new Error(`Platform database setup failed while creating schema ${what} ${i + 1}.`);
+        }
+      }
+    }
   }
   async function ensurePlatformSchemaUncached(env) {
     // core extensions on existing tables
@@ -4298,14 +4345,7 @@ if (method === "POST" && rejectPasswordMatch) {
       `CREATE TABLE IF NOT EXISTS attendance_records (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id INTEGER NOT NULL, student_id INTEGER NOT NULL, status TEXT NOT NULL CHECK(status IN ('present','absent','late','excused')), note TEXT NOT NULL DEFAULT '', marked_by TEXT, marked_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(session_id,student_id))`,
       `CREATE TABLE IF NOT EXISTS backup_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, type TEXT NOT NULL, status TEXT NOT NULL, details_json TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')))`
     ];
-    for (let i = 0; i < stmts.length; i++) {
-      try {
-        await env.DB.prepare(stmts[i]).run();
-      } catch (error) {
-        console.error('PLATFORM_SCHEMA_TABLE_ERROR:', { statement: i + 1, message: error?.message || String(error) });
-        throw new Error(`Platform database setup failed while creating schema table group item ${i + 1}.`);
-      }
-    }
+    await runSchemaStatements(env, stmts, 'PLATFORM_SCHEMA_TABLE_ERROR', 'table group item');
     const idx = [
       `CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC)`,
       `CREATE INDEX IF NOT EXISTS idx_page_versions_key ON page_versions(page_key, created_at DESC)`,
@@ -4317,14 +4357,7 @@ if (method === "POST" && rejectPasswordMatch) {
       `CREATE INDEX IF NOT EXISTS idx_attendance_sessions_date ON attendance_sessions(session_date DESC, grade)`,
       `CREATE INDEX IF NOT EXISTS idx_attendance_records_student ON attendance_records(student_id, session_id)`
     ];
-    for (let i = 0; i < idx.length; i++) {
-      try {
-        await env.DB.prepare(idx[i]).run();
-      } catch (error) {
-        console.error('PLATFORM_SCHEMA_INDEX_ERROR:', { statement: i + 1, message: error?.message || String(error) });
-        throw new Error(`Platform database setup failed while creating schema index ${i + 1}.`);
-      }
-    }
+    await runSchemaStatements(env, idx, 'PLATFORM_SCHEMA_INDEX_ERROR', 'index');
     try {
       await env.DB.prepare(`INSERT OR IGNORE INTO roles (id,name,label,description,is_system) VALUES (1,'super_admin','Super Admin','Full access',1),(2,'admin','Admin','Administrative access',1),(3,'content_manager','Content Manager','Manage content',1),(4,'teacher','Teacher','Manage exams/content',1),(5,'support','Support','Support and requests',1)`).run();
     } catch (error) {

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="./assets/zm-resilient-api.js?v=1"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#071226">
@@ -255,7 +256,7 @@ if(refs){
  }
 }
 }
-fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success)apply(d.settings)}).catch(()=>{});
+(()=>{const R=window.ZmResilient;const key=API+'/api/homepage';const use=x=>{try{apply(x)}catch(e){}};const fallback=()=>{const c=R&&R.readCache(key);if(c&&c.settings){use(c.settings);if(R)R.showBanner('مفيش اتصال بالسيرفر دلوقتي — بنعرض آخر إعدادات محفوظة.',()=>location.reload());}else if(R){R.showBanner('مفيش اتصال بالسيرفر. الصفحة شغالة بالتصميم الأساسي.',()=>location.reload());}};(R?R.fetchWithRetry(key,{cache:'no-store'}):fetch(key,{cache:'no-store'})).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success){use(d.settings);if(R){R.writeCache(key,d);R.hideBanner();}}else fallback();}).catch(fallback);})();
 })();
 </script>
 

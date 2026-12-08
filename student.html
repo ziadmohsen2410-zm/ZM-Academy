@@ -2,6 +2,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="./assets/zm-resilient-api.js?v=1"></script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070707">
@@ -1030,7 +1031,28 @@ async function api(path,options={}){
   headers["Content-Type"]="application/json";
  }
 
- const response=await fetch(API+path,{...options,headers});
+ const resilient=window.ZmResilient||null;
+ const isGet=!options.method||String(options.method).toUpperCase()==="GET";
+ const retryPage=()=>location.reload();
+ let response=null;
+
+ try{
+  response=resilient
+   ?await resilient.fetchWithRetry(API+path,{...options,headers})
+   :await fetch(API+path,{...options,headers});
+ }catch(networkError){
+  // لا اتصال: نعرض آخر بيانات محفوظة بدل شاشة فاضية.
+  const cached=isGet&&resilient?resilient.readCache(API+path):null;
+  if(cached){
+   resilient.showBanner("مفيش اتصال بالسيرفر دلوقتي — بنعرض آخر بيانات محفوظة عندك.",retryPage);
+   return cached;
+  }
+  if(resilient)resilient.showBanner("مفيش اتصال بالسيرفر. جرّب تاني بعد لحظات.",retryPage);
+  const err=Error("مفيش اتصال بالسيرفر. جرّب تاني بعد لحظات.");
+  err.isOffline=true;
+  throw err;
+ }
+
  let data={};
 
  try{data=await response.json()}catch(e){}
@@ -1041,7 +1063,20 @@ async function api(path,options={}){
   throw Error("انتهت جلسة الدخول.");
  }
 
- if(!response.ok||data.success===false){const err=Error((data.error||"تعذر تنفيذ الطلب.")+(data.request_id?" — مرجع الخطأ: "+data.request_id:""));err.status=response.status;err.code=data.code;err.requestId=data.request_id||null;throw err;}
+ const transient=response.status===408||response.status===429||response.status>=500;
+
+ if(!response.ok||data.success===false){
+  const cached=isGet&&resilient&&transient?resilient.readCache(API+path):null;
+  if(cached){
+   resilient.showBanner("السيرفر مش متاح دلوقتي — بنعرض آخر بيانات محفوظة عندك.",retryPage);
+   return cached;
+  }
+  if(transient&&resilient)resilient.showBanner("السيرفر مش متاح دلوقتي. جرّب تاني بعد لحظات.",retryPage);
+  const err=Error((data.error||"تعذر تنفيذ الطلب.")+(data.request_id?" — مرجع الخطأ: "+data.request_id:""));err.status=response.status;err.code=data.code;err.requestId=data.request_id||null;throw err;
+ }
+
+ if(isGet&&resilient)resilient.writeCache(API+path,data);
+ if(resilient)resilient.hideBanner();
 
  return data;
 }
@@ -2222,7 +2257,7 @@ loadDashboard();
 <div id="zmPlat" aria-hidden="true"><div class="hd"><strong>خدمات المنصة</strong><button id="zmPlatClose" style="background:#182440;color:#fff;border:1px solid rgba(135,166,230,.2);border-radius:10px;padding:8px 12px">إغلاق</button></div><div class="tabs"><button data-t="notif" class="active">الإشعارات</button><button data-t="exams">الاختبارات</button><button data-t="ai">مساعد AI</button><button data-t="prefs">تخصيص الواجهة</button></div><div class="bd"><div id="zmPlatBody" class="muted">جارٍ التحميل...</div></div></div>
 <script>
 (()=>{const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';const key='zm_student_token';const getToken=()=>{try{return localStorage.getItem(key)||''}catch{return ''}};const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
-async function api(path,opts={}){const t=getToken(); const h={'Content-Type':'application/json',...(opts.headers||{})}; if(t) h.Authorization='Bearer '+t; const r=await fetch(API+path,{...opts,headers:h}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false) throw new Error(d.error||'خطأ'); return d; }
+async function api(path,opts={}){const t=getToken(); const h={'Content-Type':'application/json',...(opts.headers||{})}; if(t) h.Authorization='Bearer '+t; const R=window.ZmResilient; let r; try{ r=R?await R.fetchWithRetry(API+path,{...opts,headers:h}):await fetch(API+path,{...opts,headers:h}); }catch(e){ const c=(!opts.method||opts.method==='GET')&&R?R.readCache(API+path):null; if(c)return c; if(R)R.showBanner('مفيش اتصال بالسيرفر. جرّب تاني بعد لحظات.',()=>location.reload()); throw new Error('مفيش اتصال بالسيرفر.'); } const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){ const c=(!opts.method||opts.method==='GET')&&R&&(r.status>=500||r.status===429)?R.readCache(API+path):null; if(c){R.showBanner('السيرفر مش متاح دلوقتي — بنعرض آخر بيانات محفوظة عندك.',()=>location.reload());return c;} throw new Error(d.error||'خطأ'); } return d; }
 let tab='notif';
 function setTab(t){tab=t; document.querySelectorAll('#zmPlat .tabs button').forEach(b=>b.classList.toggle('active',b.dataset.t===t)); render();}
 async function render(){const b=$('#zmPlatBody'); b.innerHTML='<div class="muted">جارٍ التحميل...</div>'; try{

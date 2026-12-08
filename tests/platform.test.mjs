@@ -157,11 +157,12 @@ test("private provider credentials are not embedded in public pages", () => {
 
 test("platform schema bootstrap does not silently swallow table, index, or role initialization failures", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("PLATFORM_SCHEMA_TABLE_ERROR:"));
-  assert.ok(worker.includes("PLATFORM_SCHEMA_INDEX_ERROR:"));
+  assert.ok(worker.includes("'PLATFORM_SCHEMA_TABLE_ERROR'"));
+  assert.ok(worker.includes("'PLATFORM_SCHEMA_INDEX_ERROR'"));
   assert.ok(worker.includes("PLATFORM_SCHEMA_ROLE_SEED_ERROR:"));
-  assert.match(worker, /throw new Error\(`Platform database setup failed while creating schema table group item/);
-  assert.match(worker, /throw new Error\(`Platform database setup failed while creating schema index/);
+  assert.ok(worker.includes("async function runSchemaStatements(env, statements, logLabel, what)"));
+  assert.ok(worker.includes("await env.DB.batch(statements.map((sql) => env.DB.prepare(sql)))"));
+  assert.match(worker, /throw new Error\(`Platform database setup failed while creating schema \$\{what\}/);
   assert.ok(worker.includes("Required database table is missing:"));
 });
 
@@ -243,7 +244,7 @@ test("legacy favorites schema is upgraded before favorite queries use created_at
   const helper = worker.slice(start, end);
   assert.ok(helper.includes('ensureLocalColumn("student_favorites", "created_at", "TEXT")'));
   assert.ok(helper.includes("UPDATE student_favorites"));
-  assert.ok(helper.includes("PRAGMA table_info"));
+  assert.ok(helper.includes("tableColumns(env, table)"));
   assert.ok(helper.includes("Student learning schema verification failed"));
 });
 
@@ -258,7 +259,7 @@ test("student preferences accept only supported themes, colors, and font sizes",
   const helperStart = worker.indexOf("async function ensureStudentLearningTables");
   const helperEnd = worker.indexOf("\nasync function route", helperStart);
   const learningHelper = worker.slice(helperStart, helperEnd);
-  assert.ok(learningHelper.includes("PRAGMA table_info(${table})"));
+  assert.ok(learningHelper.includes("tableColumns(env, table)"));
   assert.ok(learningHelper.includes('ensureLocalColumn("student_material_progress", "completed_at", "TEXT")'));
   assert.ok(!learningHelper.includes("ensureColumn("), "Module-level learning helper must not call route-scoped schema helper");
 });
@@ -516,7 +517,7 @@ test("admin homepage editor is connected to the homepage draft and publish APIs"
 
   assert.ok(admin.includes("homepage:'page_builder'"));
   assert.ok(worker.includes('path === "/api/admin/homepage"'));
-  assert.ok(index.includes("fetch(API+'/api/homepage'"));
+  assert.ok(index.includes("API+'/api/homepage'"));
 });
 
 test("admin exam editor exposes and saves all supported exam settings", () => {
@@ -767,7 +768,7 @@ test("materials schema migration verifies existing columns and does not swallow 
   const start = worker.indexOf("async function ensureColumn(env, table, column, ddl)");
   const end = worker.indexOf("async function ensurePlatformSchema", start);
   const migration = worker.slice(start, end);
-  assert.ok(migration.includes("PRAGMA table_info"));
+  assert.ok(migration.includes("tableColumns(env, table)"));
   assert.ok(migration.includes("SCHEMA_COLUMN_MIGRATION_ERROR"));
   assert.ok(migration.includes("throw new Error"));
   assert.ok(!migration.includes("catch (_) {}"));
