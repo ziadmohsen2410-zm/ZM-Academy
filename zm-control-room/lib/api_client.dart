@@ -592,7 +592,7 @@ class ZmApiClient {
   void _requireConfiguration() {
     if (!isConfigured) {
       throw const ZmApiException(
-        'عنوان الخادم غير مضبوط بعد. لن يعمل تسجيل الدخول قبل نشر الـBackend وتحديد ZM_AI_API_BASE_URL.',
+        'الخدمة مش جاهزة على الجهاز ده. جرّب تاني بعد شوية.',
       );
     }
   }

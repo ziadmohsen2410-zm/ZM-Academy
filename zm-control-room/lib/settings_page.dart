@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'account_page.dart';
 import 'api_client.dart';
+import 'auth_panel.dart';
 import 'zm_theme.dart';
 
 /// Settings: حسابي، إعدادات متقدمة، عن التطبيق.
@@ -76,12 +77,7 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   final ZmApiClient _api = ZmApiClient();
-  final TextEditingController _email = TextEditingController();
-  final TextEditingController _password = TextEditingController();
-  bool _busy = false;
   bool _signedIn = false;
-  bool _showEmailForm = false;
-  String? _notice;
   Map<String, dynamic> _profile = {};
 
   @override
@@ -92,8 +88,6 @@ class _AccountScreenState extends State<AccountScreen> {
 
   @override
   void dispose() {
-    _email.dispose();
-    _password.dispose();
     _api.dispose();
     super.dispose();
   }
@@ -111,52 +105,6 @@ class _AccountScreenState extends State<AccountScreen> {
       });
     } catch (_) {
       // A stale token simply leaves the sign-in options on screen.
-    }
-  }
-
-  Future<void> _google() async {
-    setState(() {
-      _busy = true;
-      _notice = null;
-    });
-    try {
-      final data = await _api.loginWithGoogle();
-      final user = data['user'];
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _signedIn = true;
-        _profile = user is Map<String, dynamic> ? user : {};
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _notice = 'تعذر الدخول بجوجل. جرّب تاني.';
-      });
-    }
-  }
-
-  Future<void> _emailLogin() async {
-    setState(() {
-      _busy = true;
-      _notice = null;
-    });
-    try {
-      final data = await _api.login(email: _email.text, password: _password.text);
-      final user = data['user'];
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _signedIn = true;
-        _profile = user is Map<String, dynamic> ? user : {};
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _notice = 'البريد أو كلمة المرور غير صح.';
-      });
     }
   }
 
@@ -187,31 +135,12 @@ class _AccountScreenState extends State<AccountScreen> {
             const SizedBox(height: 20),
             OutlinedButton(onPressed: _signOut, child: const Text('خروج')),
           ] else ...[
-            FilledButton(onPressed: _busy ? null : _google, child: const Text('كمّل بجوجل')),
-            const SizedBox(height: 10),
-            TextButton(
-              onPressed: () => setState(() => _showEmailForm = !_showEmailForm),
-              child: const Text('دخول بالبريد'),
+            ZmAuthPanel(
+              onSignedIn: (user) => setState(() {
+                _signedIn = true;
+                _profile = user;
+              }),
             ),
-            if (_showEmailForm) ...[
-              TextField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'البريد'),
-              ),
-              TextField(
-                controller: _password,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'كلمة المرور'),
-              ),
-              const SizedBox(height: 10),
-              FilledButton.tonal(
-                  onPressed: _busy ? null : _emailLogin, child: const Text('دخول')),
-            ],
-            if (_notice != null) ...[
-              const SizedBox(height: 14),
-              Text(_notice!, style: TextStyle(color: ZmColors.fail, fontSize: ZmType.meta)),
-            ],
           ],
         ],
       ),

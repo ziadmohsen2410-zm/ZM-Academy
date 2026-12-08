@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'api_client.dart';
+import 'auth_panel.dart';
 import 'zm_theme.dart';
 
 class AccountPage extends StatefulWidget {
@@ -12,9 +13,6 @@ class AccountPage extends StatefulWidget {
 
 class _AccountPageState extends State<AccountPage> {
   final _api = ZmApiClient();
-  final _email = TextEditingController();
-  final _signupDisplayName = TextEditingController();
-  final _password = TextEditingController();
   final _ownerBootstrapPassword = TextEditingController();
   final _ownerDisplayName = TextEditingController();
   final _bootstrapSecret = TextEditingController();
@@ -45,9 +43,6 @@ class _AccountPageState extends State<AccountPage> {
 
   @override
   void dispose() {
-    _email.dispose();
-    _signupDisplayName.dispose();
-    _password.dispose();
     _ownerBootstrapPassword.dispose();
     _ownerDisplayName.dispose();
     _bootstrapSecret.dispose();
@@ -146,91 +141,6 @@ class _AccountPageState extends State<AccountPage> {
       }
     } finally {
       _ownerRecoverySecret.clear();
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _login() async {
-    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-      setState(() => _message = 'اكتب البريد الإلكتروني وكلمة المرور.');
-      return;
-    }
-    setState(() { _loading = true; _message = null; });
-    try {
-      try {
-        await _api.login(email: _email.text, password: _password.text);
-      } on ZmApiException catch (apiError) {
-        if (apiError.statusCode != 401) rethrow;
-        // Firebase fallback is for Firebase-created accounts only. [build-staging-apk] If Firebase
-        // rejects the operation (for example operation-not-allowed), preserve
-        // the original ZM AI API response instead of masking it with a
-        // misleading Firebase provider error for owner credentials.
-        try {
-          await _api.loginWithFirebaseEmail(
-            email: _email.text,
-            password: _password.text,
-          );
-        } on ZmApiException {
-          throw apiError;
-        }
-      }
-      await _refreshProfile();
-      _password.clear();
-    } on ZmApiException catch (error) {
-      if (mounted) {
-        setState(() => _message = error.message);
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() => _message =
-            'تعذر إكمال تسجيل الدخول بالبريد الإلكتروني. جرّب تاني.');
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-
-
-  Future<void> _registerWithEmail() async {
-    if (_email.text.trim().isEmpty ||
-        _signupDisplayName.text.trim().length < 2 ||
-        _password.text.length < 8) {
-      setState(() => _message = 'أدخل البريد والاسم وكلمة مرور من 8 أحرف على الأقل.');
-      return;
-    }
-    setState(() { _loading = true; _message = null; });
-    try {
-      await _api.registerWithEmail(
-        email: _email.text,
-        password: _password.text,
-        displayName: _signupDisplayName.text,
-      );
-      _password.clear();
-      if (mounted) {
-        setState(() => _message = 'تم إنشاء الحساب. افتح الرسالة اللي وصلتك على بريدك وأكد الإيميل، وبعدها ارجع وسجّل الدخول.');
-      }
-    } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loginWithGoogle() async {
-    setState(() { _loading = true; _message = null; });
-    try {
-      await _api.loginWithGoogle();
-      await _refreshProfile();
-      if (mounted) setState(() => _message = 'تم تسجيل الدخول عبر Google.');
-    } on ZmApiException catch (error) {
-      if (mounted) setState(() => _message = error.message);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _message =
-            'تعذر إكمال تسجيل الدخول عبر Google. جرّب تاني، أو استخدم البريد وكلمة المرور.');
-      }
-    } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -453,48 +363,29 @@ class _AccountPageState extends State<AccountPage> {
     if (_checking) return Center(child: CircularProgressIndicator(color: ZmColors.brand));
     final configured = _api.isConfigured;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      const Text('إعدادات متقدمة', style: TextStyle(fontSize: ZmType.display, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 6),
-      Text('حالة الخدمة، المزامنة، الجلسات، وإدارة المستخدمين والمنح. للمالك فقط.', style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
-      const SizedBox(height: 16),
+      if (_user != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text('حسابي',
+              style: TextStyle(
+                  color: ZmColors.text, fontSize: ZmType.display, fontWeight: FontWeight.w800)),
+        ),
       if (!configured) const _InfoCard(
-        icon: Icons.cloud_off_outlined, title: 'الخادم غير مُعدّ',
-        body: 'لم يتم نشر Backend الخاص بـ ZM AI بعد. شاشة الدخول جاهزة برمجيًا، لكنها لن تتصل قبل ضبط عنوان HTTPS للخادم.',
+        icon: Icons.cloud_off_outlined, title: 'محتاج نت',
+        body: 'الحساب محتاج اتصال بالإنترنت. جرّب تاني لما النت يرجع.',
       ),
       if (_user == null) ...[
+        ZmAuthPanel(
+          onSignedIn: (user) => setState(() {
+            _user = user;
+            _message = null;
+          }),
+        ),
+        const SizedBox(height: 12),
         _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('تسجيل الدخول', style: TextStyle(fontWeight: FontWeight.bold, fontSize: ZmType.title)),
-          const SizedBox(height: 12),
-          TextField(controller: _email, keyboardType: TextInputType.emailAddress, autocorrect: false,
-            decoration: const InputDecoration(labelText: 'البريد الإلكتروني', border: OutlineInputBorder())),
-          const SizedBox(height: 10),
-          TextField(controller: _password, obscureText: true,
-            decoration: const InputDecoration(labelText: 'كلمة المرور', border: OutlineInputBorder()),
-            onSubmitted: (_) { if (!_loading) _login(); }),
-          const SizedBox(height: 14),
-          SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: _loading || !configured ? null : _login,
-            child: _loading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('دخول'),
-          )),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _loading || !configured ? null : _loginWithGoogle,
-            icon: const Icon(Icons.g_mobiledata_rounded),
-            label: const Text('المتابعة باستخدام Google'),
-          ),
-          const SizedBox(height: 10),
-          Divider(color: ZmColors.hairline),
-          const Text('إنشاء حساب جديد بالبريد الإلكتروني', style: TextStyle(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          TextField(controller: _signupDisplayName,
-            textInputAction: TextInputAction.next,
-            decoration: const InputDecoration(labelText: 'الاسم الظاهر', border: OutlineInputBorder())),
-          const SizedBox(height: 8),
-          SizedBox(width: double.infinity, child: OutlinedButton(
-            onPressed: _loading || !configured ? null : _registerWithEmail,
-            child: const Text('إنشاء حساب وإرسال رسالة تأكيد'),
-          )),
-          const SizedBox(height: 8),
+          Text('أدوات المالك',
+              style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+          const SizedBox(height: 4),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: const Text('تهيئة أول مالك للنظام'),

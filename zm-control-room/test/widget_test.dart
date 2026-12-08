@@ -46,6 +46,31 @@ void main() {
     expect(find.text('عريض'), findsNothing);
   });
 
+  testWidgets('حسابي offers sign in and create account, with no owner strip', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('دخول'), findsWidgets);
+    expect(find.text('إنشاء حساب'), findsOneWidget);
+    expect(find.text('البريد الإلكتروني'), findsOneWidget);
+    // The owner-only status line belongs to the owner tools, not to a login screen.
+    expect(find.textContaining('للمالك فقط'), findsNothing);
+    expect(find.textContaining('إدارة المستخدمين والمنح'), findsNothing);
+    // A new person has no display-name field until they choose to create an account.
+    expect(find.text('الاسم اللي هيظهر'), findsNothing);
+
+    await tester.tap(find.text('إنشاء حساب'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الاسم اللي هيظهر'), findsOneWidget);
+    expect(find.text('إنشاء الحساب'), findsOneWidget);
+    expect(find.text('المتابعة باستخدام Google'), findsNothing);
+  });
+
   testWidgets('settings holds account, advanced and about only', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.pumpAndSettle();
