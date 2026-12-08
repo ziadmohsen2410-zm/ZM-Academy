@@ -225,7 +225,7 @@ text('.hero-copy>p',h.description);const links=[document.querySelector('[data-ho
 const a=s.about||{};if(a.title)text('#about h2',a.title);if(a.description){const p=document.querySelector('#about .about-copy p');if(p)p.textContent=a.description;}
 const an=s.announcement||{};if(an.enabled&&an.text){let n=document.getElementById('zmPublishedAnnouncement');if(!n){n=document.createElement('aside');n.id='zmPublishedAnnouncement';n.style.cssText='max-width:1100px;margin:24px auto;padding:18px 22px;border:1px solid var(--zm-primary);border-radius:var(--zm-radius);background:var(--zm-surface);color:var(--zm-text);width:92%;';const target=document.querySelector('main');if(target)target.prepend(n);}n.textContent=an.text;if(an.buttonText&&an.url&&safeUrl(an.url)){const link=document.createElement('a');link.href=safeUrl(an.url);link.textContent=' '+an.buttonText;link.style.color='var(--zm-primary)';n.append(link);}}else document.getElementById('zmPublishedAnnouncement')?.remove();
 const sections=s.sections||{};for(const [key,id] of Object.entries({subjects:'subjects',curriculum:'curriculum',library:'library',about:'about',join:'join'})){const node=document.getElementById(id);if(node&&typeof sections[key]==='boolean')node.hidden=!sections[key];}
-if(b.logoUrl&&safeUrl(b.logoUrl)){document.querySelectorAll('.brand img,.logo-large').forEach(n=>{n.onerror=()=>{n.onerror=null;n.src="./assets/brand-logo.png";};n.src=safeUrl(b.logoUrl);});}if(b.portraitUrl&&safeUrl(b.portraitUrl)){const portrait=document.querySelector(".portrait");if(portrait){portrait.onerror=()=>{portrait.onerror=null;portrait.removeAttribute("src");portrait.alt="صورة المدرس غير متاحة";};portrait.src=safeUrl(b.portraitUrl);}}if(b.heroImageUrl&&safeUrl(b.heroImageUrl)){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+safeUrl(b.heroImageUrl)+'")';}
+if(b.logoUrl&&safeUrl(b.logoUrl)){document.querySelectorAll('.brand img').forEach(n=>{n.onerror=()=>{n.onerror=null;n.src="./assets/brand-logo.png";};n.src=safeUrl(b.logoUrl);});}if(b.portraitUrl&&safeUrl(b.portraitUrl)){const portrait=document.querySelector(".portrait");if(portrait){portrait.onerror=()=>{portrait.onerror=null;portrait.removeAttribute("src");portrait.alt="صورة المدرس غير متاحة";};portrait.src=safeUrl(b.portraitUrl);}}if(b.heroImageUrl&&safeUrl(b.heroImageUrl)){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+safeUrl(b.heroImageUrl)+'")';}
 if(b.whatsapp){document.querySelectorAll('a[href*="wa.me/"]').forEach(n=>{try{const u=new URL(n.href);u.pathname='/'+b.whatsapp.replace(/\D/g,'');n.href=u.href;}catch(e){}})}
 const contactBox=document.getElementById('zmContactLinks')||document.getElementById('zmSocialLinks');
 const whatsappDigits=String(b.whatsapp||'201115336341').replace(/\D/g,'');
@@ -342,19 +342,35 @@ body[data-theme="light"] #teachers.teacher-directory{
 }
 </style>
 <style id="zm-hero-artwork">
-/* Hero background: his two artworks, one per theme */
+/* Hero and teachers backgrounds: his artwork cropped to the logo, one per theme */
 .hero{
-  background-image:linear-gradient(rgba(4,6,14,.74),rgba(4,6,14,.88)),url('./assets/teachers-bg-dark.jpg')!important;
-  background-size:cover!important;
-  background-position:center!important;
+  background-image:linear-gradient(rgba(4,6,14,.55),rgba(4,6,14,.82)),url('./assets/hero-art-dark.jpg')!important;
+  background-size:100% 100%,min(88vw,540px) auto!important;
+  background-position:center,center 18px!important;
+  background-repeat:no-repeat,no-repeat!important;
   background-color:#06070c!important;
 }
 body[data-theme="light"] .hero{
-  background-image:linear-gradient(rgba(255,253,247,.9),rgba(255,253,247,.93)),url('./assets/teachers-bg-light.jpg')!important;
+  background-image:linear-gradient(rgba(255,253,247,.6),rgba(255,253,247,.86)),url('./assets/hero-art-light.jpg')!important;
   background-color:#fffdf7!important;
 }
 .hero-grid>.home-teachers{grid-column:1/-1}
 .home-teachers{padding:0 0 18px!important}
+/* teachers section: logo at the top, cards below it */
+#teachers.teacher-directory{
+  background-image:url('./assets/hero-art-dark.jpg')!important;
+  background-size:min(80vw,430px) auto!important;
+  background-position:center 112px!important;
+  background-repeat:no-repeat!important;
+}
+body[data-theme="light"] #teachers.teacher-directory{
+  background-image:url('./assets/hero-art-light.jpg')!important;
+}
+#teachers .teacher-directory-grid{margin-top:calc(112px + min(80vw,430px)*0.96 + 18px)!important}
+@media(min-width:760px){
+  #teachers.teacher-directory{background-size:min(42vw,430px) auto!important;background-position:center 96px!important}
+  #teachers .teacher-directory-grid{margin-top:calc(96px + min(42vw,430px)*0.96 + 24px)!important}
+}
 </style>
 </head>
 <body>
