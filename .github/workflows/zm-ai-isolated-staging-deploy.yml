@@ -449,14 +449,13 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, time, urllib.error, urllib.request
+          import json, os, re, time, urllib.error, urllib.request
 
           config = json.loads(os.environ["FIREBASE_CONFIG_JSON"])
           api_key = config["client"][0]["api_key"][0]["current_key"]
           project = config["project_info"]["project_id"]
           staging = os.environ["STAGING_URL"]
           stamp = int(time.time())
-          email = "zmai-probe-%d@example.com" % stamp
           password = "ZmAi-Probe-%d!" % (stamp % 1000000)
 
           def parse(raw):
@@ -466,23 +465,41 @@ jobs:
               try:
                   return json.loads(text)
               except Exception:
-                  return {"__raw": text[:300]}
+                  return {"__raw": text[:400]}
 
-          def call(url, body=None, token=None):
-              headers = {"content-type": "application/json",
-                         "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0",
-                         "accept": "application/json"}
+          def call(url, body=None, token=None, method=None):
+              headers = {"content-type": "application/json", "accept": "application/json",
+                         "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0"}
               if token:
                   headers["Authorization"] = "Bearer " + token
               data = json.dumps(body).encode() if body is not None else None
-              request = urllib.request.Request(url, data=data, headers=headers)
+              request = urllib.request.Request(url, data=data, headers=headers, method=method)
               try:
-                  with urllib.request.urlopen(request, timeout=90) as response:
+                  with urllib.request.urlopen(request, timeout=60) as response:
                       return response.status, parse(response.read())
               except urllib.error.HTTPError as error:
                   return error.code, parse(error.read())
 
           print("project:", project)
+
+          # A real throwaway mailbox, so the confirmation link can actually be opened.
+          mail_api = "https://api.mail.tm"
+          status, domains = call(mail_api + "/domains?page=1")
+          domain = ((domains.get("hydra:member") or [{}])[0] or {}).get("domain")
+          if not domain:
+              raise SystemExit("no mailbox domain available: " + json.dumps(domains)[:200])
+          email = "zmai-probe-%d@%s" % (stamp, domain)
+          mailbox_password = "ZmAiMail-%d!" % (stamp % 1000000)
+          status, created = call(mail_api + "/accounts", {"address": email, "password": mailbox_password})
+          print("0. throwaway mailbox ->", status, "|", email)
+          if status not in (200, 201):
+              raise SystemExit("could not make a mailbox: " + json.dumps(created)[:200])
+          status, session = call(mail_api + "/token", {"address": email, "password": mailbox_password})
+          mail_token = session.get("token")
+          mailbox_id = created.get("id")
+          if not mail_token:
+              raise SystemExit("could not open the mailbox: " + json.dumps(session)[:200])
+
           status, signup = call("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + api_key,
                                 {"email": email, "password": password, "returnSecureToken": True})
           print("1. register with email and password ->", status, "|", signup.get("error", {}).get("message", "ok"))
@@ -491,50 +508,58 @@ jobs:
           id_token = signup["idToken"]
 
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": id_token})
-          print("2. server answer before the address is verified ->", status,
-                "|", json.dumps(exchange, ensure_ascii=False)[:300])
+          print("2. server before the address is confirmed ->", status,
+                "|", json.dumps(exchange, ensure_ascii=False)[:220])
 
-          status, update = call("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + api_key,
-                                {"idToken": id_token, "emailVerified": True})
-          print("3. mark the address verified ->", status, "|", update.get("error", {}).get("message", "ok"))
+          status, sent = call("https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=" + api_key,
+                              {"requestType": "VERIFY_EMAIL", "idToken": id_token})
+          print("3. ask for the confirmation mail ->", status, "|", sent.get("error", {}).get("message", "ok"))
+
+          code = None
+          for attempt in range(18):
+              time.sleep(5)
+              status, inbox = call(mail_api + "/messages?page=1", token=mail_token)
+              messages = inbox.get("hydra:member") or []
+              if not messages:
+                  continue
+              status, message = call(mail_api + "/messages/" + messages[0]["id"], token=mail_token)
+              blob = " ".join(str(part) for part in (message.get("html") or [])) + " " + str(message.get("text") or "")
+              found = re.search(r"oobCode=([A-Za-z0-9_-]+)", blob)
+              if found:
+                  code = found.group(1)
+                  print("4. confirmation mail arrived after", (attempt + 1) * 5, "seconds")
+                  break
+          if not code:
+              raise SystemExit("no confirmation mail arrived")
+
+          status, applied = call("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + api_key, {"oobCode": code})
+          print("5. open the confirmation link ->", status, "|", applied.get("error", {}).get("message", "ok"))
 
           status, signin = call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key,
                                 {"email": email, "password": password, "returnSecureToken": True})
-          print("4. sign in with that password ->", status, "|", signin.get("error", {}).get("message", "ok"))
+          print("6. sign in with that password ->", status, "|", signin.get("error", {}).get("message", "ok"))
           if status != 200:
               raise SystemExit("sign in did not work")
           token = signin["idToken"]
 
-          # What the token itself claims, so a rejection can be traced to a field.
           import base64
           payload = token.split(".")[1]
           payload += "=" * (-len(payload) % 4)
           claims = json.loads(base64.urlsafe_b64decode(payload).decode())
-          print("4b. token claims -> email:", claims.get("email"),
-                "| verified:", claims.get("email_verified"),
-                "| aud:", claims.get("aud"),
-                "| iss:", claims.get("iss"),
+          print("7. token claims -> email:", claims.get("email"), "| verified:", claims.get("email_verified"),
                 "| provider:", (claims.get("firebase") or {}).get("sign_in_provider"))
-
-          status, lookup = call("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" + api_key,
-                                {"idToken": token})
-          found_user = (lookup.get("users") or [{}])[0]
-          print("4c. the identity service says ->", status,
-                "| emailVerified:", found_user.get("emailVerified"),
-                "| disabled:", found_user.get("disabled"))
 
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": token})
           access = exchange.get("accessToken")
           user = exchange.get("user") or {}
-          print("5. server accepts the token ->", status, "| email:", user.get("email"), "| mode:", user.get("accessMode"),
-                "| body:", json.dumps(exchange, ensure_ascii=False)[:300])
+          print("8. server accepts the token ->", status, "| email:", user.get("email"),
+                "| name:", user.get("displayName"), "| mode:", user.get("accessMode"))
 
           if access:
               status, me = call(staging + "/api/v1/me", token=access)
-              print("6. that session reads the profile ->", status,
+              print("9. that session reads the profile ->", status,
                     "| email:", (me.get("user") or {}).get("email"))
 
-          # What the database holds for this account, then remove every trace.
           api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
           status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
           uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
@@ -545,22 +570,25 @@ jobs:
               return call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
                           token=os.environ["CF_TOKEN"])
 
-          status, rows = sql("SELECT u.id, u.email, u.display_name, i.provider, i.email_verified "
-                             "FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id WHERE u.email=?",
-                             [email])
+          status, rows = sql("SELECT u.id, u.email, u.display_name, u.status, i.provider, i.email_verified "
+                             "FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id WHERE u.email=?", [email])
           found = (rows.get("result") or [{}])[0].get("results") or []
-          print("7. the account row exists ->", status, "| rows:", len(found),
+          print("10. the account row exists ->", status, "| rows:", len(found),
                 "| email:", found[0].get("email") if found else None,
                 "| name:", found[0].get("display_name") if found else None,
+                "| status:", found[0].get("status") if found else None,
                 "| provider:", found[0].get("provider") if found else None)
 
-          status, _ = sql("DELETE FROM auth_identities WHERE email=?", [email])
-          status, _ = sql("DELETE FROM users WHERE email=?", [email])
+          sql("DELETE FROM auth_identities WHERE email=?", [email])
+          sql("DELETE FROM users WHERE email=?", [email])
           status, rows = sql("SELECT COUNT(*) AS left_over FROM users WHERE email=?", [email])
           left = (rows.get("result") or [{}])[0].get("results") or [{}]
-          print("8. test account removed from the database ->", status,
+          print("11. test account removed from the database ->", status,
                 "| left over:", left[0].get("left_over") if left else "unknown")
 
           status, _ = call("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + api_key, {"idToken": token})
-          print("9. test account removed from Firebase ->", status)
+          print("12. test account removed from the identity service ->", status)
+          if mailbox_id:
+              status, _ = call(mail_api + "/accounts/" + mailbox_id, token=mail_token, method="DELETE")
+              print("13. throwaway mailbox removed ->", status)
           PY
