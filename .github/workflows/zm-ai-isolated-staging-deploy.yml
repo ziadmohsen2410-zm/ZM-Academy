@@ -285,6 +285,7 @@ jobs:
             code="$(curl --silent --show-error --max-time 180 -o "/tmp/image-$label.out" -w '%{http_code}' \
               -X POST "$STAGING_URL/api/v1/ai/images" \
               -H "Authorization: Bearer $token" -H "content-type: application/json" \
+              -H "X-ZM-Debug: $BOOTSTRAP_SECRET" \
               --data "@/tmp/image-$label.json")"
             echo "== $label http=$code =="
             python3 - "/tmp/image-$label.out" <<'PY'
@@ -295,7 +296,7 @@ jobs:
           except Exception:
               print("  not json:", raw[:200].decode("utf-8", "replace")); raise SystemExit(0)
           if not data.get("success"):
-              print("  error:", json.dumps(data.get("error", {}), ensure_ascii=False)[:300]); raise SystemExit(0)
+              print("  error:", json.dumps(data.get("error", {}), ensure_ascii=False)[:400]); raise SystemExit(0)
           img = base64.b64decode(data["image"])
           def dims(buf):
               if buf[:8] == b"\x89PNG\r\n\x1a\n":

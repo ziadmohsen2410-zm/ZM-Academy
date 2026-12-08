@@ -31,7 +31,10 @@ void main() {
     // of promising photos, and it is never a bare disabled plus.
     expect(find.text('إرفاق ملف'), findsOneWidget);
     await tester.tap(find.text('إرفاق ملف'));
-    await tester.pumpAndSettle();
+    // The button shows a small spinner while the picker is open, so this screen
+    // never settles; two frames are enough to see the sheet.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('PDF أو Word أو Excel'), findsOneWidget);
     expect(find.text('ملف PDF أو Word أو Excel'), findsOneWidget);

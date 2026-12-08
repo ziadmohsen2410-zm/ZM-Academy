@@ -2211,8 +2211,13 @@ export default {
       return await route(request, env);
     } catch (exception) {
       const requestId = crypto.randomUUID();
-      console.error("ZM_AI_BACKEND_ERROR", { requestId, message: exception && exception.message ? exception.message : String(exception) });
-      return error(request, env, "INTERNAL_ERROR", "An internal error occurred.", 500, {}, requestId);
+      const detail = exception && exception.message ? String(exception.message).slice(0, 300) : String(exception).slice(0, 300);
+      console.error("ZM_AI_BACKEND_ERROR", { requestId, message: detail });
+      // Only someone holding the bootstrap secret can see the reason; everyone
+      // else keeps getting the plain line.
+      const debugOk = safeEqual(request.headers.get("X-ZM-Debug") || "", env.ZM_AI_OWNER_BOOTSTRAP_SECRET || "");
+      return error(request, env, "INTERNAL_ERROR", "An internal error occurred.", 500,
+        debugOk ? { reason: detail } : {}, requestId);
     }
   }
 };
