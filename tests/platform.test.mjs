@@ -1727,17 +1727,20 @@ test("student content viewer renders repeated account-specific watermarks on PDF
 });
 
 
-test("protected student PDFs use authenticated byte-range loading with a safe full-file fallback", () => {
+test("protected student PDFs open in one authenticated whole-file request, with no Range probe", () => {
   const worker = read("worker.js");
   const student = read("student.html");
+  // The worker still answers Range for any client that asks; the viewer no longer asks.
   assert.match(worker, /const requestedRange = request\.headers\.get\("Range"\)/);
-  assert.match(worker, /upstreamHeaders\.Range = requestedRange/);
   assert.match(worker, /"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag"/);
   assert.match(worker, /return new Response\(githubResponse\.body, \{ status: 206/);
-  assert.match(student, /Range":"bytes=0-0"/);
-  assert.match(student, /rangeChunkSize:65536/);
-  assert.match(student, /disableAutoFetch:true/);
-  assert.match(student, /Compatibility fallback for storage providers that do not honor Range/);
+  // One request, authenticated, the whole file, straight into PDF.js.
+  assert.ok(!/Range":"bytes=0-0"/.test(student), "the one-byte probe is gone");
+  assert.ok(!/rangeChunkSize/.test(student), "PDF.js is not pointed at a byte-range URL");
+  assert.ok(!/Compatibility fallback for storage providers/.test(student), "no dead fallback branch");
+  assert.match(student, /const response=await fetch\(viewUrl,\{headers:authHeaders\}\)/);
+  assert.match(student, /const buffer=await response\.arrayBuffer\(\)/);
+  assert.match(student, /pdfjsLib\.getDocument\(\{data:new Uint8Array\(buffer\)\}\)\.promise/);
   assert.match(student, /createPersonalWatermark\(\)/);
 });
 

@@ -1621,9 +1621,10 @@ async function openPdf(materialId,title,resumePage=1){
  try{
   const viewUrl=API+"/api/student/materials/"+encodeURIComponent(id)+"/view";
   const authHeaders={"Authorization":"Bearer "+token};
-  // Probe the protected file with a one-byte request. PDFs can then be opened
-  // directly by PDF.js using HTTP Range requests instead of downloading all bytes.
-  let response=await fetch(viewUrl,{headers:{...authHeaders,"Range":"bytes=0-0"}});
+  // One request, whole file. The storage API behind the worker ignores Range, so a
+  // one-byte probe first only cost a full round trip (1.66 s of a 5.15 s first open)
+  // before the download that actually painted the page could start.
+  const response=await fetch(viewUrl,{headers:authHeaders});
   if(sequence!==pdfOpenSequence)return;
 
   if(response.status===401){
@@ -1640,11 +1641,6 @@ async function openPdf(materialId,title,resumePage=1){
 
   const responseType=(response.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
   if(responseType.startsWith("image/")){
-   // Images are intentionally fetched in full; only PDF pages use byte ranges.
-   if(response.status===206){
-    response=await fetch(viewUrl,{headers:authHeaders});
-    if(sequence!==pdfOpenSequence)return;
-   }
    if(!response.ok)throw Error("تعذر تحميل الصورة التعليمية.");
    const imageBlob=await response.blob();
    if(sequence!==pdfOpenSequence)return;
@@ -1659,23 +1655,9 @@ async function openPdf(materialId,title,resumePage=1){
   if(responseType!=="application/pdf")throw Error("نوع الملف المرتبط غير مدعوم للعرض.");
   if(!window.pdfjsLib)throw Error("تعذر تحميل مكتبة PDF.");
 
-  let loadingTask;
-  if(response.status===206 && response.headers.get("Content-Range")){
-   // PDF.js requests only the byte ranges needed for the first/nearby pages.
-   loadingTask=pdfjsLib.getDocument({
-    url:viewUrl,
-    httpHeaders:authHeaders,
-    rangeChunkSize:65536,
-    disableStream:true,
-    disableAutoFetch:true
-   });
-  }else{
-   // Compatibility fallback for storage providers that do not honor Range.
-   const buffer=await response.arrayBuffer();
-   if(sequence!==pdfOpenSequence)return;
-   loadingTask=pdfjsLib.getDocument({data:new Uint8Array(buffer)});
-  }
-  const pdf=await loadingTask.promise;
+  const buffer=await response.arrayBuffer();
+  if(sequence!==pdfOpenSequence)return;
+  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(buffer)}).promise;
 
   if(sequence!==pdfOpenSequence){
    try{await pdf.destroy()}catch(e){}
