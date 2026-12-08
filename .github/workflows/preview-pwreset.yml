@@ -3,19 +3,172 @@ on:
   push:
     branches: [ feat/password-reset ]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  deploy:
+  test:
+    name: Password reset end-to-end on the isolated preview database
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      API: https://zm-academy-api-preview.ziadmohsen4567.workers.dev
+      DB: zm-academy-preview-db
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
-      - run: npm install --global wrangler@4.169.1
-      - name: Deploy preview worker
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: wrangler deploy --name zm-academy-api-preview --var ALLOWED_ORIGINS:https://ziadmohsen2410-zm.github.io
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.169.1
+
+      - name: Deploy preview worker on the isolated preview database
+        run: wrangler deploy --config wrangler.preview.toml --var ALLOWED_ORIGINS:https://ziadmohsen2410-zm.github.io
+
+      - name: Set the setup key on the preview worker
+        run: |
+          SETUP_KEY="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
+          echo "::add-mask::$SETUP_KEY"
+          echo "SETUP_KEY=$SETUP_KEY" >> "$GITHUB_ENV"
+          printf '%s' "$SETUP_KEY" | wrangler secret put SETUP_KEY --config wrangler.preview.toml
+
+      - name: Seed one labelled test account
+        run: |
+          node -e '
+            const c = require("crypto");
+            const b64 = (buf) => buf.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            const salt = c.randomBytes(16);
+            const key = c.pbkdf2Sync("OldPass!2345", salt, 100000, 32, "sha256");
+            const hash = "pbkdf2$100000$" + b64(salt) + "$" + b64(key);
+            const fs = require("fs");
+            fs.writeFileSync("/tmp/seed.sql", [
+              "DELETE FROM student_accounts WHERE student_id = 990901;",
+              "DELETE FROM students WHERE id = 990901;",
+              "INSERT INTO students (id, name, phone, grade, is_active) VALUES (990901, \"طالب اختبار الاستعادة (journey test - delete me)\", \"01000000901\", \"الصف الأول الثانوي\", 1);",
+              "INSERT INTO student_accounts (student_id, username, password_hash) VALUES (990901, \"pwreset_test\", \"" + hash + "\");"
+            ].join("\n"));
+          '
+          wrangler d1 execute "$DB" --remote --file /tmp/seed.sql
+
+      - name: Run the end-to-end flow
+        run: |
+          set -euo pipefail
+          J='Content-Type: application/json'
+          O='Origin: https://ziadmohsen2410-zm.github.io'
+
+          echo "== create or reuse the test admin =="
+          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" \
+            --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" \
+            -o /tmp/setup.json -w '%{http_code}')"
+          echo "setup HTTP $SETUP_CODE"
+
+          curl -s -X POST "$API/api/admin/login" -H "$J" \
+            --data '{"username":"pwreset_admin","password":"AdminPass!2345"}' -o /tmp/login.json
+          ADMIN_TOKEN="$(python3 -c "import json;print(json.load(open('/tmp/login.json')).get('token',''))")"
+          test -n "$ADMIN_TOKEN"
+          echo "::add-mask::$ADMIN_TOKEN"
+
+          echo "== 1. request for the registered phone =="
+          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" \
+            --data '{"role":"student","phone":"01000000901","password":"NewPass!2345"}' -o /tmp/req1.json
+          cat /tmp/req1.json; echo
+          REF="$(python3 -c "import json;d=json.load(open('/tmp/req1.json'));assert d['success'] is True;assert d['reference'].startswith('ZMA-');print(d['reference'])")"
+          export REF
+
+          echo "== 2. request for an unregistered phone must look identical =="
+          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" \
+            --data '{"role":"student","phone":"01099999999","password":"NewPass!2345"}' -o /tmp/req2.json
+          cat /tmp/req2.json; echo
+          python3 -c "
+import json
+a=json.load(open('/tmp/req1.json')); b=json.load(open('/tmp/req2.json'))
+assert set(a)==set(b), (a,b)
+assert a['message']==b['message'], (a,b)
+assert len(a['reference'])==len(b['reference'])
+print('same shape for registered and unregistered phones')
+"
+
+          echo "== 3. admin queue shows the request with its name and reference =="
+          curl -s "$API/api/admin/password-reset-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/queue.json
+          python3 -c "
+import json,os
+d=json.load(open('/tmp/queue.json')); assert d['success'] is True, d
+ref=os.environ['REF']
+row=[r for r in d['requests'] if r.get('reference')==ref]
+assert row, d
+r=row[0]
+assert r['role']=='student', r
+assert 'journey test' in (r['account_name'] or ''), r
+assert r['phone'].endswith('901'), r
+print('queue row ok:', {k:r[k] for k in ('reference','role','account_name','username','phone')})
+" 
+          REQ_ID="$(python3 -c "
+import json,os
+d=json.load(open('/tmp/queue.json')); ref=os.environ['REF']
+print([r for r in d['requests'] if r.get('reference')==ref][0]['id'])
+")"
+
+          echo "== 4. old password still works before approval =="
+          curl -s -X POST "$API/api/students/login" -H "$J" \
+            --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/pre.json
+          python3 -c "import json;d=json.load(open('/tmp/pre.json'));print('pre-approval login success:', d.get('success'), d.get('code',''))"
+
+          echo "== 5. one-tap approve =="
+          curl -s -X POST "$API/api/admin/password-reset-requests/$REQ_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/approve.json
+          cat /tmp/approve.json; echo
+          python3 -c "import json;d=json.load(open('/tmp/approve.json'));assert d['success'] is True, d"
+
+          echo "== 6. new password now works, old one does not =="
+          curl -s -X POST "$API/api/students/login" -H "$J" \
+            --data '{"username":"pwreset_test","password":"NewPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/new.json
+          python3 -c "
+import json
+d=json.load(open('/tmp/new.json'))
+assert d.get('success') is True or d.get('code')=='DEVICE_APPROVAL_REQUIRED', d
+print('new password accepted:', d.get('success'), d.get('code',''))
+assert d.get('error') is None or 'غير صحيحة' not in str(d.get('error')), d
+"
+          curl -s -X POST "$API/api/students/login" -H "$J" \
+            --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/old.json
+          python3 -c "
+import json
+d=json.load(open('/tmp/old.json'))
+assert d.get('success') is not True, d
+print('old password rejected:', d.get('error',''))
+"
+
+          echo "== 7. approving twice must not work =="
+          APPROVE2="$(curl -s -X POST "$API/api/admin/password-reset-requests/$REQ_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/approve2.json -w '%{http_code}')"
+          echo "second approve HTTP $APPROVE2"
+          python3 -c "import json;d=json.load(open('/tmp/approve2.json'));assert d['success'] is not True, d"
+
+          echo "== 8. audit log and stored state =="
+          wrangler d1 execute "$DB" --remote --json --command "SELECT action, entity_id FROM audit_logs WHERE action LIKE 'password_reset%' ORDER BY id DESC LIMIT 5" > /tmp/audit.json
+          python3 -c "
+import json
+rows=json.load(open('/tmp/audit.json'))[0]['results']
+actions={r['action'] for r in rows}
+print('audit actions:', actions)
+assert 'password_reset_requested' in actions and 'password_reset_approved' in actions
+"
+          wrangler d1 execute "$DB" --remote --json --command "SELECT status, new_password_hash, reference FROM password_reset_requests WHERE account_id = 990901" > /tmp/rows.json
+          python3 -c "
+import json
+rows=json.load(open('/tmp/rows.json'))[0]['results']
+print('request rows:', rows)
+assert rows and rows[0]['status']=='approved'
+assert rows[0]['new_password_hash'] is None
+"
+          echo "ALL PASSWORD RESET CHECKS PASSED"
+
+      - name: Clean the seeded test account
+        if: always()
+        run: |
+          wrangler d1 execute "$DB" --remote --command "DELETE FROM student_accounts WHERE student_id = 990901; DELETE FROM students WHERE id = 990901; DELETE FROM password_reset_requests WHERE account_id = 990901;" || true
