@@ -46,7 +46,9 @@ kbd{background:#141312;border:1px solid var(--line);padding:2px 6px;border-radiu
 .bottom-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(11,10,9,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}
 .bottom-nav button{flex:1;background:transparent;color:var(--muted);border:1px solid transparent;padding:8px 4px;border-radius:12px;font-size:11px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .bottom-nav button.active{color:var(--primary);background:rgba(217,164,65,.08);border-color:rgba(217,164,65,.14)}
-.bottom-nav .ico{display:flex;align-items:center;justify-content:center;width:20px;height:20px;font-size:0}.bottom-nav .ico svg{width:20px;height:20px;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linecap:round;stroke-linejoin:round}#themeToggleBtn .ico{display:flex;align-items:center;justify-content:center;font-size:0}#themeToggleBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#themeToggleBtn .moon{display:none}body[data-theme="light"] #themeToggleBtn .moon{display:flex}body[data-theme="light"] #themeToggleBtn .sun{display:none}#bottomNav button{background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;min-height:46px;padding:6px 2px;border-radius:10px;gap:1px;font-size:10px}#bottomNav button.active{background:rgba(217,164,65,.10)!important;color:var(--primary)!important}
+.bottom-nav .ico{display:flex;align-items:center;justify-content:center;width:20px;height:20px;font-size:0}.bottom-nav .ico svg{width:20px;height:20px;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linecap:round;stroke-linejoin:round}#backBtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;font-weight:800}
+#backBtn[hidden]{display:none!important}
+#themeToggleBtn .ico{display:flex;align-items:center;justify-content:center;font-size:0}#themeToggleBtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#themeToggleBtn .moon{display:none}body[data-theme="light"] #themeToggleBtn .moon{display:flex}body[data-theme="light"] #themeToggleBtn .sun{display:none}#bottomNav button{background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;min-height:46px;padding:6px 2px;border-radius:10px;gap:1px;font-size:10px}#bottomNav button.active{background:rgba(217,164,65,.10)!important;color:var(--primary)!important}
 @media(max-width:640px){#logoutBtn{flex:1 0 100%!important;width:100%!important;min-height:44px;order:99}}
 @media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}}
 @media(max-width:860px){
@@ -309,6 +311,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
   <main class="main">
     <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button><button class="ghost menu-btn bell" id="notifBellMobile" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCountMobile" hidden>0</span></button></div>
     <div class="topbar">
+      <button class="ghost" id="backBtn" type="button" aria-label="رجوع" hidden onclick="window.__adminBack()">→ رجوع</button>
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p><span class="badge" id="adminBuildBadge" title="نسخة الواجهة التي تعرضها الآن">2026-12-08.1705</span></div>
       <div class="actions">
         <input id="globalSearch" placeholder="بحث سريع..." style="min-width:220px">
@@ -855,13 +858,20 @@ function canSeeSection(key){
   const needed=sectionPermission[key]||key;
   return permissions.includes('*')||permissions.includes(needed)||(key==='students'&&permissions.includes('students.view'))||(key==='audit'&&permissions.includes('audit.view'));
 }
+const zmNavStack=[];
+let zmBackNav=false;
+function updateBackBtn(){ const b=$('#backBtn'); if(b) b.hidden=zmNavStack.length===0; }
+function goBack(){ const prev=zmNavStack.pop()||'dashboard'; zmBackNav=true; try{ setSection(prev); } finally { zmBackNav=false; } updateBackBtn(); }
+window.__adminBack=goBack;
 function setSection(key){
   if(!canSeeSection(key)) return showMsg('ليس لديك صلاحية لفتح هذا القسم');
+  if(!zmBackNav && state.section && state.section!==key) zmNavStack.push(state.section);
   state.section=key;
   $$('.section').forEach(s=>s.classList.remove('active'));
   const sec=$('#sec-'+key); if(sec) sec.classList.add('active');
   $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1]; $('#mobileDesc').textContent=meta[2];}
+  updateBackBtn();
   if(key==='more'){ buildMoreHub(); checkHealth().catch(()=>{}); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
   $$('#bottomNav button[data-sec]').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   closeSidebar();
