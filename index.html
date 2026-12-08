@@ -2,13 +2,13 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#071226">
 <!-- Native app now opens the full academy homepage; role links remain available below. -->
 
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/jpeg" href="assets/academy-logo.jpg">
-<link rel="apple-touch-icon" href="assets/academy-logo.jpg">
+<link rel="icon" type="image/png" href="assets/brand-logo.png">
+<link rel="apple-touch-icon" href="assets/brand-logo-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -221,7 +221,7 @@ text('.hero-copy>p',h.description);const links=[document.querySelector('[data-ho
 const a=s.about||{};if(a.title)text('#about h2',a.title);if(a.description){const p=document.querySelector('#about .about-copy p');if(p)p.textContent=a.description;}
 const an=s.announcement||{};if(an.enabled&&an.text){let n=document.getElementById('zmPublishedAnnouncement');if(!n){n=document.createElement('aside');n.id='zmPublishedAnnouncement';n.style.cssText='max-width:1100px;margin:24px auto;padding:18px 22px;border:1px solid var(--zm-primary);border-radius:var(--zm-radius);background:var(--zm-surface);color:var(--zm-text);width:92%;';const target=document.querySelector('main');if(target)target.prepend(n);}n.textContent=an.text;if(an.buttonText&&an.url&&safeUrl(an.url)){const link=document.createElement('a');link.href=safeUrl(an.url);link.textContent=' '+an.buttonText;link.style.color='var(--zm-primary)';n.append(link);}}else document.getElementById('zmPublishedAnnouncement')?.remove();
 const sections=s.sections||{};for(const [key,id] of Object.entries({subjects:'subjects',curriculum:'curriculum',library:'library',about:'about',join:'join'})){const node=document.getElementById(id);if(node&&typeof sections[key]==='boolean')node.hidden=!sections[key];}
-if(b.logoUrl&&safeUrl(b.logoUrl)){document.querySelectorAll('.brand img,.logo-large').forEach(n=>{n.onerror=()=>{n.onerror=null;n.src="./assets/academy-logo.jpg";};n.src=safeUrl(b.logoUrl);});}if(b.portraitUrl&&safeUrl(b.portraitUrl)){const portrait=document.querySelector(".portrait");if(portrait){portrait.onerror=()=>{portrait.onerror=null;portrait.removeAttribute("src");portrait.alt="صورة المدرس غير متاحة";};portrait.src=safeUrl(b.portraitUrl);}}if(b.heroImageUrl&&safeUrl(b.heroImageUrl)){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+safeUrl(b.heroImageUrl)+'")';}
+if(b.logoUrl&&safeUrl(b.logoUrl)){document.querySelectorAll('.brand img,.logo-large').forEach(n=>{n.onerror=()=>{n.onerror=null;n.src="./assets/brand-logo.png";};n.src=safeUrl(b.logoUrl);});}if(b.portraitUrl&&safeUrl(b.portraitUrl)){const portrait=document.querySelector(".portrait");if(portrait){portrait.onerror=()=>{portrait.onerror=null;portrait.removeAttribute("src");portrait.alt="صورة المدرس غير متاحة";};portrait.src=safeUrl(b.portraitUrl);}}if(b.heroImageUrl&&safeUrl(b.heroImageUrl)){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+safeUrl(b.heroImageUrl)+'")';}
 if(b.whatsapp){document.querySelectorAll('a[href*="wa.me/"]').forEach(n=>{try{const u=new URL(n.href);u.pathname='/'+b.whatsapp.replace(/\D/g,'');n.href=u.href;}catch(e){}})}
 const contactBox=document.getElementById('zmContactLinks')||document.getElementById('zmSocialLinks');
 const whatsappDigits=String(b.whatsapp||'201115336341').replace(/\D/g,'');
@@ -289,14 +289,14 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 
 <style id="zm-hero-teacher-gallery-fix">
 /* Responsive teacher cards: preserve the complete uploaded portrait/poster */
-.hero-teacher-gallery{display:grid;grid-template-columns:1fr;gap:14px;width:100%;min-width:0;align-items:stretch}
+.hero-teacher-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;width:100%;min-width:0;align-items:stretch}
 .hero-teacher-card{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;min-width:0;width:100%;padding:14px;border:1px solid rgba(53,168,255,.42);border-radius:20px;background:linear-gradient(155deg,rgba(11,25,49,.96),rgba(18,29,57,.94));box-shadow:0 18px 44px rgba(0,0,0,.28);text-align:center;overflow:hidden}
-.hero-teacher-card img{display:block;width:100%;height:auto;max-height:390px;object-fit:contain;object-position:center;background:rgba(3,10,24,.55);border-radius:13px}
-.hero-teacher-card b{display:block;max-width:100%;color:#fff;font-size:clamp(16px,2vw,20px);line-height:1.5;font-weight:900;overflow-wrap:anywhere}
-.hero-teacher-card small{display:block;max-width:100%;color:#c6d5ed;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.hero-teacher-card img{display:block;width:100%;aspect-ratio:1/1;height:auto;max-height:none;object-fit:cover;object-position:center;background:rgba(3,10,24,.55);border-radius:13px}
+.hero-teacher-card b{display:block;max-width:100%;color:#fff;font-size:clamp(14px,1.6vw,17px);line-height:1.5;font-weight:900;overflow-wrap:break-word;text-align:center}
+.hero-teacher-card small{display:block;max-width:100%;color:#c6d5ed;font-size:12px;line-height:1.7;overflow-wrap:break-word;text-align:center}
 .hero-teacher-empty{display:grid;place-items:center;min-height:180px;padding:24px;border:1px dashed rgba(53,168,255,.45);border-radius:18px;color:#c6d5ed;text-align:center;background:rgba(10,24,48,.72)}
-@media(max-width:900px){.hero-teacher-gallery{max-width:420px;margin-inline:auto}.hero-teacher-card img{max-height:350px}}
-@media(max-width:600px){.hero-teacher-gallery{width:100%;max-width:285px}.hero-teacher-card{padding:10px;border-radius:17px;gap:8px}.hero-teacher-card img{max-height:330px;border-radius:11px}.hero-teacher-card small{font-size:12px}.portrait-wrap{width:100%;max-width:285px}.portrait-wrap:before{inset:12px -9px -9px 9px}}
+@media(max-width:900px){.hero-teacher-gallery{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+@media(max-width:600px){.hero-teacher-gallery{width:100%;grid-template-columns:repeat(2,minmax(0,1fr))}.hero-teacher-card{padding:9px;border-radius:17px;gap:6px}.hero-teacher-card img{aspect-ratio:1/1;border-radius:11px}.hero-teacher-card small{font-size:12px}.portrait-wrap{width:100%;max-width:285px}.portrait-wrap:before{inset:12px -9px -9px 9px}}
 </style>
 
 <style id="zm-teacher-directory-css">
@@ -317,7 +317,7 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 <style id="zm-paid-ads-css">.zm-paid-ads{width:min(760px,calc(100% - 24px));margin:12px auto 18px;position:relative;z-index:2;contain:layout}.zm-paid-ads-inner{border:1px solid rgba(53,168,255,.24);border-radius:16px;padding:10px;background:linear-gradient(120deg,rgba(53,168,255,.07),rgba(155,112,255,.07))}.zm-paid-ads-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:800;font-size:14px}.zm-paid-ads-head small{font-size:11px;color:#35a8ff;border:1px solid rgba(53,168,255,.35);padding:3px 9px;border-radius:30px;white-space:nowrap}.zm-paid-ads-list{display:grid}.zm-paid-ad{grid-area:1/1;display:flex;flex-direction:column;min-width:0;border-radius:12px;overflow:hidden;background:rgba(127,145,170,.08);border:1px solid rgba(127,145,170,.16);color:inherit;text-decoration:none;opacity:0;visibility:hidden;transition:opacity .35s}.zm-paid-ad.on{opacity:1;visibility:visible}.zm-paid-media{width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#16324f,#2a2160);position:relative;overflow:hidden}.zm-paid-media img,.zm-paid-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.zm-paid-ad-copy{min-width:0;padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}.zm-paid-ad-copy b{display:block;font-size:15px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zm-paid-ad-copy p{margin:0;font-size:13px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zm-paid-cta{align-self:flex-start;margin-top:4px;display:inline-block;padding:8px 16px;border-radius:10px;background:#35a8ff;color:#06121f;font-weight:800;font-size:13px;line-height:1.2}.zm-paid-dots{display:flex;justify-content:center;gap:6px;margin-top:8px}.zm-paid-dots button{all:unset!important;box-sizing:border-box!important;display:block!important;width:8px!important;height:8px!important;min-height:0!important;border-radius:50%!important;background:rgba(127,145,170,.55)!important;cursor:pointer;position:relative}.zm-paid-dots button::after{content:'';position:absolute;inset:-9px -4px}.zm-paid-dots button.on{background:#35a8ff!important;width:20px!important;border-radius:8px!important}@media(prefers-reduced-motion:reduce){.zm-paid-ad{transition:none}}</style>
 <header>
  <div class="container nav">
-  <a class="brand" href="#home"><img src="./assets/academy-logo.jpg" alt="شعار أكاديمية زياد محسن" loading="lazy" decoding="async"><span>ZM Academy<small>ZIAD MOHSEN ACADEMY</small></span></a>
+  <a class="brand" href="#home"><img src="./assets/brand-logo.png" alt="شعار أكاديمية زياد محسن" loading="lazy" decoding="async"><span>ZM Academy<small>ZIAD MOHSEN ACADEMY</small></span></a>
   <button class="menu" id="menuToggle" type="button" aria-label="فتح القائمة" aria-expanded="false" aria-controls="mainNav">☰</button>
   <button class="theme-toggle" id="themeToggle" type="button" aria-label="تفعيل الوضع الفاتح" title="تغيير المظهر"><span class="theme-icon" aria-hidden="true">☀</span><span class="theme-label">الوضع الفاتح</span></button>
   <button class="theme-toggle" id="langToggle" type="button" aria-label="Switch language" title="English">EN</button>
@@ -384,7 +384,7 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 
 <section class="about" id="about">
  <div class="container about-grid">
-  <img class="logo-large" src="./assets/academy-logo.jpg" alt="لوجو أكاديمية زياد محسن" loading="lazy" decoding="async">
+  <img class="logo-large" src="./assets/brand-logo.png" alt="لوجو أكاديمية زياد محسن" loading="lazy" decoding="async">
   <div class="about-copy"><div class="eyebrow">ABOUT THE ACADEMY</div><h2>أهلًا بك في أكاديميتك</h2><p>أنا الأستاذ زياد محسن، مؤسس ZM Academy. أؤمن أن التعلم الحقيقي لا يقتصر على حفظ المعلومات، بل يقوم على الفهم والتحليل والإبداع واكتساب المهارات التي تساعد كل طالب على التقدم.</p><p>هدف الأكاديمية تقديم محتوى تعليمي واضح ومنظم، يجمع بين الشرح والتدريب والمتابعة، في تجربة سهلة الوصول من الكمبيوتر أو الهاتف.</p><div class="chips"><span class="chip">مسارات تعليمية متنوعة</span><span class="chip">محتوى تفاعلي</span><span class="chip">تدريبات وتقييم</span><span class="chip">مهارات وتطوير</span></div></div>
  </div>
 </section>

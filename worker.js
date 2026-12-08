@@ -879,7 +879,7 @@ async function route(request, env) {
   // Public teacher application: candidates request access; accounts are created only after admin approval.
   if (method === "GET" && path === "/api/public/teachers") {
     await ensureTeacherDirectoryProfiles(env);
-    const rows=await env.DB.prepare("SELECT id,display_name,subject,grade,photo_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order,id LIMIT 100").all();
+    const rows=await env.DB.prepare("SELECT id,display_name,subject,grade,photo_url FROM academy_teacher_profiles WHERE is_active=1 AND display_name NOT LIKE '%تجريب%' AND display_name NOT LIKE '%اختبار%' AND LOWER(display_name) NOT LIKE '%test%' AND LOWER(display_name) NOT LIKE '%delete me%' ORDER BY sort_order,id LIMIT 100").all();
     return reply(request,env,{success:true,teachers:rows.results||[]});
   }
   if (method === "GET" && path === "/api/teacher/subjects") {
