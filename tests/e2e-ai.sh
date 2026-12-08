@@ -65,4 +65,22 @@ check "builder mode gets more room" "$(lastreq "d.get('max_tokens')")" "1400"
 echo "--- no secret in the detail"
 if grep -q "local-test-key-123456" /tmp/o.json; then bad "api key leaked in the response"; else ok "api key not in the response"; fi
 
+echo "--- the answer streams instead of arriving all at once"
+S=$(python3 /tmp/zma/tests/ai-stream-probe.py "$API/api/student/platform/ai" "$STU" "اشرح لي الدرس")
+echo "student stream: $S"
+check "stream content type" "$(echo "$S" | python3 -c "import json,sys;print('text/event-stream' in json.load(sys.stdin)['content_type'])")" "True"
+check "stream status" "$(echo "$S" | python3 -c "import json,sys;print(json.load(sys.stdin)['status'])")" "200"
+check "stream delivered text" "$(echo "$S" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['chars']>20)")" "True"
+check "stream is progressive" "$(echo "$S" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['first_s'] is not None and d['last_s']-d['first_s']>0.5)")" "True"
+check "first chunk is quick" "$(echo "$S" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['first_s']<0.6)")" "True"
+A=$(python3 /tmp/zma/tests/ai-stream-probe.py "$API/api/admin/platform/ai" "$ADMIN" "لخص حالة المنصة" "admin_assistant")
+echo "admin stream: $A"
+check "admin stream progressive" "$(echo "$A" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['first_s'] is not None and d['last_s']-d['first_s']>0.5)")" "True"
+check "admin stream delivered text" "$(echo "$A" | python3 -c "import json,sys;d=json.load(sys.stdin);print(d['chars']>20)")" "True"
+
+echo "--- a provider failure on a streaming call is still JSON with the reason"
+C=$(req POST /api/student/platform/ai "$STU" '{"prompt":"FAIL please","stream":true}' /tmp/o.json)
+check "streaming failure http" "$C" "502"
+check "streaming failure keeps the provider message" "$(jget /tmp/o.json "'API key not valid' in (d.get('detail') or {}).get('provider_message','')")" "True"
+
 echo "RESULT pass=$PASS fail=$FAIL"

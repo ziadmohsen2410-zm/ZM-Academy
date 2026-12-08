@@ -6280,15 +6280,29 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:false,error:'المساعد غير مُهيّأ على الخادم بعد.', code:'AI_NOT_CONFIGURED'}, 503);
       }
       const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-      const model = env.AI_MODEL || 'gemini-3.6-flash';
+      const model = env.AI_MODEL || 'gemini-flash-lite-latest';
       const sys = mode==='content_studio' ? 'أنت مساعد محتوى تعليمي. أنشئ مسودات واضحة قابلة للمراجعة قبل النشر.' : mode==='builder' ? 'أنت مصمم واجهات لمنصة ZM Academy. أعد كائن JSON صالحًا فقط، دون Markdown أو HTML أو CSS أو JavaScript. استخدم المفاتيح الاختيارية: brandName, tagline, theme, hero, about, branding, announcement, sections. داخل theme استخدم mode dark/light/system وحقول الألوان بصيغة HEX من 6 خانات وtemplate future/glass/minimal/luxury/editorial وfont cairo/tajawal/system/georgia وbuttons gradient/solid/outline وcards solid/glass/outline وmotion on/off وcorners normal/round/sharp. داخل hero استخدم eyebrow,title,highlight,description,primaryText,primaryUrl,secondaryText,secondaryUrl. داخل about استخدم title,description. داخل branding استخدم logoUrl,heroImageUrl,whatsapp,facebook,youtube,telegram. داخل announcement استخدم enabled,text,buttonText,url. داخل sections استخدم قيمًا منطقية للحقول subjects,curriculum,library,about,join. لا تضف مفاتيح غير لازمة ولا تنشئ روابط وهمية.' : 'أنت مساعد إدارة لمنصة ZM Academy. اقترح خطوات واضحة ولا تنفذ عمليات مدمرة بدون تأكيد.';
+      const stream = b?.stream === true;
       try {
-        const resp = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`}, body: JSON.stringify({model,max_tokens:aiMaxTokens(env,mode==='builder'?1400:800),messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4})});
+        const payload = {model,max_tokens:aiMaxTokens(env,mode==='builder'?1400:800),messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4};
+        if (stream) payload.stream = true;
+        const resp = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`}, body: JSON.stringify(payload)});
+        const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind('admin',admin.id,mode,prompt.slice(0,200),status).run();
+        if(!resp.ok) {
+          const data = await resp.json().catch(()=>null);
+          logAiUpstreamError('admin_assistant', resp, data);
+          await logRow('error');
+          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+        }
+        if (stream && resp.body) {
+          await logRow('ok');
+          return streamReply(request, env, resp.body, model);
+        }
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || data?.output_text || '';
-        await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind('admin',admin.id,mode,prompt.slice(0,200),resp.ok?'ok':'error').run();
-        if(!resp.ok) logAiUpstreamError('admin_assistant', resp, data);
-        return reply(request, env, resp.ok?{success:true,text}:{success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, resp.ok?200:502);
+        await logRow(text?'ok':'error');
+        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+        return reply(request, env, {success:true,text,model}, 200);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'admin_assistant', String(e?.message||e).slice(0,300)); } catch {}
         return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
@@ -6859,15 +6873,29 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       const key = env.AI_API_KEY || env.OPENAI_API_KEY || '';
       if (!key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
       const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-      const model = env.AI_MODEL || 'gemini-3.6-flash';
+      const model = env.AI_MODEL || 'gemini-flash-lite-latest';
+      // b.stream=true: النص يوصل حرف بحرف بدل ما الطالب يستنى الرد كله.
+      const stream = b?.stream === true;
       try {
-        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5})});
+        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5};
+        if (stream) payload.stream = true;
+        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify(payload)});
+        const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
+        if (!resp.ok) {
+          const data = await resp.json().catch(()=>null);
+          logAiUpstreamError('student_assistant', resp, data);
+          await logRow('error');
+          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+        }
+        if (stream && resp.body) {
+          await logRow('ok');
+          return streamReply(request, env, resp.body, model);
+        }
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || '';
-        await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),resp.ok?'ok':'error').run();
-        if(!resp.ok) logAiUpstreamError('student_assistant', resp, data);
-        if(!resp.ok || !text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
-        return reply(request, env, {success:true, text}, 200);
+        await logRow(text?'ok':'error');
+        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+        return reply(request, env, {success:true, text, model}, 200);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
         return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
@@ -6889,6 +6917,19 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
 
 
 
+// بيرجّع رد المزود كما هو (SSE) عشان الصفحة ترسم النص وهو بيتولد.
+function streamReply(request, env, body, model) {
+  return new Response(body, {
+    status: 200,
+    headers: {
+      ...corsHeaders(request, env),
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache, no-transform",
+      "x-accel-buffering": "no",
+      ...(model ? { "x-ai-model": model } : {}),
+    },
+  });
+}
 // One place that turns a provider failure into something readable in the Worker log.
 // كاب على طول رد المساعد: الردود الطويلة هي اللي بتخلي الطالب يستنى نص دقيقة على الموبايل.
 function aiMaxTokens(env, fallback) {

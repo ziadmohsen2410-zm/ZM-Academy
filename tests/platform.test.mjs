@@ -1883,7 +1883,7 @@ test("user_notifications ships as an additive migration that leaves the broadcas
 test("the assistant defaults to the model that answers, and a provider failure stays readable", () => {
   const worker = read("worker.js");
   assert.doesNotMatch(worker, /gemini-3\.8-flash/, "the model that returns 503 must not be the default");
-  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-3\.6-flash'/g) || []).length, 2);
+  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-flash-lite-latest'/g) || []).length, 2);
   assert.match(worker, /function logAiUpstreamError\(scope, resp, data\)/);
   assert.match(worker, /console\.error\('ai_upstream_error', scope, Number\(resp\?\.status\) \|\| '', String\(providerMessage\)\.slice\(0, 300\)\)/);
   assert.match(worker, /logAiUpstreamError\('admin_assistant', resp, data\)/);
@@ -1933,14 +1933,22 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   assert.match(worker, /max_tokens:aiMaxTokens\(env,500\)/);
   assert.match(worker, /max_tokens:aiMaxTokens\(env,mode==='builder'\?1400:800\)/);
   assert.match(worker, /function aiErrorDetail\(resp, data, key, fallbackText\)/);
-  assert.equal((worker.match(/detail:aiErrorDetail\(/g) || []).length, 4);
+  assert.equal((worker.match(/detail:aiErrorDetail\(/g) || []).length, 6);
   assert.match(worker, /function aiRedact\(text, key\)/);
-  // صفحة الطالب: 60 ثانية وبدون إعادة محاولة على نداء الـ AI.
-  assert.match(student, /resilience:\{timeout:60000,retries:0\}/);
+  // صفحة الطالب: الرد بيتكتب وهو بيوصل، بمهلة 60 ثانية وبدون إعادة محاولة.
+  assert.match(student, /setTimeout\(\(\)=>ctl\.abort\(\),60000\)/);
+  assert.match(student, /body:JSON\.stringify\(\{prompt,stream:true\}\)/);
+  assert.match(student, /r\.body\.getReader\(\)/);
+  assert.doesNotMatch(student, /retries:[1-9]/);
   assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.requestInit,headers\},resilience\)/);
   assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.init,headers:h\},resilience\)/);
-  assert.doesNotMatch(student, /resilience:\{timeout:60000,retries:[1-9]/);
   // لوحة الإدارة: نفس المهلة على مساعد الإدارة.
   assert.match(admin, /const \{timeout, \.\.\.init\} = opts;/);
-  assert.match(admin, /\/api\/admin\/platform\/ai',\{method:'POST',body:JSON\.stringify\(\{prompt,mode:\$\('#aiMode'\)\.value\}\),timeout:60000\}\)/);
+  assert.match(admin, /setTimeout\(\(\)=>ctl\.abort\(\),60000\)/);
+  assert.match(admin, /body:JSON\.stringify\(\{prompt,mode,stream:true\}\)/);
+  // الرد بيقول أنهي موديل جاوب، والستريم بيحمل نفس المعلومة في الهيدر.
+  assert.match(worker, /return streamReply\(request, env, resp\.body, model\)/);
+  assert.match(worker, /"x-ai-model": model/);
+  assert.match(worker, /\{success:true, text, model\}/);
+  assert.match(admin, /\/api\/admin\/platform\/ai',\{method:'POST',headers,body:JSON\.stringify\(\{prompt,mode,stream:true\}\)/);
 });
