@@ -955,3 +955,9 @@ body[data-theme="light"]{
   --text:#26211A!important;
   --muted:#6B6152!important;
 }
+
+/* Light theme: section panels are cream, not blue-tinted */
+body[data-theme="light"] .about,
+html[data-zm-mode="light"] body .about{
+  background:linear-gradient(115deg,#FFFDF7,#F8F2E3)!important;
+}
