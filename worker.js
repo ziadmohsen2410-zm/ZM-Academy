@@ -345,6 +345,87 @@ async function requestAccountDevice(env, accountType, accountId, tokenHash, devi
 }
 
 
+
+// ---- in-app notifications (step 1: no push, no email, no external accounts) ----
+const NOTIFY_RECIPIENT_TYPES = ['student','parent','admin'];
+async function ensureUserNotifications(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS user_notifications (id INTEGER PRIMARY KEY AUTOINCREMENT,user_type TEXT NOT NULL,user_id INTEGER NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,type TEXT NOT NULL DEFAULT 'general',link_section TEXT,is_important INTEGER NOT NULL DEFAULT 0,dedupe_key TEXT,created_at TEXT NOT NULL DEFAULT (datetime('now')),read_at TEXT)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_user_notifications_inbox ON user_notifications(user_type,user_id,id DESC)`).run();
+  await env.DB.prepare(`CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notifications_dedupe ON user_notifications(dedupe_key,user_type,user_id) WHERE dedupe_key IS NOT NULL`).run();
+}
+async function notifyUsers(env, recipients, payload){
+  try{
+    const list=(recipients||[]).filter(r=>r&&NOTIFY_RECIPIENT_TYPES.includes(r.type)&&Number(r.id)>0);
+    if(!list.length) return 0;
+    const title=clean(payload?.title,150), bodyText=clean(payload?.body,2000);
+    if(!title||!bodyText) return 0;
+    await ensureUserNotifications(env);
+    const type=clean(payload?.type||'general',30);
+    const link=clean(payload?.link||'',40)||null;
+    const important=payload?.important?1:0;
+    const dedupe=clean(payload?.dedupe||'',140)||null;
+    const seen=new Set(); let sent=0;
+    for(const r of list){
+      const key=r.type+':'+Number(r.id);
+      if(seen.has(key)) continue; seen.add(key);
+      const res=await env.DB.prepare(`INSERT OR IGNORE INTO user_notifications(user_type,user_id,title,body,type,link_section,is_important,dedupe_key) VALUES(?,?,?,?,?,?,?,?)`).bind(r.type,Number(r.id),title,bodyText,type,link,important,dedupe).run();
+      sent+=Number(res.meta?.changes||0);
+    }
+    return sent;
+  }catch(error){ console.error('NOTIFY_FAILED',error?.message||error); return 0; }
+}
+async function notifyStudentAndParents(env, studentId, payload){
+  const id=Number(studentId);
+  if(!id) return 0;
+  const recipients=[{type:'student',id}];
+  try{
+    const rows=await env.DB.prepare(`SELECT parent_id FROM parent_student_links WHERE student_id=? AND status='approved'`).bind(id).all();
+    for(const row of rows.results||[]) recipients.push({type:'parent',id:Number(row.parent_id)});
+  }catch(error){ console.error('NOTIFY_LINKS_FAILED',error?.message||error); }
+  return notifyUsers(env,recipients,payload);
+}
+async function notifyAdmins(env, payload, perm){
+  try{
+    const rows=await env.DB.prepare(`SELECT id,role FROM admin_users WHERE COALESCE(is_active,1)=1`).all();
+    const recipients=(rows.results||[]).filter(a=>!perm||hasPerm(a.role,perm)).map(a=>({type:'admin',id:Number(a.id)}));
+    return notifyUsers(env,recipients,payload);
+  }catch(error){ console.error('NOTIFY_ADMINS_FAILED',error?.message||error); return 0; }
+}
+async function notifyExamPublished(env, examId, title, grade){
+  try{
+    const targetGrade=clean(grade,40);
+    if(!targetGrade) return 0;
+    const rows=await env.DB.prepare(`SELECT id FROM students WHERE TRIM(grade)=TRIM(?)`).bind(targetGrade).all();
+    const examTitle=clean(title,160);
+    let sent=0;
+    for(const student of rows.results||[]){
+      sent+=await notifyStudentAndParents(env, student.id, {
+        title:'اختبار جديد في جدولك',
+        body:`تم نشر اختبار «${examTitle}» لصف ${targetGrade}. افتح قسم الاختبارات لمعرفة الموعد والتفاصيل.`,
+        type:'exam',
+        link:'exams',
+        important:1,
+        dedupe:`exam:${Number(examId)}:published`
+      });
+    }
+    return sent;
+  }catch(error){ console.error('NOTIFY_EXAM_FAILED',error?.message||error); return 0; }
+}
+async function notificationInbox(env, userType, userId, limit){
+  await ensureUserNotifications(env);
+  const rows=await env.DB.prepare(`SELECT id,title,body,type,link_section,is_important,created_at,read_at FROM user_notifications WHERE user_type=? AND user_id=? ORDER BY id DESC LIMIT ?`).bind(userType,Number(userId),Math.min(100,Math.max(1,Number(limit)||50))).all();
+  const unread=await env.DB.prepare(`SELECT COUNT(*) AS c FROM user_notifications WHERE user_type=? AND user_id=? AND read_at IS NULL`).bind(userType,Number(userId)).first();
+  return { notifications: rows.results||[], unread: Number(unread?.c||0) };
+}
+async function markNotificationsRead(env, userType, userId, notificationId){
+  await ensureUserNotifications(env);
+  if(notificationId){
+    await env.DB.prepare(`UPDATE user_notifications SET read_at=datetime('now') WHERE id=? AND user_type=? AND user_id=? AND read_at IS NULL`).bind(Number(notificationId),userType,Number(userId)).run();
+    return;
+  }
+  await env.DB.prepare(`UPDATE user_notifications SET read_at=datetime('now') WHERE user_type=? AND user_id=? AND read_at IS NULL`).bind(userType,Number(userId)).run();
+}
+
 async function adminSession(request, env) {
   const token = bearer(request);
   if (!token) return null;
@@ -1954,6 +2035,19 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
+      if (status === 'approved' || status === 'completed') {
+        const approvedOrder = await env.DB.prepare(`SELECT o.student_id, m.title FROM orders o LEFT JOIN materials m ON m.id=o.material_id WHERE o.id=?`).bind(orderId).first();
+        if (approvedOrder) {
+          await notifyStudentAndParents(env, approvedOrder.student_id, {
+            title: 'تم اعتماد عملية الشراء',
+            body: approvedOrder.title ? `تم اعتماد طلبك لمحتوى «${clean(approvedOrder.title,120)}». يمكنك فتح المحتوى الآن.` : 'تم اعتماد طلبك. يمكنك فتح المحتوى الآن.',
+            type: 'order',
+            link: 'library',
+            important: 1,
+            dedupe: `order:${orderId}:approved`
+          });
+        }
+      }
       return reply(request, env, {
         success: true,
         changed: result.meta?.changes || 0,
@@ -4159,6 +4253,16 @@ if (method === "POST" && rejectPasswordMatch) {
       .bind(session.student_id, materialId, paymentMethod, paymentReference || null, session.student_id, materialId)
       .run();
 
+    if (Number(result.meta?.changes||0)>0) {
+      await notifyAdmins(env, {
+        title: 'طلب شراء جديد بانتظار الاعتماد',
+        body: 'قدّم أحد الطلاب طلب شراء جديدًا. راجع الدفع واعتمده من قسم الطلبات.',
+        type: 'payment',
+        link: 'orders',
+        dedupe: `order:${result.meta?.last_row_id}:pending`
+      }, 'orders');
+    }
+
     if (!(result.meta?.changes || 0)) {
       return reply(
         request,
@@ -4793,6 +4897,19 @@ if (method === "POST" && rejectPasswordMatch) {
       const rows = await env.DB.prepare(`SELECT l.id as link_id,l.status,l.requested_at,l.reviewed_at,s.id,s.name,s.grade,s.school FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? ORDER BY l.id DESC`).bind(ps.parent_id).all();
       return reply(request, env, {success:true, children: rows.results||[]});
     }
+    if (method==='GET' && path==='/api/parent/notifications/inbox') {
+      const data=await notificationInbox(env,'parent',ps.parent_id,50);
+      return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
+    }
+    if (method==='POST' && path==='/api/parent/notifications/inbox/read-all') {
+      await markNotificationsRead(env,'parent',ps.parent_id,null);
+      return reply(request, env, {success:true});
+    }
+    const parentInboxRead=path.match(/^\/api\/parent\/notifications\/inbox\/(\d+)\/read$/);
+    if (method==='POST' && parentInboxRead) {
+      await markNotificationsRead(env,'parent',ps.parent_id,Number(parentInboxRead[1]));
+      return reply(request, env, {success:true});
+    }
     if (method==='GET' && path==='/api/parent/notifications') {
       const rows=await env.DB.prepare(`SELECT n.*,CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS is_read FROM notifications n LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_type='parent' AND r.user_id=? WHERE n.audience_type='parents' AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) ORDER BY n.id DESC LIMIT 100`).bind(ps.parent_id).all();
       return reply(request,env,{success:true,notifications:rows.results||[]});
@@ -4962,6 +5079,7 @@ if (method === "POST" && rejectPasswordMatch) {
         }
         await env.DB.prepare("UPDATE teacher_applications SET status='approved',password_hash='',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(note||null,admin.id,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.application.approve',entity_type:'teacher_application',entity_id:id,details_json:{teacher_id:teacherId},ip,user_agent:ua});
+        await notifyUsers(env,[{type:'admin',id:teacherId}],{title:'تم اعتماد حسابك كمدرس',body:'تم قبول طلبك وإنشاء حساب المدرس وإسناد الصفوف والمواد. يمكنك الدخول إلى بوابة المدرس ورفع محتواك.',type:'account',link:'dashboard',important:1,dedupe:`teacher:${teacherId}:approved`});
         return reply(request,env,{success:true,status:'approved',teacher_id:teacherId,message:'تم قبول الطلب وإنشاء حساب المدرس وإسناد الصفوف والمواد.'});
         } catch(error) {
           console.error('Teacher application approval failed:',error?.message||error);
@@ -5304,6 +5422,7 @@ if (method === "POST" && rejectPasswordMatch) {
               (teacher_admin_id,subject_id,title,content_type,file_key,external_url,price,is_free,status)
               VALUES(?,?,?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,proposedPrice,proposedIsFree).run();
             await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.submit',entity_type:'teacher_content_submission',entity_id:result.meta?.last_row_id,details_json:{subject_id:subjectId,content_type:contentType},ip,user_agent:ua});
+            await notifyAdmins(env,{title:'محتوى جديد بانتظار المراجعة',body:`أرسل المدرس «${clean(admin.username,60)}» محتوى بعنوان «${clean(title,120)}» للمراجعة.`,type:'content',link:'teacher-content',dedupe:`submission:${result.meta?.last_row_id}:pending`},'content');
             return reply(request,env,{success:true,id:result.meta?.last_row_id,status:'pending',message:'تم إرسال المحتوى للمراجعة، ولن يظهر للطلاب قبل موافقة الإدارة.'},201);
           } catch(error) {
             console.error('Teacher content submission error:',error?.message||error);
@@ -5710,6 +5829,31 @@ if (method === "POST" && rejectPasswordMatch) {
       }});
     }
 
+    // What is waiting on him right now: one call the dashboard uses for the decision queue.
+    if (method==='GET' && path==='/api/admin/platform/pending-summary') {
+      if (!hasPerm(admin.role,'dashboard')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      const count = async (sql) => { try { const row=await env.DB.prepare(sql).first(); return Number(row?.c||0); } catch { return 0; } };
+      const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks]=await Promise.all([
+        count(`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM teacher_applications WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM student_teacher_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM teacher_content_submissions WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM teacher_content_deletion_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM account_devices WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM parent_student_links WHERE status='pending'`)
+      ]);
+      const items=[
+        {key:'orders',label:'طلبات شراء بانتظار الاعتماد',count:orders,section:'orders'},
+        {key:'teacher-applications',label:'طلبات مدرسين جدد',count:teacherApplications,section:'teachers'},
+        {key:'join-requests',label:'طلبات انضمام طلاب لمدرسين',count:joinRequests,section:'students'},
+        {key:'content',label:'محتوى بانتظار المراجعة',count:contentSubmissions,section:'teacher-content'},
+        {key:'deletions',label:'طلبات حذف محتوى',count:deletionRequests,section:'teacher-content'},
+        {key:'devices',label:'أجهزة بانتظار الاعتماد',count:devices,section:'devices'},
+        {key:'parents',label:'طلبات ربط أولياء أمور',count:parentLinks,section:'parents'}
+      ];
+      return reply(request, env, {success:true, items, total: items.reduce((sum,item)=>sum+item.count,0)});
+    }
+
     // Audit logs
     if (method==='GET' && path==='/api/admin/platform/audit') {
       if (!hasPerm(admin.role,'audit') && !hasPerm(admin.role,'audit.view')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -5798,6 +5942,20 @@ if (method === "POST" && rejectPasswordMatch) {
       if (method==='DELETE') { await env.DB.prepare(`DELETE FROM ads WHERE id=?`).bind(id).run(); return reply(request, env, {success:true}); }
     }
 
+    // In-app notification inbox for every admin-panel role (teachers included)
+    if (method==='GET' && path==='/api/admin/platform/notifications/inbox') {
+      const data=await notificationInbox(env,'admin',admin.id,50);
+      return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
+    }
+    if (method==='POST' && path==='/api/admin/platform/notifications/inbox/read-all') {
+      await markNotificationsRead(env,'admin',admin.id,null);
+      return reply(request, env, {success:true});
+    }
+    const adminInboxRead=path.match(/^\/api\/admin\/platform\/notifications\/inbox\/(\d+)\/read$/);
+    if (method==='POST' && adminInboxRead) {
+      await markNotificationsRead(env,'admin',admin.id,Number(adminInboxRead[1]));
+      return reply(request, env, {success:true});
+    }
     // Notifications
     const notificationDeleteMatch = path.match(/^\/api\/admin\/platform\/notifications\/(\d+)$/);
     if (notificationDeleteMatch && method==='DELETE') {
@@ -5962,6 +6120,7 @@ if (method === "POST" && rejectPasswordMatch) {
         const res = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,starts_at,ends_at,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
           .bind(title,clean(b?.description,2000),b?.subject_id?Number(b.subject_id):null,clean(b?.grade,40),clean(b?.status||'draft',20),b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,b?.starts_at||null,b?.ends_at||null,b?.shuffle_questions?1:0,b?.show_results===false?0:1,admin.username).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.create',entity_type:'exam',entity_id:res.meta?.last_row_id,ip,user_agent:ua});
+        if (clean(b?.status||'',20)==='published') await notifyExamPublished(env, res.meta?.last_row_id, title, b?.grade);
         return reply(request, env, {success:true, id: res.meta?.last_row_id});
       }
     }
@@ -5977,6 +6136,10 @@ if (method === "POST" && rejectPasswordMatch) {
       const next = decision === 'approve' ? 'published' : 'rejected';
       await env.DB.prepare(`UPDATE exams SET status=?,updated_at=datetime('now') WHERE id=? AND status='pending_review'`).bind(next,id).run();
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.review.'+decision,entity_type:'exam',entity_id:id,ip,user_agent:ua});
+      if (next === 'published') {
+        const publishedExam = await env.DB.prepare(`SELECT id,title,grade FROM exams WHERE id=?`).bind(id).first();
+        if (publishedExam) await notifyExamPublished(env, publishedExam.id, publishedExam.title, publishedExam.grade);
+      }
       return reply(request, env, {success:true,status:next});
     }
     if (/^\/api\/admin\/platform\/exams\/\d+$/.test(path)) {
@@ -6513,6 +6676,19 @@ if (method === "POST" && rejectPasswordMatch) {
     const isExamResumeRoute=studentPathParts.length===6&&studentPathParts[4]==='exam-attempts'&&/^\d+$/.test(studentPathParts[5]);
     const isExamStartRoute=studentPathParts.length===7&&studentPathParts[4]==='exams'&&studentPathParts[6]==='start'&&/^\d+$/.test(studentPathParts[5]);
     if (isExamResumeRoute||isExamStartRoute) await ensureColumn(env,'exam_attempts','question_order_json','TEXT');
+    if (method==='GET' && path==='/api/student/platform/notifications/inbox') {
+      const data=await notificationInbox(env,'student',session.student_id,50);
+      return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
+    }
+    if (method==='POST' && path==='/api/student/platform/notifications/inbox/read-all') {
+      await markNotificationsRead(env,'student',session.student_id,null);
+      return reply(request, env, {success:true});
+    }
+    const studentInboxRead=path.match(/^\/api\/student\/platform\/notifications\/inbox\/(\d+)\/read$/);
+    if (method==='POST' && studentInboxRead) {
+      await markNotificationsRead(env,'student',session.student_id,Number(studentInboxRead[1]));
+      return reply(request, env, {success:true});
+    }
     if (method==='GET' && path==='/api/student/platform/notifications') {
       // Only show broadcasts and notifications explicitly addressed to this student or their grade.
       // Previously, every student could see every notification marked "student".

@@ -54,7 +54,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <div class="card"><h3>ملخص</h3><div id="summaryBox" class="muted">اختر طالبًا لعرض التفاصيل.</div></div>
     </div>
     <div class="card"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
-    <div class="card"><h3>الإشعارات</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <div class="card"><h3>إعلانات الأكاديمية</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>تفاصيل الطالب</h3><div id="childDetails" class="muted">لم يتم اختيار طالب.</div></div>
   </section>
 </main>
@@ -69,9 +70,22 @@ const parentProfileKey='zm_parent_profile_cache';
 function saveParentProfile(profile){try{if(profile&&profile.id)localStorage.setItem(parentProfileKey,JSON.stringify({id:profile.id,name:profile.name||'',username:profile.username||''}));}catch{}}
 function readParentProfile(){try{const p=JSON.parse(localStorage.getItem(parentProfileKey)||'null');return p&&Number(p.id)>0?p:null;}catch{return null;}}
 async function api(path,opts={}){const h={'Content-Type':'application/json',...(opts.headers||{})}; if(token) h.Authorization='Bearer '+token; const r=await fetch(API+path,{...opts,headers:h}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){const e=new Error(d.error||'خطأ');e.status=r.status;e.data=d;throw e;} return d; }
-function showParentWorkspace(profile,offline=false){$('#authSec').classList.add('hidden');$('#appSec').classList.remove('hidden');$('#logoutBtn').classList.remove('hidden');if(profile)$('#meBox').innerHTML=`<div><strong>${esc(profile.name)}</strong></div><div class="muted">${esc(profile.username)}</div>`;if(offline)msg('الاتصال بالخادم غير متاح مؤقتًا. لم يتم تسجيل خروجك، وتم الاحتفاظ بجلسة ولي الأمر.');else{loadChildren().catch(e=>msg(e.message));loadParentNotifications();}}
+function showParentWorkspace(profile,offline=false){$('#authSec').classList.add('hidden');$('#appSec').classList.remove('hidden');$('#logoutBtn').classList.remove('hidden');if(profile)$('#meBox').innerHTML=`<div><strong>${esc(profile.name)}</strong></div><div class="muted">${esc(profile.username)}</div>`;if(offline)msg('الاتصال بالخادم غير متاح مؤقتًا. لم يتم تسجيل خروجك، وتم الاحتفاظ بجلسة ولي الأمر.');else{loadChildren().catch(e=>msg(e.message));loadParentNotifications();loadParentInbox();}}
 async function boot(){if(!token){$('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');return;}try{const me=await api('/api/parent/me');saveParentProfile(me.parent);showParentWorkspace(me.parent,false);}catch(e){if(e.status===401){token='';try{localStorage.removeItem('zm_parent_token');localStorage.removeItem(parentProfileKey);}catch{}$('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');msg('انتهت جلسة ولي الأمر. سجّل الدخول مرة أخرى.');return;}const cached=readParentProfile();if(cached)showParentWorkspace(cached,true);else{ $('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');msg('تعذر التحقق من الجلسة بسبب انقطاع الاتصال. لم يتم حذفها؛ أعد تحميل الصفحة عند عودة الإنترنت.');}}}
 async function loadChildren(){ const d=await api('/api/parent/children'); const rows=d.children||[]; $('#childrenList').innerHTML=rows.length?rows.map(c=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><strong>${esc(c.name)}</strong> <span class="muted">(${esc(c.grade||'-')})</span><div class="muted">حالة الربط: ${esc(({pending:'قيد المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'})[c.status]||c.status)}</div></div>${c.status==='approved'?`<button style="white-space:nowrap;min-width:64px" onclick="window.__viewChild(${c.id})">عرض</button>`:'<span class="muted">بانتظار الموافقة</span>'}</div></div>`).join(''):'<div class="muted">لا يوجد أبناء مرتبطون.</div>'; }
+
+async function loadParentInbox(){
+  try{
+    const d=await api('/api/parent/notifications/inbox');
+    const rows=d.notifications||[];
+    const unread=Number(d.unread||0);
+    const badge=$('#parentInboxCount');
+    if(badge){ badge.textContent=unread>99?'99+':String(unread); badge.hidden=!unread; }
+    const host=$('#parentInbox');
+    host.innerHTML=rows.length?rows.map(n=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px"><strong>${esc(n.title)}</strong>${n.read_at?'<span class="muted">مقروء</span>':`<button class="ghost" data-inbox-read="${Number(n.id)}">تحديد كمقروء</button>`}</div><div class="muted">${esc(n.created_at||'')}</div><div>${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات شخصية بعد.</div>';
+    host.querySelectorAll('[data-inbox-read]').forEach(btn=>btn.onclick=async()=>{ try{ await api('/api/parent/notifications/inbox/'+btn.dataset.inboxRead+'/read',{method:'POST'}); loadParentInbox(); }catch(e){ msg(e.message); } });
+  }catch(e){ const host=$('#parentInbox'); if(host) host.textContent=e.message; }
+}
 async function loadParentNotifications(){try{const d=await api('/api/parent/notifications');const rows=d.notifications||[];$('#parentNotifications').innerHTML=rows.length?rows.map(n=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px"><strong>${esc(n.title)}</strong>${Number(n.is_read)===0?`<button class="ghost" data-parent-read="${n.id}">تحديد كمقروء</button>`: '<span class="muted">مقروء</span>'}</div><div class="muted">${esc(n.type)} · ${esc(n.created_at||'')}</div><div>${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات حاليًا.</div>';$('#parentNotifications').querySelectorAll('[data-parent-read]').forEach(btn=>btn.onclick=async()=>{try{await api('/api/parent/notifications/'+btn.dataset.parentRead+'/read',{method:'POST'});loadParentNotifications();}catch(e){msg(e.message);}});}catch(e){$('#parentNotifications').textContent=e.message;}}
 
 window.__viewChild=async(id)=>{

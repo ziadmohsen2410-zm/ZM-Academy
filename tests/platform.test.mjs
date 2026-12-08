@@ -1801,3 +1801,77 @@ test("student rows are compact cards and every field stays reachable", () => {
   assert.ok(admin.includes("u-fields"));
   assert.match(admin, /\.u-head\{[^}]*min-height:54px/);
 });
+
+test("every role has an in-app notification inbox that is scoped to that person", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /async function notificationInbox\(env, userType, userId, limit\)/);
+  assert.match(worker, /async function markNotificationsRead\(env, userType, userId, notificationId\)/);
+  assert.match(worker, /WHERE user_type=\? AND user_id=\?/);
+  for (const route of [
+    "path==='/api/student/platform/notifications/inbox'",
+    "path==='/api/parent/notifications/inbox'",
+    "path==='/api/admin/platform/notifications/inbox'"
+  ]) {
+    assert.match(worker, new RegExp(route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  }
+  assert.match(worker, /path==='\/api\/student\/platform\/notifications\/inbox\/read-all'/);
+  assert.match(worker, /path==='\/api\/parent\/notifications\/inbox\/read-all'/);
+  assert.match(worker, /path==='\/api\/admin\/platform\/notifications\/inbox\/read-all'/);
+  assert.match(worker, /notificationInbox\(env,'student',session\.student_id,50\)/);
+  assert.match(worker, /notificationInbox\(env,'parent',ps\.parent_id,50\)/);
+  assert.match(worker, /notificationInbox\(env,'admin',admin\.id,50\)/);
+});
+
+test("notifications are deduplicated and admin fan-out follows role permissions", () => {
+  const worker = read("worker.js");
+  const helpers = worker.slice(worker.indexOf("async function notifyUsers"), worker.indexOf("async function notificationInbox"));
+  assert.match(helpers, /INSERT OR IGNORE INTO user_notifications/);
+  assert.match(worker, /CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notifications_dedupe ON user_notifications\(dedupe_key,user_type,user_id\) WHERE dedupe_key IS NOT NULL/);
+  assert.match(worker, /async function notifyAdmins\(env, payload, perm\)/);
+  assert.match(worker, /\.filter\(a=>!perm\|\|hasPerm\(a\.role,perm\)\)/);
+  assert.match(worker, /SELECT parent_id FROM parent_student_links WHERE student_id=\? AND status='approved'/);
+});
+
+test("the events that matter are generated automatically, not typed by an admin", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /async function notifyExamPublished\(env, examId, title, grade\)/);
+  assert.match(worker, /if \(next === 'published'\) \{/);
+  assert.match(worker, /if \(clean\(b\?\.status\|\|'',20\)==='published'\) await notifyExamPublished/);
+  assert.match(worker, /const approvedOrder/);
+  assert.match(worker, /title: 'طلب شراء جديد بانتظار الاعتماد'/);
+  assert.match(worker, /title:'تم اعتماد حسابك كمدرس'/);
+  assert.match(worker, /title:'محتوى جديد بانتظار المراجعة'/);
+  assert.match(worker, /path==='\/api\/admin\/platform\/pending-summary'/);
+  assert.match(worker, /items, total: items\.reduce/);
+});
+
+test("the notification inbox ships a bell with an unread count on every role screen", () => {
+  const admin = read("admin.html");
+  assert.match(admin, /id="notifBell"/);
+  assert.match(admin, /id="notifCount"/);
+  assert.match(admin, /id="notifSheet"/);
+  assert.match(admin, /loadPendingSummary/);
+  assert.match(admin, /بانتظار قرارك/);
+  const student = read("student.html");
+  assert.match(student, /id="zmNotifBell"/);
+  assert.match(student, /id="zmNotifCount"/);
+  assert.match(student, /\/api\/student\/platform\/notifications\/inbox/);
+  const parent = read("parent.html");
+  assert.match(parent, /id="parentInbox"/);
+  assert.match(parent, /id="parentInboxCount"/);
+  assert.match(parent, /\/api\/parent\/notifications\/inbox/);
+  const teacher = read("teacher.html");
+  assert.match(teacher, /tNotifBell/);
+  assert.match(teacher, /\/api\/admin\/platform\/notifications\/inbox/);
+});
+
+test("user_notifications ships as an additive migration that leaves the broadcast tables alone", () => {
+  const sql = read("migrations/008_user_notifications.sql");
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS user_notifications/);
+  assert.match(sql, /read_at TEXT/);
+  assert.match(sql, /idx_user_notifications_inbox/);
+  assert.match(sql, /idx_user_notifications_dedupe/);
+  assert.doesNotMatch(sql, /\b(DROP|TRUNCATE|DELETE)\b/i);
+  assert.doesNotMatch(sql, /ALTER TABLE notifications/);
+  assert.doesNotMatch(sql, /ALTER TABLE notification_reads/);
+});

@@ -227,6 +227,7 @@ body[data-theme='light'] .u-row{background:#FFFDF8;border-color:#E6DCC6}
   .u-actions button{min-width:150px}
 }
 /* per-user data sheet */
+.sheet[hidden]{display:none!important}
 .sheet{position:fixed;inset:0;z-index:120;background:rgba(0,0,0,.55);display:flex;justify-content:center;align-items:flex-end}
 .sheet-panel{width:min(680px,100%);max-height:92vh;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:var(--shadow)}
 .sheet-head{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
@@ -253,6 +254,18 @@ body[data-theme='light'] .u-row{background:#FFFDF8;border-color:#E6DCC6}
 .sheet-actions .danger,.confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important;border:0!important}
 body[data-theme='light'] .sheet-actions .danger,body[data-theme='light'] .confirm-box .danger{background:linear-gradient(120deg,#d94b72,#7A2233)!important;color:#fff!important}
 .sheet-actions .ghost,.confirm-box .ghost{background:rgba(255,255,255,.04)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+.notif-item{padding:10px 0;border-bottom:1px solid var(--line)}
+.notif-item:last-child{border-bottom:0}
+.notif-top{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.notif-item.unread strong{color:#F0C766}
+.notif-body{margin-top:4px;font-size:13px;line-height:1.6}
+.bell{position:relative}
+.bell-count{position:absolute;top:-7px;inset-inline-start:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#d94b72;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1}
+.pending-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.pending-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:rgba(217,164,65,.06);font-weight:800;font-size:13px;text-align:start;color:var(--text)}
+.pending-item b{font-size:17px;color:#F0C766}
+.pending-item[data-zero="1"]{opacity:.45;font-weight:600}
+
 body[data-theme='light'] .confirm-box{background:#fff5f7;border-color:#e8b6c2}
 body[data-theme='light'] .confirm-title{color:#9e2442}
 body[data-theme='light'] .sheet-panel{background:#fff;border-color:#E6DCC6}
@@ -289,19 +302,23 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     </div>
   </aside>
   <main class="main">
-    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button></div>
+    <div class="mobile-bar"><button class="ghost menu-btn" id="menuBtn" type="button" aria-label="كل الأقسام"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button><div class="mb-text"><div class="mb-title" id="mobileTitle">لوحة المعلومات</div><div class="mb-desc" id="mobileDesc">نظرة عامة على المنصة</div></div><button class="ghost menu-btn bell" id="notifBellMobile" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCountMobile" hidden>0</span></button><button class="ghost menu-btn" id="mobileRefreshBtn" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button></div>
     <div class="topbar">
       <div class="title"><h2 id="sectionTitle">لوحة المعلومات</h2><p id="sectionDesc">نظرة عامة على المنصة</p></div>
       <div class="actions">
         <input id="globalSearch" placeholder="بحث سريع..." style="min-width:220px">
-        <button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost" id="refreshBtn">تحديث</button>
+        <button class="ghost" id="themeToggleBtn" type="button" aria-label="تبديل الوضع"><span class="ico sun"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.8v2.2"/><path d="M12 19v2.2"/><path d="M2.8 12H5"/><path d="M19 12h2.2"/><path d="M5.6 5.6l1.6 1.6"/><path d="M16.8 16.8l1.6 1.6"/><path d="M18.4 5.6l-1.6 1.6"/><path d="M7.2 16.8l-1.6 1.6"/></svg></span><span class="ico moon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg></span></button><button class="ghost bell" id="notifBell" type="button" aria-label="الإشعارات" onclick="window.__openNotifSheet()"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="bell-count" id="notifCount" hidden>0</span></button><button class="ghost" id="refreshBtn">تحديث</button>
         <button class="ghost" id="logoutBtn">خروج</button>
       </div>
     </div>
     <div id="appMsg" class="msg"></div>
 
     <section id="sec-dashboard" class="section active">
-      <div class="grid stats" id="statsGrid"></div>
+            <div class="card" id="pendingCard" hidden style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px"><h3 style="margin:0">بانتظار قرارك</h3><span class="badge warn" id="pendingTotal">0</span></div>
+        <div class="pending-grid" id="pendingGrid"></div>
+      </div>
+<div class="grid stats" id="statsGrid"></div>
       <div class="split">
         <div class="card"><h3>آخر النشاطات الإدارية</h3><div id="recentAudit" class="list muted">جارٍ التحميل...</div></div>
         <div class="card"><h3>حالة النظام</h3><div id="systemStatus" class="list"></div></div>
@@ -655,6 +672,19 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
   </nav>
 </div>
 
+<div id="notifSheet" class="sheet" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <div><div class="sheet-title">الإشعارات</div><div class="sheet-sub" id="notifSub"></div></div>
+      <button class="ghost" type="button" onclick="window.__closeNotifSheet()">إغلاق</button>
+    </div>
+    <div class="sheet-body" id="notifList"></div>
+    <div class="sheet-actions">
+      <button class="ghost" type="button" onclick="window.__readAllNotifications()">تعليم الكل كمقروء</button>
+      <button class="ghost" type="button" onclick="window.__closeNotifSheet()">إغلاق</button>
+    </div>
+  </div>
+</div>
 <div id="userSheet" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="userSheetTitle">
   <div class="sheet-panel">
     <div class="sheet-head">
@@ -916,6 +946,7 @@ async function checkHealth(){
 function statCard(label,val){return `<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${esc(val)}</div></div>`;}
 async function loadDashboard(){
   const grid=$('#statsGrid'); grid.innerHTML='<div class="card muted">جارٍ التحميل...</div>';
+  loadPendingSummary().catch(()=>{});
   try{
     const d = await api('/api/admin/platform/dashboard');
     const s=d.stats||{}; state.cache.stats=s;
@@ -1446,6 +1477,43 @@ $('#adMediaFile').onchange=()=>{const f=$('#adMediaFile').files[0];if(!f){render
 async function uploadAdMedia(){const file=$('#adMediaFile').files[0];if(!file)return $('#adImage').value.trim();if(file.size<1||file.size>50*1024*1024)throw Error('حجم الملف يجب ألا يتجاوز 50 ميجابايت.');if(!['image/jpeg','image/png','image/webp','video/mp4'].includes(file.type))throw Error('ارفع صورة JPG/PNG/WEBP أو فيديو MP4.');const fd=new FormData();fd.append('file',file);$('#adMediaUploadStatus').textContent='جارٍ رفع الملف...';const r=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success||!d.url)throw Error(d.error||'تعذر رفع الملف.');$('#adMediaUploadStatus').textContent='تم رفع الملف بنجاح.';$('#adImage').value=d.url;return d.url;}
 window.__editAd=(a)=>{ $('#adId').value=a.id; $('#adTitle').value=a.title||''; $('#adBody').value=a.body||''; $('#adAdvertiser').value=a.advertiser_name||''; $('#adImage').value=a.image_url||''; renderAdMediaPreview(a.image_url||''); $('#adMediaFile').value=''; $('#adMediaUploadStatus').textContent=''; $('#adLink').value=a.link_url||''; $('#adCta').value=a.cta_text||''; $('#adPlacement').value=a.placement||'home'; $('#adPrice').value=a.price_egp||0; $('#adPayment').value=a.payment_status||'paid'; $('#adStarts').value=a.starts_at?(a.starts_at.replace(' ','T').slice(0,16)):''; $('#adEnds').value=a.ends_at?(a.ends_at.replace(' ','T').slice(0,16)):''; $('#adPriority').value=a.priority||0; $('#adActive').value=a.is_active? '1':'0'; };
 window.__delAd=async(id)=>{ if(!confirm('حذف الإعلان؟'))return; try{ await api('/api/admin/platform/ads/'+id,{method:'DELETE'}); showMsg('تم الحذف',true); loadAds(); }catch(e){ showMsg(e.message); } };
+
+/* ---- in-app notifications: bell, inbox sheet, decision queue ---- */
+let notifState={unread:0,items:[]};
+async function loadNotificationsBell(){
+  try{
+    const d=await api('/api/admin/platform/notifications/inbox');
+    notifState={unread:Number(d.unread||0),items:d.notifications||[]};
+    const label=notifState.unread>99?'99+':String(notifState.unread);
+    ['#notifCount','#notifCountMobile'].forEach(sel=>{ const el=$(sel); if(!el)return; el.textContent=label; el.hidden=!notifState.unread; });
+    const sheet=$('#notifSheet'); if(sheet && !sheet.hidden) renderNotifSheet();
+  }catch(e){ /* stays quiet when the session is gone */ }
+}
+function renderNotifSheet(){
+  const host=$('#notifList'); if(!host) return;
+  const items=notifState.items||[];
+  const sub=$('#notifSub'); if(sub) sub.textContent=notifState.unread?`${notifState.unread} غير مقروء`:'كل الإشعارات مقروءة';
+  host.innerHTML=items.length?items.map(n=>`<div class="notif-item${n.read_at?'':' unread'}"><div class="notif-top"><strong>${esc(n.title)}</strong>${n.read_at?'<span class="muted small">مقروء</span>':`<button class="ghost" type="button" onclick="window.__readNotif(${Number(n.id)})">تحديد كمقروء</button>`}</div><div class="muted small">${esc(fmtDate(n.created_at))}</div><div class="notif-body">${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
+}
+window.__openNotifSheet=async()=>{ const sheet=$('#notifSheet'); if(!sheet)return; sheet.hidden=false; renderNotifSheet(); await loadNotificationsBell(); };
+window.__closeNotifSheet=()=>{ const sheet=$('#notifSheet'); if(sheet) sheet.hidden=true; };
+window.__readNotif=async(id)=>{ try{ await api('/api/admin/platform/notifications/inbox/'+Number(id)+'/read',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعار'); } };
+window.__readAllNotifications=async()=>{ try{ await api('/api/admin/platform/notifications/inbox/read-all',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعارات'); } };
+async function loadPendingSummary(){
+  try{
+    const d=await api('/api/admin/platform/pending-summary');
+    const card=$('#pendingCard'), grid=$('#pendingGrid');
+    if(!card||!grid) return;
+    const items=d.items||[];
+    card.hidden=false;
+    const total=$('#pendingTotal'); if(total) total.textContent=String(Number(d.total||0));
+    grid.innerHTML=items.map(i=>`<button type="button" class="pending-item" data-zero="${Number(i.count)>0?0:1}" onclick="window.__gotoSection('${esc(i.section)}')"><span>${esc(i.label)}</span><b>${Number(i.count)}</b></button>`).join('');
+  }catch(e){ /* the dashboard still works without the queue */ }
+}
+window.__gotoSection=(key)=>{ try{ setSection(key); }catch(e){ showMsg('تعذر فتح القسم'); } };
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNotificationsBell(); });
+setTimeout(()=>{ loadNotificationsBell(); },2000);
+setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 window.__deleteNotification=async(id)=>{ const notificationId=Number(id); if(!Number.isSafeInteger(notificationId)||notificationId<=0)return showMsg('رقم الإشعار غير صحيح'); if(!confirm('هل تريد حذف هذا الإشعار نهائيًا؟'))return; try{ await api('/api/admin/platform/notifications/'+notificationId,{method:'DELETE'}); showMsg('تم حذف الإشعار بنجاح',true); await loadNotifications(); }catch(e){ showMsg(e.message||'تعذر حذف الإشعار'); } };
 async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td><td><button type="button" class="danger" onclick="window.__deleteNotification(${Number(n.id)})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; } }
 let homepageDraft={};
