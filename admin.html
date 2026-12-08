@@ -455,9 +455,9 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
 
     <section id="sec-pending-accounts" class="section">
       <div class="card">
-        <h3>حسابات جديدة بانتظار الموافقة</h3>
+        <h3>حسابات جديدة بانتظار الموافقة <span class="badge warn" id="pendingAccountsCount">0</span></h3>
         <p class="muted">أي حساب جديد بيقف هنا لحد ما توافق عليه: مش بيقدر يدخل المحتوى ولا الاختبارات ولا المساعد قبل الاعتماد.</p>
-        <div class="toolbar"><button class="ghost" type="button" onclick="loadPendingAccounts()">تحديث القائمة</button><span class="badge warn" id="pendingAccountsCount">0</span></div>
+        <div class="toolbar"><button class="ghost" type="button" onclick="loadPendingAccounts()">تحديث القائمة</button></div>
         <div class="table-wrap"><table><thead><tr><th>الاسم</th><th>النوع</th><th>الهاتف</th><th>الصف</th><th>تاريخ التسجيل</th><th>الإجراء</th></tr></thead><tbody id="pendingAccountsTbody"></tbody></table></div>
       </div>
     </section>
