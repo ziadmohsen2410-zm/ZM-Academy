@@ -1963,7 +1963,8 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   const admin = read("admin.html");
   // الرد الطويل هو اللي بيخلي الطالب يستنى، والكاب لازم يكون في الوركر.
   assert.match(worker, /function aiMaxTokens\(env, fallback\)/);
-  assert.match(worker, /max_tokens:aiMaxTokens\(env,500\)/);
+  assert.match(worker, /max_tokens:maxTokens,messages:/);
+  assert.match(worker, /provider\.name === 'nvidia' \? Math\.max\(2500, aiMaxTokens\(env,500\)\) : aiMaxTokens\(env,500\)/);
   assert.match(worker, /max_tokens:aiMaxTokens\(env,mode==='builder'\?1400:800\)/);
   assert.match(worker, /function aiErrorDetail\(resp, data, key, fallbackText\)/);
   assert.equal((worker.match(/aiErrorDetail\(/g) || []).length, 7, "one definition and three call sites per assistant route");
@@ -2049,7 +2050,9 @@ test("a refused provider falls back to the other one and the answer still names 
   assert.match(student, /provider:provider\.name/);
   assert.doesNotMatch(student, /provider:requested\.name/, "the answer must never claim the provider that refused");
   assert.match(student, /headers\['x-ai-fallback-detail'\] = encodeURIComponent\(JSON\.stringify\(failed\)\)/);
-  // مزود بيعلّق من غير رد بيتحوّل للمزود التاني، ونماذج نفيديا بتاخد سقف توكنز أوسع عشان تفكيرها.\n  assert.match(student, /setTimeout\(\(\)=>\{ try \{ upstreamCtl\.abort\(\); \} catch \{\} \}, 25000\)/);\n  assert.match(student, /provider\.name === 'nvidia' \? Math\.max\(1200, aiMaxTokens\(env,500\)\) : aiMaxTokens\(env,500\)/);
+  // مزود بيعلّق من غير رد بيتحوّل للمزود التاني، ونماذج نفيديا بتاخد سقف توكنز أوسع عشان تفكيرها.
+  assert.match(student, /setTimeout\(\(\)=>\{ try \{ upstreamCtl\.abort\(\); \} catch \{\} \}, 25000\)/);
+  assert.match(student, /provider\.name === 'nvidia' \? Math\.max\(2500, aiMaxTokens\(env,500\)\) : aiMaxTokens\(env,500\)/);
   assert.match(worker, /"access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail"/);
 });
 

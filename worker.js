@@ -6971,9 +6971,17 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       for (const provider of chain) {
         const model = provider.model;
         try {
-          const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
+          // نماذج نفيديا بتفكر قبل ما ترد، فالسقف بيتوسع لها عشان يفضل مكان للرد نفسه.
+          const maxTokens = provider.name === 'nvidia' ? Math.max(2500, aiMaxTokens(env,500)) : aiMaxTokens(env,500);
+          const payload = {model,max_tokens:maxTokens,messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
           if (stream) payload.stream = true;
-          const resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload)});
+          // مهلة على استلام الهيدرز بس: مزود بيعلّق من غير ما يرد بيحوّل الطالب للمزود التاني بدل ما يستنى دقيقة كاملة.
+          const upstreamCtl = typeof AbortController === 'function' ? new AbortController() : null;
+          const upstreamTimer = upstreamCtl ? setTimeout(()=>{ try { upstreamCtl.abort(); } catch {} }, 25000) : null;
+          let resp;
+          try {
+            resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload),...(upstreamCtl?{signal:upstreamCtl.signal}:{})});
+          } finally { if (upstreamTimer) clearTimeout(upstreamTimer); }
           const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
           if (!resp.ok) {
             const data = await resp.json().catch(()=>null);
