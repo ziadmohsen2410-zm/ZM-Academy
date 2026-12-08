@@ -469,7 +469,9 @@ jobs:
                   return {"__raw": text[:300]}
 
           def call(url, body=None, token=None):
-              headers = {"content-type": "application/json"}
+              headers = {"content-type": "application/json",
+                         "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0",
+                         "accept": "application/json"}
               if token:
                   headers["Authorization"] = "Bearer " + token
               data = json.dumps(body).encode() if body is not None else None
@@ -490,7 +492,7 @@ jobs:
 
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": id_token})
           print("2. server answer before the address is verified ->", status,
-                "|", (exchange.get("error") or {}).get("code", "accepted"))
+                "|", json.dumps(exchange, ensure_ascii=False)[:300])
 
           status, update = call("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + api_key,
                                 {"idToken": id_token, "emailVerified": True})
@@ -506,7 +508,8 @@ jobs:
           status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": token})
           access = exchange.get("accessToken")
           user = exchange.get("user") or {}
-          print("5. server accepts the token ->", status, "| email:", user.get("email"), "| mode:", user.get("accessMode"))
+          print("5. server accepts the token ->", status, "| email:", user.get("email"), "| mode:", user.get("accessMode"),
+                "| body:", json.dumps(exchange, ensure_ascii=False)[:300])
 
           if access:
               status, me = call(staging + "/api/v1/me", token=access)
@@ -527,13 +530,18 @@ jobs:
           status, rows = sql("SELECT u.id, u.email, u.display_name, i.provider, i.email_verified "
                              "FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id WHERE u.email=?",
                              [email])
-          print("7. the account row exists ->", status, "|", json.dumps(rows.get("result", [{}])[0].get("results", []), ensure_ascii=False))
+          found = (rows.get("result") or [{}])[0].get("results") or []
+          print("7. the account row exists ->", status, "| rows:", len(found),
+                "| email:", found[0].get("email") if found else None,
+                "| name:", found[0].get("display_name") if found else None,
+                "| provider:", found[0].get("provider") if found else None)
 
           status, _ = sql("DELETE FROM auth_identities WHERE email=?", [email])
           status, _ = sql("DELETE FROM users WHERE email=?", [email])
           status, rows = sql("SELECT COUNT(*) AS left_over FROM users WHERE email=?", [email])
+          left = (rows.get("result") or [{}])[0].get("results") or [{}]
           print("8. test account removed from the database ->", status,
-                "|", json.dumps(rows.get("result", [{}])[0].get("results", []), ensure_ascii=False))
+                "| left over:", left[0].get("left_over") if left else "unknown")
 
           status, _ = call("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + api_key, {"idToken": token})
           print("9. test account removed from Firebase ->", status)
