@@ -35,6 +35,7 @@ jobs:
         run: npx cap add android
       - name: Enable Android secure window
         run: node scripts/secure-android.mjs
+          node scripts/android-back-handler.mjs
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Restore and verify stable Android signing key
@@ -85,6 +86,7 @@ jobs:
           rm -rf android
           npx cap add android
           node scripts/secure-android.mjs
+          node scripts/android-back-handler.mjs
           npx cap sync android
           node scripts/configure-android-build.mjs
           cp assets/app-icon-legacy.png assets/icon.png

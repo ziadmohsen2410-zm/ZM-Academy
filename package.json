@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check worker.js && node --check sw.js && node --check admin-extensions.js && node --check scripts/capacity-smoke.mjs && npm run check:html && node --check scripts/secure-android.mjs && node --check scripts/prepare-admin-mobile.mjs",
+    "check": "node --check worker.js && node --check sw.js && node --check admin-extensions.js && node --check scripts/capacity-smoke.mjs && npm run check:html && node --check scripts/secure-android.mjs && node --check scripts/android-back-handler.mjs && node --check scripts/prepare-admin-mobile.mjs",
     "check:html": "node tests/check-html.mjs",
     "check:migrations": "python3 tests/validate-migrations.py",
     "check:all": "npm test && npm run check && npm run check:migrations",

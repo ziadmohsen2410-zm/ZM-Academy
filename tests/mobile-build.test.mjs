@@ -48,3 +48,16 @@ test('standalone admin APK has a separate app identity and opens admin login', (
   assert.match(script, /com\.zmacademy\.admin/);
   assert.match(script, /admin\.html/);
 });
+
+test('Android hardware back walks the app history and only exits from home', () => {
+  const script = read('scripts/android-back-handler.mjs');
+  assert.match(script, /MainActivity\.java/);
+  assert.match(script, /onBackPressed/);
+  assert.match(script, /canGoBack\(\)/);
+  assert.match(script, /window\.zmHardwareBack/);
+  const workflow = read('.github/workflows/mobile-build.yml');
+  assert.equal((workflow.match(/android-back-handler\.mjs/g) || []).length, 2, 'both the student and admin builds must get the back handler');
+  const admin = read('admin.html');
+  assert.match(admin, /window\.zmHardwareBack=function\(\)\{/);
+  assert.match(admin, /if\(zmNavStack\.length\)\{ goBack\(\); return true; \}/);
+});
