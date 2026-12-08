@@ -1,0 +1,98 @@
+name: Apply production D1 migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: "Migration file to apply to production D1"
+        required: true
+        default: "migrations/007_user_archive.sql"
+      confirm:
+        description: "Type APPLY to run against production D1"
+        required: true
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  apply:
+    name: Apply and verify migration on production D1
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@499933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.169.1
+
+      - name: Validate Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+
+      - name: Apply migration additively, skipping columns that already exist
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MIGRATION: ${{ inputs.migration }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "$CONFIRM" != "APPLY" ]; then echo "Refusing to run: confirmation input was not APPLY"; exit 1; fi
+          case "$MIGRATION" in migrations/*.sql) ;; *) echo "Refusing: path must be under migrations/"; exit 1;; esac
+          test -f "$MIGRATION" || { echo "Missing file $MIGRATION"; exit 1; }
+
+          query() {
+            wrangler d1 execute zm-academy-db --remote --config wrangler.toml --json --command "$1"
+          }
+
+          # Every statement in these migrations is an additive ALTER TABLE ... ADD COLUMN.
+          # The Worker also adds these columns lazily at runtime, so a column may already exist.
+          grep -Eio 'ALTER TABLE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+ADD[[:space:]]+COLUMN[[:space:]]+[A-Za-z0-9_]+' "$MIGRATION" |
+          while read -r stmt; do
+            table=$(printf '%s' "$stmt" | awk '{print $3}')
+            column=$(printf '%s' "$stmt" | awk '{print $6}')
+            echo "== $table.$column"
+            present=$(query "SELECT name FROM pragma_table_info('$table') WHERE name='$column'" | python3 -c "import json,sys; d=json.load(sys.stdin); rows=d[0].get('results',[]) if isinstance(d,list) else d.get('results',[]); print('yes' if rows else 'no')")
+            if [ "$present" = "yes" ]; then
+              echo "   already present, skipping"
+            else
+              query "ALTER TABLE $table ADD COLUMN $column TEXT"
+              echo "   added"
+            fi
+          done
+
+          # Keep Wrangler's ledger consistent so a later `d1 migrations apply` does not re-run this file.
+          name=$(basename "$MIGRATION")
+          has_ledger=$(query "SELECT name FROM sqlite_master WHERE type='table' AND name='d1_migrations'" | python3 -c "import json,sys; d=json.load(sys.stdin); rows=d[0].get('results',[]) if isinstance(d,list) else d.get('results',[]); print('yes' if rows else 'no')")
+          if [ "$has_ledger" = "yes" ]; then
+            query "INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('$name', datetime('now'))"
+            echo "ledger row ensured for $name"
+          else
+            echo "no d1_migrations ledger in production; nothing to record"
+          fi
+
+      - name: Verify the columns exist in production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for t in students parents admin_users; do
+            wrangler d1 execute zm-academy-db --remote --config wrangler.toml --json \
+              --command "SELECT '$t' AS table_name, name AS column_name, type FROM pragma_table_info('$t') WHERE name='archived_at'"
+          done
