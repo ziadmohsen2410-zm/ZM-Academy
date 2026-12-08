@@ -2583,6 +2583,8 @@ if (method === "POST" && rejectPasswordMatch) {
         addDelete("student_material_progress", 1, `"material_id" = ${id}`);
         addDelete("student_favorites", 1, `"material_id" = ${id}`);
         addDelete("archived_materials", 1, `"material_id" = ${id}`);
+        // طلب حذف معلق على مادة اتحذفت نهائيًا مش المفروض يفضل في قائمة المراجعة.
+        addDelete("teacher_content_deletion_requests", 1, `"material_id" = ${id} AND "status" = 'pending'`);
         addDelete("orders", 1, `"material_id" = ${id}`);
         addDelete(
           "student_hidden_purchases",
@@ -5503,14 +5505,24 @@ if (method === "POST" && rejectPasswordMatch) {
         const requestRow=await env.DB.prepare('SELECT * FROM teacher_content_deletion_requests WHERE id=?').bind(id).first();
         if(!requestRow)return reply(request,env,{success:false,error:'طلب الحذف غير موجود.'},404);
         if(requestRow.status!=='pending')return reply(request,env,{success:false,error:'تمت مراجعة طلب الحذف من قبل.'},409);
+        let closingNote = note || null;
         if(decision==='approved'){
-          const material=await env.DB.prepare('SELECT id FROM materials WHERE id=? AND teacher_admin_id=?').bind(requestRow.material_id,requestRow.teacher_admin_id).first();
-          if(!material)return reply(request,env,{success:false,error:'المحتوى لم يعد موجودًا أو لم يعد تابعًا لهذا المدرس.'},409);
-          await ensureArchivedMaterialsTable(env);
-          const archived=await env.DB.prepare('INSERT OR IGNORE INTO archived_materials(material_id) VALUES(?)').bind(requestRow.material_id).run();
-          if(!archived.success&&archived.error)return reply(request,env,{success:false,error:'تعذر إخفاء المحتوى. لم يتم اعتماد طلب الحذف.'},500);
+          // الملكية بتتأكد من الطلب نفسه مش من عمود المالك بس: المواد القديمة ممكن يكون
+          // teacher_admin_id بتاعها NULL، والمادة ممكن تكون اتحذفت خلاص من شاشة المحتوى.
+          // في الحالتين الطلب لازم يتقفل بدل ما يفضل معلق للأبد ويرجّع خطأ كل مرة.
+          const material=await env.DB.prepare(`SELECT m.id FROM materials m
+            LEFT JOIN teacher_content_submissions s ON s.id=?
+            WHERE m.id=? AND (m.teacher_admin_id=? OR (m.teacher_admin_id IS NULL AND s.material_id=m.id))`)
+            .bind(requestRow.submission_id,requestRow.material_id,requestRow.teacher_admin_id).first();
+          if(material){
+            await ensureArchivedMaterialsTable(env);
+            const archived=await env.DB.prepare('INSERT OR IGNORE INTO archived_materials(material_id) VALUES(?)').bind(requestRow.material_id).run();
+            if(!archived.success&&archived.error)return reply(request,env,{success:false,error:'تعذر إخفاء المحتوى. لم يتم اعتماد طلب الحذف.'},500);
+          } else {
+            closingNote = closingNote || 'المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب.';
+          }
         }
-        await env.DB.prepare(`UPDATE teacher_content_deletion_requests SET status=?,review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'`).bind(decision,note||null,admin.id,id).run();
+        await env.DB.prepare(`UPDATE teacher_content_deletion_requests SET status=?,review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=? AND status='pending'`).bind(decision,closingNote,admin.id,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.delete.'+decision,entity_type:'teacher_content_deletion_request',entity_id:id,details_json:{submission_id:requestRow.submission_id,material_id:requestRow.material_id},ip,user_agent:ua});
         return reply(request,env,{success:true,status:decision,message:decision==='approved'?'تمت الموافقة على طلب الحذف وإخفاء المحتوى عن الطلاب.':'تم رفض طلب الحذف، وسيظل المحتوى منشورًا.'});
       }
@@ -6156,6 +6168,18 @@ if (method === "POST" && rejectPasswordMatch) {
       if (method === 'DELETE' && !accountAction) {
         if (!account.archived_at) {
           return reply(request, env, {success:false,error:'أرشف الحساب أولًا، ثم احذفه نهائيًا.'},409);
+        }
+        if (accountType === 'teacher' && tables.has('materials')) {
+          const owned = await safeRows(env, 'SELECT COUNT(*) AS n FROM materials WHERE teacher_admin_id=?', accountId);
+          const materialCount = Number(owned[0]?.n || 0);
+          if (materialCount > 0) {
+            return reply(request, env, {
+              success:false,
+              code:'TEACHER_MATERIALS_PENDING',
+              materials:materialCount,
+              error:'هذا المدرس عنده ' + materialCount + ' مادة على المنصة. حدد مصيرها أولًا (حذف المواد أو نقلها لمدرس آخر) وبعد كده احذف الحساب.'
+            }, 409);
+          }
         }
         const removal = await accountRemovalList(env, accountType, accountId, tables);
         const photo = accountType === 'student' && tables.has('student_photos')
