@@ -2573,9 +2573,31 @@ function aiMicState(on){
  btn.setAttribute('aria-pressed',on?'true':'false');
  const label=btn.querySelector('.zm-mic-label'); if(label) label.textContent=on?'بسمعك…':'اتكلم';
 }
+// في تطبيق الأندرويد المايك بيجي من جسر Capacitor (ZMSpeech) لأن WebView مالوش Web Speech API.
+function zmSpeechBridge(){ try{ return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ZMSpeech) || null; }catch(e){ return null; } }
+let zmNativeMic=null;
+function toggleNativeVoice(bridge){
+ if(zmNativeMic){ try{ bridge.stopListening(); }catch(e){} zmNativeMic=null; aiMicState(false); aiNote(''); return; }
+ const base=($('#zmAiPrompt').value||'').trim();
+ const fill=said=>{ const field=$('#zmAiPrompt'); const t=String(said||'').trim(); if(field&&t) field.value=(base?base+' ':'')+t; };
+ let partial=null;
+ try{
+  const sub=bridge.addListener('partial',d=>{ if(d&&d.text) fill(d.text); });
+  if(sub&&sub.then) sub.then(h=>{ partial=h; }).catch(()=>{});
+  zmNativeMic=bridge; aiMicState(true); aiNote('بسمعك… اتكلم، وبعدين راجع النص قبل ما تبعت.');
+  bridge.startListening().then(res=>{ fill(res&&res.text?res.text:''); aiNote(''); })
+   .catch(err=>{
+    const code=String((err&&(err.code||err.message))||err||'');
+    aiNote(code.indexOf('denied')>=0?'لازم تسمح للميكروفون من إعدادات التطبيق عشان تكلم المساعد. اكتب سؤالك هنا.':'تعذر استخدام المايك. اكتب سؤالك.');
+   })
+   .finally(()=>{ zmNativeMic=null; aiMicState(false); try{ if(partial&&partial.remove) partial.remove(); }catch(e){} });
+ }catch(e){ zmNativeMic=null; aiMicState(false); aiNote('تعذر تشغيل المايك.'); }
+}
 function toggleAiVoice(){
+ const bridge=zmSpeechBridge();
+ if(bridge){ toggleNativeVoice(bridge); return; }
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SR){ aiNote('الإدخال بالصوت مش متاح في نسخة الأندرويد من التطبيق. اكتب سؤالك هنا.'); return; }
+ if(!SR){ aiNote('الإدخال بالصوت مش متاح هنا. اكتب سؤالك في الصندوق.'); return; }
  if(zmAiRec){ try{zmAiRec.stop()}catch(e){} return; }
  try{
   const rec=new SR();

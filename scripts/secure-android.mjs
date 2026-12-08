@@ -23,6 +23,12 @@ if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
   await writeFile(manifestPath, manifest);
 }
 
+if (!manifest.includes('android.permission.RECORD_AUDIO')) {
+  manifest = manifest.replace(/<application\b/, '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n\n    <application');
+  if (!manifest.includes('android.permission.RECORD_AUDIO')) throw new Error('Could not add Android microphone permission to manifest.');
+  await writeFile(manifestPath, manifest);
+}
+
 const file = await findMainActivity(javaRoot);
 if (!file) throw new Error('Capacitor MainActivity.java was not found.');
 let source = await readFile(file, 'utf8');
@@ -141,4 +147,17 @@ if (!source.includes('registerPlugin(ZMPasswordManagerPlugin.class)')) {
   await writeFile(file, source);
 }
 
-console.log('Android secure window, notification permission, and encrypted password manager are configured.');
+// مايك المساعد: WebView مش بيدعم Web Speech API، فبنحط SpeechRecognizer بتاع أندرويد ورا جسر Capacitor،
+// وبنطلب إذن RECORD_AUDIO وقت ما الطالب يدوس «اتكلم» زي إذن الإشعارات.
+const speechTemplatePath = path.join(process.cwd(), 'scripts', 'android', 'ZMSpeechPlugin.java');
+const speechTemplate = await readFile(speechTemplatePath, 'utf8');
+const speechPath = path.join(path.dirname(file), 'ZMSpeechPlugin.java');
+await writeFile(speechPath, speechTemplate.replace('package __PACKAGE__;', `package ${packageMatch[1]};`));
+source = await readFile(file, 'utf8');
+if (!source.includes('registerPlugin(ZMSpeechPlugin.class)')) {
+  source = source.replace('super.onCreate(savedInstanceState);', 'registerPlugin(ZMSpeechPlugin.class);\n        super.onCreate(savedInstanceState);');
+  if (!source.includes('registerPlugin(ZMSpeechPlugin.class)')) throw new Error('Could not register the Android speech plugin.');
+  await writeFile(file, source);
+}
+
+console.log('Android secure window, notification and microphone permissions, encrypted password manager, and the speech bridge are configured.');
