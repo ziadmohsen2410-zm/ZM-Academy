@@ -4,7 +4,7 @@
   --zm-secondary:#222120;
   --zm-bg:#070B18;
   --zm-surface:#080706;
-  --zm-text:#F4F7FF;
+  --zm-text:#FCFBF8;
   --zm-muted:#C09138;
   --zm-radius:20px;
   --accent:var(--zm-primary);
@@ -53,7 +53,7 @@ body{
 }
 :where(.primary-link,.gold,.brand-gold){color:#E2C27B}
 html[data-zm-mode="light"],body[data-theme="light"]{
-  --zm-bg:#F4F7FD;
+  --zm-bg:#FCFBF8;
   --zm-surface:#FFFFFF;
   --zm-text:#090807;
   --zm-muted:#191817;
@@ -62,11 +62,11 @@ html[data-zm-mode="light"],body[data-theme="light"]{
 }
 html[data-zm-mode="light"] body,body[data-theme="light"]{
   color:var(--zm-text);
-  background-color:#F4F7FD;
+  background-color:#FCFBF8;
   background-image:
     radial-gradient(ellipse at 8% 4%,rgba(187,137,47,.12),transparent 36%),
     radial-gradient(ellipse at 92% 92%,rgba(34,33,32,.11),transparent 38%),
-    linear-gradient(135deg,#F8FBFF,#F0F4FF);
+    linear-gradient(135deg,#FDFDFB,#FCFAF5);
 }
 html[data-zm-mode="light"] :where(input,select,textarea),body[data-theme="light"] :where(input,select,textarea){
   background:#fff;color:#090807;border-color:#F7F3E6;
@@ -90,16 +90,16 @@ html[data-zm-mode="light"] body:has(.zm-shell),
 body[data-zm-mode="light"]:has(.zm-shell),
 body.light:has(.zm-shell){
   color-scheme:light!important;
-  --bg:#F3F7FF!important;
+  --bg:#FCFBF8!important;
   --surface:#FFFFFF!important;
-  --surface2:#F5F8FF!important;
+  --surface2:#FDFCF8!important;
   --surface3:#FBF9F3!important;
   --text:#0A0908!important;
   --muted:#191817!important;
   --border:#F8F3E7!important;
   --line:#F8F3E7!important;
   --shadow:0 10px 28px rgba(13,12,11,.08)!important;
-  background:#F3F7FF!important;
+  background:#FCFBF8!important;
   color:#0A0908!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) header,
@@ -108,7 +108,7 @@ body.light:has(.zm-shell) header,
 html[data-zm-mode="light"] body:has(.zm-shell) .zm-sidebar,
 body[data-zm-mode="light"]:has(.zm-shell) .zm-sidebar,
 body.light:has(.zm-shell) .zm-sidebar{
-  background:linear-gradient(180deg,#FFFFFF,#F4F7FF)!important;
+  background:linear-gradient(180deg,#FFFFFF,#FCFBF8)!important;
   border-color:#F8F3E7!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) .zm-side-nav a,
@@ -117,7 +117,7 @@ body.light:has(.zm-shell) .zm-side-nav a{color:#131211!important}
 html[data-zm-mode="light"] body:has(.zm-shell) .zm-side-nav a:hover,
 html[data-zm-mode="light"] body:has(.zm-shell) .zm-side-nav a.active,
 body.light:has(.zm-shell) .zm-side-nav a:hover,
-body.light:has(.zm-shell) .zm-side-nav a.active{background:#EAF3FF!important;color:#161514!important;border-color:#E4C476!important}
+body.light:has(.zm-shell) .zm-side-nav a.active{background:#FBF9F4!important;color:#161514!important;border-color:#E4C476!important}
 html[data-zm-mode="light"] body:has(.zm-shell) .card,
 html[data-zm-mode="light"] body:has(.zm-shell) .item,
 html[data-zm-mode="light"] body:has(.zm-shell) .empty,
@@ -143,18 +143,18 @@ html[data-zm-mode="light"] body:has(.zm-shell) .icon-btn,
 body.light:has(.zm-shell) .icon-btn,
 html[data-zm-mode="light"] body:has(.zm-shell) .secondary,
 body.light:has(.zm-shell) .secondary{
-  background:#EDF4FF!important;color:#161514!important;border-color:#F7F3E6!important;
+  background:#FCFAF5!important;color:#161514!important;border-color:#F7F3E6!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat,
 body.light:has(.zm-shell) #zmPlat{background:#FFFFFF!important;color:#0A0908!important;border-color:#F8F3E7!important}
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .hd,
-body.light:has(.zm-shell) #zmPlat .hd{background:#F5F8FF!important;color:#0A0908!important;border-color:#F8F3E7!important}
+body.light:has(.zm-shell) #zmPlat .hd{background:#FDFCF8!important;color:#0A0908!important;border-color:#F8F3E7!important}
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .tabs button,
-body.light:has(.zm-shell) #zmPlat .tabs button{background:#EDF4FF!important;color:#0F0E0D!important;border-color:#F7F3E6!important}
+body.light:has(.zm-shell) #zmPlat .tabs button{background:#FCFAF5!important;color:#0F0E0D!important;border-color:#F7F3E6!important}
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat textarea,
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat pre,
 body.light:has(.zm-shell) #zmPlat textarea,
-body.light:has(.zm-shell) #zmPlat pre{background:#F5F8FF!important;color:#0A0908!important;border-color:#F7F3E6!important}
+body.light:has(.zm-shell) #zmPlat pre{background:#FDFCF8!important;color:#0A0908!important;border-color:#F7F3E6!important}
 
 
 /* ZM Academy — consistent contrast and button system in both themes */
@@ -192,7 +192,7 @@ body :is(button, a, input, select, textarea):focus-visible{
   outline-offset:2px;
 }
 body :is(input,select,textarea){
-  color:#F4F7FF;
+  color:#FCFBF8;
   border-color:rgba(43,42,41,.34);
 }
 body :is(input,select,textarea)::placeholder{color:#B27D20;opacity:1}
@@ -203,7 +203,7 @@ body :is(.warning,.warn){color:#F4C46B}
 
 /* Light mode: crisp surfaces, dark readable text, high-contrast controls */
 html[data-zm-mode="light"],body[data-zm-mode="light"],body[data-theme="light"],body.light{
-  --zm-bg:#F3F7FF;
+  --zm-bg:#FCFBF8;
   --zm-surface:#FFFFFF;
   --zm-text:#090807;
   --zm-muted:#181716;
@@ -214,7 +214,7 @@ html[data-zm-mode="light"],body[data-zm-mode="light"],body[data-theme="light"],b
 html[data-zm-mode="light"] body,
 body[data-zm-mode="light"],body[data-theme="light"],body.light{
   color:#090807!important;
-  background-color:#F3F7FF;
+  background-color:#FCFBF8;
 }
 html[data-zm-mode="light"] body :is(.card,.panel,.section,.tile,.course-card,.auth-card,.item,.notice,.profile),
 body[data-zm-mode="light"] :is(.card,.panel,.section,.tile,.course-card,.auth-card,.item,.notice,.profile),
@@ -265,7 +265,7 @@ body.light button:not(.ghost):not(.secondary):not(.outline):not(.theme-toggle):n
   --zm-bg:#111318;
   --zm-surface:#20242C;
   --zm-text:#F5F3EF;
-  --zm-muted:#AEB5C0;
+  --zm-muted:#C19138;
   --zm-radius:18px;
   --accent:#C6A96B;
   --accent2:#CEA34F;
@@ -278,7 +278,7 @@ body.light button:not(.ghost):not(.secondary):not(.outline):not(.theme-toggle):n
   --surface2:#292E37;
   --surface3:#303640;
   --text:#F5F3EF;
-  --muted:#AEB5C0;
+  --muted:#C19138;
   --primary:#C6A96B;
   --secondary:#B78327;
   --blue:#CEA34F;
@@ -331,7 +331,7 @@ body{
 }
 :where(button,.btn,.primary,.small-btn):hover{filter:brightness(1.13)}
 :where(a){color:#D6C39C}
-:where(.muted,.sub,.hint,.description,.help-text,small){color:#AEB5C0}
+:where(.muted,.sub,.hint,.description,.help-text,small){color:#C19138}
 :where(.theme-toggle,.secondary,.ghost,.outline,.reset-toggle,.reset-cancel,.icon-btn){
   background:#292E37!important;
   color:#D7C49D!important;
@@ -352,7 +352,7 @@ html[data-zm-mode="light"],body[data-zm-mode="light"],body[data-theme="light"],b
   --zm-bg:#F5F3EF;
   --zm-surface:#FFFFFF;
   --zm-text:#252A32;
-  --zm-muted:#69717C;
+  --zm-muted:#181716;
   --line:#DEDAD1;
   --bg:#F5F3EF;
   --bg2:#EEECE6;
@@ -362,7 +362,7 @@ html[data-zm-mode="light"],body[data-zm-mode="light"],body[data-theme="light"],b
   --surface2:#F0EEE8;
   --surface3:#E9E6DE;
   --text:#252A32;
-  --muted:#69717C;
+  --muted:#181716;
   --primary:#A98B55;
   --secondary:#222120;
   --blue:#222120;
@@ -413,7 +413,7 @@ body.light :where(p,td,th,.item strong,.card h2,.card h3,.topbar h2){color:#3036
 html[data-zm-mode="light"] :where(.muted,.sub,.hint,.description,.help-text,small),
 body[data-zm-mode="light"] :where(.muted,.sub,.hint,.description,.help-text,small),
 body[data-theme="light"] :where(.muted,.sub,.hint,.description,.help-text,small),
-body.light :where(.muted,.sub,.hint,.description,.help-text,small){color:#69717C!important}
+body.light :where(.muted,.sub,.hint,.description,.help-text,small){color:#181716!important}
 html[data-zm-mode="light"] :where(input,select,textarea),
 body[data-zm-mode="light"] :where(input,select,textarea),
 body[data-theme="light"] :where(input,select,textarea),
@@ -423,7 +423,7 @@ body.light :where(input,select,textarea){
 html[data-zm-mode="light"] :where(input,select,textarea)::placeholder,
 body[data-zm-mode="light"] :where(input,select,textarea)::placeholder,
 body[data-theme="light"] :where(input,select,textarea)::placeholder,
-body.light :where(input,select,textarea)::placeholder{color:#858B93!important}
+body.light :where(input,select,textarea)::placeholder{color:#232221!important}
 html[data-zm-mode="light"] :where(button,.btn,.primary,.small-btn),
 body[data-zm-mode="light"] :where(button,.btn,.primary,.small-btn),
 body[data-theme="light"] :where(button,.btn,.primary,.small-btn),
@@ -448,7 +448,7 @@ body.light :where(header,.topbar,.sidebar,.mobile-bar,.bottom-nav){
 html[data-zm-mode="light"] body:has(.zm-shell),
 body[data-zm-mode="light"]:has(.zm-shell),body.light:has(.zm-shell){
   --bg:#F5F3EF!important;--surface:#FFFFFF!important;--surface2:#F0EEE8!important;
-  --surface3:#E9E6DE!important;--text:#252A32!important;--muted:#69717C!important;
+  --surface3:#E9E6DE!important;--text:#252A32!important;--muted:#181716!important;
   --border:#DEDAD1!important;--line:#DEDAD1!important;
   background:#F5F3EF!important;color:#252A32!important;
 }
@@ -520,11 +520,11 @@ html:not([data-zm-mode="light"]) body:has(.zm-shell){
   --bg:#05070D!important;--bg2:#080D18!important;
   --surface:#080706!important;--surface2:#080706!important;--surface3:#090807!important;
   --panel:#080706!important;--panel-2:#080706!important;
-  --text:#F5F8FF!important;--muted:#C3943C!important;
+  --text:#FDFCF8!important;--muted:#C3943C!important;
   --border:rgba(43,42,41,.24)!important;--line:rgba(43,42,41,.24)!important;
   --blue:var(--zm-primary)!important;--purple:var(--zm-secondary)!important;
   --accent:var(--zm-primary)!important;--accent2:var(--zm-secondary)!important;
-  color-scheme:dark!important;color:#F5F8FF!important;
+  color-scheme:dark!important;color:#FDFCF8!important;
   background:
     radial-gradient(ellipse at 10% 0%,rgba(187,137,47,.11),transparent 34%),
     radial-gradient(ellipse at 92% 100%,rgba(34,33,32,.12),transparent 36%),
@@ -537,7 +537,7 @@ html:not([data-zm-mode="light"]) body:has(.zm-shell) footer{
 }
 html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(.card,.panel,.section,.course-card,.tile,.auth-card,.item,.profile,.notice,.empty){
   background:linear-gradient(145deg,#080706,#080706)!important;
-  color:#F5F8FF!important;border-color:rgba(43,42,41,.22)!important;
+  color:#FDFCF8!important;border-color:rgba(43,42,41,.22)!important;
   box-shadow:0 16px 42px rgba(0,0,0,.30),inset 0 1px 0 rgba(255,255,255,.025)!important;
 }
 html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(h1,h2,h3,h4,.brand,.brand-link,.eyebrow,.tag,label,a){
@@ -545,7 +545,7 @@ html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(h1,h2,h3,h4,.brand,.
 }
 html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(.muted,.sub,.hint,.description,small){color:#C3943C!important}
 html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(input,select,textarea){
-  background:#080706!important;color:#F5F8FF!important;border-color:rgba(43,42,41,.30)!important;
+  background:#080706!important;color:#FDFCF8!important;border-color:rgba(43,42,41,.30)!important;
 }
 html:not([data-zm-mode="light"]) body:has(.zm-shell) :where(button,.btn,.primary,.small-btn){
   background:linear-gradient(115deg,var(--zm-primary),var(--zm-secondary))!important;
@@ -576,10 +576,10 @@ html[data-zm-mode="light"]{
   color-scheme:light;
 }
 html[data-zm-mode="light"] body:has(.zm-shell){
-  --bg:#F4F7FD!important;--surface:#FFFFFF!important;--surface2:#F5F8FF!important;
+  --bg:#FCFBF8!important;--surface:#FFFFFF!important;--surface2:#FDFCF8!important;
   --surface3:#FBF9F3!important;--text:#090807!important;--muted:#191817!important;
   --border:#F8F3E7!important;--line:#F8F3E7!important;
-  background:linear-gradient(145deg,#FFFFFF,#F1F5FD)!important;color:#090807!important;
+  background:linear-gradient(145deg,#FFFFFF,#FCFAF6)!important;color:#090807!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) :where(.card,.panel,.section,.course-card,.tile,.item,.profile,.notice,.empty){
   background:#FFFFFF!important;color:#090807!important;border-color:#F8F3E7!important;
@@ -595,17 +595,17 @@ html[data-zm-mode="light"]{
   color-scheme:light!important;
   --zm-primary:#1B1A19!important;
   --zm-secondary:#161514!important;
-  --zm-bg:#F4F7FD!important;
+  --zm-bg:#FCFBF8!important;
   --zm-surface:#FFFFFF!important;
   --zm-text:#090807!important;
   --zm-muted:#181716!important;
-  --bg:#F4F7FD!important;
-  --bg2:#EDF2FA!important;
+  --bg:#FCFBF8!important;
+  --bg2:#FBF9F3!important;
   --panel:#FFFFFF!important;
   --panel-2:#F7F9FD!important;
   --surface:#FFFFFF!important;
   --surface2:#F7F9FD!important;
-  --surface3:#EAF0FA!important;
+  --surface3:#FBF8F2!important;
   --text:#090807!important;
   --muted:#181716!important;
   --primary:#1B1A19!important;
@@ -625,7 +625,7 @@ body[data-zm-mode="light"]:has(.zm-shell),
 body.light:has(.zm-shell){
   color-scheme:light!important;
   color:#090807!important;
-  background:linear-gradient(145deg,#FFFFFF 0%,#F4F7FD 60%,#EEF3FC 100%)!important;
+  background:linear-gradient(145deg,#FFFFFF 0%,#FCFBF8 60%,#FBFAF4 100%)!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) :is(header,footer,.zm-sidebar,.zm-bottom-nav,.topbar,.mobile-bar),
 body[data-zm-mode="light"]:has(.zm-shell) :is(header,footer,.zm-sidebar,.zm-bottom-nav,.topbar,.mobile-bar),
@@ -675,7 +675,7 @@ body.light:has(.zm-shell) button:not(.ghost):not(.secondary):not(.outline):not(.
 html[data-zm-mode="light"] body:has(.zm-shell) :is(button.ghost,button.secondary,button.outline,.ghost,.secondary,.outline,.theme-toggle,.icon-btn,.reset-toggle,.reset-cancel),
 body[data-zm-mode="light"]:has(.zm-shell) :is(button.ghost,button.secondary,button.outline,.ghost,.secondary,.outline,.theme-toggle,.icon-btn,.reset-toggle,.reset-cancel),
 body.light:has(.zm-shell) :is(button.ghost,button.secondary,button.outline,.ghost,.secondary,.outline,.theme-toggle,.icon-btn,.reset-toggle,.reset-cancel){
-  background:#EAF2FC!important;
+  background:#FBF9F3!important;
   color:#161514!important;
   -webkit-text-fill-color:#161514!important;
   border:1px solid #E4C476!important;
@@ -693,7 +693,7 @@ body[data-zm-mode="light"]:has(.zm-shell) .zm-side-nav a.active,
 body[data-zm-mode="light"]:has(.zm-shell) .zm-bottom-nav a.active,
 body.light:has(.zm-shell) .zm-side-nav a.active,
 body.light:has(.zm-shell) .zm-bottom-nav a.active{
-  background:#EAF2FC!important;color:#161514!important;border-color:#E4C476!important;
+  background:#FBF9F3!important;color:#161514!important;border-color:#E4C476!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat,
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .hd,
@@ -709,7 +709,7 @@ body.light:has(.zm-shell) #zmPlat .item{
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .tabs button,
 body[data-zm-mode="light"]:has(.zm-shell) #zmPlat .tabs button,
 body.light:has(.zm-shell) #zmPlat .tabs button{
-  background:#EAF2FC!important;color:#0F0E0D!important;border-color:#F7F3E6!important;
+  background:#FBF9F3!important;color:#0F0E0D!important;border-color:#F7F3E6!important;
 }
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat textarea,
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat pre,
@@ -717,7 +717,7 @@ body[data-zm-mode="light"]:has(.zm-shell) #zmPlat textarea,
 body[data-zm-mode="light"]:has(.zm-shell) #zmPlat pre,
 body.light:has(.zm-shell) #zmPlat textarea,
 body.light:has(.zm-shell) #zmPlat pre{
-  background:#F5F8FF!important;color:#090807!important;border-color:#F7F3E6!important;
+  background:#FDFCF8!important;color:#090807!important;border-color:#F7F3E6!important;
 }
 
 
@@ -728,7 +728,7 @@ body[data-theme="light"]:has(.zm-shell) #studentInfo,
 body.light:has(.zm-shell) #studentInfo{
   display:inline-flex!important;
   align-items:center!important;
-  background:#EAF2FC!important;
+  background:#FBF9F3!important;
   color:#0D0C0B!important;
   -webkit-text-fill-color:#0D0C0B!important;
   border:1px solid #E4C375!important;
@@ -750,7 +750,7 @@ body.light:has(.zm-shell) #studentInfo *{
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .tabs button,
 body[data-zm-mode="light"]:has(.zm-shell) #zmPlat .tabs button,
 body.light:has(.zm-shell) #zmPlat .tabs button{
-  background:#EAF2FC!important;
+  background:#FBF9F3!important;
   background-image:none!important;
   color:#0D0C0B!important;
   -webkit-text-fill-color:#0D0C0B!important;
@@ -777,7 +777,7 @@ body.light:has(.zm-shell) #zmPlat .hd{
 html[data-zm-mode="light"] body:has(.zm-shell) #zmPlat .hd button,
 body[data-zm-mode="light"]:has(.zm-shell) #zmPlat .hd button,
 body.light:has(.zm-shell) #zmPlat .hd button{
-  background:#EAF2FC!important;
+  background:#FBF9F3!important;
   background-image:none!important;
   color:#0D0C0B!important;
   -webkit-text-fill-color:#0D0C0B!important;

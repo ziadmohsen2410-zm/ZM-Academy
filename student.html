@@ -32,10 +32,10 @@
 }
 body.light{
  color-scheme:light;
- --bg:#f1f5fc;
+ --bg:#FCFAF6;
  --surface:#ffffff;
- --surface2:#f5f7fd;
- --surface3:#eaf0fc;
+ --surface2:#FDFBF8;
+ --surface3:#FBF8F2;
  --text:#090807;
  --muted:#191817;
  --border:#F8F4E8;
@@ -489,7 +489,7 @@ footer{
 }
 </style>
 <style id="zm-global-design-runtime">
-:root{--zm-primary:#D4AF62;--zm-secondary:#A9823D;--zm-bg:#070707;--zm-surface:#121212;--zm-text:#f4f7ff;--zm-muted:#BF8F35;--zm-radius:18px}
+:root{--zm-primary:#D4AF62;--zm-secondary:#A9823D;--zm-bg:#070707;--zm-surface:#121212;--zm-text:#FCFBF8;--zm-muted:#BF8F35;--zm-radius:18px}
 html[data-zm-template="glass"] body{background-image:radial-gradient(circle at 10% 0%,color-mix(in srgb,var(--zm-primary) 20%,transparent),transparent 42%),radial-gradient(circle at 90% 100%,color-mix(in srgb,var(--zm-secondary) 18%,transparent),transparent 45%),linear-gradient(135deg,var(--zm-bg),var(--zm-surface))!important}
 html[data-zm-template="minimal"] body{background:var(--zm-bg)!important}
 html[data-zm-template="luxury"] body{background:radial-gradient(ellipse at top,var(--zm-surface),var(--zm-bg) 72%)!important}
@@ -500,7 +500,7 @@ body{color:var(--zm-text)!important}
 :where(.btn,button:not(.theme-toggle):not(.reset-toggle):not(.reset-cancel):not(.secondary):not(.ghost):not(.btn-ghost):not(.btn-outline):not(.btn-secondary),.primary,.small-btn){background-image:linear-gradient(115deg,var(--zm-primary),var(--zm-secondary))!important;border-color:color-mix(in srgb,var(--zm-primary) 55%,transparent)!important}
 :where(a,.eyebrow,.tag,.brand-link,.theme-toggle,label){--zm-link:var(--zm-primary)}
 :where(.card,.panel,.item,.section,.profile,.notice,.tile,.course-card,.step){border-color:color-mix(in srgb,var(--zm-primary) 25%,transparent)}
-body[data-zm-mode="light"],html[data-zm-mode="light"] body{color-scheme:light!important;--zm-bg:#f4f8ff;--zm-surface:#fff;--zm-text:#090807;--zm-muted:#181716}
+body[data-zm-mode="light"],html[data-zm-mode="light"] body{color-scheme:light!important;--zm-bg:#FDFCF8;--zm-surface:#fff;--zm-text:#090807;--zm-muted:#181716}
 body[data-zm-mode="light"] :where(.card,.panel,.item,.section,.profile,.tile,.course-card,.step){background:var(--zm-surface)!important;color:var(--zm-text)!important}
 html[data-zm-template="glass"] :where(.card,.panel,.item,.section,.profile,.tile,.course-card){backdrop-filter:blur(16px);box-shadow:0 16px 45px color-mix(in srgb,var(--zm-primary) 12%,transparent)}
 html[data-zm-template="minimal"] :where(.card,.panel,.item,.section,.profile,.tile,.course-card){box-shadow:none!important}
@@ -650,16 +650,16 @@ html[data-zm-student-palette="custom"] #zmPlat .hd{background:var(--zm-surface)!
 body.zm-student-dashboard{
  --blue:#BB892F;--purple:#222120;--zm-primary:#BB892F;--zm-secondary:#222120;
  --bg:#070B18;--surface:#080706;--surface2:#090807;--surface3:#0A0908;
- --text:#F4F7FF;--muted:#C09138;--border:rgba(43,42,41,.25);
- color-scheme:dark;background:radial-gradient(ellipse at 10% 4%,rgba(187,137,47,.12),transparent 36%),radial-gradient(ellipse at 92% 92%,rgba(34,33,32,.12),transparent 38%),#070B18;color:#F4F7FF;
+ --text:#FCFBF8;--muted:#C09138;--border:rgba(43,42,41,.25);
+ color-scheme:dark;background:radial-gradient(ellipse at 10% 4%,rgba(187,137,47,.12),transparent 36%),radial-gradient(ellipse at 92% 92%,rgba(34,33,32,.12),transparent 38%),#070B18;color:#FCFBF8;
 }
 body.zm-student-dashboard button:not(.secondary):not(.ghost):not(.icon-btn):not(.theme-toggle){background:linear-gradient(115deg,var(--blue),var(--purple));color:#fff}
 body.zm-student-dashboard .brand span{background:linear-gradient(90deg,var(--blue),var(--purple));background-clip:text;-webkit-background-clip:text}
 body.zm-student-dashboard .hero{background:linear-gradient(115deg,#100F0E,#1C1B1A 55%,#161514)}
 body.zm-student-dashboard[data-zm-mode="light"],body.zm-student-dashboard.light{
- --bg:#F3F7FF;--surface:#FFFFFF;--surface2:#F5F8FF;--surface3:#EAF1FC;
+ --bg:#FCFBF8;--surface:#FFFFFF;--surface2:#FDFCF8;--surface3:#FBF9F2;
  --text:#0A0908;--muted:#191817;--border:#F8F3E7;
- color-scheme:light;background:linear-gradient(135deg,#FFFFFF,#F3F7FF);color:#0A0908;
+ color-scheme:light;background:linear-gradient(135deg,#FFFFFF,#FCFBF8);color:#0A0908;
 }
 body.zm-student-dashboard[data-zm-mode="light"] .card,
 body.zm-student-dashboard.light .card,
@@ -678,7 +678,7 @@ body.zm-student-dashboard.light textarea{background:#fff;color:#0A0908;border-co
 body.zm-student-dashboard[data-zm-mode="light"] .secondary,
 body.zm-student-dashboard.light .secondary,
 body.zm-student-dashboard[data-zm-mode="light"] .icon-btn,
-body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;border-color:#F7F3E6}
+body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;border-color:#F7F3E6}
 </style>
 
 <style id="zm-pdf-toolbar-polish">
@@ -728,7 +728,7 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;borde
   max-width:116px;
   padding:0 10px;
   background:linear-gradient(135deg,#0C0B0A,#0A0908);
-  color:#f6f8ff;
+  color:#FDFCF9;
   border:1px solid rgba(184,132,41,.65);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
 }
@@ -765,6 +765,15 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;borde
 }
 </style>
 
+<style id="zm-dash-tiles-css">
+.zm-dash-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin:14px 0 18px;padding:0 2px}
+.zm-dash-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;min-height:96px;padding:14px 8px;border-radius:16px;border:1px solid var(--line);background:var(--surface2);color:var(--text);text-decoration:none;font-size:13px;line-height:1.35;text-align:center;word-break:keep-all;overflow-wrap:normal;hyphens:none;transition:transform .16s ease,border-color .16s ease}
+.zm-dash-tile:active{transform:scale(.985)}
+.zm-dash-tile:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+.zm-dash-tile svg{color:var(--primary);flex:none}
+.zm-dash-tile span{max-width:100%}
+@supports(padding:max(0px)){body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+</style>
 </head>
 
 <body class="zm-student-dashboard">
@@ -787,6 +796,7 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;borde
  <div id="message">جارٍ تحميل بياناتك...</div>
 
  <section id="dashboard" class="hidden">
+
   <div class="zm-shell">
     <aside class="zm-sidebar" aria-label="القائمة الجانبية">
       <div class="zm-side-brand"><img src="./assets/brand-logo.png" alt="ZM"><div><b>ZM Academy</b><small>منصة التعلم</small></div></div>
@@ -811,6 +821,16 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;borde
           <div class="zm-user-chip"><span id="studentInfo" class="info-chip"></span></div>
         </div>
       </div>
+
+<section class="zm-dash-tiles" aria-label="أقسام لوحة الطالب">
+  <a class="zm-dash-tile" href="./progress.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M4 19h16'/><path d='M7 16v-4'/><path d='M12 16V7'/><path d='M17 16v-7'/></svg><span>تقديمي</span></a>
+  <a class="zm-dash-tile" href="./materials.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M4 5h6.5v14H4z'/><path d='M13.5 5H20v14h-6.5z'/></svg><span>المواد</span></a>
+  <a class="zm-dash-tile" href="./subjects.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M12 3l9 5-9 5-9-5z'/><path d='M3 13l9 5 9-5'/></svg><span>ترتيب المواد</span></a>
+  <a class="zm-dash-tile" href="./feed.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M4 5h12v14H4z'/><path d='M16 9h4v8a2 2 0 0 1-2 2h-2'/><path d='M7 9h6'/><path d='M7 13h6'/></svg><span>الأخبار</span></a>
+  <a class="zm-dash-tile" href="./teachers.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='9' cy='8' r='3'/><path d='M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6'/><path d='M17 6a3 3 0 0 1 0 6'/></svg><span>المدرسون</span></a>
+  <a class="zm-dash-tile" href="./orders.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d='M3 4h2.2l2.6 10.5h9.9L20 7.5H6'/><circle cx='9.5' cy='19' r='1.4'/><circle cx='17' cy='19' r='1.4'/></svg><span>مشترياتي</span></a>
+  <a class="zm-dash-tile" href="./settings.html"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx='12' cy='12' r='3'/><path d='M12 2.5v3'/><path d='M12 18.5v3'/><path d='M2.5 12h3'/><path d='M18.5 12h3'/><path d='M5.2 5.2l2.1 2.1'/><path d='M16.7 16.7l2.1 2.1'/><path d='M18.8 5.2l-2.1 2.1'/><path d='M7.3 16.7l-2.1 2.1'/></svg><span>الإعدادات</span></a>
+</section>
 
       <div class="zm-welcome card" id="welcomeCard">
         <div>
@@ -891,12 +911,7 @@ body.zm-student-dashboard.light .icon-btn{background:#EDF4FF;color:#161514;borde
     </div>
   </div>
 
-  <nav class="zm-bottom-nav" aria-label="تنقل الهاتف">
-    <a href="./student.html" class="active"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg></span><small>الرئيسية</small></a>
-    <a href="./subjects.html"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4.5h5v15H4z"/><path d="M11 4.5h5v15h-5z"/><path d="M18.5 5.2l2.6.7-3.4 13.4-2.6-.7"/></svg></span><small>المواد</small></a>
-    <a href="./progress.html"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4v16h16"/><path d="M7.5 15.5l3.5-4 3 2.8 4.5-6"/></svg></span><small>تقدمي</small></a>
-    <a href="./settings.html"><span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5v-.8A5.7 5.7 0 0 1 10.2 14h3.6a5.7 5.7 0 0 1 5.7 5.7v.8"/></svg></span><small>حسابي</small></a>
-  </nav>
+  
  </section>
 </main>
 
@@ -970,7 +985,7 @@ function applyStudentPreferences(p){
  const palette={
   primary:validColor(p.primary)?p.primary:"#BB892F",
   secondary:validColor(p.secondary)?p.secondary:"#222120",
-  background:validColor(p.background)?p.background:(p.mode==="light"?"#F1F5FC":"#070707"),
+  background:validColor(p.background)?p.background:(p.mode==="light"?"#FCFAF6":"#070707"),
   surface:validColor(p.surface)?p.surface:(p.mode==="light"?"#FFFFFF":"#121212"),
   text:validColor(p.text)?p.text:(p.mode==="light"?"#090807":"#FFFFFF"),
   muted:validColor(p.muted)?p.muted:(p.mode==="light"?"#191817":"#B78328")
@@ -2232,10 +2247,10 @@ loadDashboard();
 #zmPlat.open{display:block}
 #zmPlat .hd{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08);position:sticky;top:0;background:#090807}
 #zmPlat .tabs{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.06)}
-#zmPlat .tabs button{background:#090807;color:#eef4ff;border:1px solid rgba(181,129,37,.2);border-radius:10px;padding:8px 12px;cursor:pointer}
+#zmPlat .tabs button{background:#090807;color:#FCFAF5;border:1px solid rgba(181,129,37,.2);border-radius:10px;padding:8px 12px;cursor:pointer}
 #zmPlat .tabs button.active{background:linear-gradient(120deg,#D4AF62,#A9823D);color:#080706}
 #zmPlat .bd{padding:16px}#zmPlat .item{padding:12px;border:1px solid rgba(181,129,37,.18);border-radius:12px;background:#090807;margin-bottom:10px}
-#zmPlat .zm-color-choice{width:100%;display:flex;align-items:center;gap:9px;justify-content:flex-start;background:#080706;color:#f4f7ff;border:1px solid rgba(181,129,37,.24);box-shadow:none;text-align:left;direction:ltr;min-height:48px}
+#zmPlat .zm-color-choice{width:100%;display:flex;align-items:center;gap:9px;justify-content:flex-start;background:#080706;color:#FCFBF8;border:1px solid rgba(181,129,37,.24);box-shadow:none;text-align:left;direction:ltr;min-height:48px}
 #zmPlat .zm-color-choice b{font:700 13px monospace;flex:1}
 #zmPlat .zm-color-swatch{width:25px;height:25px;border:2px solid #fff8;border-radius:7px;flex:none}
 #zmPlat .zm-color-choice span:last-child{font-size:11px;color:#BF8F35;white-space:nowrap}
@@ -2248,7 +2263,7 @@ loadDashboard();
 #zmPlat #zmHex{direction:ltr!important;text-align:left;font-family:monospace;font-weight:800;letter-spacing:1px}
 #zmPlat .zm-color-picker-actions{margin-top:12px}
 #zmPlat .zm-color-picker-actions button{flex:1}
-#zmPlat input,#zmPlat textarea,#zmPlat select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(181,129,37,.2);background:#080706;color:#f4f7ff;margin:6px 0 10px}
+#zmPlat input,#zmPlat textarea,#zmPlat select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(181,129,37,.2);background:#080706;color:#FCFBF8;margin:6px 0 10px}
 #zmPlat .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #zmPlat .muted{color:#BF8F35;font-size:13px}
 @media(max-width:700px){#zmPlat .row{grid-template-columns:1fr}}
@@ -2268,7 +2283,7 @@ async function render(){const b=$('#zmPlatBody'); b.innerHTML='<div class="muted
  let prefs={};
  try{const d=await api('/api/student/preferences');prefs=d.preferences||{};}catch{}
  const defaults=mode=>mode==='light'
-  ?{background:'#F1F5FC',surface:'#FFFFFF',text:'#090807',muted:'#191817'}
+  ?{background:'#FCFAF6',surface:'#FFFFFF',text:'#090807',muted:'#191817'}
   :{background:'#070707',surface:'#121212',text:'#FFFFFF',muted:'#B78328'};
  const mode=prefs.mode||'dark',base=defaults(mode);
  const color=(key)=>esc(prefs[key]||base[key]||({primary:'#BB892F',secondary:'#222120'}[key]));
