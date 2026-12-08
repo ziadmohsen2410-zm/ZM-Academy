@@ -46,7 +46,7 @@ kbd{background:#141312;border:1px solid var(--line);padding:2px 6px;border-radiu
 .bottom-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:60;background:rgba(11,10,9,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom));gap:6px}
 .bottom-nav button{flex:1;background:transparent;color:var(--muted);border:1px solid transparent;padding:8px 4px;border-radius:12px;font-size:11px;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .bottom-nav button.active{color:var(--primary);background:rgba(217,164,65,.08);border-color:rgba(217,164,65,.14)}
-.bottom-nav .ico{font-size:18px;line-height:1}
+.bottom-nav .ico{display:flex;align-items:center;justify-content:center;width:20px;height:20px;font-size:0}.bottom-nav .ico svg{width:20px;height:20px;fill:none!important;stroke:currentColor!important;stroke-width:1.7!important;stroke-linecap:round;stroke-linejoin:round}#bottomNav button{background:none!important;background-image:none!important;border:0!important;box-shadow:none!important;min-height:46px;padding:6px 2px;border-radius:10px;gap:1px;font-size:10px}#bottomNav button.active{background:rgba(217,164,65,.10)!important;color:var(--primary)!important}
 @media(max-width:1100px){.stats{grid-template-columns:repeat(2,1fr)}.split{grid-template-columns:1fr}}
 @media(max-width:860px){
   .app{grid-template-columns:1fr}
@@ -487,11 +487,11 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 
   </main>
   <nav class="bottom-nav" id="bottomNav">
-    <button data-sec="dashboard" class="active"><span class="ico">🏠</span><span>الرئيسية</span></button>
-    <button data-sec="students"><span class="ico">👥</span><span>الطلاب</span></button>
-    <button data-sec="content"><span class="ico">📚</span><span>المحتوى</span></button>
-    <button data-sec="orders"><span class="ico">🧾</span><span>الطلبات</span></button>
-    <button data-sec="more"><span class="ico">☰</span><span>المزيد</span></button>
+    <button data-sec="dashboard" class="active"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5h4v5"/></svg></span><span>الرئيسية</span></button>
+    <button data-sec="students"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5.4 5.5-5.4s5.5 2.4 5.5 5.4"/><path d="M16.5 5.6a3 3 0 0 1 0 5.8"/><path d="M18 14.4c2 .6 3.5 2.4 3.5 4.6"/></svg></span><span>الطلاب</span></button>
+    <button data-sec="content"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span><span>المحتوى</span></button>
+    <button data-sec="orders"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>الطلبات</span></button>
+    <button data-sec="more"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span>المزيد</span></button>
   </nav>
 </div>
 
@@ -669,7 +669,7 @@ async function boot(){
       $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
       $('#loginView').classList.add('hidden');
       $('#appView').classList.remove('hidden');
-      buildNav();checkHealth();applyAdminTheme({mode:localStorage.getItem('zm_admin_theme_mode')||'dark'});setSection(state.section);
+      buildNav();checkHealth();await applySiteTheme();setSection(state.section);
       return;
     }catch(e){
       if(e.status===401||e.status===403){lastAuthError=e;continue;}
@@ -679,7 +679,7 @@ async function boot(){
         $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
         $('#loginView').classList.add('hidden');
         $('#appView').classList.remove('hidden');
-        buildNav();applyAdminTheme({mode:localStorage.getItem('zm_admin_theme_mode')||'dark'});checkHealth();
+        buildNav();await applySiteTheme();checkHealth();
         showMsg('تعذر الاتصال بالخادم مؤقتًا. لم يتم تسجيل خروجك؛ تم الاحتفاظ بجلسة الإدارة، وستعود المزامنة عند رجوع الاتصال.');
         setSection(state.section);
         return;
@@ -1112,7 +1112,8 @@ window.removeBlock=(i)=>{ const c=getPageContent(); c.blocks.splice(i,1); setPag
 window.moveBlock=(i,d)=>{ const c=getPageContent(); const j=i+d; if(j<0||j>=c.blocks.length) return; const [x]=c.blocks.splice(i,1); c.blocks.splice(j,0,x); setPageContent(c); };
 window.updateBlock=(i,k,v)=>{ const c=getPageContent(); if(!c.blocks[i]) return; c.blocks[i][k]=v; $('#pageJson').value=JSON.stringify(c,null,2); renderPagePreview(c); };
 window.applyPageTemplate=(type)=>{ const map={hero:{blocks:[{type:'hero',title:'مرحبًا بك في ZM Academy',text:'منصة تعليمية متقدمة',buttonText:'ابدأ الآن',buttonUrl:'./register.html'}]},cards:{blocks:[{type:'card',title:'محتوى منظم',text:'دروس وملفات واختبارات.'},{type:'card',title:'متابعة مستمرة',text:'تقارير ونتائج واضحة.'}]},announcement:{blocks:[{type:'announcement',title:'تنبيه',text:'رسالة مهمة للطلاب.'}]}}; const c=map[type]||{blocks:[]}; setPageContent(c); };
-function applyAdminTheme(t={}){const root=document.documentElement;let mode=t.mode||localStorage.getItem('zm_admin_theme_mode')||'dark';if(mode==='system')mode=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';const light=mode==='light';const vars={primary:t.primary||'#D9A441',secondary:t.secondary||'#B0791B',bg:light?'#FFFFFF':(t.background||'#070707'),bg2:light?'#F8F6F0':'#0D0D0D',surface:light?'#fff':(t.surface||'#121212'),surface2:light?'#FBF9F4':'#191919',surface3:light?'#F3EFE5':'#22201A',text:light?'#27231B':'#F7F3E8',muted:light?'#716A5D':'#B8B1A2',line:light?'#E8DFC9':'rgba(212,175,98,.24)',radius:t.radius||'18px'};Object.entries(vars).forEach(([k,v])=>root.style.setProperty('--'+k,v));root.style.colorScheme=light?'light':'dark';root.dataset.zmMode=light?'light':'dark';root.dataset.theme=light?'light':'dark';document.body.dataset.zmMode=light?'light':'dark';document.body.dataset.theme=light?'light':'dark';document.body.classList.toggle('light',light);try{localStorage.setItem('zm_admin_theme_mode',light?'light':'dark');}catch{}const b=$('#themeToggleBtn');if(b)b.textContent=light?'🌙 الوضع الداكن':'☀️ الوضع الفاتح';}
+async function applySiteTheme(){const stored=localStorage.getItem('zm_admin_theme_mode');if(stored){applyAdminTheme({mode:stored});return;}let mode='dark';try{const d=await api('/api/public/settings');mode=(d&&d.settings&&d.settings.theme&&d.settings.theme.mode)||'dark';}catch{}applyAdminTheme({mode,persist:false});}
+function applyAdminTheme(t={}){const root=document.documentElement;let mode=t.mode||localStorage.getItem('zm_admin_theme_mode')||'dark';if(mode==='system')mode=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';const light=mode==='light';const vars={primary:t.primary||'#D9A441',secondary:t.secondary||'#B0791B',bg:light?'#FFFFFF':(t.background||'#070707'),bg2:light?'#F8F6F0':'#0D0D0D',surface:light?'#fff':(t.surface||'#121212'),surface2:light?'#FBF9F4':'#191919',surface3:light?'#F3EFE5':'#22201A',text:light?'#27231B':'#F7F3E8',muted:light?'#716A5D':'#B8B1A2',line:light?'#E8DFC9':'rgba(212,175,98,.24)',radius:t.radius||'18px'};Object.entries(vars).forEach(([k,v])=>root.style.setProperty('--'+k,v));root.style.colorScheme=light?'light':'dark';root.dataset.zmMode=light?'light':'dark';root.dataset.theme=light?'light':'dark';document.body.dataset.zmMode=light?'light':'dark';document.body.dataset.theme=light?'light':'dark';document.body.classList.toggle('light',light);try{if(t.persist!==false)localStorage.setItem('zm_admin_theme_mode',light?'light':'dark');}catch{}const b=$('#themeToggleBtn');if(b)b.textContent=light?'🌙 الوضع الداكن':'☀️ الوضع الفاتح';}
 function bindAdminThemeToggle(){
   const button=$('#themeToggleBtn');
   if(!button||button.dataset.themeBound==='1')return;
