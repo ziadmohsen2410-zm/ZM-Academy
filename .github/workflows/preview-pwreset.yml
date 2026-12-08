@@ -64,108 +64,54 @@ jobs:
           O='Origin: https://ziadmohsen2410-zm.github.io'
 
           echo "== create or reuse the test admin =="
-          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" \
-            --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" \
-            -o /tmp/setup.json -w '%{http_code}')"
+          SETUP_CODE="$(curl -s -X POST "$API/api/admin/setup" -H "$J" --data "{\"setupKey\":\"$SETUP_KEY\",\"username\":\"pwreset_admin\",\"password\":\"AdminPass!2345\"}" -o /tmp/setup.json -w '%{http_code}')"
           echo "setup HTTP $SETUP_CODE"
-
-          curl -s -X POST "$API/api/admin/login" -H "$J" \
-            --data '{"username":"pwreset_admin","password":"AdminPass!2345"}' -o /tmp/login.json
+          curl -s -X POST "$API/api/admin/login" -H "$J" --data '{"username":"pwreset_admin","password":"AdminPass!2345"}' -o /tmp/login.json
           ADMIN_TOKEN="$(python3 -c "import json;print(json.load(open('/tmp/login.json')).get('token',''))")"
           test -n "$ADMIN_TOKEN"
           echo "::add-mask::$ADMIN_TOKEN"
 
           echo "== 1. request for the registered phone =="
-          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" \
-            --data '{"role":"student","phone":"01000000901","password":"NewPass!2345"}' -o /tmp/req1.json
+          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" --data '{"role":"student","phone":"01000000901","password":"NewPass!2345"}' -o /tmp/req1.json
           cat /tmp/req1.json; echo
           REF="$(python3 -c "import json;d=json.load(open('/tmp/req1.json'));assert d['success'] is True;assert d['reference'].startswith('ZMA-');print(d['reference'])")"
           export REF
 
           echo "== 2. request for an unregistered phone must look identical =="
-          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" \
-            --data '{"role":"student","phone":"01099999999","password":"NewPass!2345"}' -o /tmp/req2.json
+          curl -s -X POST "$API/api/password-reset/request" -H "$J" -H "$O" --data '{"role":"student","phone":"01099999999","password":"NewPass!2345"}' -o /tmp/req2.json
           cat /tmp/req2.json; echo
-          python3 -c "
-import json
-a=json.load(open('/tmp/req1.json')); b=json.load(open('/tmp/req2.json'))
-assert set(a)==set(b), (a,b)
-assert a['message']==b['message'], (a,b)
-assert len(a['reference'])==len(b['reference'])
-print('same shape for registered and unregistered phones')
-"
+          python3 -c "import json;a=json.load(open('/tmp/req1.json'));b=json.load(open('/tmp/req2.json'));assert set(a)==set(b),(a,b);assert a['message']==b['message'];assert len(a['reference'])==len(b['reference']);print('same shape for registered and unregistered phones')"
 
           echo "== 3. admin queue shows the request with its name and reference =="
           curl -s "$API/api/admin/password-reset-requests" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/queue.json
-          python3 -c "
-import json,os
-d=json.load(open('/tmp/queue.json')); assert d['success'] is True, d
-ref=os.environ['REF']
-row=[r for r in d['requests'] if r.get('reference')==ref]
-assert row, d
-r=row[0]
-assert r['role']=='student', r
-assert 'journey test' in (r['account_name'] or ''), r
-assert r['phone'].endswith('901'), r
-print('queue row ok:', {k:r[k] for k in ('reference','role','account_name','username','phone')})
-" 
-          REQ_ID="$(python3 -c "
-import json,os
-d=json.load(open('/tmp/queue.json')); ref=os.environ['REF']
-print([r for r in d['requests'] if r.get('reference')==ref][0]['id'])
-")"
+          python3 -c "import json,os;d=json.load(open('/tmp/queue.json'));assert d['success'] is True,d;rows=[r for r in d['requests'] if r.get('reference')==os.environ['REF']];assert rows,d;r=rows[0];assert r['role']=='student',r;assert 'journey test' in (r['account_name'] or ''),r;assert r['phone'].endswith('901'),r;print('queue row ok:',r['reference'],r['role'],r['account_name'],r['phone'])"
+          REQ_ID="$(python3 -c "import json,os;d=json.load(open('/tmp/queue.json'));print([r for r in d['requests'] if r.get('reference')==os.environ['REF']][0]['id'])")"
 
-          echo "== 4. old password still works before approval =="
-          curl -s -X POST "$API/api/students/login" -H "$J" \
-            --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/pre.json
-          python3 -c "import json;d=json.load(open('/tmp/pre.json'));print('pre-approval login success:', d.get('success'), d.get('code',''))"
+          echo "== 4. the old password still works before approval =="
+          curl -s -X POST "$API/api/students/login" -H "$J" --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/pre.json
+          python3 -c "import json;d=json.load(open('/tmp/pre.json'));print('pre-approval login:',d.get('success'),d.get('code',''))"
 
           echo "== 5. one-tap approve =="
           curl -s -X POST "$API/api/admin/password-reset-requests/$REQ_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/approve.json
           cat /tmp/approve.json; echo
-          python3 -c "import json;d=json.load(open('/tmp/approve.json'));assert d['success'] is True, d"
+          python3 -c "import json;d=json.load(open('/tmp/approve.json'));assert d['success'] is True,d"
 
-          echo "== 6. new password now works, old one does not =="
-          curl -s -X POST "$API/api/students/login" -H "$J" \
-            --data '{"username":"pwreset_test","password":"NewPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/new.json
-          python3 -c "
-import json
-d=json.load(open('/tmp/new.json'))
-assert d.get('success') is True or d.get('code')=='DEVICE_APPROVAL_REQUIRED', d
-print('new password accepted:', d.get('success'), d.get('code',''))
-assert d.get('error') is None or 'غير صحيحة' not in str(d.get('error')), d
-"
-          curl -s -X POST "$API/api/students/login" -H "$J" \
-            --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/old.json
-          python3 -c "
-import json
-d=json.load(open('/tmp/old.json'))
-assert d.get('success') is not True, d
-print('old password rejected:', d.get('error',''))
-"
+          echo "== 6. new password works, old password does not =="
+          curl -s -X POST "$API/api/students/login" -H "$J" --data '{"username":"pwreset_test","password":"NewPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/new.json
+          python3 -c "import json;d=json.load(open('/tmp/new.json'));assert d.get('success') is True or d.get('code')=='DEVICE_APPROVAL_REQUIRED',d;print('new password accepted:',d.get('success'),d.get('code',''))"
+          curl -s -X POST "$API/api/students/login" -H "$J" --data '{"username":"pwreset_test","password":"OldPass!2345","deviceToken":"dddddddddddddddddddddddddddddddddddddddd","deviceName":"preview test device"}' -o /tmp/old.json
+          python3 -c "import json;d=json.load(open('/tmp/old.json'));assert d.get('success') is not True,d;print('old password rejected:',d.get('error',''))"
 
           echo "== 7. approving twice must not work =="
           APPROVE2="$(curl -s -X POST "$API/api/admin/password-reset-requests/$REQ_ID/approve" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/approve2.json -w '%{http_code}')"
           echo "second approve HTTP $APPROVE2"
-          python3 -c "import json;d=json.load(open('/tmp/approve2.json'));assert d['success'] is not True, d"
+          python3 -c "import json;d=json.load(open('/tmp/approve2.json'));assert d.get('success') is not True,d;print('second approve refused')"
 
           echo "== 8. audit log and stored state =="
           wrangler d1 execute "$DB" --remote --json --command "SELECT action, entity_id FROM audit_logs WHERE action LIKE 'password_reset%' ORDER BY id DESC LIMIT 5" > /tmp/audit.json
-          python3 -c "
-import json
-rows=json.load(open('/tmp/audit.json'))[0]['results']
-actions={r['action'] for r in rows}
-print('audit actions:', actions)
-assert 'password_reset_requested' in actions and 'password_reset_approved' in actions
-"
+          python3 -c "import json;rows=json.load(open('/tmp/audit.json'))[0]['results'];acts={r['action'] for r in rows};print('audit actions:',acts);assert 'password_reset_requested' in acts and 'password_reset_approved' in acts"
           wrangler d1 execute "$DB" --remote --json --command "SELECT status, new_password_hash, reference FROM password_reset_requests WHERE account_id = 990901" > /tmp/rows.json
-          python3 -c "
-import json
-rows=json.load(open('/tmp/rows.json'))[0]['results']
-print('request rows:', rows)
-assert rows and rows[0]['status']=='approved'
-assert rows[0]['new_password_hash'] is None
-"
+          python3 -c "import json;rows=json.load(open('/tmp/rows.json'))[0]['results'];print('request rows:',rows);assert rows and rows[0]['status']=='approved';assert rows[0]['new_password_hash'] is None"
           echo "ALL PASSWORD RESET CHECKS PASSED"
 
       - name: Clean the seeded test account
