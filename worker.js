@@ -6964,7 +6964,21 @@ if (method === "POST" && rejectPasswordMatch) {
       if(!await consumeApiRateLimit(env,request,'student_teacher_message',session.student_id,12,60))return reply(request,env,{success:false,error:'أرسلت رسائل كثيرة بسرعة. حاول بعد دقيقة.'},429);
       const teacher=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE id=? AND is_active=1').bind(teacherId).first();
       if(!teacher)return reply(request,env,{success:false,error:'المدرس غير متاح حاليًا.'},404);
-      await env.DB.prepare("INSERT INTO academy_teacher_messages(teacher_id,student_id,sender_type,body) VALUES(?,?,'student',?)").bind(teacherId,session.student_id,body).run();
+      const sentMessage=await env.DB.prepare("INSERT INTO academy_teacher_messages(teacher_id,student_id,sender_type,body) VALUES(?,?,'student',?)").bind(teacherId,session.student_id,body).run();
+      try{
+        const teacherRow=await env.DB.prepare('SELECT display_name,teacher_admin_id FROM academy_teacher_profiles WHERE id=?').bind(teacherId).first();
+        const teacherAdminId=Number(teacherRow?.teacher_admin_id||0);
+        if(teacherAdminId>0){
+          const asker=await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(session.student_id).first();
+          await notifyUsers(env,[{type:'admin',id:teacherAdminId}],{
+            title:'سؤال جديد من طالب',
+            body:`كتب «${clean(asker?.name,80)}» رسالة جديدة${teacherRow?.display_name?` إلى ${clean(teacherRow.display_name,80)}`:''}. افتح «رسائل الطلاب» للرد.`,
+            type:'question',
+            link:'messages',
+            dedupe:`teacher-message:${Number(sentMessage.meta?.last_row_id||0)}`
+          },ctx);
+        }
+      }catch(error){ console.error('NOTIFY_TEACHER_MESSAGE_FAILED',error?.message||error); }
       return reply(request,env,{success:true});
     }
     if (method==='GET' && path==='/api/student/platform/teachers') {
