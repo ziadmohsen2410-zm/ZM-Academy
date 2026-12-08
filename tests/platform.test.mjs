@@ -1916,12 +1916,28 @@ test("the service worker serves pages network-first and never from a stale cache
   assert.doesNotMatch(sw, /const cached = await caches\.match\(e\.request\);\s*if \(cached\) return cached;\s*const fresh = await fetch\(e\.request\);\s*return fresh;\s*\}\)\(\)\);\s*\}\);/);
 });
 
-test("the admin app is downloadable from the site next to the student app", () => {
+test("apps.html offers the student apps and never advertises the admin app", () => {
   const apps = read("apps.html");
-  assert.match(apps, /href="\.\/downloads\/zm-academy-admin\.apk"/);
-  assert.match(apps, /download="zm-academy-admin\.apk"/);
+  // التطبيق الإداري بقى خاص: مفيش أي لينك أو ذكر ليه في صفحة التطبيقات.
+  assert.doesNotMatch(apps, /zm-academy-admin/i);
+  assert.doesNotMatch(apps, /تطبيق (الإدارة|المدرس)/);
+  // صفحة الطالب على الويب (آيفون/أي جهاز) + تطبيق أندرويد للطالب.
+  assert.match(apps, /href="\.\/student\.html"/);
+  assert.match(apps, /href="\.\/downloads\/zm-academy-student\.apk"/);
+  assert.match(apps, /الشاشة الرئيسية/);
+  // الملف نفسه بيفضل في المستودع عشان الرابط المباشر يشتغل.
   const stat = fs.statSync(path.join(process.cwd(), "downloads/zm-academy-admin.apk"));
-  assert.ok(stat.size > 5 * 1024 * 1024, "admin APK should be a real build");
+  assert.ok(stat.size > 5 * 1024 * 1024, "admin APK stays on disk for direct links");
+});
+
+test("the wrangler config carries the same AI model as the code default", () => {
+  // لو الاتنين اختلفوا، أي نشر بيرجّع قيمة الداشبورد لقيمة قديمة من غير ما حد ياخد باله.
+  const config = read("wrangler.toml");
+  const worker = read("worker.js");
+  const defaults = worker.match(/env\.AI_MODEL \|\| '([^']+)'/g) || [];
+  assert.ok(defaults.length > 0, "worker should carry an AI_MODEL default");
+  const model = defaults[0].match(/'([^']+)'/)[1];
+  assert.match(config, new RegExp(`AI_MODEL = "${model}"`));
 });
 
 test("the assistant gets a long client timeout and a token cap, and a 502 carries the provider reason", () => {

@@ -11,7 +11,7 @@
 - `ADMIN_SETUP_KEY`: لإنشاء أول حساب إدارة فقط.
 - `AI_API_KEY`: مفتاح مزود AI (OpenAI-compatible أو حسب `AI_API_URL`).
 - `AI_API_URL` (اختياري): افتراضي `https://generativelanguage.googleapis.com/v1beta/openai/chat/completions`
-- `AI_MODEL` (اختياري): افتراضي `gemini-3.8-flash`
+- `AI_MODEL` (اختياري): افتراضي `gemini-flash-lite-latest` (وهو نفسه المكتوب في `wrangler.toml`؛ خلّي الاتنين متساويين لأن النشر بيستبدل متغيرات الـWorker البسيطة)
 
 ## الأوامر
 ```bash
