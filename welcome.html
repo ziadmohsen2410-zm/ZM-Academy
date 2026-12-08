@@ -90,7 +90,7 @@ const social={facebook:'https://www.facebook.com/share/1KcMypwfXc/',youtube:b.yo
 fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success)apply(d.settings)}).catch(()=>{});
 })();
 </script>
-</head>
+<style>@supports(padding:env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top,0px)}}</style></head>
 <body>
 <div class="card">
 <h1>ZM Academy</h1>
