@@ -783,7 +783,8 @@ test("student and admin default visual identity is black and gold with white and
   assert.ok(css.includes("--zm-bg:#FFFFFF"));
   assert.ok(css.includes("--zm-text:#27231B"));
   assert.ok(student.includes("#D4AF62"));
-  assert.ok(admin.includes("t.primary||'#D4AF62'"));
+  assert.ok(admin.includes("t.primary||'#D9A441'"));
+  assert.ok(!/#35B8FF|#9270FF|#9BB9E8|#EDF4FF/i.test(student + admin + css), 'blue palette values came back');
 });
 
 
@@ -834,8 +835,8 @@ test("student dashboard restores the user's saved theme and persists later chang
   assert.ok(student.includes('setStudentTheme(initialStudentMode,false)'));
   assert.ok(!student.includes('setStudentTheme("dark",false)'));
   assert.ok(student.includes('api("/api/student/preferences",{method:"PUT"'));
-  assert.ok(theme.includes("definitive Future dark palette (blue / violet, never gold)"));
-  assert.ok(theme.includes("--zm-primary:#35B8FF;--zm-secondary:#9270FF"));
+  assert.ok(theme.includes("definitive dark palette: black and gold, no blue"));
+  assert.ok(theme.includes("--zm-primary:#BB892F;--zm-secondary:#222120"));
 });
 
 test("admin theme applies the selected mode to the shared root and body selectors", () => {

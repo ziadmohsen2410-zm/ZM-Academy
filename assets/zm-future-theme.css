@@ -508,7 +508,7 @@ html[data-zm-mode="light"] a,body[data-zm-mode="light"] a,body[data-theme="light
 html[data-zm-mode="light"] :where(header,.topbar,.sidebar,.mobile-bar,.bottom-nav),body[data-zm-mode="light"] :where(header,.topbar,.sidebar,.mobile-bar,.bottom-nav),body[data-theme="light"] :where(header,.topbar,.sidebar,.mobile-bar,.bottom-nav),body.light :where(header,.topbar,.sidebar,.mobile-bar,.bottom-nav){background:rgba(255,255,255,.96)!important;border-color:#E8DFC9!important}
 
 
-/* ZM student dashboard — definitive Future dark palette (blue / violet, never gold). */
+/* ZM student dashboard - definitive dark palette: black and gold, no blue. */
 html:not([data-zm-mode="light"]){
   --zm-primary:#BB892F;--zm-secondary:#222120;
   --blue:var(--zm-primary);--purple:var(--zm-secondary);

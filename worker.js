@@ -5781,10 +5781,11 @@ if (method === "POST" && rejectPasswordMatch) {
       const sys = mode==='content_studio' ? 'أنت مساعد محتوى تعليمي. أنشئ مسودات واضحة قابلة للمراجعة قبل النشر.' : mode==='builder' ? 'أنت مصمم واجهات لمنصة ZM Academy. أعد كائن JSON صالحًا فقط، دون Markdown أو HTML أو CSS أو JavaScript. استخدم المفاتيح الاختيارية: brandName, tagline, theme, hero, about, branding, announcement, sections. داخل theme استخدم mode dark/light/system وحقول الألوان بصيغة HEX من 6 خانات وtemplate future/glass/minimal/luxury/editorial وfont cairo/tajawal/system/georgia وbuttons gradient/solid/outline وcards solid/glass/outline وmotion on/off وcorners normal/round/sharp. داخل hero استخدم eyebrow,title,highlight,description,primaryText,primaryUrl,secondaryText,secondaryUrl. داخل about استخدم title,description. داخل branding استخدم logoUrl,heroImageUrl,whatsapp,facebook,youtube,telegram. داخل announcement استخدم enabled,text,buttonText,url. داخل sections استخدم قيمًا منطقية للحقول subjects,curriculum,library,about,join. لا تضف مفاتيح غير لازمة ولا تنشئ روابط وهمية.' : 'أنت مساعد إدارة لمنصة ZM Academy. اقترح خطوات واضحة ولا تنفذ عمليات مدمرة بدون تأكيد.';
       try {
         const resp = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`}, body: JSON.stringify({model, messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4})});
-        const data = await resp.json();
+        const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || data?.output_text || '';
         await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind('admin',admin.id,mode,prompt.slice(0,200),resp.ok?'ok':'error').run();
-        return reply(request, env, {success:resp.ok, text, raw: resp.ok?undefined:data}, resp.ok?200:502);
+        if(!resp.ok){ try{ console.error('ai_upstream_error', resp.status, JSON.stringify(data).slice(0,400)); }catch{} }
+        return reply(request, env, resp.ok?{success:true,text}:{success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR'}, resp.ok?200:502);
       } catch(e) {
         return reply(request, env, {success:false,error:'AI request failed'}, 502);
       }
@@ -6336,6 +6337,8 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       const b = await readBody(request); const prompt = clean(b?.prompt,4000);
       if(!prompt) return reply(request, env,{success:false,error:'prompt required'},400);
       if (!(await consumeApiRateLimit(env,request,'student_ai',session.student_id,10,60))) return reply(request, env,{success:false,error:'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد دقيقة.',code:'RATE_LIMITED'},429);
+      const aiDailyLimit = Math.max(1, Math.min(500, Number(env.STUDENT_AI_DAILY_LIMIT || 60)));
+      if (!(await consumeApiRateLimit(env,request,'student_ai_daily',session.student_id,aiDailyLimit,86400))) return reply(request, env,{success:false,error:'وصلت إلى الحد اليومي لرسائل المساعد. جرّب تاني بعد 24 ساعة.',code:'AI_DAILY_LIMIT'},429);
       const key = env.AI_API_KEY || env.OPENAI_API_KEY || '';
       if (!key) return reply(request, env, {success:false,error:'AI service not configured', code:'AI_NOT_CONFIGURED'}, 503);
       const endpoint = env.AI_API_URL || 'https://api.openai.com/v1/chat/completions';
