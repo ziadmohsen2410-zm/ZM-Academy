@@ -63,8 +63,8 @@ header{position:sticky;top:0;z-index:50;background:var(--header);backdrop-filter
 .hero p{max-width:640px;margin:0;color:#d1d5df;font-size:16px}
 .hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
 .quote{margin-top:23px;color:var(--accent-2);font-size:14px;font-weight:700}
-.portrait-wrap{position:relative;width:min(100%,420px);margin:auto;isolation:isolate}
-.portrait-wrap:before{content:"";position:absolute;z-index:-1;inset:17px -16px -16px 16px;border:1px solid var(--accent);border-radius:20px;opacity:.75}
+.portrait-wrap{position:relative;width:100%;max-width:none;margin:auto;isolation:isolate}
+.portrait-wrap:before{content:none}
 .portrait{position:relative;display:block;width:100%;max-height:560px;aspect-ratio:4/5;object-fit:cover;object-position:center 24%;border:1px solid rgba(240,217,157,.38);border-radius:20px;box-shadow:var(--shadow)}
 section{padding:72px 0}
 .section-head{text-align:center;margin:0 auto 34px}
@@ -141,7 +141,7 @@ body[data-theme="light"] footer{color:#687e9d}
   .links a:hover{background:rgba(120,130,190,.1)}
   .hero{padding:45px 0 48px}
   .hero-grid{grid-template-columns:1fr;gap:28px}
-  .portrait-wrap{grid-row:1;max-width:285px}
+  .portrait-wrap{grid-row:1;max-width:none}
   .hero-copy{text-align:center}
   .hero h1{font-size:clamp(31px,9vw,43px)}
   .hero p{margin-inline:auto;font-size:14px}
@@ -289,6 +289,7 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 
 <style id="zm-hero-teacher-gallery-fix">
 /* Responsive teacher cards: preserve the complete uploaded portrait/poster */
+.hero-teacher-grid.hero-teacher-grid{display:grid;gap:10px;width:100%;min-width:0}
 .hero-teacher-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;width:100%;min-width:0;align-items:stretch}
 .hero-teacher-card{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;min-width:0;width:100%;padding:14px;border:1px solid rgba(53,168,255,.42);border-radius:20px;background:linear-gradient(155deg,rgba(11,25,49,.96),rgba(18,29,57,.94));box-shadow:0 18px 44px rgba(0,0,0,.28);text-align:center;overflow:hidden}
 .hero-teacher-card img{display:block;width:100%;aspect-ratio:4/3;height:auto;max-height:none;object-fit:cover;object-position:center;background:rgba(3,10,24,.55);border-radius:13px}
@@ -357,7 +358,7 @@ body[data-theme="light"] #teachers.teacher-directory{
 <div class="hero-actions"><a class="btn outline" href="teacher.html">👨‍🏫 بوابة المدرس</a><a class="btn outline" href="parent.html">👨‍👩‍👧 بوابة ولي الأمر</a><a class="btn outline" href="#curriculum">استكشف المنهج</a><a class="btn outline" href="#about">تعرف على الأستاذ</a><button class="btn outline" id="installApp" type="button" hidden>ثبّت الأكاديمية كتطبيق</button></div>
    <div class="quote">«التفكير الجيد بداية كل إجابة عظيمة»</div>
   </div>
-  <div class="portrait-wrap"><div id="heroTeacherGallery" class="hero-teacher-gallery" aria-live="polite"><div class="teacher-directory-empty">جاري تحميل المدرسين...</div></div>
+  <div class="portrait-wrap"><div id="heroTeacherGallery" class="teacher-directory-grid hero-teacher-grid" aria-live="polite"><div class="teacher-directory-empty">جاري تحميل المدرسين...</div></div>
  </div>
 </section>
 
@@ -622,7 +623,7 @@ const photoUrl=s=>{try{const u=new URL(s,location.href);return u.protocol==='htt
 fetch(API+'/api/public/teachers',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('تعذر تحميل دليل المدرسين');return r.json()}).then(d=>{
 const teachers=(d.teachers||[]).filter(t=>t&&t.display_name);
 const hero=document.getElementById('heroTeacherGallery');
-if(hero)hero.innerHTML=teachers.slice(0,3).map(t=>{const photo=photoUrl(t.photo_url);return '<article class="hero-teacher-card">'+(photo?'<img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="'+esc(t.display_name)+'">':'<div class="hero-teacher-empty">صورة المدرس</div>')+'<b>'+esc(t.display_name)+'</b><small>'+esc(t.subject||'مدرس معتمد')+' · '+esc(t.grade||'')+'</small></article>'}).join('')||'<div class="hero-teacher-empty">سيظهر المدرسون هنا بعد اعتماد ملفاتهم.</div>';
+if(hero)hero.innerHTML=teachers.slice(0,4).map(t=>{const photo=photoUrl(t.photo_url),initial=esc(String(t.display_name).trim().charAt(0)||'م');return '<article class="teacher-directory-card"><div class="teacher-directory-photo">'+(photo?'<img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="صورة '+esc(t.display_name)+'">':initial)+'</div><div class="teacher-directory-info"><h3>'+esc(t.display_name)+'</h3><p>'+esc(t.subject||'مدرس معتمد')+'</p><p>'+esc(t.grade||'')+'</p></div></article>'}).join('')||'<div class="hero-teacher-empty">سيظهر المدرسون هنا بعد اعتماد ملفاتهم.</div>';
 if(!teachers.length){grid.innerHTML='<div class="teacher-directory-empty">سيظهر المدرسون المعتمدون هنا فور إضافتهم إلى دليل الأكاديمية.</div>';return;}
 grid.innerHTML=teachers.map(t=>{const photo=photoUrl(t.photo_url),initial=esc(String(t.display_name).trim().charAt(0)||'م');return '<article class="teacher-directory-card"><div class="teacher-directory-photo">'+(photo?'<img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="صورة '+esc(t.display_name)+'">':initial)+'</div><div class="teacher-directory-info"><h3>'+esc(t.display_name)+'</h3><p>'+esc(t.subject||'مدرس معتمد')+'</p><p>'+esc(t.grade||'')+'</p></div></article>'}).join('');
 }).catch(()=>{grid.innerHTML='<div class="teacher-directory-empty">تعذر تحميل دليل المدرسين الآن. حاول مرة أخرى لاحقًا.</div>'});
