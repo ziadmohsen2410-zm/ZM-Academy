@@ -6283,15 +6283,15 @@ if (method === "POST" && rejectPasswordMatch) {
       const model = env.AI_MODEL || 'gemini-3.6-flash';
       const sys = mode==='content_studio' ? 'أنت مساعد محتوى تعليمي. أنشئ مسودات واضحة قابلة للمراجعة قبل النشر.' : mode==='builder' ? 'أنت مصمم واجهات لمنصة ZM Academy. أعد كائن JSON صالحًا فقط، دون Markdown أو HTML أو CSS أو JavaScript. استخدم المفاتيح الاختيارية: brandName, tagline, theme, hero, about, branding, announcement, sections. داخل theme استخدم mode dark/light/system وحقول الألوان بصيغة HEX من 6 خانات وtemplate future/glass/minimal/luxury/editorial وfont cairo/tajawal/system/georgia وbuttons gradient/solid/outline وcards solid/glass/outline وmotion on/off وcorners normal/round/sharp. داخل hero استخدم eyebrow,title,highlight,description,primaryText,primaryUrl,secondaryText,secondaryUrl. داخل about استخدم title,description. داخل branding استخدم logoUrl,heroImageUrl,whatsapp,facebook,youtube,telegram. داخل announcement استخدم enabled,text,buttonText,url. داخل sections استخدم قيمًا منطقية للحقول subjects,curriculum,library,about,join. لا تضف مفاتيح غير لازمة ولا تنشئ روابط وهمية.' : 'أنت مساعد إدارة لمنصة ZM Academy. اقترح خطوات واضحة ولا تنفذ عمليات مدمرة بدون تأكيد.';
       try {
-        const resp = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`}, body: JSON.stringify({model, messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4})});
+        const resp = await fetch(endpoint, {method:'POST', headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`}, body: JSON.stringify({model,max_tokens:aiMaxTokens(env,mode==='builder'?1400:800),messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4})});
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || data?.output_text || '';
         await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind('admin',admin.id,mode,prompt.slice(0,200),resp.ok?'ok':'error').run();
         if(!resp.ok) logAiUpstreamError('admin_assistant', resp, data);
-        return reply(request, env, resp.ok?{success:true,text}:{success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR'}, resp.ok?200:502);
+        return reply(request, env, resp.ok?{success:true,text}:{success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, resp.ok?200:502);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'admin_assistant', String(e?.message||e).slice(0,300)); } catch {}
-        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR'}, 502);
+        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. حاول مرة أخرى بعد قليل.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
       }
     }
 
@@ -6861,16 +6861,16 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
       const model = env.AI_MODEL || 'gemini-3.6-flash';
       try {
-        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model,messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5})});
+        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify({model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5})});
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || '';
         await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),resp.ok?'ok':'error').run();
         if(!resp.ok) logAiUpstreamError('student_assistant', resp, data);
-        if(!resp.ok || !text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR'}, 502);
+        if(!resp.ok || !text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
         return reply(request, env, {success:true, text}, 200);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
-        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR'}, 502);
+        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
       }
     }
     return reply(request, env, {success:false,error:'Not found'},404);
@@ -6890,6 +6890,26 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
 
 
 // One place that turns a provider failure into something readable in the Worker log.
+// كاب على طول رد المساعد: الردود الطويلة هي اللي بتخلي الطالب يستنى نص دقيقة على الموبايل.
+function aiMaxTokens(env, fallback) {
+  const n = Number(env && env.AI_MAX_TOKENS);
+  return Number.isFinite(n) && n >= 64 ? Math.min(4000, Math.floor(n)) : fallback;
+}
+// أي مفتاح أو توكن ممكن يبان في نص المزود يتشال قبل ما النص يرجع في الرد.
+function aiRedact(text, key) {
+  let s = String(text == null ? '' : text);
+  if (key && String(key).length >= 8) s = s.split(String(key)).join('[redacted]');
+  s = s.replace(/([?&]key=)[^&\s"']+/gi, '$1[redacted]');
+  s = s.replace(/\bAIza[0-9A-Za-z_\-]{20,}/g, '[redacted]');
+  s = s.replace(/\bsk-[0-9A-Za-z_\-]{16,}/g, '[redacted]');
+  return s.slice(0, 200);
+}
+// سبب فشل المزود يرجع مع الكود الثابت، عشان الـ502 الجاي يقول ليه بدل صندوق فاضي.
+function aiErrorDetail(resp, data, key, fallbackText) {
+  const raw = (data && (data.error?.message || data.message || data.error)) || fallbackText || '';
+  const message = typeof raw === 'string' ? raw : JSON.stringify(raw);
+  return { provider_status: Number(resp && resp.status) || 0, provider_message: aiRedact(message, key) };
+}
 function logAiUpstreamError(scope, resp, data) {
   try {
     const providerMessage = (data && (data.error?.message || data.message)) || (typeof data === 'string' ? data : '');
