@@ -60,21 +60,37 @@ jobs:
             wrangler d1 execute zm-academy-db --remote --config wrangler.toml --json --command "$1"
           }
 
-          # Every statement in these migrations is an additive ALTER TABLE ... ADD COLUMN.
-          # The Worker also adds these columns lazily at runtime, so a column may already exist.
-          grep -Eio 'ALTER TABLE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+ADD[[:space:]]+COLUMN[[:space:]]+[A-Za-z0-9_]+' "$MIGRATION" |
-          while read -r stmt; do
-            table=$(printf '%s' "$stmt" | awk '{print $3}')
-            column=$(printf '%s' "$stmt" | awk '{print $6}')
-            echo "== $table.$column"
-            present=$(query "SELECT name FROM pragma_table_info('$table') WHERE name='$column'" | python3 -c "import json,sys; d=json.load(sys.stdin); rows=d[0].get('results',[]) if isinstance(d,list) else d.get('results',[]); print('yes' if rows else 'no')")
-            if [ "$present" = "yes" ]; then
-              echo "   already present, skipping"
+          # Two shapes of additive migration:
+          #  - ALTER TABLE ... ADD COLUMN: applied one column at a time, because the Worker may
+          #    already have created that column lazily at runtime.
+          #  - CREATE TABLE / CREATE INDEX written with IF NOT EXISTS: replayed as a whole file.
+          alters=$(grep -Eio 'ALTER TABLE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+ADD[[:space:]]+COLUMN[[:space:]]+[A-Za-z0-9_]+' "$MIGRATION" || true)
+
+          if [ -n "$alters" ]; then
+            printf '%s\n' "$alters" | while read -r stmt; do
+              [ -n "$stmt" ] || continue
+              table=$(printf '%s' "$stmt" | awk '{print $3}')
+              column=$(printf '%s' "$stmt" | awk '{print $6}')
+              echo "== $table.$column"
+              present=$(query "SELECT name FROM pragma_table_info('$table') WHERE name='$column'" | python3 -c "import json,sys; d=json.load(sys.stdin); rows=d[0].get('results',[]) if isinstance(d,list) else d.get('results',[]); print('yes' if rows else 'no')")
+              if [ "$present" = "yes" ]; then
+                echo "   already present, skipping"
+              else
+                query "ALTER TABLE $table ADD COLUMN $column TEXT"
+                echo "   added"
+              fi
+            done
+          fi
+
+          if [ -z "$alters" ]; then
+            if grep -Eiq 'CREATE[[:space:]]+(TABLE|(UNIQUE[[:space:]]+)?INDEX)' "$MIGRATION"; then
+              echo "== replaying $MIGRATION (every statement is IF NOT EXISTS)"
+              wrangler d1 execute zm-academy-db --remote --config wrangler.toml --file="$MIGRATION"
             else
-              query "ALTER TABLE $table ADD COLUMN $column TEXT"
-              echo "   added"
+              echo "Refusing: $MIGRATION has no additive statements this workflow understands" >&2
+              exit 1
             fi
-          done
+          fi
 
           # Keep Wrangler's ledger consistent so a later `d1 migrations apply` does not re-run this file.
           name=$(basename "$MIGRATION")
