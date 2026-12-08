@@ -166,6 +166,26 @@ jobs:
           put_key EXA_API_KEY "$EXA_API_KEY"
           put_key JINA_API_KEY "$JINA_API_KEY"
 
+      - name: Configure the extra AI provider keys on the isolated staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          set -euo pipefail
+          put_key() {
+            local name="$1" value="$2"
+            if [ -n "$value" ]; then
+              printf '%s' "$value" | npx --yes wrangler@4 secret put "$name" --config zm-control-room/worker-deploy/wrangler.deploy.toml
+              echo "$name configured on isolated staging Worker."
+            else
+              echo "$name not present in repository secrets; that provider stays off and the free stack keeps answering."
+            fi
+          }
+          put_key GEMINI_API_KEY "$GEMINI_API_KEY"
+          put_key GROQ_API_KEY "$GROQ_API_KEY"
+
       - name: Deploy isolated staging Worker
         run: |
           npx --yes wrangler@4 deploy --config zm-control-room/worker-deploy/wrangler.deploy.toml

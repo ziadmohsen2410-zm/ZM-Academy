@@ -207,6 +207,36 @@ const IMAGE_REWRITE_SYSTEM = [
   "Never write that the image is a rendering, never add text or captions to appear in the picture."
 ].join(" ");
 
+// Workers AI hands back a stream of server-sent events; this turns it into one
+// string so the prompt can be used before the picture is drawn.
+async function collectStreamText(stream) {
+  if (!stream || typeof stream.getReader !== "function") {
+    return typeof stream?.response === "string" ? stream.response : "";
+  }
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let pending = "";
+  for (;;) {
+    const step = await reader.read();
+    if (step.done) break;
+    pending += decoder.decode(step.value instanceof Uint8Array ? step.value : new Uint8Array(step.value), { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const payload = trimmed.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(payload);
+        if (typeof parsed.response === "string") text += parsed.response;
+      } catch { /* a partial line is not an answer */ }
+    }
+  }
+  return text;
+}
+
 async function rewriteImagePrompt(env, request, shape) {
   const primary = resolveProviderModel(env, DEFAULT_PROVIDER_ID);
   const fallback = "@cf/meta/llama-3.1-8b-instruct";
@@ -215,17 +245,20 @@ async function rewriteImagePrompt(env, request, shape) {
     { role: "system", content: IMAGE_REWRITE_SYSTEM },
     { role: "user", content: `Request: ${request}\nFraming: ${framing}` }
   ];
+  // Measured on this account: the tuned model answers nothing when it is asked
+  // whole, and answers normally when it is asked as a stream. So the stream is the
+  // shape that works, and its text is collected before the picture is drawn.
   const attempts = [
-    { model: primary, params: { messages, max_tokens: 300, chat_template_kwargs: { enable_thinking: false } } },
-    { model: primary, params: { messages, max_tokens: 300 } },
-    { model: fallback, params: { messages, max_tokens: 300 } }
+    { model: primary, stream: true, params: { messages, max_tokens: 300, stream: true, chat_template_kwargs: { enable_thinking: false } } },
+    { model: primary, stream: true, params: { messages, max_tokens: 300, stream: true } },
+    { model: primary, params: { messages, max_tokens: 300, chat_template_kwargs: { enable_thinking: false } } }
   ];
   const notes = [];
   for (const attempt of attempts) {
     if (!attempt.model) continue;
     try {
       const answer = await env.AI.run(attempt.model, attempt.params);
-      const raw = answer?.response ?? answer?.result?.response ?? "";
+      const raw = attempt.stream ? await collectStreamText(answer) : (answer?.response ?? answer?.result?.response ?? "");
       const text = String(raw).trim()
         .replace(/^```[a-z]*\s*/i, "").replace(/```$/, "").replace(/^["'\s]+|["'\s]+$/g, "")
         .replace(/\s+/g, " ");
