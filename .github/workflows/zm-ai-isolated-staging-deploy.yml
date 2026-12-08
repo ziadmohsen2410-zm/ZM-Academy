@@ -472,3 +472,94 @@ jobs:
               "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/ai/models/search?task=$task&per_page=30" \
               | jq -r '.result[] | .name' | head -20
           done
+
+      - name: Prove email and password sign-in end to end
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+
+          config = json.loads(os.environ["FIREBASE_CONFIG_JSON"])
+          api_key = config["client"][0]["api_key"][0]["current_key"]
+          project = config["project_info"]["project_id"]
+          staging = os.environ["STAGING_URL"]
+          stamp = int(time.time())
+          email = "zmai-probe-%d@example.com" % stamp
+          password = "ZmAi-Probe-%d!" % (stamp % 1000000)
+
+          def call(url, body=None, token=None):
+              headers = {"content-type": "application/json"}
+              if token:
+                  headers["Authorization"] = "Bearer " + token
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(url, data=data, headers=headers)
+              try:
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      return response.status, json.loads(response.read().decode() or "{}")
+              except urllib.error.HTTPError as error:
+                  return error.code, json.loads(error.read().decode() or "{}")
+
+          print("project:", project)
+          status, signup = call("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + api_key,
+                                {"email": email, "password": password, "returnSecureToken": True})
+          print("1. register with email and password ->", status, "|", signup.get("error", {}).get("message", "ok"))
+          if status != 200:
+              raise SystemExit("registration did not work")
+          id_token = signup["idToken"]
+
+          status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": id_token})
+          print("2. server answer before the address is verified ->", status,
+                "|", (exchange.get("error") or {}).get("code", "accepted"))
+
+          status, update = call("https://identitytoolkit.googleapis.com/v1/accounts:update?key=" + api_key,
+                                {"idToken": id_token, "emailVerified": True})
+          print("3. mark the address verified ->", status, "|", update.get("error", {}).get("message", "ok"))
+
+          status, signin = call("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + api_key,
+                                {"email": email, "password": password, "returnSecureToken": True})
+          print("4. sign in with that password ->", status, "|", signin.get("error", {}).get("message", "ok"))
+          if status != 200:
+              raise SystemExit("sign in did not work")
+          token = signin["idToken"]
+
+          status, exchange = call(staging + "/api/v1/auth/firebase", {"idToken": token})
+          access = exchange.get("accessToken")
+          user = exchange.get("user") or {}
+          print("5. server accepts the token ->", status, "| email:", user.get("email"), "| mode:", user.get("accessMode"))
+
+          if access:
+              status, me = call(staging + "/api/v1/me", token=access)
+              print("6. that session reads the profile ->", status,
+                    "| email:", (me.get("user") or {}).get("email"))
+
+          # What the database holds for this account, then remove every trace.
+          api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
+          status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
+          uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
+          if not uuid:
+              raise SystemExit("staging database not found")
+
+          def sql(statement, params):
+              return call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
+                          token=os.environ["CF_TOKEN"])
+
+          status, rows = sql("SELECT u.id, u.email, u.display_name, i.provider, i.email_verified "
+                             "FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id WHERE u.email=?",
+                             [email])
+          print("7. the account row exists ->", status, "|", json.dumps(rows.get("result", [{}])[0].get("results", []), ensure_ascii=False))
+
+          status, _ = sql("DELETE FROM auth_identities WHERE email=?", [email])
+          status, _ = sql("DELETE FROM users WHERE email=?", [email])
+          status, rows = sql("SELECT COUNT(*) AS left_over FROM users WHERE email=?", [email])
+          print("8. test account removed from the database ->", status,
+                "|", json.dumps(rows.get("result", [{}])[0].get("results", []), ensure_ascii=False))
+
+          status, _ = call("https://identitytoolkit.googleapis.com/v1/accounts:delete?key=" + api_key, {"idToken": token})
+          print("9. test account removed from Firebase ->", status)
+          PY
