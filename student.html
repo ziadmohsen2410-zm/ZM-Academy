@@ -774,6 +774,14 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 .zm-dash-tile span{max-width:100%}
 @supports(padding:max(0px)){body{padding-top:max(18px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}}
 </style>
+
+<style id="zm-card-gold-copy">
+.card :is(p,li,small,em,.muted,.zm-stat-head span,.zm-dash-tile span),.zm-stat-head span{color:#D9A441!important}
+html[data-zm-mode="light"] .card :is(p,li,small,em,.muted,.zm-stat-head span,.zm-dash-tile span),
+body.light .card :is(p,li,small,em,.muted,.zm-stat-head span,.zm-dash-tile span),
+html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{color:#B0791B!important}
+.card b,.card strong,.zm-stat>b{color:inherit}
+</style>
 </head>
 
 <body class="zm-student-dashboard">
