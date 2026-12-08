@@ -1,4 +1,6 @@
 const SESSION_DAYS = 7;
+// Schema bootstraps only need to run once per isolate per database binding.
+const platformSchemaPromises = new WeakMap();
 const PBKDF2_ITERATIONS = 100000;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_PRICE = 1000000;
@@ -379,19 +381,60 @@ async function hasDatabaseColumn(env, table, column) {
   return (result.results || []).some((item) => item.name === column);
 }
 
+// Schema lookups stay valid for the life of an isolate, so remember the columns
+// already confirmed instead of re-reading PRAGMA table_info on every request.
+// A column that is missing is never remembered, so a later migration is still
+// picked up on the next request.
+const knownSchemaColumns = new WeakMap();
+const pendingSchemaColumns = new WeakMap();
+
+function knownSchemaSet(db) {
+  let set = knownSchemaColumns.get(db);
+  if (!set) {
+    set = new Set();
+    knownSchemaColumns.set(db, set);
+  }
+  return set;
+}
+
+async function hasDatabaseColumnCached(env, table, column) {
+  const key = `${table}.${column}`;
+  const known = knownSchemaSet(env.DB);
+  if (known.has(key)) return true;
+  let pending = pendingSchemaColumns.get(env.DB);
+  if (!pending) {
+    pending = new Map();
+    pendingSchemaColumns.set(env.DB, pending);
+  }
+  if (pending.has(key)) return pending.get(key);
+  const probe = hasDatabaseColumn(env, table, column).then(
+    (exists) => {
+      if (exists) known.add(key);
+      pending.delete(key);
+      return exists;
+    },
+    (error) => {
+      pending.delete(key);
+      throw error;
+    }
+  );
+  pending.set(key, probe);
+  return probe;
+}
+
 async function studentSession(request, env) {
   await ensureAccountDevices(env);
   const token = bearer(request);
   if (!token) return null;
 
   const tokenHash = await sha256(token);
-  const hasApprovalColumn = await hasDatabaseColumn(env, "students", "approval_status");
+  const hasApprovalColumn = await hasDatabaseColumnCached(env, "students", "approval_status");
   const approvalField = hasApprovalColumn ? "s.approval_status" : "'approved' AS approval_status";
-  const hasActiveColumn = await hasDatabaseColumn(env, "students", "is_active");
+  const hasActiveColumn = await hasDatabaseColumnCached(env, "students", "is_active");
   const activeFilter = hasActiveColumn ? "AND COALESCE(s.is_active, 1) <> 0" : "";
 
   const row = await env.DB.prepare(
-    `SELECT ss.id, ss.student_id, s.name, s.phone, ${approvalField}
+    `SELECT ss.id, ss.student_id, ss.expires_at AS session_expires_at, s.name, s.phone, ${approvalField}
      FROM student_sessions ss
      JOIN students s ON s.id = ss.student_id
      JOIN account_devices d
@@ -407,9 +450,17 @@ async function studentSession(request, env) {
     .first();
 
   if (!row || row.approval_status !== 'approved') return null;
-  // Sliding session: an active student session stays valid for seven days after each authenticated request.
-  await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
-    .bind(`+${SESSION_DAYS} days`, row.id).run();
+  // Sliding session: an active student session stays valid for seven days after
+  // each authenticated request. Rewriting the expiry on every request spent a
+  // database write per call, so only renew it once the session has less than
+  // SESSION_DAYS - 1 days left. That keeps the same seven-day window while
+  // costing at most one write per student per day.
+  const refreshBefore = Date.now() + (SESSION_DAYS - 1) * 86400000;
+  const expiresAtMs = Date.parse(String(row.session_expires_at || "").replace(" ", "T") + "Z");
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs < refreshBefore) {
+    await env.DB.prepare("UPDATE student_sessions SET expires_at = datetime('now', ?) WHERE id = ?")
+      .bind(`+${SESSION_DAYS} days`, row.id).run();
+  }
   return { ...row, tokenHash };
 }
 
@@ -841,6 +892,7 @@ async function ensureStudentLearningTables(env) {
     if ((info.results || []).some(item => item.name === column)) return;
     try {
       await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`).run();
+      knownSchemaSet(env.DB).add(`${table}.${column}`);
     } catch (error) {
       info = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
       if (!(info.results || []).some(item => item.name === column)) throw error;
@@ -4202,7 +4254,7 @@ if (method === "POST" && rejectPasswordMatch) {
     if (!columns.some(item => item.name === column)) throw new Error(`Database schema verification failed for ${table}.${column}.`);
     return true;
   }
-  async function ensurePlatformSchema(env) {
+  async function ensurePlatformSchemaUncached(env) {
     // core extensions on existing tables
     await ensureColumn(env, 'admin_users', 'display_name', 'TEXT');
     await ensureColumn(env, 'admin_users', 'email', 'TEXT');
@@ -4279,6 +4331,16 @@ if (method === "POST" && rejectPasswordMatch) {
       console.error('PLATFORM_SCHEMA_ROLE_SEED_ERROR:', error?.message || String(error));
       throw new Error('Platform database setup failed while initializing default roles.');
     }
+  }
+  async function ensurePlatformSchema(env) {
+    let ready = platformSchemaPromises.get(env.DB);
+    if (ready) return ready;
+    ready = ensurePlatformSchemaUncached(env).catch((error) => {
+      platformSchemaPromises.delete(env.DB);
+      throw error;
+    });
+    platformSchemaPromises.set(env.DB, ready);
+    return ready;
   }
   async function logAudit(env, entry) {
     try {

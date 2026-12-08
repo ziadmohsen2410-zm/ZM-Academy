@@ -809,7 +809,12 @@ test("all primary pages reference the refreshed shared stylesheet with current c
   for (const page of ["index.html","admin.html","login.html","register.html","parent.html"]) {
     assert.match(read(page), /zm-future-theme\.css\?v=[0-9]+/, "Shared theme cache key missing in " + page);
   }
-  assert.ok(read("student.html").includes("zm-future-theme.css?v=10"), "Student theme cache key was not refreshed");
+  const indexKey = (read("index.html").match(/zm-future-theme\.css\?v=(\d+)/) || [])[1];
+  assert.ok(indexKey, "Index page is missing the shared theme cache key");
+  assert.ok(
+    read("student.html").includes(`zm-future-theme.css?v=${indexKey}`),
+    "Student theme cache key does not match the rest of the site"
+  );
 });
 
 test("student preferences route runs before the generic student API fallback", () => {
@@ -905,7 +910,7 @@ test("disabled admin accounts cannot sign in and admin password changes revoke a
 test("disabled students cannot create or keep authenticated sessions", () => {
   const worker = read("worker.js");
   const session = worker.slice(worker.indexOf("async function studentSession"), worker.indexOf("async function purgeExpiredSessions"));
-  assert.ok(session.includes('hasDatabaseColumn(env, "students", "is_active")'));
+  assert.ok(session.includes('hasDatabaseColumnCached(env, "students", "is_active")'));
   assert.ok(session.includes("COALESCE(s.is_active, 1) <> 0"));
   const login = worker.slice(worker.indexOf('if (method === "POST" && path === "/api/students/login")'), worker.indexOf('// مسارات الطالب المحمية'));
   assert.ok(login.includes("هذا الحساب موقوف حاليًا"));
