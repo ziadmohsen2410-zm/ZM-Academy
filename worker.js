@@ -396,6 +396,15 @@ async function notifyAdmins(env, payload, perm, ctx){
     return notifyUsers(env,recipients,payload,ctx);
   }catch(error){ console.error('NOTIFY_ADMINS_FAILED',error?.message||error); return 0; }
 }
+async function notifyParentsOfStudent(env, studentId, payload, ctx){
+  const id=Number(studentId);
+  if(!id) return 0;
+  try{
+    const rows=await env.DB.prepare(`SELECT parent_id FROM parent_student_links WHERE student_id=? AND status='approved'`).bind(id).all();
+    const recipients=(rows.results||[]).map(row=>({type:'parent',id:Number(row.parent_id)}));
+    return await notifyUsers(env,recipients,payload,ctx);
+  }catch(error){ console.error('NOTIFY_PARENTS_FAILED',error?.message||error); return 0; }
+}
 async function notifyExamPublished(env, examId, title, grade, ctx){
   try{
     const targetGrade=clean(grade,40);
@@ -2220,6 +2229,19 @@ if (method === "POST" && rejectPasswordMatch) {
             link: 'library',
             important: 1,
             dedupe: `order:${orderId}:approved`
+          }, ctx);
+        }
+      }
+      if (status === 'rejected') {
+        const rejectedOrder = await env.DB.prepare(`SELECT o.student_id, m.title FROM orders o LEFT JOIN materials m ON m.id=o.material_id WHERE o.id=?`).bind(orderId).first();
+        if (rejectedOrder) {
+          await notifyStudentAndParents(env, rejectedOrder.student_id, {
+            title: 'طلب الشراء لم يُعتمد',
+            body: rejectedOrder.title ? `لم يتم اعتماد طلبك لمحتوى «${clean(rejectedOrder.title,120)}». راجع الإدارة أو أعد المحاولة ببيانات دفع صحيحة.` : 'لم يتم اعتماد طلب الشراء. راجع الإدارة أو أعد المحاولة.',
+            type: 'order',
+            link: 'orders',
+            important: 1,
+            dedupe: `order:${orderId}:rejected`
           }, ctx);
         }
       }
@@ -5087,6 +5109,21 @@ if (method === "POST" && rejectPasswordMatch) {
       const rows = await env.DB.prepare(`SELECT l.id as link_id,l.status,l.requested_at,l.reviewed_at,s.id,s.name,s.grade,s.school FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? ORDER BY l.id DESC`).bind(ps.parent_id).all();
       return reply(request, env, {success:true, children: rows.results||[]});
     }
+    if (method==='GET' && path==='/api/parent/push/status') {
+      const state=await pushStatus(env,'parent',ps.parent_id);
+      return reply(request, env, {success:true, devices:state.devices, latest:state.latest});
+    }
+    if (method==='POST' && path==='/api/parent/push/subscribe') {
+      const body=await request.json().catch(()=>({}));
+      const saved=await savePushSubscription(env,'parent',ps.parent_id,request,body);
+      if(saved.error) return reply(request, env, {success:false,error:saved.error}, saved.status);
+      return reply(request, env, {success:true, message:saved.message}, saved.status);
+    }
+    if (method==='POST' && path==='/api/parent/push/unsubscribe') {
+      const body=await request.json().catch(()=>({}));
+      const removed=await removePushSubscription(env,'parent',ps.parent_id,body);
+      return reply(request, env, {success:true, message:removed.message});
+    }
     if (method==='GET' && path==='/api/parent/notifications/inbox') {
       const data=await notificationInbox(env,'parent',ps.parent_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
@@ -5703,11 +5740,43 @@ if (method === "POST" && rejectPasswordMatch) {
             VALUES(?,?,?,?,?,?,?,?)`).bind(submission.subject_id,submission.title,materialType,price,isFree,submission.file_key,submission.external_url,submission.teacher_admin_id).run();
           await env.DB.prepare(`UPDATE teacher_content_submissions SET status='approved',review_note=?,reviewed_by=?,reviewed_at=datetime('now'),material_id=? WHERE id=?`)
             .bind(note||null,admin.id,Number(created.meta?.last_row_id||0),id).run();
+          const materialId=Number(created.meta?.last_row_id||0);
+          try{
+            const subjectRow=await env.DB.prepare(`SELECT grade FROM subjects WHERE id=?`).bind(submission.subject_id).first();
+            const subjectGrade=clean(subjectRow?.grade,40);
+            if(subjectGrade){
+              const audience=await env.DB.prepare(`SELECT st.id FROM students st
+                WHERE TRIM(st.grade)=TRIM(?) AND COALESCE(st.is_active,1)=1 AND COALESCE(st.approval_status,'approved')='approved'
+                  AND EXISTS (SELECT 1 FROM student_subjects ss WHERE ss.student_id=st.id AND ss.subject_id=?)`).bind(subjectGrade,submission.subject_id).all();
+              for(const student of audience.results||[]){
+                await notifyStudentAndParents(env, student.id, {
+                  title:'محتوى جديد في مادتك',
+                  body:`تم نشر «${clean(submission.title,120)}» في مادة ${clean(submission.subject_name,80)}. افتح قسم المواد لتحمله.`,
+                  type:'content',
+                  link:'materials',
+                  important:1,
+                  dedupe:`material:${materialId}:published`
+                }, ctx);
+              }
+            }
+          }catch(error){ console.error('NOTIFY_MATERIAL_FAILED',error?.message||error); }
         } else {
           await env.DB.prepare(`UPDATE teacher_content_submissions SET status='rejected',review_note=?,reviewed_by=?,reviewed_at=datetime('now') WHERE id=?`)
             .bind(note||'لم يتم توضيح سبب الرفض.',admin.id,id).run();
         }
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.'+decision,entity_type:'teacher_content_submission',entity_id:id,details_json:{note},ip,user_agent:ua});
+        if(Number(submission.teacher_admin_id)>0){
+          await notifyUsers(env,[{type:'admin',id:Number(submission.teacher_admin_id)}],{
+            title: decision==='approved' ? 'تمت الموافقة على محتواك' : 'محتواك محتاج تعديل',
+            body: decision==='approved'
+              ? `تمت الموافقة على «${clean(submission.title,120)}» ونشره في مادة ${clean(submission.subject_name,80)}.`
+              : `تم رفض «${clean(submission.title,120)}».${note?` ملاحظة الإدارة: ${clean(note,300)}`:' راجع الإدارة لمعرفة السبب.'}`,
+            type:'content',
+            link:'content',
+            important: decision==='rejected'?1:0,
+            dedupe:`content:${id}:${decision}`
+          },ctx);
+        }
         return reply(request,env,{success:true,status:decision,message:decision==='approved'?'تمت الموافقة ونشر المحتوى في المادة المحددة.':'تم رفض طلب المحتوى.'});
       }
     }
@@ -5932,6 +6001,20 @@ if (method === "POST" && rejectPasswordMatch) {
         }
         await env.DB.batch(batch);
         await env.DB.prepare("UPDATE attendance_sessions SET updated_at=datetime('now') WHERE id=?").bind(id).run();
+        try{
+          for(const item of records){
+            if(item.status!=='absent'&&item.status!=='late') continue;
+            const child=await env.DB.prepare(`SELECT name FROM students WHERE id=?`).bind(Number(item.student_id)).first();
+            await notifyParentsOfStudent(env, Number(item.student_id), {
+              title: item.status==='absent' ? 'غياب في حصة اليوم' : 'تأخير في حصة اليوم',
+              body: `تم تسجيل ${item.status==='absent'?'غياب':'تأخير'} لـ«${clean(child?.name,80)}» في حصة ${clean(session.grade,40)}. افتح بوابة ولي الأمر لمتابعة الحضور.`,
+              type:'attendance',
+              link:'attendance',
+              important: item.status==='absent'?1:0,
+              dedupe:`attendance:${id}:${Number(item.student_id)}:${item.status}`
+            }, ctx);
+          }
+        }catch(error){ console.error('NOTIFY_ATTENDANCE_FAILED',error?.message||error); }
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'attendance.records.save',entity_type:'attendance_session',entity_id:id,details_json:{records:records.length},ip,user_agent:ua});
         return reply(request,env,{success:true,saved:records.length});
       }
@@ -6466,6 +6549,19 @@ if (method === "POST" && rejectPasswordMatch) {
         const total=Number(attempt.score||0)+essayScore;
         const gradeUpdate=await env.DB.prepare(`UPDATE exam_attempts SET score=?,status='graded',graded_by=?,graded_at=datetime('now'),feedback_json=? WHERE id=? AND status='submitted'`).bind(total,admin.username,JSON.stringify(feedback),attemptId).run();
         if (!(gradeUpdate.meta?.changes||0)) return reply(request,env,{success:false,error:'تم تصحيح هذه المحاولة بالفعل'},409);
+        try{
+          const graded=await env.DB.prepare(`SELECT a.student_id,e.title FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.id=?`).bind(attemptId).first();
+          if(Number(graded?.student_id)>0){
+            await notifyStudentAndParents(env, graded.student_id, {
+              title:'نتيجة اختبارك جاهزة',
+              body:`تم تصحيح «${clean(graded.title,120)}». درجتك ${total}. افتح قسم الاختبارات لمراجعة النتيجة.`,
+              type:'exam',
+              link:'exams',
+              important:1,
+              dedupe:`exam-attempt:${attemptId}:graded`
+            }, ctx);
+          }
+        }catch(error){ console.error('NOTIFY_EXAM_GRADE_FAILED',error?.message||error); }
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.attempt.grade',entity_type:'exam_attempt',entity_id:attemptId,details_json:{essay_score:essayScore},ip,user_agent:ua});
         return reply(request, env,{success:true,score:total});
       }

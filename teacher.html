@@ -131,7 +131,7 @@ async function load(){const d=await req('/api/admin/platform/teacher-portal/me')
   bell.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span class="t-notif-count" id="tNotifCount" hidden>0</span>';
   const sheet=document.createElement('div');
   sheet.id='tNotifSheet'; sheet.hidden=true;
-  sheet.innerHTML='<div class="t-notif-panel"><div class="t-notif-head"><div><strong>الإشعارات</strong><div class="t-notif-sub" id="tNotifSub"></div></div><button type="button" class="t-notif-btn" id="tNotifClose">إغلاق</button></div><div class="t-notif-list" id="tNotifList"></div><div class="t-notif-actions"><button type="button" class="t-notif-btn" id="tNotifReadAll">تعليم الكل كمقروء</button><button type="button" class="t-notif-btn" id="tNotifClose2">إغلاق</button></div></div>';
+  sheet.innerHTML='<div class="t-notif-panel"><div class="t-notif-head"><div><strong>الإشعارات</strong><div class="t-notif-sub" id="tNotifSub"></div></div><button type="button" class="t-notif-btn" id="tNotifClose">إغلاق</button></div><div class="t-notif-list" id="tNotifList"></div><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid rgba(53,168,255,.18)"><div><strong>إشعارات الموبايل</strong><div class="t-notif-sub" id="tPushText">شغّلها عشان يوصلك تنبيه أول ما ييجي محتوى أو سؤال جديد.</div></div><button type="button" class="t-notif-btn" id="tPushBtn" data-on="0" style="flex:none;padding:0 16px">تشغيل</button></div><div class="t-notif-actions"><button type="button" class="t-notif-btn" id="tNotifReadAll">تعليم الكل كمقروء</button><button type="button" class="t-notif-btn" id="tNotifClose2">إغلاق</button></div></div>';
   const style=document.createElement('style');
   style.textContent='#tNotifBell{position:fixed;top:14px;inset-inline-start:14px;z-index:60;width:44px;height:44px;border-radius:14px;border:1px solid rgba(53,168,255,.35);background:rgba(22,50,79,.92);color:#cfe6ff;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}#tNotifBell[hidden]{display:none}.t-notif-count{position:absolute;top:-6px;inset-inline-end:-6px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#d94b72;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center}#tNotifSheet{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center}#tNotifSheet[hidden]{display:none}.t-notif-panel{width:min(640px,100%);max-height:86vh;display:flex;flex-direction:column;background:#0e1a28;border:1px solid rgba(53,168,255,.3);border-radius:18px 18px 0 0;color:#e6f1ff}.t-notif-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(53,168,255,.18)}.t-notif-sub{font-size:12px;opacity:.75;margin-top:2px}.t-notif-list{padding:8px 16px;overflow:auto}.t-notif-item{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.t-notif-item:last-child{border-bottom:0}.t-notif-item strong{display:block}.t-notif-item.unread strong{color:#7cc6ff}.t-notif-item .meta{font-size:12px;opacity:.7;margin-top:2px}.t-notif-item .body{margin-top:4px;font-size:13px;line-height:1.6}.t-notif-actions{padding:12px 16px;border-top:1px solid rgba(53,168,255,.18);display:flex;gap:8px}.t-notif-btn{flex:1;min-height:42px;border-radius:12px;border:1px solid rgba(53,168,255,.35);background:rgba(53,168,255,.12);color:#e6f1ff;font-weight:800;font-size:13px;cursor:pointer}';
   document.body.append(style, bell, sheet);
@@ -158,6 +158,46 @@ async function load(){const d=await req('/api/admin/platform/teacher-portal/me')
   }
   bell.addEventListener('click',async()=>{ sheet.hidden=false; render(); await load(); });
   document.getElementById('tNotifClose').addEventListener('click',()=>{ sheet.hidden=true; });
+  /* phone notifications (web push): the same admin account, so the admin routes apply */
+  const pushText=document.getElementById('tPushText'), pushBtn=document.getElementById('tPushBtn');
+  const pushBytes=b64=>{const pad='='.repeat((4-b64.length%4)%4);const raw=atob((b64+pad).replace(/-/g,'+').replace(/_/g,'/'));const out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;};
+  function pushPaint(text,on){ if(pushText) pushText.textContent=text; if(pushBtn){ pushBtn.textContent=on?'إيقاف':'تشغيل'; pushBtn.dataset.on=on?'1':'0'; pushBtn.hidden=false; } }
+  async function pushState(){
+    if(!pushBtn) return;
+    if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){ if(pushText) pushText.textContent='الإشعارات دي مش مدعومة في المتصفح ده.'; pushBtn.hidden=true; return; }
+    try{
+      const reg=await navigator.serviceWorker.getRegistration();
+      const sub=reg?await reg.pushManager.getSubscription():null;
+      if(sub){ pushPaint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+      if(Notification.permission==='denied'){ pushPaint('الإشعارات مرفوضة من إعدادات المتصفح. فعّلها من إعدادات الموقع.',false); return; }
+      pushPaint('شغّلها عشان يوصلك تنبيه أول ما ييجي محتوى أو سؤال جديد.',false);
+    }catch(e){}
+  }
+  if(pushBtn) pushBtn.addEventListener('click', async ()=>{
+    if(pushBtn.disabled) return;
+    pushBtn.disabled=true;
+    try{
+      if(pushBtn.dataset.on==='1'){
+        const reg=await navigator.serviceWorker.getRegistration();
+        const sub=reg?await reg.pushManager.getSubscription():null;
+        if(sub){ try{ await req('/api/admin/platform/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})}); }catch(e){} await sub.unsubscribe(); }
+        pushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false);
+        return;
+      }
+      const permission=await Notification.requestPermission();
+      if(permission!=='granted'){ pushPaint(permission==='denied'?'الإشعارات مرفوضة من إعدادات المتصفح.':'لازم توافق على الإشعارات عشان تشتغل.',false); return; }
+      const reg=await navigator.serviceWorker.register('./sw.js');
+      await navigator.serviceWorker.ready;
+      const keyRes=await req('/api/push/public-key');
+      if(!keyRes.public_key) throw new Error('السيرفر مش جاهز للإشعارات');
+      let sub=await reg.pushManager.getSubscription();
+      if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:pushBytes(keyRes.public_key)});
+      await req('/api/admin/platform/push/subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+      pushPaint('تم تشغيل إشعارات الموبايل على الجهاز ده.',true);
+    }catch(error){ pushPaint('تعذر تشغيل الإشعارات: '+(error?.message||'حاول تاني'),false); }
+    finally{ pushBtn.disabled=false; }
+  });
+  pushState();
   document.getElementById('tNotifClose2').addEventListener('click',()=>{ sheet.hidden=true; });
   document.getElementById('tNotifReadAll').addEventListener('click',async()=>{ try{ await req('/api/admin/platform/notifications/inbox/read-all',{method:'POST'}); await load(); render(); }catch(e){} });
   setTimeout(load,2000);

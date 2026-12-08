@@ -193,3 +193,57 @@ test("push work is handed to the request context instead of blocking the respons
   assert.match(sender, /ctx&&typeof ctx\.waitUntil==='function'/);
   assert.match(sender, /ctx\.waitUntil\(delivery\)/);
 });
+
+test("parents can turn notifications on for their own phone", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /path==='\/api\/parent\/push\/subscribe'/);
+  assert.match(worker, /path==='\/api\/parent\/push\/unsubscribe'/);
+  assert.match(worker, /path==='\/api\/parent\/push\/status'/);
+  assert.match(worker, /savePushSubscription\(env,'parent',ps\.parent_id,request,body\)/);
+  const parent = read("parent.html");
+  assert.match(parent, /id="parentPushBtn"/);
+  assert.match(parent, /\/api\/parent\/push\/subscribe/);
+  assert.match(parent, /parentPushState\(\)/);
+  const teacher = read("teacher.html");
+  assert.match(teacher, /id="tPushBtn"/);
+  assert.match(teacher, /\/api\/admin\/platform\/push\/subscribe/);
+});
+
+test("a student hears about new material in their subject", () => {
+  const worker = read("worker.js");
+  const review = worker.slice(worker.indexOf("const reviewMatch=path.match(/^\\/api\\/admin\\/platform\\/teacher-content\\/submissions"), worker.indexOf("// Social publishing"));
+  assert.match(review, /const materialId=Number\(created\.meta\?\.last_row_id\|\|0\)/);
+  assert.match(review, /SELECT grade FROM subjects WHERE id=\?/);
+  assert.match(review, /await notifyStudentAndParents\(env, student\.id, \{/);
+  assert.match(review, /title:'محتوى جديد في مادتك'/);
+  assert.match(review, /dedupe:`material:\$\{materialId\}:published`/);
+  // the teacher is told the decision on what they sent
+  assert.match(review, /title: decision==='approved' \? 'تمت الموافقة على محتواك' : 'محتواك محتاج تعديل'/);
+  assert.match(review, /dedupe:`content:\$\{id\}:\$\{decision\}`/);
+});
+
+test("a graded exam reaches the student and their parents", () => {
+  const worker = read("worker.js");
+  const grading = worker.slice(worker.indexOf("if (/^\\/api\\/admin\\/platform\\/exam-attempts\\/\\d+\\/grade$/.test(path))"), worker.indexOf("// Analytics"));
+  assert.match(grading, /SELECT a\.student_id,e\.title FROM exam_attempts a JOIN exams e/);
+  assert.match(grading, /await notifyStudentAndParents\(env, graded\.student_id, \{/);
+  assert.match(grading, /title:'نتيجة اختبارك جاهزة'/);
+  assert.match(grading, /dedupe:`exam-attempt:\$\{attemptId\}:graded`/);
+});
+
+test("attendance marked absent or late reaches the parent", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /async function notifyParentsOfStudent\(env, studentId, payload, ctx\)/);
+  const attendance = worker.slice(worker.indexOf("const recordsMatch=path.match(/^\\/api\\/admin\\/platform\\/attendance\\/sessions\\/(\\d+)\\/records$/"), worker.indexOf("attendance/sessions/\\d+/lock"));
+  assert.match(attendance, /if\(item\.status!=='absent'&&item\.status!=='late'\) continue;/);
+  assert.match(attendance, /await notifyParentsOfStudent\(env, Number\(item\.student_id\), \{/);
+  assert.match(attendance, /dedupe:`attendance:\$\{id\}:\$\{Number\(item\.student_id\)\}:\$\{item\.status\}`/);
+});
+
+test("a rejected payment reaches the student and their parents too", () => {
+  const worker = read("worker.js");
+  const orders = worker.slice(worker.indexOf("if (status === 'approved' || status === 'completed')"), worker.indexOf("const studentApprovalMatch"));
+  assert.match(orders, /if \(status === 'rejected'\) \{/);
+  assert.match(orders, /title: 'طلب الشراء لم يُعتمد'/);
+  assert.match(orders, /dedupe: `order:\$\{orderId\}:rejected`/);
+});
