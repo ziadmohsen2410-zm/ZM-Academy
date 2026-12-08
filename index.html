@@ -312,33 +312,22 @@ body[data-theme="light"] .stat-item,body[data-theme="light"] .why-card,body[data
 @media(max-width:520px){.teacher-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.teacher-directory-info{padding:10px}.teacher-directory-info h3{font-size:14px}}
 </style>
 <style id="zm-teachers-bg">
-/* Artwork band above the teacher cards: the mark and tagline in the image stay
-   fully visible, and the section heading sits below them instead of on top. */
-#teachers.teacher-directory::before{
-  content:"";
-  display:block;
-  width:100%;
-  aspect-ratio:10/9;
-  height:auto;
-  margin-bottom:18px;
-  border-radius:20px;
+/* Artwork behind the teachers section: heading stays at the top, the image is
+   pushed just below it so its mark and tagline land in the clear space above
+   the cards, with no scrim over them. */
+#teachers.teacher-directory{
   background-image:url('./assets/teachers-bg-dark.jpg');
   background-size:100% auto;
-  background-position:center top;
+  background-position:center 96px;
   background-repeat:no-repeat;
 }
-body[data-theme="light"] #teachers.teacher-directory::before{
+body[data-theme="light"] #teachers.teacher-directory{
   background-image:url('./assets/teachers-bg-light.jpg');
 }
-@media(min-width:900px){
-  #teachers.teacher-directory::before{
-    aspect-ratio:auto;
-    height:460px;
-    background-size:contain;
-    background-position:center;
-    background-color:#0a1020;
-  }
-  body[data-theme="light"] #teachers.teacher-directory::before{background-color:#f4f5ff}
+#teachers .teacher-directory-grid{margin-top:clamp(230px,60vw,300px)}
+@media(min-width:760px){
+  #teachers.teacher-directory{background-size:contain;background-position:center 110px}
+  #teachers .teacher-directory-grid{margin-top:clamp(260px,32vw,420px)}
 }
 </style>
 </head>
