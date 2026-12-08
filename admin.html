@@ -700,6 +700,10 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       <button class="ghost" type="button" onclick="window.__closeNotifSheet()">إغلاق</button>
     </div>
     <div class="sheet-body" id="notifList"></div>
+    <div id="adminPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);background:rgba(217,164,65,.06)">
+      <div><strong>إشعارات الموبايل</strong><div class="muted" id="adminPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل أول ما ييجي طلب تسجيل جديد.</div></div>
+      <button class="ghost" type="button" id="adminPushBtn" data-on="0" onclick="window.__toggleAdminPush()">تشغيل</button>
+    </div>
     <div class="sheet-actions">
       <button class="ghost" type="button" onclick="window.__readAllNotifications()">تعليم الكل كمقروء</button>
       <button class="ghost" type="button" onclick="window.__closeNotifSheet()">إغلاق</button>
@@ -1572,7 +1576,50 @@ function renderNotifSheet(){
   const sub=$('#notifSub'); if(sub) sub.textContent=notifState.unread?`${notifState.unread} غير مقروء`:'كل الإشعارات مقروءة';
   host.innerHTML=items.length?items.map(n=>`<div class="notif-item${n.read_at?'':' unread'}"><div class="notif-top"><strong>${esc(n.title)}</strong>${n.read_at?'<span class="muted small">مقروء</span>':`<button class="ghost" type="button" onclick="window.__readNotif(${Number(n.id)})">تحديد كمقروء</button>`}</div><div class="muted small">${esc(fmtDate(n.created_at))}</div><div class="notif-body">${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
 }
-window.__openNotifSheet=async()=>{ const sheet=$('#notifSheet'); if(!sheet)return; sheet.hidden=false; renderNotifSheet(); await loadNotificationsBell(); };
+window.__openNotifSheet=async()=>{ const sheet=$('#notifSheet'); if(!sheet)return; sheet.hidden=false; renderNotifSheet(); adminPushState(); await loadNotificationsBell(); };
+/* phone notifications (web push): alerts for anything waiting on his decision */
+function adminPushBytes(base64){ const pad='='.repeat((4-base64.length%4)%4); const raw=atob((base64+pad).replace(/-/g,'+').replace(/_/g,'/')); const out=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i); return out; }
+function adminPushPaint(text,on){ const t=$('#adminPushText'); if(t) t.textContent=text; const b=$('#adminPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
+async function adminPushState(){
+  const btn=$('#adminPushBtn'); if(!btn) return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    const t=$('#adminPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح اللوحة من Chrome على أندرويد.';
+    btn.hidden=true; return;
+  }
+  try{
+    const reg=await navigator.serviceWorker.getRegistration();
+    const sub=reg?await reg.pushManager.getSubscription():null;
+    if(sub){ adminPushPaint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+    if(Notification.permission==='denied'){ adminPushPaint('الإشعارات مرفوضة من إعدادات المتصفح. فعّلها من إعدادات الموقع.',false); return; }
+    adminPushPaint('شغّلها عشان يوصلك تنبيه أول ما ييجي طلب تسجيل جديد.',false);
+  }catch(e){}
+}
+window.__toggleAdminPush=async()=>{
+  const btn=$('#adminPushBtn'); if(!btn||btn.disabled) return;
+  btn.disabled=true;
+  try{
+    if(btn.dataset.on==='1'){
+      const reg=await navigator.serviceWorker.getRegistration();
+      const sub=reg?await reg.pushManager.getSubscription():null;
+      if(sub){ try{ await api('/api/admin/platform/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})}); }catch(e){} await sub.unsubscribe(); }
+      adminPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false);
+      return;
+    }
+    const permission=await Notification.requestPermission();
+    if(permission!=='granted'){ adminPushPaint(permission==='denied'?'الإشعارات مرفوضة من إعدادات المتصفح.':'لازم توافق على الإشعارات عشان تشتغل.',false); return; }
+    const reg=await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    const keyRes=await api('/api/push/public-key');
+    if(!keyRes.public_key) throw new Error('السيرفر مش جاهز للإشعارات');
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:adminPushBytes(keyRes.public_key)});
+    await api('/api/admin/platform/push/subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+    adminPushPaint('تم تشغيل إشعارات الموبايل على الجهاز ده.',true);
+  }catch(error){ adminPushPaint('تعذر تشغيل الإشعارات: '+(error?.message||'حاول تاني'),false); }
+  finally{ btn.disabled=false; }
+};
+try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{}); }catch(e){}
+
 window.__closeNotifSheet=()=>{ const sheet=$('#notifSheet'); if(sheet) sheet.hidden=true; };
 window.__readNotif=async(id)=>{ try{ await api('/api/admin/platform/notifications/inbox/'+Number(id)+'/read',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعار'); } };
 window.__readAllNotifications=async()=>{ try{ await api('/api/admin/platform/notifications/inbox/read-all',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعارات'); } };
