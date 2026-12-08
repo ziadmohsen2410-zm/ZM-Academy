@@ -2036,24 +2036,33 @@ test("NVIDIA sits behind the same assistant route as a second provider", () => {
   assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
 });
 
-test("the services panel gives the assistant its own full screen and keeps every entry", () => {
+test("the services panel holds two entries and the header carries the rest", () => {
   const student = read("student.html");
-  // one prominent AI card, exams on its own row, settings grouped under one row
+  // panel: the assistant card and the exams row only, no duplicate chips
   assert.match(student, /class="zm-card-ai" data-t="ai"/);
   assert.match(student, /class="zm-row-btn" data-t="exams"/);
-  assert.match(student, /class="zm-chip" data-t="notif"/);
-  assert.match(student, /class="zm-chip" data-t="prefs"/);
-  assert.match(student, /zm-settings-lbl">إعدادات</);
-  // nothing was deleted: all four screens still render
+  assert.doesNotMatch(student, /class="zm-chip"/, "notifications and customization must not be duplicated in the panel");
+  // header: the bell still opens notifications, and settings sits next to the theme control
+  assert.match(student, /id="zmNotifBell"[^>]*onclick="window\.__openStudentInbox\(\)"/);
+  assert.match(student, /id="zmSettingsBtn"/);
+  assert.ok(student.indexOf('id="zmSettingsBtn"') > -1 && student.indexOf('id="zmSettingsBtn"') < student.indexOf('id="themeBtn"'), "the settings entry sits next to the theme control");
+  assert.match(student, /window\.__openStudentCustomize=\(\)=>\{ openPlatform\(\); setTab\('prefs'\); \}/);
+  // nothing deleted: all four screens still render
   assert.match(student, /if\(tab==='notif'\)/);
   assert.match(student, /if\(tab==='exams'\)/);
   assert.match(student, /if\(tab==='ai'\)/);
   assert.match(student, /if\(tab==='prefs'\)/);
+  // the customization screen keeps its swatches, save and reset
+  assert.match(student, /id="pSave"/);
+  assert.match(student, /id="pReset"/);
+  assert.match(student, /data-color-key="primary"/);
   // the assistant opens full screen, with a way back to the services list
   assert.match(student, /panel\.classList\.toggle\('ai-full',tab==='ai'\)/);
   assert.match(student, /#zmPlat\.ai-full\{inset:0!important/);
   assert.match(student, /id="zmAiBack"/);
-  assert.match(student, /platformBack\.addEventListener\('click',\(\)=>setTab\(''\)\)/);
+  // one screen at a time: the services rows step aside while a screen is open
+  assert.match(student, /panel\.classList\.toggle\('zm-screen',!!tab\)/);
+  assert.match(student, /#zmPlat\.zm-screen \.tabs\.zm-home\{display:none!important\}/);
 });
 
 test("the chat has a microphone that only fills the field, and says so when the WebView has none", () => {

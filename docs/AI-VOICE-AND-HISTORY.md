@@ -4,11 +4,14 @@ Branch: `feat/ai-voice-and-history` (off `main` at `a2647ac`). Not merged, not d
 
 ## What this adds
 
-0. **Services panel, mobile first.** One prominent «مساعد AI» card opens the
-   assistant as its own full-screen view (with «رجوع» to come back); «الاختبارات»
-   has its own row; «الإشعارات» and «تخصيص الواجهة» sit together in one small
-   «إعدادات» row and open the same screens as before. No entry was removed, and the
-   floating launcher no longer overlaps the panel or the composer.
+0. **Services panel, mobile first.** Two entries only: one prominent «مساعد AI»
+   card that opens the assistant as its own full-screen view (with «رجوع» to come
+   back), and «الاختبارات» on its own row. The rest lives in the header that was
+   already there: notifications stay on the bell, and a new settings (gear) control
+   next to the theme toggle opens the same customization screen as before, with its
+   swatches, save and reset untouched. One screen shows at a time, and the floating
+   launcher no longer overlaps the panel, the composer or the notifications sheet.
+   No entry was removed: all four screens are reachable.
 
 1. **Voice input in the student assistant.** A labelled mic button (icon + «اتكلم»)
    next to the question box. While it records it fills gold, the icon changes, the
