@@ -1682,7 +1682,11 @@ test("teacher-owned materials require an approved student-teacher link on every 
   const orders = worker.slice(ordersStart, ordersEnd);
   assert.ok(studentRoutes.includes('tr.status=\'approved\''), "progress and favorites must be enrollment-gated");
   assert.ok((studentRoutes.match(/tr.status=\'approved\'/g) || []).length >= 4, "all progress/favorites reads and writes must be gated");
-  assert.ok(materialView.includes("tr.status='approved'"), "direct material viewing must be enrollment-gated");
+  const accessStart = worker.indexOf('async function studentMaterialAccess(');
+  const accessEnd = worker.indexOf('// إنشاء جدول العناصر التي أخفاها الطالب', accessStart);
+  const accessFn = worker.slice(accessStart, accessEnd);
+  assert.ok(materialView.includes('studentMaterialAccess(env, session.student_id, materialId)'), "direct material viewing must use the shared access rule");
+  assert.ok(accessFn.includes("tr.status='approved'"), "the shared access rule must require approved enrollment");
   assert.ok(purchases.includes("tr.status='approved'"), "purchase history must hide unapproved teacher content");
   assert.ok(orders.includes("tr.status='approved'"), "new purchase requests must require approved enrollment");
   const adminOrderStart = worker.indexOf('const orderStatus = path.match(/^\\/api\\/admin\\/orders');
@@ -1753,7 +1757,7 @@ test("protected materials are kept at the edge and in the browser so a second op
   assert.match(worker, /If-None-Match/);
   assert.match(worker, /ctx\.waitUntil/);
   const route = worker.slice(worker.indexOf("const materialViewMatch"), worker.indexOf("__material-cache"));
-  assert.ok(route.includes("hasPurchase") && route.includes("session.student_id"), "cache hits stay behind the access checks");
+  assert.ok(route.includes("studentMaterialAccess(env, session.student_id, materialId)"), "cache hits stay behind the access checks");
 });
 
 test("student protected viewer applies browser-level copy, context-menu, drag and print deterrents", () => {
@@ -1899,12 +1903,12 @@ test("user_notifications ships as an additive migration that leaves the broadcas
 test("the assistant defaults to the model that answers, and a provider failure stays readable", () => {
   const worker = read("worker.js");
   assert.doesNotMatch(worker, /gemini-3\.8-flash/, "the model that returns 503 must not be the default");
-  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-flash-lite-latest'/g) || []).length, 2);
+  assert.equal((worker.match(/env\.AI_MODEL \|\| 'gemini-flash-lite-latest'/g) || []).length, 1);
   assert.match(worker, /function logAiUpstreamError\(scope, resp, data\)/);
   assert.match(worker, /console\.error\('ai_upstream_error', scope, Number\(resp\?\.status\) \|\| '', String\(providerMessage\)\.slice\(0, 300\)\)/);
   assert.match(worker, /logAiUpstreamError\('admin_assistant', resp, data\)/);
   assert.match(worker, /logAiUpstreamError\('student_assistant', resp, data\)/);
-  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 2600);
+  const student = worker.slice(worker.indexOf("path==='/api/student/platform/ai'"), worker.indexOf("path==='/api/student/platform/ai'") + 4200);
   assert.match(student, /code:'AI_UPSTREAM_ERROR'/);
   assert.doesNotMatch(student, /error:\s*data\?\.error/, "provider text must not reach the student");
   assert.doesNotMatch(student, /error:'AI request failed'/);
@@ -1969,7 +1973,8 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   assert.match(worker, /function aiRedact\(text, key\)/);
   // صفحة الطالب: الرد بيتكتب وهو بيوصل، بمهلة 60 ثانية وبدون إعادة محاولة.
   assert.match(student, /setTimeout\(\(\)=>ctl\.abort\(\),60000\)/);
-  assert.match(student, /body:JSON\.stringify\(\{prompt,stream:true\}\)/);
+  assert.match(student, /const body=\{prompt,stream:true\}/);
+  assert.match(student, /if\(pageContext\) body\.page=\{material_id:pageContext\.material_id,page:pageContext\.page/);
   assert.match(student, /r\.body\.getReader\(\)/);
   assert.doesNotMatch(student, /retries:[1-9]/);
   assert.match(student, /fetchWithRetry\(API\+path,\{\.\.\.requestInit,headers\},resilience\)/);
@@ -1981,6 +1986,54 @@ test("the assistant gets a long client timeout and a token cap, and a 502 carrie
   // الرد بيقول أنهي موديل جاوب، والستريم بيحمل نفس المعلومة في الهيدر.
   assert.match(worker, /return streamReply\(request, env, resp\.body, model\)/);
   assert.match(worker, /"x-ai-model": model/);
-  assert.match(worker, /\{success:true, text, model\}/);
+  assert.match(worker, /\{success:true, text, model, provider:provider\.name, page:/);
   assert.match(admin, /\/api\/admin\/platform\/ai',\{method:'POST',headers,body:JSON\.stringify\(\{prompt,mode,stream:true\}\)/);
+});
+
+
+test("the student assistant answers from the open material page, after the server re-checks access", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  // Client: the open page's text from PDF.js, and the page itself as an image when it has no text.
+  assert.match(student, /page\.getTextContent\(\)/);
+  assert.match(student, /toDataURL\('image\/jpeg',0\.82\)/);
+  assert.match(student, /if\(pageContext\) body\.page=\{material_id:pageContext\.material_id,page:pageContext\.page/);
+  assert.match(student, /المساعد هيجاوب من:/);
+  // Server: one access rule for the file route and the assistant.
+  assert.match(worker, /async function studentMaterialAccess\(env, studentId, materialId\)/);
+  assert.match(worker, /const access = await studentMaterialAccess\(env, session\.student_id, materialId\)/);
+  assert.match(worker, /const pageContext = await studentPageContext\(env, session\.student_id, b\?\.page\)/);
+  assert.match(worker, /async function studentPageContext\(env, studentId, raw\)/);
+  // Text and image limits, and the image must really be an image.
+  assert.match(worker, /const AI_PAGE_TEXT_MAX = 6000;/);
+  assert.match(worker, /const AI_PAGE_IMAGE_MAX = 1900000;/);
+  assert.match(worker, /data:image\\\/\(jpeg\|jpg\|png\|webp\);base64/);
+  assert.match(worker, /if \(ctx\.image\) parts\.push\(\{ type: 'image_url', image_url: \{ url: ctx\.image \} \}\)/);
+  assert.match(worker, /pageContext && pageContext\.image \? provider\.visionModel : provider\.model/);
+  // The answer says which page it came from.
+  assert.match(worker, /page: pageContext \? \{material_id:pageContext\.material_id, page:pageContext\.page, used_text:Boolean\(pageContext\.text\), used_image:Boolean\(pageContext\.image\)\} : null/);
+});
+
+test("NVIDIA sits behind the same assistant route as a second provider", () => {
+  const worker = read("worker.js");
+  const toml = read("wrangler.toml");
+  assert.match(worker, /function aiProvider\(env, wanted\)/);
+  assert.match(worker, /https:\/\/integrate\.api\.nvidia\.com\/v1\/chat\/completions/);
+  assert.match(worker, /env\.NVIDIA_API_KEY/);
+  assert.match(worker, /'x-ai-provider': provider\.name/);
+  assert.match(worker, /const provider = aiProvider\(env, b\?\.provider\)/);
+  assert.match(worker, /return primary\.key \? primary : build\(first === 'nvidia' \? 'gemini' : 'nvidia'\)/);
+  assert.match(toml, /AI_PROVIDER/);
+  assert.match(toml, /NVIDIA_API_URL/);
+  assert.doesNotMatch(toml, /NVIDIA_API_KEY\s*=/, "the NVIDIA key is a secret, never a plain var");
+});
+
+test("the chat has a microphone that only fills the field, and says so when the WebView has none", () => {
+  const student = read("student.html");
+  assert.match(student, /id="zmAiMic"/);
+  assert.match(student, /window\.SpeechRecognition\|\|window\.webkitSpeechRecognition/);
+  assert.match(student, /rec\.lang='ar-EG'/);
+  assert.match(student, /الإدخال بالصوت مش متاح في نسخة الأندرويد/);
+  const voice = student.slice(student.indexOf('function toggleAiVoice()'), student.indexOf('function toggleAiVoice()') + 1800);
+  assert.ok(!/aiAsk\(|zmAiRun.*click\(\)/.test(voice), "voice input must not send the question on its own");
 });

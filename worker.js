@@ -898,6 +898,49 @@ async function ensureArchivedSubjectsTable(env) {
   `).run();
 }
 
+// قاعدة وصول واحدة للمادة المحمية. مسار الملف والمساعد بيستخدموا نفس القاعدة،
+// فمفيش صفحة بتتبعت للموديل لطالب مش مسموح له يفتح الملف.
+async function studentMaterialAccess(env, studentId, materialId) {
+  const id = Number(materialId);
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, status: 400, error: "المحتوى غير موجود." };
+  await ensureArchivedSubjectsTable(env);
+  await ensureArchivedMaterialsTable(env);
+  const material = await env.DB.prepare(
+    `SELECT m.id, m.title, m.is_free, m.file_key
+     FROM materials m
+     JOIN student_subjects ss ON ss.subject_id = m.subject_id
+     WHERE m.id = ?
+       AND ss.student_id = ?
+       AND m.subject_id NOT IN (
+         SELECT subject_id FROM archived_subjects
+       )
+       AND m.id NOT IN (
+         SELECT material_id FROM archived_materials
+       )
+       AND (m.teacher_admin_id IS NULL OR EXISTS (
+         SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+         WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+       ))`
+  )
+    .bind(id, studentId)
+    .first();
+  if (!material) return { ok: false, status: 404, error: "المحتوى غير موجود." };
+  if (Number(material.is_free) !== 1) {
+    const purchase = await env.DB.prepare(
+      `SELECT id
+       FROM orders
+       WHERE student_id = ?
+         AND material_id = ?
+         AND status IN ('approved', 'completed')
+       LIMIT 1`
+    )
+      .bind(studentId, id)
+      .first();
+    if (!purchase) return { ok: false, status: 403, error: "هذا المحتوى غير متاح. يجب اعتماد طلب الشراء أولاً." };
+  }
+  return { ok: true, material };
+}
+
 // إنشاء جدول العناصر التي أخفاها الطالب من سجل مشترياته
 async function ensureStudentHiddenPurchasesTable(env) {
   await env.DB.prepare(`
@@ -3836,70 +3879,12 @@ if (method === "POST" && rejectPasswordMatch) {
     if (method === "GET" && materialViewMatch) {
       const materialId = Number(materialViewMatch[1]);
 
-      await ensureArchivedSubjectsTable(env);
-      await ensureArchivedMaterialsTable(env);
-
-      const material = await env.DB.prepare(
-        `SELECT m.id, m.title, m.is_free, m.file_key
-         FROM materials m
-         JOIN student_subjects ss ON ss.subject_id = m.subject_id
-         WHERE m.id = ?
-           AND ss.student_id = ?
-           AND m.subject_id NOT IN (
-             SELECT subject_id FROM archived_subjects
-           )
-           AND m.id NOT IN (
-             SELECT material_id FROM archived_materials
-           )
-           AND (m.teacher_admin_id IS NULL OR EXISTS (
-             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
-             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
-           ))`
-      )
-        .bind(materialId, session.student_id)
-        .first();
-
-      if (!material) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "المحتوى غير موجود.",
-          },
-          404
-        );
+      // نفس قاعدة الوصول اللي المساعد بيستخدمها قبل ما ياخد نص أو صورة من الصفحة.
+      const access = await studentMaterialAccess(env, session.student_id, materialId);
+      if (!access.ok) {
+        return reply(request, env, { success: false, error: access.error }, access.status);
       }
-
-      const isFree = Number(material.is_free) === 1;
-      let hasPurchase = false;
-
-      if (!isFree) {
-        const purchase = await env.DB.prepare(
-          `SELECT id
-           FROM orders
-           WHERE student_id = ?
-             AND material_id = ?
-             AND status IN ('approved', 'completed')
-           LIMIT 1`
-        )
-          .bind(session.student_id, materialId)
-          .first();
-
-        hasPurchase = Boolean(purchase);
-      }
-
-      if (!isFree && !hasPurchase) {
-        return reply(
-          request,
-          env,
-          {
-            success: false,
-            error: "هذا المحتوى غير متاح. يجب اعتماد طلب الشراء أولاً.",
-          },
-          403
-        );
-      }
+      const material = access.material;
 
       const fileKey = clean(material.file_key, 500);
 
@@ -6935,35 +6920,41 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       if (!(await consumeApiRateLimit(env,request,'student_ai',session.student_id,10,60))) return reply(request, env,{success:false,error:'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد دقيقة.',code:'RATE_LIMITED'},429);
       const aiDailyLimit = Math.max(1, Math.min(500, Number(env.STUDENT_AI_DAILY_LIMIT || 60)));
       if (!(await consumeApiRateLimit(env,request,'student_ai_daily',session.student_id,aiDailyLimit,86400))) return reply(request, env,{success:false,error:'وصلت إلى الحد اليومي لرسائل المساعد. جرّب تاني بعد 24 ساعة.',code:'AI_DAILY_LIMIT'},429);
-      const key = env.AI_API_KEY || env.OPENAI_API_KEY || '';
-      if (!key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
-      const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
-      const model = env.AI_MODEL || 'gemini-flash-lite-latest';
+      const provider = aiProvider(env, b?.provider);
+      if (!provider.key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.', code:'AI_NOT_CONFIGURED'}, 503);
+      // سياق صفحة المادة: ملكية الطالب للمادة بتتشيك هنا تاني، والنص والصورة لهم حدود.
+      const pageContext = await studentPageContext(env, session.student_id, b?.page);
+      if (pageContext && pageContext.error) return reply(request, env, {success:false,error:pageContext.error,code:'AI_PAGE_CONTEXT'}, pageContext.status);
+      const model = pageContext && pageContext.image ? provider.visionModel : provider.model;
+      const providerHeaders = { 'x-ai-provider': provider.name };
       // b.stream=true: النص يوصل حرف بحرف بدل ما الطالب يستنى الرد كله.
       const stream = b?.stream === true;
       try {
-        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},{role:'user',content:prompt}],temperature:0.5};
+        const systemPrompt = pageContext
+          ? 'أنت مساعد تعليمي لطلاب ZM Academy. جاوب من صفحة المادة المرفقة فقط، من نصها أو صورتها. لو الإجابة مش في الصفحة قول كده بوضوح واطلب من الطالب يفتح الصفحة الصح. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'
+          : 'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.';
+        const payload = {model,max_tokens:aiMaxTokens(env,500),messages:[{role:'system',content:systemPrompt},{role:'user',content: pageContext ? aiPageUserContent(pageContext, prompt) : prompt}],temperature:0.5};
         if (stream) payload.stream = true;
-        const resp = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${key}`},body:JSON.stringify(payload)});
-        const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, 'student_assistant', ?, ?)`).bind(session.student_id,prompt.slice(0,200),status).run();
+        const resp = await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${provider.key}`},body:JSON.stringify(payload)});
+        const logRow = (status) => env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES('student',?, ?, ?, ?)`).bind(session.student_id, pageContext ? 'student_assistant_page' : 'student_assistant', prompt.slice(0,200),status).run();
         if (!resp.ok) {
           const data = await resp.json().catch(()=>null);
           logAiUpstreamError('student_assistant', resp, data);
           await logRow('error');
-          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
+          return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
         }
         if (stream && resp.body) {
           await logRow('ok');
-          return streamReply(request, env, resp.body, model);
+          return streamReply(request, env, resp.body, model, providerHeaders);
         }
         const data = await resp.json().catch(()=>null);
         const text = data?.choices?.[0]?.message?.content || '';
         await logRow(text?'ok':'error');
-        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,key)}, 502);
-        return reply(request, env, {success:true, text, model}, 200);
+        if(!text) return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(resp,data,provider.key)}, 502);
+        return reply(request, env, {success:true, text, model, provider:provider.name, page: pageContext ? {material_id:pageContext.material_id, page:pageContext.page, used_text:Boolean(pageContext.text), used_image:Boolean(pageContext.image)} : null}, 200);
       } catch(e) {
         try { console.error('ai_upstream_exception', 'student_assistant', String(e?.message||e).slice(0,300)); } catch {}
-        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,key,String(e?.message||e))}, 502);
+        return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.',code:'AI_UPSTREAM_ERROR',detail:aiErrorDetail(null,null,provider.key,String(e?.message||e))}, 502);
       }
     }
     return reply(request, env, {success:false,error:'Not found'},404);
@@ -6982,8 +6973,72 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
 
 
 
+// حدود سياق صفحة المادة اللي بتتبعت للمساعد: نص محدود، وصورة واحدة بحجم معقول.
+const AI_PAGE_TEXT_MAX = 6000;
+const AI_PAGE_IMAGE_MAX = 1900000;
+
+// صورة الصفحة لازم تكون data URL حقيقية لصورة، ومش أكبر من الحد، وإلا بتتشال.
+function aiPageImage(value) {
+  const s = String(value == null ? '' : value).trim();
+  if (!s) return '';
+  if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) return '';
+  return s.length <= AI_PAGE_IMAGE_MAX ? s : '';
+}
+
+// سياق الصفحة اللي العميل بعته: بيتشيك على ملكية الطالب للمادة قبل أي حاجة،
+// وبعدين بيثبت حدود النص والصورة. أي حاجة زيادة بتترفض أو بتتشال.
+async function studentPageContext(env, studentId, raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const materialId = Number(raw.material_id);
+  const pageNo = Number(raw.page);
+  if (!Number.isInteger(materialId) || materialId <= 0) return { error: 'المادة غير صحيحة.', status: 400 };
+  if (!Number.isInteger(pageNo) || pageNo <= 0 || pageNo > 5000) return { error: 'رقم الصفحة غير صحيح.', status: 400 };
+  const access = await studentMaterialAccess(env, studentId, materialId);
+  if (!access.ok) return { error: access.error, status: access.status };
+  const text = clean(raw.text, AI_PAGE_TEXT_MAX);
+  const image = aiPageImage(raw.image);
+  if (!text && !image) return { error: 'مفيش نص أو صورة من الصفحة تتبعت للمساعد.', status: 400 };
+  return { material_id: materialId, page: pageNo, title: clean(access.material.title, 200) || 'مادة', text, image };
+}
+
+// محتوى رسالة المستخدم لما في سياق صفحة: عنوان الصفحة + نصها أو صورتها + السؤال.
+function aiPageUserContent(ctx, prompt) {
+  const head = `المادة: ${ctx.title} — الصفحة ${ctx.page}.`;
+  const body = ctx.text
+    ? `نص الصفحة:\n${ctx.text}`
+    : 'الصفحة صورة ممسوحة ومفيش نص مستخرج منها، وهي مرفقة كصورة.';
+  const parts = [{ type: 'text', text: `${head}\n${body}\n\nسؤال الطالب: ${prompt}` }];
+  if (ctx.image) parts.push({ type: 'image_url', image_url: { url: ctx.image } });
+  return parts;
+}
+
+// مزودين المساعد: جيميني الافتراضي، ونفيديا بديل بنفس شكل OpenAI عشان نقارن على نفس السؤال.
+// لو المزود المطلوب مفيهوش مفتاح بنرجع للتاني المسجّل، والرد بيقول أي مزود اتستخدم.
+function aiProvider(env, wanted) {
+  const build = (name) => name === 'nvidia'
+    ? {
+        name,
+        key: clean(env.NVIDIA_API_KEY, 300),
+        endpoint: clean(env.NVIDIA_API_URL, 300) || 'https://integrate.api.nvidia.com/v1/chat/completions',
+        model: clean(env.NVIDIA_MODEL, 120) || 'meta/llama-3.3-70b-instruct',
+        visionModel: clean(env.NVIDIA_VISION_MODEL, 120) || 'meta/llama-3.2-90b-vision-instruct'
+      }
+    : {
+        name: 'gemini',
+        key: clean(env.AI_API_KEY || env.OPENAI_API_KEY, 300),
+        endpoint: clean(env.AI_API_URL, 300) || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+        model: clean(env.AI_MODEL, 120) || 'gemini-flash-lite-latest',
+        visionModel: clean(env.AI_VISION_MODEL, 120) || clean(env.AI_MODEL, 120) || 'gemini-flash-lite-latest'
+      };
+  const ask = clean(wanted, 20).toLowerCase();
+  const fallback = clean(env.AI_PROVIDER, 20).toLowerCase() === 'nvidia' ? 'nvidia' : 'gemini';
+  const first = ask === 'nvidia' || ask === 'gemini' ? ask : fallback;
+  const primary = build(first);
+  return primary.key ? primary : build(first === 'nvidia' ? 'gemini' : 'nvidia');
+}
+
 // بيرجّع رد المزود كما هو (SSE) عشان الصفحة ترسم النص وهو بيتولد.
-function streamReply(request, env, body, model) {
+function streamReply(request, env, body, model, extraHeaders) {
   return new Response(body, {
     status: 200,
     headers: {
@@ -6992,6 +7047,7 @@ function streamReply(request, env, body, model) {
       "cache-control": "no-cache, no-transform",
       "x-accel-buffering": "no",
       ...(model ? { "x-ai-model": model } : {}),
+      ...(extraHeaders || {})
     },
   });
 }
