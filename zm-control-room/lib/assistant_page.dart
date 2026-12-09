@@ -31,6 +31,9 @@ class _AssistantPageState extends State<AssistantPage> {
   final List<Map<String, String>> _messages = [];
   List<Map<String, dynamic>> _recent = [];
   bool _sending = false;
+  // عام writes an answer; برمجة writes code in fenced blocks the bubble renders
+  // as code. Same assistant, same permissions, same providers.
+  String _mode = 'general';
   String? _notice;
   String? _conversationId;
   ZmAttachment? _attachment;
@@ -77,7 +80,7 @@ class _AssistantPageState extends State<AssistantPage> {
           if (item is Map && item['content'] is String) {
             loaded.add({
               'role': item['role'] == 'assistant' ? 'assistant' : 'user',
-              'content': withoutMarkdown(item['content'] as String),
+              'content': withoutMarkdownKeepingCode(item['content'] as String),
             });
           }
         }
@@ -317,19 +320,42 @@ class _AssistantPageState extends State<AssistantPage> {
       final payload = _messages
           .map((message) => {'role': message['role']!, 'content': message['content']!})
           .toList();
+      // The server writes code answers whole rather than piece by piece, because
+      // a half-written fenced block reads as noise. So code mode asks for the
+      // finished answer and shows a spinner while it is written.
+      if (_mode == 'code') {
+        setState(() {
+          _messages.add({'role': 'assistant', 'content': ''});
+        });
+        final result = await _api.sendChat(payload, mode: 'code');
+        final codeAnswer = result['output'];
+        if (codeAnswer is! String || codeAnswer.trim().isEmpty) {
+          throw const ZmApiException('empty');
+        }
+        if (!mounted) return;
+        setState(() {
+          _messages[_messages.length - 1] = {
+            'role': 'assistant',
+            'content': withoutMarkdownKeepingCode(codeAnswer.trim()),
+          };
+          _sending = false;
+        });
+        _persist();
+        return;
+      }
       // The answer is written into its bubble as it arrives, so the first words
       // show up straight away instead of a spinner that waits for the whole reply.
       setState(() {
         _messages.add({'role': 'assistant', 'content': ''});
       });
       final answer = StringBuffer();
-      await for (final piece in _api.streamChat(payload)) {
+      await for (final piece in _api.streamChat(payload, mode: _mode)) {
         answer.write(piece);
         if (!mounted) return;
         setState(() {
           _messages[_messages.length - 1] = {
             'role': 'assistant',
-            'content': withoutMarkdown(answer.toString()),
+            'content': withoutMarkdownKeepingCode(answer.toString()),
           };
         });
       }
@@ -340,7 +366,7 @@ class _AssistantPageState extends State<AssistantPage> {
       setState(() {
         _messages[_messages.length - 1] = {
           'role': 'assistant',
-          'content': withoutMarkdown(answer.toString().trim()),
+          'content': withoutMarkdownKeepingCode(answer.toString().trim()),
         };
         _sending = false;
       });
@@ -468,6 +494,84 @@ class _AssistantPageState extends State<AssistantPage> {
     );
   }
 
+  /// A plain answer is one paragraph of text. A code answer may hold fenced
+  /// blocks, and those are shown in a monospace block that scrolls sideways
+  /// rather than a wrapped paragraph that breaks the indentation.
+  List<Widget> _bubbleBody(String content) {
+    if (!content.contains('```')) {
+      return [Text(content, style: TextStyle(color: ZmColors.text, fontSize: ZmType.body))];
+    }
+    final parts = content.split('```');
+    final widgets = <Widget>[];
+    for (var index = 0; index < parts.length; index += 1) {
+      final part = parts[index];
+      if (part.trim().isEmpty) continue;
+      if (index.isOdd) {
+        var code = part;
+        final newline = code.indexOf('\n');
+        if (newline >= 0) code = code.substring(newline + 1);
+        if (code.trim().isEmpty) continue;
+        widgets.add(Container(
+          width: double.infinity,
+          margin: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: ZmColors.base,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: ZmColors.hairline),
+          ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Text(
+              code.trimRight(),
+              style: TextStyle(
+                fontFamily: 'monospace',
+                fontSize: ZmType.meta,
+                height: 1.45,
+                color: ZmColors.text,
+              ),
+            ),
+          ),
+        ));
+      } else {
+        widgets.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Text(part.trim(), style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+        ));
+      }
+    }
+    if (widgets.isEmpty) {
+      return [Text(content, style: TextStyle(color: ZmColors.text, fontSize: ZmType.body))];
+    }
+    return widgets;
+  }
+
+  Widget _modeBar() => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Row(
+          children: [
+            _modeChip('عام', 'general'),
+            const SizedBox(width: 8),
+            _modeChip('برمجة', 'code'),
+          ],
+        ),
+      );
+
+  Widget _modeChip(String label, String value) {
+    final selected = _mode == value;
+    return ChoiceChip(
+      label: Text(label,
+          style: TextStyle(
+              fontSize: ZmType.meta, color: selected ? Colors.white : ZmColors.text)),
+      selected: selected,
+      onSelected: (_) => setState(() => _mode = value),
+      selectedColor: ZmColors.brand,
+      backgroundColor: ZmColors.base,
+      side: BorderSide(color: ZmColors.hairline),
+      showCheckmark: false,
+    );
+  }
+
   Widget _bubble(Map<String, String> message) {
     final isUser = message['role'] == 'user';
     return Align(
@@ -497,8 +601,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   child: Text('ZM AI',
                       style: TextStyle(color: ZmColors.brand, fontSize: ZmType.micro)),
                 ),
-              Text(message['content'] ?? '',
-                  style: TextStyle(color: ZmColors.text, fontSize: ZmType.body)),
+              ..._bubbleBody(message['content'] ?? ''),
             ],
           ),
         ),
@@ -570,6 +673,7 @@ class _AssistantPageState extends State<AssistantPage> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          _modeBar(),
           if (attachment != null)
             AttachmentChip(
               attachment: attachment,
@@ -616,7 +720,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 onSubmitted: (_) => _send(),
                 style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
                 decoration: InputDecoration(
-                  hintText: 'اكتب سؤالك هنا…',
+                  hintText: _mode == 'code' ? 'اكتب طلب البرمجة…' : 'اكتب سؤالك هنا…',
                   hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
                   filled: true,
                   fillColor: ZmColors.base,

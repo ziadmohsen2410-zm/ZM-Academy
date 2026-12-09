@@ -23,6 +23,21 @@ void main() {
     expect(find.text('مهمة جديدة'), findsNothing);
   });
 
+  testWidgets('code mode is a visible choice on the ask tab', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('عام'), findsOneWidget);
+    expect(find.text('برمجة'), findsOneWidget);
+    expect(find.text('اكتب سؤالك هنا…'), findsOneWidget);
+
+    await tester.tap(find.text('برمجة'));
+    await tester.pumpAndSettle();
+
+    // The composer says which mode it is in, so a switched mode is never silent.
+    expect(find.text('اكتب طلب البرمجة…'), findsOneWidget);
+  });
+
   testWidgets('the attach button says what it does and opens a file sheet', (tester) async {
     await tester.pumpWidget(const ZmControlRoomApp());
     await tester.pumpAndSettle();

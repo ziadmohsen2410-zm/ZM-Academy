@@ -510,6 +510,7 @@ class ZmApiClient {
   Future<Map<String, dynamic>> sendChat(
     List<Map<String, String>> messages, {
     List<Map<String, dynamic>> sources = const [],
+    String mode = 'general',
   }) async {
     final data = await _send(
       'POST',
@@ -517,6 +518,7 @@ class ZmApiClient {
       body: {
         'messages': messages,
         if (sources.isNotEmpty) 'sources': sources,
+        if (mode == 'code') 'mode': 'code',
       },
       authenticated: true,
       timeout: const Duration(seconds: 60),
@@ -529,7 +531,7 @@ class ZmApiClient {
   }
 
   /// Stream an answer: the server sends each piece of text as it is written.
-  Stream<String> streamChat(List<Map<String, String>> messages) async* {
+  Stream<String> streamChat(List<Map<String, String>> messages, {String mode = 'general'}) async* {
     _requireConfiguration();
     final token = await readToken();
     if (token == null || token.isEmpty) {
@@ -544,7 +546,7 @@ class ZmApiClient {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer $token',
       })
-      ..body = jsonEncode({'messages': messages, 'stream': true});
+      ..body = jsonEncode({'messages': messages, 'stream': true, if (mode == 'code') 'mode': 'code'});
     http.StreamedResponse response;
     try {
       response = await _client.send(request).timeout(const Duration(seconds: 30));

@@ -13,6 +13,23 @@ export const SYSTEM_PROMPT = [
   "Do not redirect a question this chat can already answer."
 ].join("\n");
 
+// Code mode: the same assistant, with one exception. Code may be shown in a
+// fenced block so the app can render it as code instead of a paragraph. It still
+// cannot run anything, and it still never names another tool.
+export const CODE_SYSTEM_PROMPT = [
+  SYSTEM_PROMPT,
+  "The person switched to code mode. Put any code you write in a fenced block: three backticks, the language name, a new line, the code, then three backticks alone on their own line.",
+  "Everything outside those fences stays plain conversational text under the same rules as above: no other markdown, no asterisks, no hashes, no tables.",
+  "Explain the code briefly in the person's language, before or after the block.",
+  "You write code; you cannot run it, install anything, or see their machine or their files. If they ask you to run it or to see a result, say in one short sentence that you can only write it and they run it in their own editor."
+].join("\n");
+
+// One place decides which prompt a chat request gets, so the streaming path and
+// the buffered path can never disagree about it.
+export function chatSystemPrompt(mode) {
+  return mode === "code" ? CODE_SYSTEM_PROMPT : SYSTEM_PROMPT;
+}
+
 // The one knob for difficulty routing. A message at or under this many
 // characters, with at most one question and no list or code block, is "short":
 // it gets the fast path, reasoning off and a small token budget. Everything else

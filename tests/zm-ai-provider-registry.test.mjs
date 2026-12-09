@@ -220,7 +220,7 @@ test("the NVIDIA adapter calls NIM with the key in the header and thinking off",
     });
   };
   try {
-    const env = { NVIDIA_API_KEY: "nvapi-test-key-0123456789" };
+    const env = { NVIDIA_API_KEY: "nvapi-test-key-0123456789", ZM_AI_ALLOW_TRIAL_PROVIDERS: "true" };
     const adapter = getProviderAdapter(env, "nvidia", "assistant.chat");
     const result = await adapter.generate({
       messages: [{ role: "user", content: "ازيك" }],
@@ -255,7 +255,10 @@ test("an NVIDIA model that rejects the thinking hint still answers", async () =>
     return new Response(JSON.stringify({ choices: [{ message: { content: "تمام" } }] }), { status: 200 });
   };
   try {
-    const adapter = getProviderAdapter({ NVIDIA_API_KEY: "nvapi-test-key-0123456789" }, "nvidia");
+    const adapter = getProviderAdapter(
+      { NVIDIA_API_KEY: "nvapi-test-key-0123456789", ZM_AI_ALLOW_TRIAL_PROVIDERS: "true" },
+      "nvidia"
+    );
     const result = await adapter.generate({ messages: [{ role: "user", content: "ازيك" }], systemPrompt: "system" });
     assert.deepEqual(result, { response: "تمام" });
     assert.equal(bodies.length, 2);
@@ -281,13 +284,31 @@ test("a retired model id is reported as a rejection, not a retry", async () => {
   }
 });
 
+test("the NVIDIA free endpoint is trial-only, so it is not executable unless it is switched on", () => {
+  // NVIDIA's terms allow their free catalog for trials only: neither the service
+  // nor its output may be used in production. A key alone must not put it live.
+  const withKey = { NVIDIA_API_KEY: "nvapi-test-key-0123456789" };
+  assert.equal(getProviderAdapter(withKey, "nvidia"), null);
+  assert.equal(providerChain({ ...withKey, AI_PROVIDER_CHAIN: "google-ai-studio,nvidia" }).includes("nvidia"), false);
+  const metadata = listProviderMetadata(withKey).find((provider) => provider.id === "nvidia");
+  assert.equal(metadata.status, "trial_only");
+  assert.equal(metadata.executable, false);
+
+  const allowed = { ...withKey, ZM_AI_ALLOW_TRIAL_PROVIDERS: "true" };
+  assert.notEqual(getProviderAdapter(allowed, "nvidia"), null);
+  assert.equal(providerChain({ ...allowed, AI_PROVIDER_CHAIN: "google-ai-studio,nvidia" }).includes("nvidia"), true);
+});
+
 test("the chain follows AI_PROVIDER_CHAIN and appends providers it does not name", () => {
   const env = {
     AI: { run: async () => ({ response: "ok" }) },
     ZM_AI_MODEL: "@cf/test-model",
     GEMINI_API_KEY: "gemini-key-long-enough",
     NVIDIA_API_KEY: "nvapi-test-key-0123456789",
-    AI_PROVIDER_CHAIN: "google-ai-studio,nvidia"
+    AI_PROVIDER_CHAIN: "google-ai-studio,nvidia",
+    // This test is about chain order, so the trial-only provider is switched on
+    // here; whether it is on by default is a separate test.
+    ZM_AI_ALLOW_TRIAL_PROVIDERS: "true"
   };
   assert.deepEqual(providerChain(env), ["google-ai-studio", "nvidia", "cloudflare-workers-ai"]);
   // A provider with no key is skipped even when the chain names it.

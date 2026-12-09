@@ -2,6 +2,13 @@ const WORKERS_AI_ID = "cloudflare-workers-ai";
 const GEMINI_ID = "google-ai-studio";
 const GROQ_ID = "groq";
 const NVIDIA_ID = "nvidia";
+// NVIDIA's free API catalog is licensed for trial, development and research only:
+// its terms say neither the service nor the generated content may be used in
+// production. So the key may stay configured and the model may stay listed, but
+// the adapter is not executable unless someone turns it on deliberately with
+// ZM_AI_ALLOW_TRIAL_PROVIDERS=true on a non-production Worker.
+const trialProvidersAllowed = (env) =>
+  String((env && env.ZM_AI_ALLOW_TRIAL_PROVIDERS) || "").trim().toLowerCase() === "true";
 
 export const DEFAULT_PROVIDER_ID = WORKERS_AI_ID;
 
@@ -309,12 +316,13 @@ export function createProviderRegistry(env = {}) {
       throw error;
     }
   };
+  const nvidiaTrialOnly = nvidiaConfigured && !trialProvidersAllowed(env);
   const nvidia = {
     id: NVIDIA_ID,
     name: "NVIDIA NIM",
-    status: nvidiaConfigured ? "configured" : "unavailable",
+    status: nvidiaConfigured ? (nvidiaTrialOnly ? "trial_only" : "configured") : "unavailable",
     configured: nvidiaConfigured,
-    executable: nvidiaConfigured,
+    executable: nvidiaConfigured && trialProvidersAllowed(env),
     capabilities: ["assistant.chat"],
     model: nvidiaConfigured ? nvidiaModel : null,
     costApprovalRequired: false,

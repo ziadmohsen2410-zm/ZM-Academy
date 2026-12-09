@@ -1,7 +1,7 @@
 // Isolated staging deploy checkpoint: owner password recovery endpoint and tests are included.
 // Google identity linking is authorized only by an active ZM AI session and matching verified email.
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
-import { SYSTEM_PROMPT, buildSourcedSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
+import { SYSTEM_PROMPT, buildSourcedSystemPrompt, chatSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 import { getService, isQueryUsable, listServices, runService } from "./services_catalog.js";
 
@@ -1913,6 +1913,12 @@ async function route(request, env) {
     } catch (exception) {
       return error(request, env, "VALIDATION_ERROR", exception.message, 400, {}, requestId);
     }
+    // Two ways to talk to the same assistant. Code mode changes how the answer is
+    // shaped and how much room it gets, nothing else: no execution, no extra
+    // provider, no new permission.
+    const mode = input && input.mode === "code" ? "code" : "general";
+    const codeMode = mode === "code";
+    const requestSystemPrompt = chatSystemPrompt(mode);
     const rawSources = Array.isArray(input && input.sources) ? input.sources.slice(0, 8) : [];
     const sources = [];
     let sourceCharacters = 0;
@@ -1991,9 +1997,14 @@ async function route(request, env) {
     // no extra latency. Short and simple means the fast path; long, multi-part
     // or structured means reasoning stays on even though it is slower.
     const plan = classifyRequest(messages);
+    // A code answer is never the short fast path: it is long, and a truncated
+    // block of code is worse than a slow one.
+    const planForRequest = codeMode
+      ? { difficulty: "hard", reasoning: true, maxTokens: Math.max(plan.maxTokens, 1600) }
+      : plan;
     const configuredModel = resolveProviderModel(env, requestedProviderId);
     const fastModel = clean(env.ZM_AI_FAST_MODEL, 160);
-    const chosenModel = plan.difficulty === "short" && /^@[a-z0-9][a-z0-9/._:-]+$/i.test(fastModel)
+    const chosenModel = planForRequest.difficulty === "short" && /^@[a-z0-9][a-z0-9/._:-]+$/i.test(fastModel)
       ? fastModel
       : configuredModel;
     // Silent failover: the chosen provider first, then the AI_PROVIDER_CHAIN
@@ -2015,7 +2026,7 @@ async function route(request, env) {
     // Measured: with reasoning on, this model streams its thinking and no visible
     // text, so the user would watch an empty bubble. Hard messages therefore take
     // the buffered path and get a spinner; only the fast path streams.
-    if (input && input.stream === true && sources.length === 0 && plan.reasoning === false) {
+    if (input && input.stream === true && sources.length === 0 && !codeMode && planForRequest.reasoning === false) {
       const streamProviderId = attempts[0];
       const streamAdapter = getProviderAdapter(env, streamProviderId, "assistant.chat");
       if (streamAdapter && typeof streamAdapter.stream === "function") {
@@ -2027,9 +2038,9 @@ async function route(request, env) {
         try {
           upstream = await streamAdapter.stream({
             messages,
-            systemPrompt: SYSTEM_PROMPT,
-            maxTokens: plan.maxTokens,
-            reasoning: plan.reasoning,
+            systemPrompt: requestSystemPrompt,
+            maxTokens: planForRequest.maxTokens,
+            reasoning: planForRequest.reasoning,
             model: chosenModel
           });
         } catch (exception) {
@@ -2076,7 +2087,7 @@ async function route(request, env) {
               await recordLatency(env, {
                 requestId,
                 modelId: chosenModel,
-                difficulty: plan.difficulty,
+                difficulty: planForRequest.difficulty,
                 streamed: true,
                 firstTokenMs,
                 totalMs,
@@ -2131,9 +2142,9 @@ async function route(request, env) {
       ).bind(attemptId, principal.id, providerId, attemptModel, inputChars).run();
       try {
         let generated = await runProvider(env, providerId, messages, {
-          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : undefined,
-          maxTokens: plan.maxTokens,
-          reasoning: plan.reasoning,
+          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : requestSystemPrompt,
+          maxTokens: planForRequest.maxTokens,
+          reasoning: planForRequest.reasoning,
           model: attemptModel
         });
         let fetchedUrl = null;
@@ -2146,8 +2157,8 @@ async function route(request, env) {
               fetchedUrl = allowed.url;
               generated = await runProvider(env, providerId, messages, {
                 systemPrompt: buildSourcedSystemPrompt(sources, { pageUrl: allowed.url, pageText }),
-                maxTokens: plan.maxTokens,
-                reasoning: plan.reasoning,
+                maxTokens: planForRequest.maxTokens,
+                reasoning: planForRequest.reasoning,
                 model: attemptModel
               });
               if (parseFetchDirective(generated.text)) {
@@ -2165,7 +2176,7 @@ async function route(request, env) {
         await recordLatency(env, {
           requestId: attemptId,
           modelId: attemptModel,
-          difficulty: plan.difficulty,
+          difficulty: planForRequest.difficulty,
           streamed: false,
           firstTokenMs: 0,
           totalMs: latencyMs,
@@ -2176,6 +2187,7 @@ async function route(request, env) {
         return json(request, env, {
           success: true,
           output: generated.text,
+          mode,
           latencyMs,
           sourcesUsed: sources.map((source) => ({ index: source.index, title: source.title, url: source.url })),
           fetchedUrl
