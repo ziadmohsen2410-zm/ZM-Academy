@@ -63,6 +63,18 @@ const target = await gh('/repos/' + repo);
 console.log('REPO_ACCESS', target.status, target.body?.private === true ? 'private' : (target.body?.private === false ? 'PUBLIC' : (target.body?.message || '')));
 if (target.status !== 200) process.exit(1);
 
+// A brand-new repository has no commit, and GitHub refuses to cut a release in one.
+const commits = await gh('/repos/' + repo + '/commits?per_page=1');
+const empty = commits.status !== 200 || !Array.isArray(commits.body) || commits.body.length === 0;
+if (empty) {
+  const init = await gh('/repos/' + repo + '/contents/README.md', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'Initialize video storage', content: Buffer.from('# ZM Academy video storage\n\nVideo sections are stored as release assets.\n').toString('base64') }),
+  });
+  console.log('INIT_COMMIT', init.status, init.body?.commit?.sha ? 'ok' : (init.body?.message || ''));
+}
+
 const tag = 'pipeline-check-' + Date.now();
 const release = await gh('/repos/' + repo + '/releases', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag_name: tag, name: tag, prerelease: true, body: 'temporary check' }) });
 console.log('CREATE_RELEASE', release.status, release.body?.id || release.body?.message || '');
