@@ -77,14 +77,22 @@ async function main() {
     dismissals = d.length ? d.map((r) => `#${r.notification_id}`).join(', ') : 'none';
   } catch (error) { dismissals = 'table absent'; }
   console.log(`Student #${sid} dismissed broadcasts: ${dismissals}.`);
-  const merged = await query(accountId, token, dbId, `
-    SELECT n.id, n.title FROM notifications n
-    WHERE (n.audience_type='all'
+  const mergedWhere = `(n.audience_type='all'
        OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT))
        OR (n.audience_type='grade' AND EXISTS (SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))
-      AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))
-      AND NOT EXISTS (SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type='student' AND d.user_id=?)
-    ORDER BY n.id DESC LIMIT 20`, [sid, sid, sid]);
+      AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))`;
+  let merged;
+  try {
+    merged = await query(accountId, token, dbId, `
+      SELECT n.id, n.title FROM notifications n WHERE ${mergedWhere}
+        AND NOT EXISTS (SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type='student' AND d.user_id=?)
+      ORDER BY n.id DESC LIMIT 20`, [sid, sid, sid]);
+  } catch (error) {
+    // The dismissals table is created on the first bell read after the merge ships.
+    merged = await query(accountId, token, dbId,
+      `SELECT n.id, n.title FROM notifications n WHERE ${mergedWhere} ORDER BY n.id DESC LIMIT 20`, [sid, sid]);
+    console.log('(no dismissals table yet: listing every broadcast the bell will merge in)');
+  }
   console.log(`Student #${sid} bell after merge: ${merged.length ? merged.map((r) => `#${r.id} «${r.title}»`).join(', ') : 'nothing'}.`);
 
   const counts = await query(accountId, token, dbId,
