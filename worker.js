@@ -483,11 +483,51 @@ async function notifyExamPublished(env, examId, title, grade, ctx){
     return sent;
   }catch(error){ console.error('NOTIFY_EXAM_FAILED',error?.message||error); return 0; }
 }
+// A bell holds two kinds of message: rows written for this account alone, and broadcasts
+// addressed to it. The bell used to read only the first, so an announcement a student had
+// just been pushed never appeared in their bell.
+async function ensureNotificationDismissals(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_dismissals(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,user_type TEXT NOT NULL,user_id INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(notification_id,user_type,user_id))`).run();
+}
+async function broadcastInboxRows(env, userType, userId, limit){
+  await ensureNotificationDismissals(env);
+  let audience='1=1'; let params=[];
+  if(userType==='student'){
+    audience=`(n.audience_type='all' OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT)) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))`;
+    params=[Number(userId),Number(userId)];
+  }else if(userType==='parent'){
+    audience=`n.audience_type IN ('parents','all')`;
+  }
+  const rows=await env.DB.prepare(`SELECT n.id,n.title,n.body,n.type,n.is_important,n.created_at,(SELECT r.id FROM notification_reads r WHERE r.notification_id=n.id AND r.user_type=? AND r.user_id=? LIMIT 1) AS read_marker FROM notifications n WHERE ${audience} AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) AND NOT EXISTS(SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type=? AND d.user_id=?) ORDER BY n.id DESC LIMIT ?`).bind(userType,Number(userId),...params,userType,Number(userId),Math.min(100,Math.max(1,Number(limit)||50))).all();
+  return rows.results||[];
+}
 async function notificationInbox(env, userType, userId, limit){
   await ensureUserNotifications(env);
-  const rows=await env.DB.prepare(`SELECT id,title,body,type,link_section,is_important,created_at,read_at FROM user_notifications WHERE user_type=? AND user_id=? ORDER BY id DESC LIMIT ?`).bind(userType,Number(userId),Math.min(100,Math.max(1,Number(limit)||50))).all();
+  const cap=Math.min(100,Math.max(1,Number(limit)||50));
+  const rows=await env.DB.prepare(`SELECT id,title,body,type,link_section,is_important,created_at,read_at FROM user_notifications WHERE user_type=? AND user_id=? ORDER BY id DESC LIMIT ?`).bind(userType,Number(userId),cap).all();
   const unread=await env.DB.prepare(`SELECT COUNT(*) AS c FROM user_notifications WHERE user_type=? AND user_id=? AND read_at IS NULL`).bind(userType,Number(userId)).first();
-  return { notifications: rows.results||[], unread: Number(unread?.c||0) };
+  const items=(rows.results||[]).map(row=>({...row,source:'bell'}));
+  try{
+    for(const row of await broadcastInboxRows(env,userType,userId,cap)){
+      items.push({id:Number(row.id),title:row.title,body:row.body,type:row.type,link_section:null,is_important:row.is_important,created_at:row.created_at,read_at:row.read_marker?'seen':null,source:'broadcast'});
+    }
+  }catch(error){ console.error('INBOX_BROADCAST_FAILED',error?.message||error); }
+  items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||(Number(b.id)-Number(a.id)));
+  return { notifications: items.slice(0,cap), unread: Number(unread?.c||0) };
+}
+// Deleting a bell row removes it for that account. Deleting a broadcast only hides it for
+// that account: the broadcast row itself stays until an admin deletes it from the panel,
+// which removes it from every bell that shows it.
+async function deleteInboxItem(env, userType, userId, body){
+  const id=Number(body?.id||0); const source=clean(body?.source,20)||'bell';
+  if(!id) return {removed:0};
+  if(source==='broadcast'){
+    await ensureNotificationDismissals(env);
+    await env.DB.prepare(`INSERT OR IGNORE INTO notification_dismissals(notification_id,user_type,user_id) VALUES(?,?,?)`).bind(id,userType,Number(userId)).run();
+    return {removed:1,source:'broadcast'};
+  }
+  const res=await env.DB.prepare(`DELETE FROM user_notifications WHERE id=? AND user_type=? AND user_id=?`).bind(id,userType,Number(userId)).run();
+  return {removed:Number(res.meta?.changes||0),source:'bell'};
 }
 async function markNotificationsRead(env, userType, userId, notificationId){
   await ensureUserNotifications(env);
@@ -5540,6 +5580,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'parent',ps.parent_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
+    if (method==='POST' && path==='/api/parent/notifications/inbox/delete') {
+      const b=await readBody(request); const done=await deleteInboxItem(env,'parent',ps.parent_id,b); return reply(request, env, {success:true,...done});
+    }
     if (method==='POST' && path==='/api/parent/notifications/inbox/read-all') {
       await markNotificationsRead(env,'parent',ps.parent_id,null);
       return reply(request, env, {success:true});
@@ -6727,6 +6770,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'admin',admin.id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
+    if (method==='POST' && path==='/api/admin/platform/notifications/inbox/delete') {
+      const b=await readBody(request); const done=await deleteInboxItem(env,'admin',admin.id,b); return reply(request, env, {success:true,...done});
+    }
     if (method==='POST' && path==='/api/admin/platform/notifications/inbox/read-all') {
       await markNotificationsRead(env,'admin',admin.id,null);
       return reply(request, env, {success:true});
@@ -6743,8 +6789,10 @@ if (method === "POST" && rejectPasswordMatch) {
       const notificationId = Number(notificationDeleteMatch[1]);
       const existing = await env.DB.prepare('SELECT id FROM notifications WHERE id=?').bind(notificationId).first();
       if (!existing) return reply(request, env, {success:false,error:'Notification not found.'},404);
+      await ensureNotificationDismissals(env);
       await env.DB.batch([
         env.DB.prepare('DELETE FROM notification_reads WHERE notification_id=?').bind(notificationId),
+        env.DB.prepare('DELETE FROM notification_dismissals WHERE notification_id=?').bind(notificationId),
         env.DB.prepare('DELETE FROM notifications WHERE id=?').bind(notificationId)
       ]);
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete',entity_type:'notification',entity_id:notificationId,ip,user_agent:ua});
@@ -7547,6 +7595,9 @@ if (method === "POST" && rejectPasswordMatch) {
     if (method==='GET' && path==='/api/student/platform/notifications/inbox') {
       const data=await notificationInbox(env,'student',session.student_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
+    }
+    if (method==='POST' && path==='/api/student/platform/notifications/inbox/delete') {
+      const b=await readBody(request); const done=await deleteInboxItem(env,'student',session.student_id,b); return reply(request, env, {success:true,...done});
     }
     if (method==='POST' && path==='/api/student/platform/notifications/inbox/read-all') {
       await markNotificationsRead(env,'student',session.student_id,null);

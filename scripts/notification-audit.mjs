@@ -65,6 +65,28 @@ async function main() {
     "SELECT user_type, user_id, title, created_at FROM user_notifications WHERE user_type='admin' ORDER BY id DESC LIMIT 5");
   console.log(`Admin bell (per-user rows): ${bellRows.length ? bellRows.map((r) => `${r.user_type}#${r.user_id} «${r.title}»`).join(', ') : 'empty'}.`);
 
+  // What the bell read itself returns for that student: per-user rows, plus the broadcasts
+  // the bell now merges in (broadcasts minus that account's dismissals).
+  const sidBell = await query(accountId, token, dbId,
+    "SELECT id, title, read_at FROM user_notifications WHERE user_type='student' AND user_id=? ORDER BY id DESC LIMIT 20", [sid]);
+  console.log(`Student #${sid} bell, per-user rows: ${sidBell.length ? sidBell.map((r) => `#${r.id} «${r.title}»`).join(', ') : 'EMPTY'}.`);
+  let dismissals = 'table absent';
+  try {
+    const d = await query(accountId, token, dbId,
+      "SELECT notification_id FROM notification_dismissals WHERE user_type='student' AND user_id=?", [sid]);
+    dismissals = d.length ? d.map((r) => `#${r.notification_id}`).join(', ') : 'none';
+  } catch (error) { dismissals = 'table absent'; }
+  console.log(`Student #${sid} dismissed broadcasts: ${dismissals}.`);
+  const merged = await query(accountId, token, dbId, `
+    SELECT n.id, n.title FROM notifications n
+    WHERE (n.audience_type='all'
+       OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT))
+       OR (n.audience_type='grade' AND EXISTS (SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))
+      AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))
+      AND NOT EXISTS (SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type='student' AND d.user_id=?)
+    ORDER BY n.id DESC LIMIT 20`, [sid, sid, sid]);
+  console.log(`Student #${sid} bell after merge: ${merged.length ? merged.map((r) => `#${r.id} «${r.title}»`).join(', ') : 'nothing'}.`);
+
   const counts = await query(accountId, token, dbId,
     "SELECT (SELECT count(*) FROM students WHERE COALESCE(is_active,1)=1) AS students, (SELECT count(*) FROM parents WHERE COALESCE(is_active,1)=1) AS parents, (SELECT count(*) FROM fcm_tokens) AS app_tokens");
   console.log(`Reachable: students ${counts[0]?.students ?? 0}, parents ${counts[0]?.parents ?? 0}, app push tokens ${counts[0]?.app_tokens ?? 0}.`);
