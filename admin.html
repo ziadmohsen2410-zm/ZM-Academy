@@ -1718,7 +1718,7 @@ async function zmNativePushPaintServerState(statusPath,paint){
   }catch(error){ paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); }
 }
 async function adminPushState(){
-  zmAppVersionText().then(text=>{ if(!text) return; const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+text; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=text; });
+  zmAppVersionText().then(text=>{ const line=(text?text+' · ':'')+'نسخة الويب: '+(window.ZM_WEB_BUILD||''); const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+line; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=line; });
   if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/admin/platform/push/fcm',adminPushPaint);
   const btn=$('#adminPushBtn'); if(!btn) return;
@@ -1789,7 +1789,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0743';
+const ADMIN_BUILD_ID='2026-12-09.0745';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2236,5 +2236,42 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 <script src="./password-manager.js"></script>
 <script>window.zmAttachLoginAutofill?.('#loginUser','#loginPass');</script>
 <script src="./zm-datetime.js"></script>
+<script>
+// The installed app keeps the page it loaded in memory and does not reload it when the
+// app comes back to the front, so a deploy stayed invisible until the app was force
+// closed. Every page carries its own build stamp, shows it on screen, and picks up a new
+// deploy the next time the app comes back.
+window.ZM_WEB_BUILD='2026-12-09.0745';
+(function(){
+  let lastCheck=0;
+  async function zmCheckForNewBuild(){
+    if(Date.now()-lastCheck<20000) return;
+    lastCheck=Date.now();
+    try{
+      const res=await fetch('./version.json?ts='+Date.now(),{cache:'no-store'});
+      if(!res.ok) return;
+      const data=await res.json().catch(()=>({}));
+      const live=String((data&&data.build)||'').trim();
+      if(!live||live===window.ZM_WEB_BUILD) return;
+      // Never pull the page out from under a student in the middle of an exam.
+      const exam=document.querySelector('[id^="examBox-"]');
+      if(exam&&exam.children.length) return;
+      const key='zmReloadFor:'+live;
+      try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(error){}
+      // A fresh navigation, with the build in the URL so no cache can answer with the
+      // page that is already on screen.
+      const target=new URL(location.href);
+      target.searchParams.set('b',live);
+      location.replace(target.href);
+    }catch(error){}
+  }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) zmCheckForNewBuild(); });
+  try{
+    const app=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(app&&typeof app.addListener==='function') app.addListener('appStateChange',state=>{ if(state&&state.isActive) zmCheckForNewBuild(); });
+  }catch(error){}
+  window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
+})();
+</script>
 </body>
 </html>

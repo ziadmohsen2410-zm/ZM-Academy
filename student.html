@@ -2737,7 +2737,7 @@ async function zmNativePushPaintServerState(statusPath,paint){
   }catch(error){ paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); }
 }
 async function zmPushState(){
-  zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
+  zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el) el.textContent=(text?text+' · ':'')+'نسخة الويب: '+(window.ZM_WEB_BUILD||''); });
   if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/student/platform/push/fcm',zmPushPaint);
   const btn=$('#zmNotifPushBtn'); if(!btn) return;
@@ -3059,5 +3059,42 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 #zmPlat.ai-full #zmAiPrompt{min-height:64px}
 #zmPlat.ai-full #zmAiRun{min-height:48px;font-size:16px;font-weight:800}
 </style>
+<script>
+// The installed app keeps the page it loaded in memory and does not reload it when the
+// app comes back to the front, so a deploy stayed invisible until the app was force
+// closed. Every page carries its own build stamp, shows it on screen, and picks up a new
+// deploy the next time the app comes back.
+window.ZM_WEB_BUILD='2026-12-09.0745';
+(function(){
+  let lastCheck=0;
+  async function zmCheckForNewBuild(){
+    if(Date.now()-lastCheck<20000) return;
+    lastCheck=Date.now();
+    try{
+      const res=await fetch('./version.json?ts='+Date.now(),{cache:'no-store'});
+      if(!res.ok) return;
+      const data=await res.json().catch(()=>({}));
+      const live=String((data&&data.build)||'').trim();
+      if(!live||live===window.ZM_WEB_BUILD) return;
+      // Never pull the page out from under a student in the middle of an exam.
+      const exam=document.querySelector('[id^="examBox-"]');
+      if(exam&&exam.children.length) return;
+      const key='zmReloadFor:'+live;
+      try{ if(sessionStorage.getItem(key)) return; sessionStorage.setItem(key,'1'); }catch(error){}
+      // A fresh navigation, with the build in the URL so no cache can answer with the
+      // page that is already on screen.
+      const target=new URL(location.href);
+      target.searchParams.set('b',live);
+      location.replace(target.href);
+    }catch(error){}
+  }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) zmCheckForNewBuild(); });
+  try{
+    const app=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(app&&typeof app.addListener==='function') app.addListener('appStateChange',state=>{ if(state&&state.isActive) zmCheckForNewBuild(); });
+  }catch(error){}
+  window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
+})();
+</script>
 </body>
 </html>
