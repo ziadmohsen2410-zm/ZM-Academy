@@ -1,0 +1,88 @@
+// What search engines are allowed to see, and what they are told about the academy.
+// Private screens are noindex, the sitemap carries only real public pages, the homepage
+// carries one brand string, an Arabic description, the phone number as static links and
+// structured data that names the organisation and the number.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (file) => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+const SITE = 'https://ziadmohsen2410-zm.github.io/ZM-Academy/';
+
+const PRIVATE = [
+  'admin.html', 'admin-stub.html', 'student.html', 'parent.html', 'app.html',
+  'teacher.html', 'teacher-management.html', 'social-admin.html', 'social-inbox.html',
+  'feed.html', 'messages.html', 'materials.html', 'orders.html', 'progress.html',
+  'settings.html', 'subjects.html', 'certificate.html', 'welcome.html', 'teachers.html',
+  'offline.html',
+];
+
+test('every private screen tells search engines to stay out', () => {
+  for (const file of PRIVATE) {
+    const html = read(file);
+    assert.match(html, /<meta name="robots" content="noindex,nofollow">/, file + ' must be noindex');
+  }
+});
+
+test('the pages that are meant to be found are not noindexed', () => {
+  for (const file of ['index.html', 'apps.html', 'register.html', 'login.html']) {
+    assert.doesNotMatch(read(file), /name="robots"[^>]*noindex/, file + ' must stay indexable');
+  }
+});
+
+test('the sitemap lists public pages only', () => {
+  const sitemap = read('sitemap.xml');
+  const urls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.ok(urls.length > 0);
+  for (const url of urls) {
+    assert.ok(url.startsWith(SITE), 'every entry lives under the site: ' + url);
+    const page = url.slice(SITE.length) || 'index.html';
+    const privatePage = /^(admin|student|parent|teacher|social|feed|messages|materials|orders|progress|settings|subjects|certificate|welcome|offline)/.test(page) || page === 'app.html';
+    assert.ok(!privatePage, 'a private page must not be in the sitemap: ' + url);
+    assert.match(read(page), /<title>/, page + ' is a real page');
+  }
+  assert.ok(urls.includes(SITE), 'the homepage is in the sitemap');
+  assert.ok(urls.includes(SITE + 'apps.html'), 'the apps page is in the sitemap');
+});
+
+test('robots.txt still points at the sitemap and allows the site', () => {
+  const robots = read('robots.txt');
+  assert.match(robots, /User-agent: \*/);
+  assert.match(robots, /Allow: \//);
+  assert.ok(robots.includes(SITE + 'sitemap.xml'));
+});
+
+test('the homepage carries one brand string and an Arabic description', () => {
+  const html = read('index.html');
+  assert.match(html, /<title>ZM Academy \| الأستاذ زياد محسن<\/title>/);
+  assert.match(html, /<meta property="og:site_name" content="ZM Academy">/);
+  const description = (html.match(/<meta name="description" content="([^"]+)">/) || [])[1] || '';
+  assert.ok(description.length > 60 && description.length <= 200, 'description must be useful and not truncated: ' + description.length);
+  assert.match(description, /فلسفة/);
+  assert.match(description, /علم النفس/);
+  assert.equal(description, (html.match(/<meta property="og:description" content="([^"]+)">/) || [])[1], 'the two descriptions agree');
+});
+
+test('the homepage carries the number as plain links a crawler can read', () => {
+  const html = read('index.html');
+  assert.match(html, /href="tel:\+201115336341"/);
+  assert.match(html, /href="https:\/\/wa\.me\/201115336341"/);
+});
+
+test('structured data names the organisation, the site and the number', () => {
+  const html = read('index.html');
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.equal(blocks.length, 1, 'one structured-data block');
+  const data = JSON.parse(blocks[0]);
+  const graph = data['@graph'] || [];
+  const org = graph.find((node) => node['@type'] === 'EducationalOrganization');
+  const site = graph.find((node) => node['@type'] === 'WebSite');
+  assert.ok(org && site, 'both nodes are present');
+  assert.equal(org.telephone, '+201115336341');
+  assert.equal(org.name, 'ZM Academy');
+  assert.equal(org.url, SITE);
+  assert.equal(site.url, SITE);
+  assert.equal(site.name, 'ZM Academy');
+  assert.equal(site.inLanguage, 'ar');
+  assert.equal(site.publisher['@id'], org['@id']);
+});
