@@ -643,22 +643,10 @@ body[data-theme="light"] .hero{
     deferredInstallPrompt = event;
     if (installButton) installButton.hidden = false;
   });
-  installButton?.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) {
-      alert('افتح الموقع من Chrome بعد نشره على رابط HTTPS، ثم اختر «إضافة إلى الشاشة الرئيسية» من قائمة المتصفح.');
-      return;
-    }
-    installButton.disabled = true;
-    try {
-      await deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-    } catch (error) {
-      console.warn('App installation prompt failed:', error);
-    } finally {
-      deferredInstallPrompt = null;
-      installButton.hidden = true;
-      installButton.disabled = false;
-    }
+  // The button opens the download page: it carries the APK and the add-to-home-screen steps,
+  // so it works even when the browser never offered an install prompt.
+  installButton?.addEventListener('click', () => {
+    window.location.href = './apps.html';
   });
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
