@@ -6583,6 +6583,87 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request,env,{success:true});
     }
 
+    // Homepage teacher gallery. The admin screen ("إدارة معرض المدرسين في الصفحة الرئيسية")
+    // lists, adds, edits, hides and uploads a photo here. These routes write the same
+    // academy_teacher_profiles rows the public teacher directory reads, so a change shows on
+    // the site immediately. Hiding keeps the row (is_active=0) instead of deleting it.
+    if (path.startsWith('/api/admin/platform/teacher-directory')) {
+      if (!hasPerm(admin.role,'roles') && !hasPerm(admin.role,'content')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+      await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+
+      if (path === '/api/admin/platform/teacher-directory/photo' && method === 'POST') {
+        if (!await consumeApiRateLimit(env, request, 'admin-teacher-gallery-photo', admin.id, 20, 3600)) return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
+        const declaredLength = Number(request.headers.get('Content-Length') || 0);
+        if (declaredLength > 6*1024*1024) return reply(request,env,{success:false,error:'حجم الصورة يجب ألا يتجاوز 5 ميجابايت.'},413);
+        try {
+          const form = await request.formData(), file = form.get('photo');
+          if (!file || typeof file.arrayBuffer !== 'function' || file.size < 1 || file.size > 5*1024*1024) return reply(request,env,{success:false,error:'اختر صورة لا يتجاوز حجمها 5 ميجابايت.'},400);
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const jpeg = bytes.length>=3 && bytes[0]===0xff && bytes[1]===0xd8 && bytes[2]===0xff;
+          const png = bytes.length>=8 && bytes[0]===0x89 && new TextDecoder().decode(bytes.slice(1,4))==='PNG';
+          const webp = bytes.length>=12 && new TextDecoder().decode(bytes.slice(0,4))==='RIFF' && new TextDecoder().decode(bytes.slice(8,12))==='WEBP';
+          const type = jpeg ? 'image/jpeg' : png ? 'image/png' : webp ? 'image/webp' : '';
+          if (!type) return reply(request,env,{success:false,error:'الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة.'},415);
+          const key = await uploadToGitHub(env, bytes, file.name || 'teacher-gallery-photo', type);
+          const photoUrl = new URL(request.url).origin + '/api/media/' + encodeURIComponent(key);
+          await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.gallery.photo',entity_type:'teacher_profile',entity_id:null,ip,user_agent:ua});
+          return reply(request,env,{success:true,photo_url:photoUrl});
+        } catch (error) {
+          console.error('ADMIN_TEACHER_GALLERY_PHOTO_ERROR:', error?.message || error);
+          return reply(request,env,{success:false,error:'تعذر رفع الصورة. تحقق من إعدادات التخزين وحاول مرة أخرى.'},500);
+        }
+      }
+
+      if (path === '/api/admin/platform/teacher-directory') {
+        if (method === 'GET') {
+          const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,bio,photo_url,contact_url,is_active,sort_order,created_at FROM academy_teacher_profiles ORDER BY sort_order,id').all();
+          return reply(request,env,{success:true,teachers:rows.results||[]});
+        }
+        if (method === 'POST') {
+          const b = await readBody(request);
+          const name = clean(b?.display_name,120), subject = clean(b?.subject,160), grade = clean(b?.grade,160), bio = clean(b?.bio,1000);
+          const photo = clean(b?.photo_url,1000), contact = clean(b?.contact_url,1000);
+          if (!name) return reply(request,env,{success:false,error:'اكتب اسم المدرس.'},400);
+          if ((photo && !/^https:\/\//i.test(photo)) || (contact && !/^https:\/\//i.test(contact))) return reply(request,env,{success:false,error:'الروابط يجب أن تبدأ بـ https://'},400);
+          const result = await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,bio,photo_url,contact_url,is_active,sort_order) VALUES(?,?,?,?,?,?,?,?)')
+            .bind(name, subject, grade, bio, photo||null, contact||null, b?.is_active===false?0:1, Number.isFinite(Number(b?.sort_order))?Math.max(0,Math.min(9999,Number(b.sort_order))):0).run();
+          await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.gallery.create',entity_type:'teacher_profile',entity_id:result.meta?.last_row_id,ip,user_agent:ua});
+          return reply(request,env,{success:true,id:result.meta?.last_row_id});
+        }
+      }
+
+      const galleryMatch = path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
+      if (galleryMatch) {
+        const id = Number(galleryMatch[1]);
+        const existing = await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE id=?').bind(id).first();
+        if (!existing) return reply(request,env,{success:false,error:'المدرس غير موجود في المعرض.'},404);
+        if (method === 'PATCH' || method === 'PUT') {
+          const b = await readBody(request), sets = [], vals = [];
+          const set = (column, value) => { sets.push(column + '=?'); vals.push(value); };
+          if (b && typeof b.display_name === 'string') { const v = clean(b.display_name,120); if (!v) return reply(request,env,{success:false,error:'اكتب اسم المدرس.'},400); set('display_name', v); }
+          if (b && typeof b.subject === 'string') set('subject', clean(b.subject,160));
+          if (b && typeof b.grade === 'string') set('grade', clean(b.grade,160));
+          if (b && typeof b.bio === 'string') set('bio', clean(b.bio,1000));
+          if (b && typeof b.photo_url === 'string') { const v = clean(b.photo_url,1000); if (v && !/^https:\/\//i.test(v)) return reply(request,env,{success:false,error:'الروابط يجب أن تبدأ بـ https://'},400); set('photo_url', v || null); }
+          if (b && typeof b.contact_url === 'string') { const v = clean(b.contact_url,1000); if (v && !/^https:\/\//i.test(v)) return reply(request,env,{success:false,error:'الروابط يجب أن تبدأ بـ https://'},400); set('contact_url', v || null); }
+          if (b && b.is_active !== undefined) set('is_active', b.is_active ? 1 : 0);
+          if (b && b.sort_order !== undefined && Number.isFinite(Number(b.sort_order))) set('sort_order', Math.max(0,Math.min(9999,Number(b.sort_order))));
+          if (!sets.length) return reply(request,env,{success:false,error:'لا يوجد تغيير لحفظه.'},400);
+          await env.DB.prepare('UPDATE academy_teacher_profiles SET ' + sets.join(',') + ' WHERE id=?').bind(...vals, id).run();
+          await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.gallery.update',entity_type:'teacher_profile',entity_id:id,ip,user_agent:ua});
+          return reply(request,env,{success:true,id});
+        }
+        if (method === 'DELETE') {
+          await env.DB.prepare('UPDATE academy_teacher_profiles SET is_active=0 WHERE id=?').bind(id).run();
+          await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.gallery.hide',entity_type:'teacher_profile',entity_id:id,ip,user_agent:ua});
+          return reply(request,env,{success:true,id});
+        }
+      }
+
+      return reply(request,env,{success:false,error:'Not found'},404);
+    }
+
     // Student directory (platform API alias for the legacy admin route).
     if (method==='GET' && path==='/api/admin/platform/students') {
       if (!hasPerm(admin.role,'students') && !hasPerm(admin.role,'students.view')) {

@@ -811,6 +811,46 @@ jobs:
           echo "Student deactivation and reactivation cannot revive an old session."
 
 
+          # Admin teacher gallery: list, add, edit, hide and photo upload. These are the paths the
+          # gallery screen in the admin panel calls, and they write the rows the public teacher
+          # directory reads. Nothing here changes a public page.
+          GALLERY_LIST_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/teacher-directory" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-gallery-list.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-list.json')); assert sys.argv[1]=='200' and d.get('success') is True and isinstance(d.get('teachers'),list), d" "$GALLERY_LIST_STATUS"
+
+          GALLERY_ADD_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-directory" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"display_name":"Preview Gallery Teacher","subject":"Preview subject","grade":"الصف الأول الثانوي","bio":"","sort_order":5,"is_active":true}' \
+            -o /tmp/zm-gallery-add.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-add.json')); assert sys.argv[1]=='200' and d.get('success') is True and d.get('id'), d" "$GALLERY_ADD_STATUS"
+          GALLERY_ID="$(python3 -c "import json; print(json.load(open('/tmp/zm-gallery-add.json'))['id'])")"
+
+          GALLERY_EDIT_STATUS="$(curl --max-time 30 --silent --show-error -X PATCH "$API/api/admin/platform/teacher-directory/$GALLERY_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"display_name":"Preview Gallery Teacher Edited","subject":"Edited subject","sort_order":1,"is_active":true}' \
+            -o /tmp/zm-gallery-edit.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-edit.json')); assert sys.argv[1]=='200' and d.get('success') is True, d" "$GALLERY_EDIT_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-directory" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-gallery-list-after.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-list-after.json')); row=[x for x in d['teachers'] if str(x['id'])==sys.argv[1]][0]; assert row['display_name']=='Preview Gallery Teacher Edited' and row['subject']=='Edited subject' and row['sort_order']==1, row" "$GALLERY_ID"
+
+          GALLERY_HIDE_STATUS="$(curl --max-time 30 --silent --show-error -X DELETE "$API/api/admin/platform/teacher-directory/$GALLERY_ID" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-gallery-hide.json -w '%{http_code}')"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-hide.json')); assert sys.argv[1]=='200' and d.get('success') is True, d" "$GALLERY_HIDE_STATUS"
+          curl --max-time 30 --fail --silent --show-error "$API/api/admin/platform/teacher-directory" -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-gallery-list-hidden.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-list-hidden.json')); row=[x for x in d['teachers'] if str(x['id'])==sys.argv[1]][0]; assert int(row['is_active'])==0, row" "$GALLERY_ID"
+          echo "Teacher gallery add/edit/hide verified on the isolated Preview Worker."
+
+          if [ -n "${STORAGE_REPO_TOKEN:-}" ]; then
+            python3 -c "import base64,pathlib; pathlib.Path('/tmp/zm-gallery-photo.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='))"
+            GALLERY_PHOTO_STATUS="$(curl --max-time 60 --silent --show-error -X POST "$API/api/admin/platform/teacher-directory/photo" \
+              -H "Authorization: Bearer $ADMIN_TOKEN" -F "photo=@/tmp/zm-gallery-photo.png;type=image/png" \
+              -o /tmp/zm-gallery-photo.json -w '%{http_code}')"
+            python3 -c "import json,sys; d=json.load(open('/tmp/zm-gallery-photo.json')); assert sys.argv[1]=='200' and d.get('success') is True and str(d.get('photo_url','')).find('/api/media/')>0, d" "$GALLERY_PHOTO_STATUS"
+            echo "Teacher gallery photo upload verified on the isolated Preview Worker."
+          else
+            echo "::warning::Teacher gallery photo upload was not exercised because STORAGE_REPO_TOKEN is not configured."
+          fi
+
           # Archive the material only after the student and parent flows have verified access.
           timeout 60s wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml \
             --command="SELECT id,subject_id,title FROM materials WHERE id=990001;" 
