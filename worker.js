@@ -785,10 +785,17 @@ async function removeFcmToken(env, userType, userId, body){
   else await env.DB.prepare(`DELETE FROM fcm_tokens WHERE user_type=? AND user_id=?`).bind(userType,Number(userId)).run();
   return {message:'تم فصل إشعارات التطبيق عن الجهاز ده.'};
 }
-async function pushStatus(env, userType, userId){
+async function pushStatus(env, userType, userId, request){
   await ensurePushTables(env);
+  await ensureFcmTables(env);
   const row=await env.DB.prepare(`SELECT COUNT(*) AS devices, MAX(created_at) AS latest FROM push_subscriptions WHERE user_type=? AND user_id=?`).bind(userType,Number(userId)).first();
-  return {devices:Number(row?.devices||0), latest:row?.latest||null};
+  const app=await env.DB.prepare(`SELECT COUNT(*) AS devices, MAX(created_at) AS latest FROM fcm_tokens WHERE user_type=? AND user_id=?`).bind(userType,Number(userId)).first();
+  // The app has no per-device id to quote, so "this phone" means a token row recorded
+  // under the same user agent the app sends. That is enough to stop the bell screen
+  // telling a phone it is off while it is already receiving pushes.
+  const agent=clean(request?.headers.get('user-agent')||'',200);
+  const mine=agent?await env.DB.prepare(`SELECT COUNT(*) AS devices FROM fcm_tokens WHERE user_type=? AND user_id=? AND user_agent=?`).bind(userType,Number(userId),agent).first():null;
+  return {devices:Number(row?.devices||0), latest:row?.latest||null, app_devices:Number(app?.devices||0), app_latest:app?.latest||null, same_device:Number(mine?.devices||0)};
 }
 
 async function adminSession(request, env) {
@@ -5486,8 +5493,8 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, children: rows.results||[]});
     }
     if (method==='GET' && path==='/api/parent/push/status') {
-      const state=await pushStatus(env,'parent',ps.parent_id);
-      return reply(request, env, {success:true, devices:state.devices, latest:state.latest});
+      const state=await pushStatus(env,'parent',ps.parent_id,request);
+      return reply(request, env, {success:true, devices:state.devices, latest:state.latest, app_devices:state.app_devices, app_latest:state.app_latest, same_device:state.same_device});
     }
     if (method==='POST' && path==='/api/parent/push/subscribe') {
       const body=await request.json().catch(()=>({}));
@@ -6673,8 +6680,8 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // In-app notification inbox for every admin-panel role (teachers included)
     if (method==='GET' && path==='/api/admin/platform/push/status') {
-      const state=await pushStatus(env,'admin',admin.id);
-      return reply(request, env, {success:true, devices:state.devices, latest:state.latest});
+      const state=await pushStatus(env,'admin',admin.id,request);
+      return reply(request, env, {success:true, devices:state.devices, latest:state.latest, app_devices:state.app_devices, app_latest:state.app_latest, same_device:state.same_device});
     }
     if (method==='POST' && path==='/api/admin/platform/push/subscribe') {
       const body=await request.json().catch(()=>({}));
@@ -7523,8 +7530,8 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true});
     }
     if (method==='GET' && path==='/api/student/platform/push/status') {
-      const state=await pushStatus(env,'student',session.student_id);
-      return reply(request, env, {success:true, devices:state.devices, latest:state.latest});
+      const state=await pushStatus(env,'student',session.student_id,request);
+      return reply(request, env, {success:true, devices:state.devices, latest:state.latest, app_devices:state.app_devices, app_latest:state.app_latest, same_device:state.same_device});
     }
     if (method==='POST' && path==='/api/student/platform/push/subscribe') {
       const body=await request.json().catch(()=>({}));

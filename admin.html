@@ -1656,6 +1656,9 @@ function zmNativePushSetup(savePath,paint){
     if(window.__zmNativePushHooked) return true;
     window.__zmNativePushHooked=true;
     plugin.addListener('registration', async token=>{
+      // Kept so turning notifications off can name this phone's token instead of
+      // clearing every device on the account.
+      try{ localStorage.setItem('zmFcmToken',token.value); }catch(error){}
       try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); if(paint) paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); }
       catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); if(paint) paint('الجهاز اتسجل بس السيرفر ما استقبلوش. جرّب تاني.',false); }
     });
@@ -1690,17 +1693,36 @@ async function zmNativePushEnable(savePath,paint){
     return true;
   }catch(error){ console.error('FCM_ENABLE_FAILED',error&&error.message||error); if(paint) paint('تعذر تشغيل الإشعارات على الجهاز ده.',false); return false; }
 }
-async function zmNativePushDisable(){
-  try{ const plugin=zmNativePushPlugin(); if(plugin&&typeof plugin.unregister==='function') await plugin.unregister(); return true; }
-  catch(error){ return false; }
+async function zmNativePushDisable(removePath){
+  try{
+    const plugin=zmNativePushPlugin(); if(plugin&&typeof plugin.unregister==='function') await plugin.unregister();
+    let token=''; try{ token=localStorage.getItem('zmFcmToken')||''; }catch(error){}
+    // Without a stored token this phone cannot be named, so the account's app devices
+    // are cleared rather than leaving a row that would keep reading as enabled.
+    try{ await api(removePath,{method:'POST',body:JSON.stringify(token?{token}:{})}); }catch(error){}
+    try{ localStorage.removeItem('zmFcmToken'); }catch(error){}
+    return true;
+  }catch(error){ return false; }
 }
 function adminPushPaint(text,on){ const t=$('#adminPushText'); if(t) t.textContent=text; const b=$('#adminPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
+// The sheet used to paint "turn it on" whenever the push plugin existed, even on a
+// phone that had already registered and was receiving pushes. Ask the server which
+// devices this account has and whether one of them is this phone.
+async function zmNativePushPaintServerState(statusPath,paint){
+  try{
+    const state=await api(statusPath);
+    const mine=Number(state&&state.same_device||0), all=Number(state&&state.app_devices||0);
+    if(mine>0){ paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+    if(all>0){ paint('الإشعارات مفعّلة على جهاز تاني من حسابك. شغّلها على الجهاز ده كمان.',false); return; }
+    paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false);
+  }catch(error){ paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); }
+}
 async function adminPushState(){
   zmAppVersionText().then(text=>{ if(!text) return; const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+text; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=text; });
   if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/admin/platform/push/fcm',adminPushPaint);
   const btn=$('#adminPushBtn'); if(!btn) return;
-  if(nativePush){ adminPushPaint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); return; }
+  if(nativePush){ zmNativePushPaintServerState('/api/admin/platform/push/status',adminPushPaint); return; }
   if(zmInNativeShell()){
     const t=$('#adminPushText'); if(t) t.textContent='التطبيق اللي على الموبايل محتاج تحديث عشان الإشعارات تشتغل. نزّل آخر نسخة من صفحة التطبيقات.';
     btn.hidden=true; return;
@@ -1722,7 +1744,7 @@ window.__toggleAdminPush=async()=>{
   btn.disabled=true;
   try{
     if(zmNativePushPlugin()){
-      if(btn.dataset.on==='1'){ await zmNativePushDisable(); adminPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false); }
+      if(btn.dataset.on==='1'){ await zmNativePushDisable('/api/admin/platform/push/fcm/remove'); adminPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false); }
       else { await zmNativePushEnable('/api/admin/platform/push/fcm',adminPushPaint); }
       return;
     }
@@ -1767,7 +1789,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0740';
+const ADMIN_BUILD_ID='2026-12-09.0743';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{

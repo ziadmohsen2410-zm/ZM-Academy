@@ -117,6 +117,9 @@ function zmNativePushSetup(savePath,paint){
     if(window.__zmNativePushHooked) return true;
     window.__zmNativePushHooked=true;
     plugin.addListener('registration', async token=>{
+      // Kept so turning notifications off can name this phone's token instead of
+      // clearing every device on the account.
+      try{ localStorage.setItem('zmFcmToken',token.value); }catch(error){}
       try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); if(paint) paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); }
       catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); if(paint) paint('الجهاز اتسجل بس السيرفر ما استقبلوش. جرّب تاني.',false); }
     });
@@ -151,16 +154,35 @@ async function zmNativePushEnable(savePath,paint){
     return true;
   }catch(error){ console.error('FCM_ENABLE_FAILED',error&&error.message||error); if(paint) paint('تعذر تشغيل الإشعارات على الجهاز ده.',false); return false; }
 }
-async function zmNativePushDisable(){
-  try{ const plugin=zmNativePushPlugin(); if(plugin&&typeof plugin.unregister==='function') await plugin.unregister(); return true; }
-  catch(error){ return false; }
+async function zmNativePushDisable(removePath){
+  try{
+    const plugin=zmNativePushPlugin(); if(plugin&&typeof plugin.unregister==='function') await plugin.unregister();
+    let token=''; try{ token=localStorage.getItem('zmFcmToken')||''; }catch(error){}
+    // Without a stored token this phone cannot be named, so the account's app devices
+    // are cleared rather than leaving a row that would keep reading as enabled.
+    try{ await api(removePath,{method:'POST',body:JSON.stringify(token?{token}:{})}); }catch(error){}
+    try{ localStorage.removeItem('zmFcmToken'); }catch(error){}
+    return true;
+  }catch(error){ return false; }
+}
+// The sheet used to paint "turn it on" whenever the push plugin existed, even on a
+// phone that had already registered and was receiving pushes. Ask the server which
+// devices this account has and whether one of them is this phone.
+async function zmNativePushPaintServerState(statusPath,paint){
+  try{
+    const state=await api(statusPath);
+    const mine=Number(state&&state.same_device||0), all=Number(state&&state.app_devices||0);
+    if(mine>0){ paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+    if(all>0){ paint('الإشعارات مفعّلة على جهاز تاني من حسابك. شغّلها على الجهاز ده كمان.',false); return; }
+    paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false);
+  }catch(error){ paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); }
 }
 async function parentPushState(){
   zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
   if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/parent/push/fcm',parentPushPaint);
   const btn=$('#parentPushBtn'); if(!btn) return;
-  if(nativePush){ parentPushPaint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); return; }
+  if(nativePush){ zmNativePushPaintServerState('/api/parent/push/status',parentPushPaint); return; }
   if(zmInNativeShell()){
     const t=$('#parentPushText'); if(t) t.textContent='التطبيق اللي على الموبايل محتاج تحديث عشان الإشعارات تشتغل. نزّل آخر نسخة من صفحة التطبيقات.';
     btn.hidden=true; return;
@@ -182,7 +204,7 @@ window.__toggleParentPush=async()=>{
   btn.disabled=true;
   try{
     if(zmNativePushPlugin()){
-      if(btn.dataset.on==='1'){ await zmNativePushDisable(); parentPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false); }
+      if(btn.dataset.on==='1'){ await zmNativePushDisable('/api/parent/push/fcm/remove'); parentPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false); }
       else { await zmNativePushEnable('/api/parent/push/fcm',parentPushPaint); }
       return;
     }
