@@ -113,7 +113,20 @@ test("every in-app notification is mirrored to the student's devices", () => {
   assert.match(notify, /pushTargets\.push\(\{type:r\.type,id:Number\(r\.id\)\}\)/);
   assert.match(notify, /await sendWebPushForRecipients\(env, pushTargets,/);
   assert.match(worker, /ctx\?\.waitUntil|ctx&&typeof ctx\.waitUntil==='function'/);
-  assert.match(worker, /export default \{\n  async fetch\(request, env, ctx\)/);
+  assert.match(worker, /export default \{\n(?:  async scheduled\(event, env, ctx\) \{\n[\s\S]*?\n  \},\n)?  async fetch\(request, env, ctx\)/);
+});
+
+test("a scheduled broadcast is sent by the cron trigger, exactly once", () => {
+  const worker = read("worker.js");
+  assert.match(worker, /async scheduled\(event, env, ctx\)/);
+  assert.match(worker, /async function sendDueBroadcasts\(env, ctx\)/);
+  assert.match(worker, /WHERE sent_at IS NULL AND cancelled_at IS NULL AND scheduled_at IS NOT NULL AND datetime\(scheduled_at\)<=datetime\('now'\)/);
+  // A pending schedule can be cancelled before it goes, and a cancelled one is never picked up.
+  assert.match(worker, /cancel-schedule/);
+  assert.match(worker, /UPDATE notifications SET cancelled_at=datetime\('now'\), scheduled_at=NULL WHERE id=\? AND sent_at IS NULL/);
+  // The claim is what stops two runs from sending the same broadcast twice.
+  assert.match(worker, /UPDATE notifications SET sent_at=\? WHERE id=\? AND sent_at IS NULL/);
+  assert.ok(read("wrangler.toml").includes('crons = ["*/5 * * * *"]'), "the cron trigger must be declared or nothing fires");
 });
 
 test("push endpoints are student-authenticated and subscriptions are removable", () => {

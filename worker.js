@@ -6886,8 +6886,24 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
+    const notifCancelMatch=path.match(/^\/api\/admin\/platform\/notifications\/(\d+)\/cancel-schedule$/);
+    if (method==='POST' && notifCancelMatch) {
+      if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureColumn(env,'notifications','cancelled_at','TEXT');
+      await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
+      const cancelId=Number(notifCancelMatch[1]);
+      const row=await env.DB.prepare('SELECT id,sent_at,scheduled_at,cancelled_at FROM notifications WHERE id=?').bind(cancelId).first();
+      if(!row) return reply(request, env, {success:false,error:'الإشعار غير موجود'},404);
+      if(row.sent_at) return reply(request, env, {success:false,error:'الإشعار اتبعت بالفعل، مش ممكن تلغي جدولته.'},409);
+      if(!row.scheduled_at) return reply(request, env, {success:false,error:'الإشعار ده مش مجدول أصلًا.'},409);
+      await env.DB.prepare("UPDATE notifications SET cancelled_at=datetime('now'), scheduled_at=NULL WHERE id=? AND sent_at IS NULL").bind(cancelId).run();
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.schedule_cancelled',entity_type:'notification',entity_id:cancelId,ip,user_agent:ua});
+      return reply(request, env, {success:true,cancelled_id:cancelId});
+    }
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureColumn(env,'notifications','cancelled_at','TEXT');
+      await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
       if (method==='POST') {
         const b=await readBody(request); const title=clean(b?.title,150); const bodyText=clean(b?.body,4000);
@@ -8203,7 +8219,43 @@ async function ensureTeacherDirectoryProfiles(env) {
 
 export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, jwkRawPublic, fcmSignedJwt };
 
+// A broadcast saved with a date is not sent by the compose action. This runs on the
+// cron trigger, claims each due row so two runs cannot send it twice, and pushes it.
+async function sendDueBroadcasts(env, ctx){
+  try{
+    await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
+    await ensureColumn(env,'notifications','cancelled_at','TEXT');
+  }catch(error){ console.error('SCHEDULED_COLUMN_FAILED',error?.message||error); }
+  const due=await env.DB.prepare("SELECT id,title,body,type,audience_type,audience_value,is_important,sent_attempts FROM notifications WHERE sent_at IS NULL AND cancelled_at IS NULL AND scheduled_at IS NOT NULL AND datetime(scheduled_at)<=datetime('now') ORDER BY id LIMIT 20").all();
+  const out=[];
+  for(const row of due.results||[]){
+    const claimed=await env.DB.prepare('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL').bind(nowIso(),Number(row.id)).run();
+    if(!Number(claimed.meta?.changes||0)) continue;
+    try{
+      const recipients=await broadcastRecipients(env,clean(row.audience_type,30)||'all',clean(row.audience_value,120));
+      let pushed=0;
+      if(recipients.length){
+        const pushPayload={title:row.title,body:row.body,type:row.type||'general',link:'',important:!!row.is_important,tag:'broadcast:'+row.id};
+        try{ await sendWebPushForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('SCHEDULED_WEBPUSH_FAILED',error?.message||error); }
+        try{ pushed=await sendFcmForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('SCHEDULED_FCM_FAILED',error?.message||error); }
+      }
+      out.push({id:Number(row.id),recipients:recipients.length,pushed});
+    }catch(error){
+      const attempts=Number(row.sent_attempts||0)+1;
+      // Three tries, five minutes apart. After that the row stays marked sent so it cannot
+      // retry forever, and the failure is left in the worker log with its id.
+      await env.DB.prepare('UPDATE notifications SET sent_at=?,sent_attempts=? WHERE id=?').bind(attempts>=3?nowIso():null,attempts,Number(row.id)).run();
+      console.error('SCHEDULED_BROADCAST_FAILED',Number(row.id),error?.message||error);
+      out.push({id:Number(row.id),failed:true,attempts});
+    }
+  }
+  return out;
+}
 export default {
+  async scheduled(event, env, ctx) {
+    try{ const out=await sendDueBroadcasts(env,ctx); console.log('SCHEDULED_BROADCASTS',JSON.stringify(out)); }
+    catch(error){ console.error('SCHEDULED_RUN_FAILED',error?.message||error); }
+  },
   async fetch(request, env, ctx) {
     try {
       return await route(request, env, ctx);
