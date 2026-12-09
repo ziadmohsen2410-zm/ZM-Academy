@@ -46,6 +46,9 @@ async function main() {
   }
   const subs = await query(accountId, token, dbId,
     'SELECT count(*) AS subscriptions FROM push_subscriptions');
+  const objects = await query(accountId, token, dbId,
+    "SELECT type, name FROM sqlite_master WHERE name IN ('fcm_tokens','idx_fcm_tokens_user') ORDER BY type DESC, name");
+  console.log(`Schema: ${objects.map((row) => `${row.type} ${row.name}`).join(', ') || 'fcm_tokens and its index are missing'}.`);
 
   if (!tokens.length) console.log('App push tokens: none registered yet.');
   for (const row of tokens) console.log(`App push tokens: ${row.user_type} ${row.tokens} registered, ${row.ever_delivered} with a successful delivery.`);
