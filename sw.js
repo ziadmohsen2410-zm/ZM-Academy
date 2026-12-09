@@ -1,6 +1,6 @@
 'use strict';
-const CACHE_NAME = 'zm-academy-v21';
-const HTML_CACHE = 'zm-academy-html-v21';
+const CACHE_NAME = 'zm-academy-v22';
+const HTML_CACHE = 'zm-academy-html-v22';
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 
@@ -51,5 +51,42 @@ self.addEventListener('fetch', e => {
       cache.put(e.request, fresh.clone());
     }
     return fresh;
+  })());
+});
+
+// ---- phone notifications (web push) ----
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; }
+  catch { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'ZM Academy';
+  const options = {
+    body: data.body || '',
+    icon: './assets/brand-logo.png',
+    badge: './assets/brand-logo.png',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: data.tag || 'zm-notification',
+    renotify: !!data.important,
+    data: { link: data.link || '', type: data.type || 'general' }
+  };
+  if (data.important) options.vibrate = [120, 60, 120];
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const link = (event.notification.data && event.notification.data.link) || '';
+  const target = new URL('./student.html' + (link ? '#' + encodeURIComponent(link) : ''), self.registration.scope).href;
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of windows) {
+      if (client.url.startsWith(self.registration.scope)) {
+        await client.focus();
+        if ('navigate' in client) await client.navigate(target);
+        return;
+      }
+    }
+    await self.clients.openWindow(target);
   })());
 });

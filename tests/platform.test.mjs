@@ -1848,14 +1848,14 @@ test("notifications are deduplicated and admin fan-out follows role permissions"
   const helpers = worker.slice(worker.indexOf("async function notifyUsers"), worker.indexOf("async function notificationInbox"));
   assert.match(helpers, /INSERT OR IGNORE INTO user_notifications/);
   assert.match(worker, /CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notifications_dedupe ON user_notifications\(dedupe_key,user_type,user_id\) WHERE dedupe_key IS NOT NULL/);
-  assert.match(worker, /async function notifyAdmins\(env, payload, perm\)/);
-  assert.match(worker, /\.filter\(a=>!perm\|\|hasPerm\(a\.role,perm\)\)/);
+  assert.match(worker, /async function notifyAdmins\(env, payload, perm, ctx, excludeAdminId\)/);
+  assert.match(worker, /\.filter\(a=>Number\(a\.id\)!==skip&&\(!perm\|\|hasPerm\(a\.role,perm\)\)\)/);
   assert.match(worker, /SELECT parent_id FROM parent_student_links WHERE student_id=\? AND status='approved'/);
 });
 
 test("the events that matter are generated automatically, not typed by an admin", () => {
   const worker = read("worker.js");
-  assert.match(worker, /async function notifyExamPublished\(env, examId, title, grade\)/);
+  assert.match(worker, /async function notifyExamPublished\(env, examId, title, grade, ctx\)/);
   assert.match(worker, /if \(next === 'published'\) \{/);
   assert.match(worker, /if \(clean\(b\?\.status\|\|'',20\)==='published'\) await notifyExamPublished/);
   assert.match(worker, /const approvedOrder/);

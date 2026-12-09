@@ -54,7 +54,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <div class="card"><h3>ملخص</h3><div id="summaryBox" class="muted">اختر طالبًا لعرض التفاصيل.</div></div>
     </div>
     <div class="card"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
-    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>إعلانات الأكاديمية</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>تفاصيل الطالب</h3><div id="childDetails" class="muted">لم يتم اختيار طالب.</div></div>
   </section>
@@ -70,10 +70,50 @@ const parentProfileKey='zm_parent_profile_cache';
 function saveParentProfile(profile){try{if(profile&&profile.id)localStorage.setItem(parentProfileKey,JSON.stringify({id:profile.id,name:profile.name||'',username:profile.username||''}));}catch{}}
 function readParentProfile(){try{const p=JSON.parse(localStorage.getItem(parentProfileKey)||'null');return p&&Number(p.id)>0?p:null;}catch{return null;}}
 async function api(path,opts={}){const h={'Content-Type':'application/json',...(opts.headers||{})}; if(token) h.Authorization='Bearer '+token; const r=await fetch(API+path,{...opts,headers:h}); const d=await r.json().catch(()=>({})); if(!r.ok||d.success===false){const e=new Error(d.error||'خطأ');e.status=r.status;e.data=d;throw e;} return d; }
-function showParentWorkspace(profile,offline=false){$('#authSec').classList.add('hidden');$('#appSec').classList.remove('hidden');$('#logoutBtn').classList.remove('hidden');if(profile)$('#meBox').innerHTML=`<div><strong>${esc(profile.name)}</strong></div><div class="muted">${esc(profile.username)}</div>`;if(offline)msg('الاتصال بالخادم غير متاح مؤقتًا. لم يتم تسجيل خروجك، وتم الاحتفاظ بجلسة ولي الأمر.');else{loadChildren().catch(e=>msg(e.message));loadParentNotifications();loadParentInbox();}}
+function showParentWorkspace(profile,offline=false){$('#authSec').classList.add('hidden');$('#appSec').classList.remove('hidden');$('#logoutBtn').classList.remove('hidden');if(profile)$('#meBox').innerHTML=`<div><strong>${esc(profile.name)}</strong></div><div class="muted">${esc(profile.username)}</div>`;if(offline)msg('الاتصال بالخادم غير متاح مؤقتًا. لم يتم تسجيل خروجك، وتم الاحتفاظ بجلسة ولي الأمر.');else{loadChildren().catch(e=>msg(e.message));loadParentNotifications();loadParentInbox();parentPushState();}}
 async function boot(){if(!token){$('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');return;}try{const me=await api('/api/parent/me');saveParentProfile(me.parent);showParentWorkspace(me.parent,false);}catch(e){if(e.status===401){token='';try{localStorage.removeItem('zm_parent_token');localStorage.removeItem(parentProfileKey);}catch{}$('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');msg('انتهت جلسة ولي الأمر. سجّل الدخول مرة أخرى.');return;}const cached=readParentProfile();if(cached)showParentWorkspace(cached,true);else{ $('#authSec').classList.remove('hidden');$('#appSec').classList.add('hidden');$('#logoutBtn').classList.add('hidden');msg('تعذر التحقق من الجلسة بسبب انقطاع الاتصال. لم يتم حذفها؛ أعد تحميل الصفحة عند عودة الإنترنت.');}}}
 async function loadChildren(){ const d=await api('/api/parent/children'); const rows=d.children||[]; $('#childrenList').innerHTML=rows.length?rows.map(c=>`<div class="item"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center"><div><strong>${esc(c.name)}</strong> <span class="muted">(${esc(c.grade||'-')})</span><div class="muted">حالة الربط: ${esc(({pending:'قيد المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'})[c.status]||c.status)}</div></div>${c.status==='approved'?`<button style="white-space:nowrap;min-width:64px" onclick="window.__viewChild(${c.id})">عرض</button>`:'<span class="muted">بانتظار الموافقة</span>'}</div></div>`).join(''):'<div class="muted">لا يوجد أبناء مرتبطون.</div>'; }
 
+function parentPushBytes(b64){const pad='='.repeat((4-b64.length%4)%4);const raw=atob((b64+pad).replace(/-/g,'+').replace(/_/g,'/'));const out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out;}
+function parentPushPaint(text,on){const t=$('#parentPushText');if(t)t.textContent=text;const b=$('#parentPushBtn');if(b){b.textContent=on?'إيقاف':'تشغيل';b.dataset.on=on?'1':'0';b.hidden=false;}}
+async function parentPushState(){
+  const btn=$('#parentPushBtn'); if(!btn) return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    const t=$('#parentPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح الصفحة من Chrome على أندرويد.';
+    btn.hidden=true; return;
+  }
+  try{
+    const reg=await navigator.serviceWorker.getRegistration();
+    const sub=reg?await reg.pushManager.getSubscription():null;
+    if(sub){ parentPushPaint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+    if(Notification.permission==='denied'){ parentPushPaint('الإشعارات مرفوضة من إعدادات المتصفح. فعّلها من إعدادات الموقع.',false); return; }
+    parentPushPaint('شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.',false);
+  }catch(e){}
+}
+window.__toggleParentPush=async()=>{
+  const btn=$('#parentPushBtn'); if(!btn||btn.disabled) return;
+  btn.disabled=true;
+  try{
+    if(btn.dataset.on==='1'){
+      const reg=await navigator.serviceWorker.getRegistration();
+      const sub=reg?await reg.pushManager.getSubscription():null;
+      if(sub){ try{ await api('/api/parent/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})}); }catch(e){} await sub.unsubscribe(); }
+      parentPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false);
+      return;
+    }
+    const permission=await Notification.requestPermission();
+    if(permission!=='granted'){ parentPushPaint(permission==='denied'?'الإشعارات مرفوضة من إعدادات المتصفح.':'لازم توافق على الإشعارات عشان تشتغل.',false); return; }
+    const reg=await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    const keyRes=await api('/api/push/public-key');
+    if(!keyRes.public_key) throw new Error('السيرفر مش جاهز للإشعارات');
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:parentPushBytes(keyRes.public_key)});
+    await api('/api/parent/push/subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+    parentPushPaint('تم تشغيل إشعارات الموبايل على الجهاز ده.',true);
+  }catch(error){ parentPushPaint('تعذر تشغيل الإشعارات: '+(error?.message||'حاول تاني'),false); }
+  finally{ btn.disabled=false; }
+};
 async function loadParentInbox(){
   try{
     const d=await api('/api/parent/notifications/inbox');

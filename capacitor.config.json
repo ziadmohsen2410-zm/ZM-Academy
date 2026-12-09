@@ -16,5 +16,8 @@
   "ios": {
     "contentInset": "automatic",
     "scrollEnabled": true
+  },
+  "android": {
+    "adjustMarginsForEdgeToEdge": "force"
   }
 }

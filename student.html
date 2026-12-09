@@ -848,8 +848,8 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
   </div>
  </div>
 </header>
-<style>#zmNotifSheet{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#zmNotifSheet[hidden]{display:none}.zm-notif-sheet{width:min(680px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--card,#131211);border:1px solid rgba(217,164,65,.3);border-radius:18px 18px 0 0}.zm-notif-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(217,164,65,.18)}.zm-notif-body{padding:12px 16px;overflow:auto}.zm-notif{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.zm-notif:last-child{border-bottom:0}.zm-notif-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.zm-notif.unread strong{color:#F0C766}.zm-notif-actions{padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);display:flex;gap:8px}.zm-notif-count{position:absolute;top:-6px;inset-inline-start:-6px;min-width:18px;height:18px;border-radius:9px;background:#d94b72;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}#zmNotifBell{position:relative}</style>
-<div id="zmNotifSheet" hidden><div class="zm-notif-sheet"><div class="zm-notif-head"><div><strong>الإشعارات</strong><div class="muted" id="zmNotifSub" style="font-size:12px"></div></div><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div><div class="zm-notif-body" id="zmNotifList"></div><div class="zm-notif-actions"><button class="ghost" type="button" onclick="window.__readAllStudentInbox()">تعليم الكل كمقروء</button><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div></div></div>
+<style>#zmNotifSheet{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#zmNotifSheet[hidden]{display:none}.zm-notif-sheet{width:min(680px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--card,#131211);border:1px solid rgba(217,164,65,.3);border-radius:18px 18px 0 0}.zm-notif-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(217,164,65,.18)}.zm-notif-body{padding:12px 16px;overflow:auto}.zm-notif{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.zm-notif:last-child{border-bottom:0}.zm-notif-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.zm-notif.unread strong{color:#F0C766}.zm-notif-actions{padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);display:flex;gap:8px}.zm-notif-count{position:absolute;top:-6px;inset-inline-start:-6px;min-width:18px;height:18px;border-radius:9px;background:#d94b72;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}#zmNotifBell{position:relative}.zm-notif-push{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);background:rgba(217,164,65,.06)}</style>
+<div id="zmNotifSheet" hidden><div class="zm-notif-sheet"><div class="zm-notif-head"><div><strong>الإشعارات</strong><div class="muted" id="zmNotifSub" style="font-size:12px"></div></div><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div><div class="zm-notif-body" id="zmNotifList"></div><div class="zm-notif-push"><div><strong>إشعارات الموبايل</strong><div class="muted" id="zmNotifPushText" style="font-size:12px">شغّلها عشان يوصلك الجديد حتى لو الصفحة مقفولة.</div></div><button class="ghost" type="button" id="zmNotifPushBtn" data-on="0" onclick="window.__toggleStudentPush()">تشغيل</button></div><div class="zm-notif-actions"><button class="ghost" type="button" onclick="window.__readAllStudentInbox()">تعليم الكل كمقروء</button><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div></div></div>
 
 
 <main>
@@ -2629,9 +2629,51 @@ function renderStudentInbox(){
   host.innerHTML=zmNotifItems.length?zmNotifItems.map(x=>`<div class="zm-notif${x.read_at?'':' unread'}"><div class="zm-notif-top"><strong>${esc(x.title)}</strong>${x.read_at?'<span class="muted">مقروء</span>':`<button class="ghost" data-notif-read="${Number(x.id)}">تحديد كمقروء</button>`}</div><div class="muted">${esc(x.created_at||'')}</div><div>${esc(x.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
   host.querySelectorAll('[data-notif-read]').forEach(btn=>btn.onclick=async()=>{ try{ await api('/api/student/platform/notifications/inbox/'+btn.dataset.notifRead+'/read',{method:'POST'}); await loadStudentInbox(); renderStudentInbox(); }catch(e){} });
 }
-window.__openStudentInbox=async()=>{ const sheet=$('#zmNotifSheet'); if(!sheet)return; sheet.hidden=false; document.body.classList.add('zm-notif-open'); renderStudentInbox(); await loadStudentInbox(); };
+window.__openStudentInbox=async()=>{ const sheet=$('#zmNotifSheet'); if(!sheet)return; sheet.hidden=false; document.body.classList.add('zm-notif-open'); renderStudentInbox(); zmPushState(); await loadStudentInbox(); };
 window.__closeStudentInbox=()=>{ const sheet=$('#zmNotifSheet'); if(sheet) sheet.hidden=true; document.body.classList.remove('zm-notif-open'); };
 window.__readAllStudentInbox=async()=>{ try{ await api('/api/student/platform/notifications/inbox/read-all',{method:'POST'}); await loadStudentInbox(); renderStudentInbox(); }catch(e){} };
+/* phone notifications (web push) */
+function zmPushBytes(base64){ const pad='='.repeat((4-base64.length%4)%4); const raw=atob((base64+pad).replace(/-/g,'+').replace(/_/g,'/')); const out=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i); return out; }
+function zmPushPaint(text, on){ const t=$('#zmNotifPushText'); if(t) t.textContent=text; const b=$('#zmNotifPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
+async function zmPushState(){
+  const btn=$('#zmNotifPushBtn'); if(!btn) return;
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
+    const t=$('#zmNotifPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح الموقع من Chrome على أندرويد.';
+    btn.hidden=true; return;
+  }
+  try{
+    const reg=await navigator.serviceWorker.getRegistration();
+    const sub=reg?await reg.pushManager.getSubscription():null;
+    if(sub){ zmPushPaint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+    if(Notification.permission==='denied'){ zmPushPaint('الإشعارات مرفوضة من إعدادات المتصفح. فعّلها من إعدادات الموقع.',false); return; }
+    zmPushPaint('شغّل إشعارات الموبايل عشان يوصلك الجديد حتى لو الصفحة مقفولة.',false);
+  }catch(e){}
+}
+window.__toggleStudentPush=async()=>{
+  const btn=$('#zmNotifPushBtn'); if(!btn||btn.disabled) return;
+  btn.disabled=true;
+  try{
+    if(btn.dataset.on==='1'){
+      const reg=await navigator.serviceWorker.getRegistration();
+      const sub=reg?await reg.pushManager.getSubscription():null;
+      if(sub){ try{ await api('/api/student/platform/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})}); }catch(e){} await sub.unsubscribe(); }
+      zmPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false);
+      return;
+    }
+    const permission=await Notification.requestPermission();
+    if(permission!=='granted'){ zmPushPaint(permission==='denied'?'الإشعارات مرفوضة من إعدادات المتصفح.':'لازم توافق على الإشعارات عشان تشتغل.',false); return; }
+    const reg=await navigator.serviceWorker.register('./sw.js');
+    await navigator.serviceWorker.ready;
+    const keyRes=await api('/api/push/public-key');
+    if(!keyRes.public_key) throw new Error('السيرفر مش جاهز للإشعارات');
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:zmPushBytes(keyRes.public_key)});
+    await api('/api/student/platform/push/subscribe',{method:'POST',body:JSON.stringify({subscription:sub.toJSON()})});
+    zmPushPaint('تم تشغيل إشعارات الموبايل على الجهاز ده.',true);
+  }catch(error){ zmPushPaint('تعذر تشغيل الإشعارات: '+(error?.message||'حاول تاني'),false); }
+  finally{ btn.disabled=false; }
+};
+
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadStudentInbox(); });
 setTimeout(loadStudentInbox,2500);
 setInterval(loadStudentInbox,90000);
