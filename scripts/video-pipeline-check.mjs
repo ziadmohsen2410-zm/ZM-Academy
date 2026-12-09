@@ -30,7 +30,18 @@ const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
 const cfToken = String(process.env.CLOUDFLARE_API_TOKEN || '').trim();
 if (!accountId || !cfToken) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required.');
 
-const rows = await d1(accountId, cfToken, "SELECT name, value FROM video_secrets WHERE name IN ('github_token','github_repo')");
+let rows = [];
+try {
+  rows = await d1(accountId, cfToken, "SELECT name, value FROM video_secrets WHERE name IN ('github_token','github_repo')");
+} catch (error) {
+  // The video tables are created by the Worker the first time a video route runs, so a
+  // fresh database legitimately has none yet.
+  if (/no such table/i.test(String(error && error.message))) {
+    console.log('NO_TABLE: the video tables do not exist yet, so no token has been saved.');
+    process.exit(0);
+  }
+  throw error;
+}
 const token = (rows.find((r) => r.name === 'github_token')?.value || '').trim();
 const repo = (rows.find((r) => r.name === 'github_repo')?.value || 'ziadmohsen2410-zm/zm-academy-video').trim();
 if (!token) { console.log('NO_TOKEN: nothing pasted in the admin field yet.'); process.exit(0); }
