@@ -117,10 +117,10 @@ function zmNativePushSetup(savePath,paint){
     if(window.__zmNativePushHooked) return true;
     window.__zmNativePushHooked=true;
     plugin.addListener('registration', async token=>{
-      // Kept so turning notifications off can name this phone's token instead of
-      // clearing every device on the account.
-      try{ localStorage.setItem('zmFcmToken',token.value); }catch(error){}
-      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); if(paint) paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); }
+      // The page build travels with the token so the table shows which build registered
+      // this phone, and the token is kept locally so turning notifications off can name
+      // this phone instead of clearing every device on the account.
+      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android '+String(window.ZM_WEB_BUILD||'').slice(-4)})}); try{ localStorage.setItem('zmFcmToken',token.value); }catch(error){} if(paint) paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); }
       catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); if(paint) paint('الجهاز اتسجل بس السيرفر ما استقبلوش. جرّب تاني.',false); }
     });
     plugin.addListener('registrationError', error=>{
@@ -168,14 +168,19 @@ async function zmNativePushDisable(removePath){
 // The sheet used to paint "turn it on" whenever the push plugin existed, even on a
 // phone that had already registered and was receiving pushes. Ask the server which
 // devices this account has and whether one of them is this phone.
+function zmFcmLocalToken(){ try{ return localStorage.getItem('zmFcmToken')||''; }catch(error){ return ''; } }
 async function zmNativePushPaintServerState(statusPath,paint){
-  try{
-    const state=await api(statusPath);
-    const mine=Number(state&&state.same_device||0), all=Number(state&&state.app_devices||0);
-    if(mine>0){ paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
-    if(all>0){ paint('الإشعارات مفعّلة على جهاز تاني من حسابك. شغّلها على الجهاز ده كمان.',false); return; }
-    paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false);
-  }catch(error){ paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); }
+  // Ask twice before giving up: one slow or failed request must not read as "off".
+  let state=null;
+  for(let attempt=0;attempt<2&&!state;attempt++){
+    try{ state=await api(statusPath+'?ts='+Date.now()); }
+    catch(error){ if(!attempt) await new Promise(done=>setTimeout(done,500)); }
+  }
+  if(!state){ paint('تعذر قراءة حالة الإشعارات دلوقتي. لو مش واصلاك إشعارات اضغط تشغيل.',false); return; }
+  const mine=Number(state.same_device||0), all=Number(state.app_devices||0), local=zmFcmLocalToken();
+  if(mine>0||(local&&all>0)||all===1){ paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); return; }
+  if(all>0){ paint('الإشعارات مفعّلة على جهاز تاني من حسابك. شغّلها على الجهاز ده كمان.',false); return; }
+  paint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false);
 }
 async function parentPushState(){
   zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el) el.textContent=(text?text+' · ':'')+'نسخة الويب: '+(window.ZM_WEB_BUILD||''); });
@@ -334,7 +339,7 @@ boot();
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0745';
+window.ZM_WEB_BUILD='2026-12-09.0748';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

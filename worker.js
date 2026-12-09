@@ -43,6 +43,9 @@ function corsHeaders(request, env) {
     "access-control-allow-headers": "Content-Type, Authorization",
     "access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail",
     "access-control-max-age": "86400",
+    // API answers are state, not documents: a cached one would tell a phone it has no
+    // registered device long after it registered.
+    "cache-control": "no-store",
     // Defense-in-depth headers for every API response, including preflight responses.
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -794,7 +797,7 @@ async function pushStatus(env, userType, userId, request){
   // under the same user agent the app sends. That is enough to stop the bell screen
   // telling a phone it is off while it is already receiving pushes.
   const agent=clean(request?.headers.get('user-agent')||'',200);
-  const mine=agent?await env.DB.prepare(`SELECT COUNT(*) AS devices FROM fcm_tokens WHERE user_type=? AND user_id=? AND user_agent=?`).bind(userType,Number(userId),agent).first():null;
+  const mine=agent?await env.DB.prepare(`SELECT COUNT(*) AS devices FROM fcm_tokens WHERE user_type=? AND user_id=? AND (user_agent=? OR substr(user_agent,1,100)=substr(?,1,100))`).bind(userType,Number(userId),agent,agent).first():null;
   return {devices:Number(row?.devices||0), latest:row?.latest||null, app_devices:Number(app?.devices||0), app_latest:app?.latest||null, same_device:Number(mine?.devices||0)};
 }
 
