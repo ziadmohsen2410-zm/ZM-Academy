@@ -5583,7 +5583,13 @@ if (method === "POST" && rejectPasswordMatch) {
 
   // Ensure schema for platform endpoints
   if (path.startsWith('/api/admin/platform') || path.startsWith('/api/parent') || path.startsWith('/api/public/') || path.startsWith('/api/ai/')) {
-    await ensurePlatformSchema(env);
+    // The bootstrap must not decide whether a request succeeds. The schema is already in
+    // place in production, so a transient D1 hiccup here used to turn a working read into a
+    // generic 500. Log it and let the request continue; a table that is really missing still
+    // fails on the query that needs it, with its own message.
+    await ensurePlatformSchema(env).catch((error) => {
+      console.error('PLATFORM_SCHEMA_BOOTSTRAP_SKIPPED:', error?.message || String(error));
+    });
   }
 
   // ---- Public settings/ads/pages ----
