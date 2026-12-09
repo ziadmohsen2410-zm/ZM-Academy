@@ -247,3 +247,50 @@ test("a rejected payment reaches the student and their parents too", () => {
   assert.match(orders, /title: 'طلب الشراء لم يُعتمد'/);
   assert.match(orders, /dedupe: `order:\$\{orderId\}:rejected`/);
 });
+
+test("a device waiting for approval tells the admin, and the decision tells its owner", () => {
+  const worker = read("worker.js");
+  const helper = worker.slice(worker.indexOf("async function deviceAccountInfo"), worker.indexOf("async function requestAccountDevice"));
+  assert.match(helper, /parent_student_links/, "a student device alert also reaches the linked parents");
+  const request = worker.slice(worker.indexOf("async function requestAccountDevice"), worker.indexOf("async function requestAccountDevice") + 4500);
+  assert.match(request, /title:'جهاز جديد بانتظار موافقتك'/);
+  assert.match(request, /link:'devices'/);
+  assert.match(request, /dedupe:`device:\$\{Number\(pendingRow\?\.id\|\|0\)\}:pending`/, "one alert per device request");
+  assert.match(request, /\},null,ctx\)/, "device requests are not limited to one admin role");
+  const decision = worker.slice(worker.indexOf("const deviceDecision = path.match("), worker.indexOf('if (method === "GET" && path === "/api/admin/me")'));
+  assert.match(decision, /title:'تم اعتماد جهازك'/);
+  assert.match(decision, /title:'تم رفض الجهاز الجديد'/);
+  assert.match(decision, /dedupe:`device:\$\{deviceId\}:approved`/);
+  assert.match(decision, /\},null,ctx,session\.admin_id\)/, "the admin who decided is not told about his own tap");
+});
+
+test("a join request reaches the admin, and its decision reaches the student", () => {
+  const worker = read("worker.js");
+  const post = worker.slice(worker.indexOf("if (path==='/api/student/platform/teacher-requests')"), worker.indexOf("// ---- web push public key"));
+  assert.match(post, /title:'طلب انضمام جديد لمدرس'/);
+  assert.match(post, /link:'teacher-join-requests'/);
+  assert.match(post, /dedupe:`joinreq:\$\{pendingIds\.slice\(0,5\)\.join\('-'\)\}:pending`/, "one alert per submission, not one per teacher");
+  assert.match(post, /'roles',ctx\)/, "the same permission that reviews join requests gets the alert");
+  const review = worker.slice(worker.indexOf("const joinReview=path.match("), worker.indexOf("if (path==='/api/admin/platform/teachers')"));
+  assert.match(review, /title:'تمت الموافقة على انضمامك'/);
+  assert.match(review, /title:'تم رفض طلب انضمامك'/);
+  assert.match(review, /notifyStudentAndParents\(env, requestRow\.student_id/);
+  assert.match(review, /title: decision==='approved' \? 'تم اعتماد طلب انضمام' : 'تم رفض طلب انضمام'/);
+  assert.match(review, /'roles',ctx,session\.admin_id\)/);
+});
+
+test("a student account approval tells the student and the other admins", () => {
+  const worker = read("worker.js");
+  const approval = worker.slice(worker.indexOf("const studentApprovalMatch = path.match("), worker.indexOf("// قائمة الطلاب بالتفاصيل الصحيحة"));
+  assert.match(approval, /title:'تم تفعيل حسابك'/);
+  assert.match(approval, /title:'طلب تسجيلك لم يُعتمد'/);
+  assert.match(approval, /dedupe:`student:\$\{id\}:approval:approved`/);
+  assert.match(approval, /'students',ctx,session\.admin_id\)/);
+});
+
+test("notifyAdmins can leave out the admin who acted", () => {
+  const worker = read("worker.js");
+  const fn = worker.slice(worker.indexOf("async function notifyAdmins"), worker.indexOf("async function notifyParentsOfStudent"));
+  assert.match(fn, /excludeAdminId/);
+  assert.match(fn, /Number\(a\.id\)!==skip/);
+});
