@@ -110,6 +110,14 @@ async function main() {
     }
   } catch (error) { console.log(`  request rows unavailable: ${error.message}`); }
 
+  let cron = 'table absent';
+  try {
+    const rows = await query(accountId, token, dbId,
+      'SELECT ran_at,kind,due,result FROM cron_runs ORDER BY id DESC LIMIT 3');
+    cron = rows.length ? rows.map((row) => `${row.ran_at} ${row.kind} due=${row.due} ${row.result || ''}`).join(' | ') : 'no runs recorded';
+  } catch (error) { cron = 'table absent'; }
+  console.log(`Cron runs: ${cron}.`);
+
   const counts = await query(accountId, token, dbId,
     "SELECT (SELECT count(*) FROM students WHERE COALESCE(is_active,1)=1) AS students, (SELECT count(*) FROM parents WHERE COALESCE(is_active,1)=1) AS parents, (SELECT count(*) FROM fcm_tokens) AS app_tokens");
   console.log(`Reachable: students ${counts[0]?.students ?? 0}, parents ${counts[0]?.parents ?? 0}, app push tokens ${counts[0]?.app_tokens ?? 0}.`);

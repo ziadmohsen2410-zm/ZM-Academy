@@ -8251,10 +8251,25 @@ async function sendDueBroadcasts(env, ctx){
   }
   return out;
 }
+// Every cron run leaves a row here, so a scheduled send can be checked from the database
+// instead of guessed at from the logs.
+async function recordCronRun(env, outcome){
+  try{
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS cron_runs(id INTEGER PRIMARY KEY AUTOINCREMENT,ran_at TEXT NOT NULL DEFAULT (datetime(\'now\')),kind TEXT NOT NULL,due INTEGER NOT NULL DEFAULT 0,result TEXT)').run();
+    await env.DB.prepare('INSERT INTO cron_runs(kind,due,result) VALUES(?,?,?)').bind(clean(outcome?.kind,30)||'scheduled',Number(outcome?.due||0),clean(JSON.stringify(outcome?.result??null),2000)).run();
+  }catch(error){ console.error('CRON_RUN_RECORD_FAILED',error?.message||error); }
+}
 export default {
   async scheduled(event, env, ctx) {
-    try{ const out=await sendDueBroadcasts(env,ctx); console.log('SCHEDULED_BROADCASTS',JSON.stringify(out)); }
-    catch(error){ console.error('SCHEDULED_RUN_FAILED',error?.message||error); }
+    try{
+      const out=await sendDueBroadcasts(env,ctx);
+      console.log('SCHEDULED_BROADCASTS',JSON.stringify(out));
+      await recordCronRun(env,{kind:'scheduled',due:out.length,result:out});
+    }
+    catch(error){
+      console.error('SCHEDULED_RUN_FAILED',error?.message||error);
+      await recordCronRun(env,{kind:'scheduled-error',due:0,result:{error:error?.message||String(error)}});
+    }
   },
   async fetch(request, env, ctx) {
     try {
