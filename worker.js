@@ -421,6 +421,21 @@ async function notifyUsers(env, recipients, payload, ctx){
     return sent;
   }catch(error){ console.error('NOTIFY_FAILED',error?.message||error); return 0; }
 }
+// Who a broadcast is for. The panel used to store the audience tag and nothing else:
+// no recipient was ever resolved, so nothing was ever pushed. "all" now means students
+// and parents together, which is the single send the academy asked for.
+async function broadcastRecipients(env, audienceType, audienceValue){
+  const list=[]; const add=(type,id)=>{ const n=Number(id); if(n>0&&!list.some(r=>r.type===type&&r.id===n)) list.push({type,id:n}); };
+  const ids=async(sql,params=[])=>{ try{ const rows=await env.DB.prepare(sql).bind(...params).all(); return (rows.results||[]).map(r=>Number(r.id)).filter(n=>n>0); }catch(error){ console.error('BROADCAST_AUDIENCE_QUERY_FAILED',error?.message||error); return []; } };
+  const activeStudents=()=>ids("SELECT id FROM students WHERE COALESCE(is_active,1)=1");
+  const activeParents=()=>ids("SELECT id FROM parents WHERE COALESCE(is_active,1)=1");
+  if(audienceType==='all'){ for(const id of await activeStudents()) add('student',id); for(const id of await activeParents()) add('parent',id); }
+  else if(audienceType==='students'){ for(const id of await activeStudents()) add('student',id); }
+  else if(audienceType==='parents'){ for(const id of await activeParents()) add('parent',id); }
+  else if(audienceType==='student'){ add('student',audienceValue); }
+  else if(audienceType==='grade'){ for(const id of await ids("SELECT id FROM students WHERE grade=? AND COALESCE(is_active,1)=1",[audienceValue])) add('student',id); }
+  return list;
+}
 async function notifyStudentAndParents(env, studentId, payload, ctx){
   const id=Number(studentId);
   if(!id) return 0;
@@ -5535,12 +5550,12 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true});
     }
     if (method==='GET' && path==='/api/parent/notifications') {
-      const rows=await env.DB.prepare(`SELECT n.*,CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS is_read FROM notifications n LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_type='parent' AND r.user_id=? WHERE n.audience_type='parents' AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) ORDER BY n.id DESC LIMIT 100`).bind(ps.parent_id).all();
+      const rows=await env.DB.prepare(`SELECT n.*,CASE WHEN r.id IS NULL THEN 0 ELSE 1 END AS is_read FROM notifications n LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_type='parent' AND r.user_id=? WHERE n.audience_type IN ('parents','all') AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) ORDER BY n.id DESC LIMIT 100`).bind(ps.parent_id).all();
       return reply(request,env,{success:true,notifications:rows.results||[]});
     }
     if (method==='POST' && /^\/api\/parent\/notifications\/\d+\/read$/.test(path)) {
       const nid=Number(path.split('/')[4]);
-      const notification=await env.DB.prepare(`SELECT id FROM notifications WHERE id=? AND audience_type='parents' AND (scheduled_at IS NULL OR datetime(scheduled_at)<=datetime('now'))`).bind(nid).first();
+      const notification=await env.DB.prepare(`SELECT id FROM notifications WHERE id=? AND audience_type IN ('parents','all') AND (scheduled_at IS NULL OR datetime(scheduled_at)<=datetime('now'))`).bind(nid).first();
       if(!notification) return reply(request,env,{success:false,error:'الإشعار غير موجود'},404);
       await env.DB.prepare(`INSERT OR IGNORE INTO notification_reads(notification_id,user_type,user_id) VALUES(?, 'parent', ?)`).bind(nid,ps.parent_id).run();
       return reply(request,env,{success:true});
@@ -6743,15 +6758,25 @@ if (method === "POST" && rejectPasswordMatch) {
         if(!title||!bodyText) return reply(request, env,{success:false,error:'title/body required'},400);
         const audienceType=clean(b?.audience_type||'all',30);
         const audienceValue=clean(b?.audience_value,120);
-        if(!['all','parents','student','grade'].includes(audienceType)) return reply(request,env,{success:false,error:'نوع الجمهور غير صالح'},400);
+        if(!['all','students','parents','student','grade'].includes(audienceType)) return reply(request,env,{success:false,error:'نوع الجمهور غير صالح'},400);
         if(audienceType==='student'&&!/^\d+$/.test(audienceValue)) return reply(request,env,{success:false,error:'أدخل رقم الطالب الصحيح'},400);
         if(audienceType==='grade'&&!audienceValue) return reply(request,env,{success:false,error:'أدخل الصف المستهدف'},400);
         const scheduledAt=b?.scheduled_at?clean(b.scheduled_at,40):null;
         if(scheduledAt&&!Number.isFinite(Date.parse(scheduledAt.replace(' ','T')+'Z'))) return reply(request,env,{success:false,error:'موعد الإرسال غير صالح'},400);
-        await env.DB.prepare(`INSERT INTO notifications(title,body,type,audience_type,audience_value,scheduled_at,sent_at,created_by,is_important) VALUES(?,?,?,?,?,?,?,?,?)`)
+        const inserted=await env.DB.prepare(`INSERT INTO notifications(title,body,type,audience_type,audience_value,scheduled_at,sent_at,created_by,is_important) VALUES(?,?,?,?,?,?,?,?,?)`)
           .bind(title,bodyText,clean(b?.type||'general',30),audienceType,audienceValue||null,scheduledAt,scheduledAt?null:nowIso(),admin.username,b?.is_important?1:0).run();
-        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.create',entity_type:'notification',ip,user_agent:ua});
-        return reply(request, env, {success:true});
+        const notificationId=Number(inserted.meta?.last_row_id||0);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.create',entity_type:'notification',entity_id:notificationId,details_json:{audience_type:audienceType,audience_value:audienceValue||null},ip,user_agent:ua});
+        // The bell reads the broadcast row; the phones need an actual push. Resolve the
+        // audience to people and send to their devices now.
+        const recipients=await broadcastRecipients(env,audienceType,audienceValue);
+        let pushed=0;
+        if(recipients.length&&!scheduledAt){
+          const pushPayload={title,body:bodyText,type:clean(b?.type||'general',30),link:'',important:!!b?.is_important,tag:'broadcast:'+notificationId};
+          try{ await sendWebPushForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('BROADCAST_WEBPUSH_FAILED',error?.message||error); }
+          try{ pushed=await sendFcmForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('BROADCAST_FCM_FAILED',error?.message||error); }
+        }
+        return reply(request, env, {success:true, id:notificationId, recipients:recipients.length, pushed});
       }
     }
 

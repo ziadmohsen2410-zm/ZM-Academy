@@ -204,7 +204,7 @@ test("parent portal receives parent-targeted notifications and can mark them rea
   const worker = read("worker.js");
   const parent = read("parent.html");
   assert.ok(worker.includes("path==='/api/parent/notifications'"));
-  assert.ok(worker.includes("n.audience_type='parents'"));
+  assert.ok(worker.includes("n.audience_type IN ('parents','all')"));
   assert.ok(worker.includes("r.user_type='parent'"));
   assert.ok(parent.includes('id="parentNotifications"'));
   assert.ok(parent.includes("loadParentNotifications()"));
@@ -213,9 +213,29 @@ test("parent portal receives parent-targeted notifications and can mark them rea
 
 test("notification creation validates supported audiences and target values", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("!['all','parents','student','grade'].includes(audienceType)"));
+  assert.ok(worker.includes("!['all','students','parents','student','grade'].includes(audienceType)"));
   assert.ok(worker.includes("!/^\\d+$/.test(audienceValue)"));
   assert.ok(worker.includes("audienceType==='grade'&&!audienceValue"));
+});
+
+test("a broadcast send resolves its audience and pushes to their devices", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("if (path==='/api/admin/platform/notifications')");
+  const end = worker.indexOf("if (path==='/api/admin/platform/parent-applications')", start);
+  const route = worker.slice(start, end);
+  assert.ok(route.includes('await broadcastRecipients(env,audienceType,audienceValue)'));
+  assert.ok(route.includes('sendFcmForRecipients(env,recipients,pushPayload,ctx)'));
+  assert.ok(route.includes('sendWebPushForRecipients(env,recipients,pushPayload,ctx)'));
+  assert.ok(route.includes('recipients:recipients.length'));
+});
+
+test("the combined audience reaches students and parents together", () => {
+  const worker = read("worker.js");
+  const start = worker.indexOf("async function broadcastRecipients");
+  const end = worker.indexOf("async function notifyStudentAndParents", start);
+  const fn = worker.slice(start, end);
+  assert.ok(fn.includes("if(audienceType==='all'){ for(const id of await activeStudents()) add('student',id); for(const id of await activeParents()) add('parent',id); }"));
+  assert.ok(fn.includes("else if(audienceType==='students')"));
 });
 
 test("scheduled student notifications remain hidden until their scheduled time", () => {

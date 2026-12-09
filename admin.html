@@ -521,7 +521,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
         <div class="card"><h3>إرسال إشعار</h3>
           <label>العنوان</label><input id="notifTitle">
           <label>النص</label><textarea id="notifBody"></textarea>
-          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">كل الطلاب</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
+          <div class="row"><div><label>النوع</label><select id="notifType"><option value="general">عام</option><option value="important">مهم</option><option value="exam">اختبار</option><option value="lesson">درس</option><option value="order">طلب</option></select></div><div><label>الجمهور</label><select id="notifAudience"><option value="all">الطلاب وأولياء الأمور</option><option value="students">كل الطلاب</option><option value="parents">أولياء الأمور</option><option value="student">طالب محدد</option><option value="grade">صف</option></select></div></div>
           <label>قيمة الجمهور (student_id أو grade)</label><input id="notifAudienceValue">
           <label>موعد الإرسال (اتركه فارغًا للإرسال فورًا)</label><input id="notifSchedule" type="datetime-local">
           <div class="row" style="margin-top:10px"><button id="sendNotifBtn">إرسال/جدولة</button></div>
@@ -1794,7 +1794,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0748';
+const ADMIN_BUILD_ID='2026-12-09.0753';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2118,7 +2118,7 @@ $('#addQuestionBtn').onclick=async()=>{ try{ const examId=Number($('#qExamId').v
   const body={type:$('#qType').value,question_text:$('#qText').value.trim(),options,correct_answer:answer,points:Number($('#qPoints').value||1)}; if(!body.question_text) return showMsg('نص السؤال مطلوب'); await api(`/api/admin/platform/exams/${examId}/questions`,{method:'POST',body:JSON.stringify(body)}); $('#qText').value=''; showMsg('تمت إضافة السؤال',true); window.__editExam(examId); loadExams(); }catch(e){ showMsg(e.message); } };
 $('#saveAdBtn').onclick=async()=>{ const btn=$('#saveAdBtn');try{btn.disabled=true;const id=$('#adId').value;const mediaUrl=await uploadAdMedia();const body={title:$('#adTitle').value.trim(),body:$('#adBody').value.trim(),advertiser_name:$('#adAdvertiser').value.trim(),image_url:mediaUrl,link_url:$('#adLink').value.trim(),cta_text:$('#adCta').value.trim(),placement:$('#adPlacement').value,price_egp:Number($('#adPrice').value||0),payment_status:$('#adPayment').value,starts_at:$('#adStarts').value?new Date($('#adStarts').value).toISOString().slice(0,19).replace('T',' '):null,ends_at:$('#adEnds').value?new Date($('#adEnds').value).toISOString().slice(0,19).replace('T',' '):null,priority:Number($('#adPriority').value||0),is_active:$('#adActive').value==='1'};if(!body.title)return showMsg('عنوان الإعلان مطلوب');if(body.price_egp<0||!Number.isFinite(body.price_egp))return showMsg('السعر غير صحيح');if(body.starts_at&&body.ends_at&&body.ends_at<=body.starts_at)return showMsg('تاريخ نهاية الحملة يجب أن يكون بعد بدايتها');if(id)await api('/api/admin/platform/ads/'+id,{method:'PUT',body:JSON.stringify(body)});else await api('/api/admin/platform/ads',{method:'POST',body:JSON.stringify(body)});showMsg('تم حفظ الإعلان والحملة',true);$('#resetAdBtn').click();loadAds();}catch(e){showMsg(e.message);}finally{btn.disabled=false;}};
 $('#resetAdBtn').onclick=()=>{ ['adId','adTitle','adBody','adAdvertiser','adImage','adLink','adCta','adStarts','adEnds'].forEach(id=>$('#'+id).value='');$('#adMediaFile').value='';$('#adMediaUploadStatus').textContent='';renderAdMediaPreview('');$('#adPlacement').value='home';$('#adPrice').value=0;$('#adPayment').value='pending';$('#adPriority').value=0;$('#adActive').value='1';showMsg('تم تجهيز نموذج إعلان جديد',true); };
-$('#sendNotifBtn').onclick=async()=>{ try{ const schedule=$('#notifSchedule').value; const body={title:$('#notifTitle').value.trim(), body:$('#notifBody').value.trim(), type:$('#notifType').value, audience_type:$('#notifAudience').value, audience_value:$('#notifAudienceValue').value.trim(), scheduled_at:schedule?new Date(schedule).toISOString().slice(0,19).replace('T',' '):null, is_important:$('#notifType').value==='important'}; if(!body.title||!body.body) return showMsg('العنوان والنص مطلوبان'); await api('/api/admin/platform/notifications',{method:'POST',body:JSON.stringify(body)}); showMsg('تم الإرسال/الحفظ',true); $('#notifTitle').value=''; $('#notifBody').value=''; $('#notifSchedule').value=''; loadNotifications(); }catch(e){ showMsg(e.message); } };
+$('#sendNotifBtn').onclick=async()=>{ try{ const schedule=$('#notifSchedule').value; const body={title:$('#notifTitle').value.trim(), body:$('#notifBody').value.trim(), type:$('#notifType').value, audience_type:$('#notifAudience').value, audience_value:$('#notifAudienceValue').value.trim(), scheduled_at:schedule?new Date(schedule).toISOString().slice(0,19).replace('T',' '):null, is_important:$('#notifType').value==='important'}; if(!body.title||!body.body) return showMsg('العنوان والنص مطلوبان'); const sent=await api('/api/admin/platform/notifications',{method:'POST',body:JSON.stringify(body)}); showMsg(body.scheduled_at?`تم الحفظ، هيتبعت في ${body.scheduled_at}`:`تم الإرسال إلى ${Number(sent.recipients||0)} حساب، ووصل إشعار للموبايل على ${Number(sent.pushed||0)} جهاز`,true); $('#notifTitle').value=''; $('#notifBody').value=''; $('#notifSchedule').value=''; loadNotifications(); }catch(e){ showMsg(e.message); } };
 
 let officialReferencesDraft=[];
 function defaultOfficialReferences(){return [
@@ -2246,7 +2246,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0748';
+window.ZM_WEB_BUILD='2026-12-09.0753';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
