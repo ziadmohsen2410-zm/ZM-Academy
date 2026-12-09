@@ -8224,7 +8224,7 @@ async function sendDueBroadcasts(env, ctx){
   const due=await env.DB.prepare("SELECT id,title,body,type,audience_type,audience_value,is_important,sent_attempts FROM notifications WHERE sent_at IS NULL AND cancelled_at IS NULL AND scheduled_at IS NOT NULL AND datetime(scheduled_at)<=datetime('now') ORDER BY id LIMIT 20").all();
   const out=[];
   for(const row of due.results||[]){
-    const claimed=await env.DB.prepare('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL').bind(nowIso(),Number(row.id)).run();
+    const claimed=await env.DB.prepare('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL').bind(new Date().toISOString(),Number(row.id)).run();
     if(!Number(claimed.meta?.changes||0)) continue;
     try{
       const recipients=await broadcastRecipients(env,clean(row.audience_type,30)||'all',clean(row.audience_value,120));
@@ -8239,7 +8239,7 @@ async function sendDueBroadcasts(env, ctx){
       const attempts=Number(row.sent_attempts||0)+1;
       // Three tries, five minutes apart. After that the row stays marked sent so it cannot
       // retry forever, and the failure is left in the worker log with its id.
-      await env.DB.prepare('UPDATE notifications SET sent_at=?,sent_attempts=? WHERE id=?').bind(attempts>=3?nowIso():null,attempts,Number(row.id)).run();
+      await env.DB.prepare('UPDATE notifications SET sent_at=?,sent_attempts=? WHERE id=?').bind(attempts>=3?new Date().toISOString():null,attempts,Number(row.id)).run();
       console.error('SCHEDULED_BROADCAST_FAILED',Number(row.id),error?.message||error);
       out.push({id:Number(row.id),failed:true,attempts});
     }
