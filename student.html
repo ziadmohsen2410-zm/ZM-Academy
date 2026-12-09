@@ -2638,7 +2638,6 @@ function zmPushPaint(text, on){ const t=$('#zmNotifPushText'); if(t) t.textConte
 // ---- notifications inside the installed app (Capacitor + Firebase) ----
 // Runs only in the native shell, and only when the worker has FCM switched on.
 // In a browser this function returns immediately, so Chrome push stays as it is.
-async // ---- which build is installed on this phone ----
 // Only meaningful inside the native app; in a browser the plugin is absent and
 // this returns an empty string, so the page looks exactly as it did.
 async function zmAppVersionText(){
@@ -2652,36 +2651,58 @@ async function zmAppVersionText(){
     return `نسخة التطبيق: ${version}${build?` (${build})`:''}`;
   }catch(error){ return ''; }
 }
-async function zmNativePushRegister(savePath){
+function zmNativePushPlugin(){
+  try{ return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications)||null; }catch(error){ return null; }
+}
+function zmNativePushSetup(savePath,paint){
   try{
-    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
-    if(!plugin) return false;
-    const already=window.__zmNativePushHooked;
-    if(already) return true;
+    const plugin=zmNativePushPlugin(); if(!plugin) return false;
+    if(window.__zmNativePushHooked) return true;
     window.__zmNativePushHooked=true;
     plugin.addListener('registration', async token=>{
-      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); }
-      catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); }
+      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); if(paint) paint('إشعارات الموبايل مفعّلة على الجهاز ده.',true); }
+      catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); if(paint) paint('الجهاز اتسجل بس السيرفر ما استقبلوش. جرّب تاني.',false); }
     });
-    plugin.addListener('registrationError', error=>{ console.error('FCM_REGISTRATION_FAILED',(error&&error.error)||error); });
+    plugin.addListener('registrationError', error=>{
+      const text=String((error&&error.error)||error||'');
+      console.error('FCM_REGISTRATION_FAILED',text);
+      if(paint) paint('تعذر تشغيل الإشعارات على الجهاز ده'+(text?': '+text.slice(0,80):'.'),false);
+    });
     plugin.addListener('pushNotificationActionPerformed', action=>{
       try{
         const link=action&&action.notification&&action.notification.data&&action.notification.data.link;
         if(link&&typeof window.__zmOpenSection==='function') window.__zmOpenSection(link);
       }catch(error){}
     });
-    if(typeof plugin.createChannel==='function'){
-      try{ await plugin.createChannel({id:'zm_academy',name:'ZM Academy',description:'تنبيهات الأكاديمية',importance:5,visibility:1,lights:true,vibration:true}); }catch(error){}
-    }
-    await plugin.requestPermissions();
-    await plugin.register();
     return true;
   }catch(error){ console.error('FCM_SETUP_FAILED',error&&error.message||error); return false; }
 }
+// Registering starts Firebase on the device. That native call is unguarded inside the
+// plugin and can take the whole app down when Firebase cannot start, so it runs only
+// from a tap, never while the app is opening.
+async function zmNativePushEnable(savePath,paint){
+  try{
+    const plugin=zmNativePushPlugin(); if(!plugin) return false;
+    zmNativePushSetup(savePath,paint);
+    if(typeof plugin.createChannel==='function'){
+      try{ await plugin.createChannel({id:'zm_academy',name:'ZM Academy',description:'تنبيهات الأكاديمية',importance:5,visibility:1,lights:true,vibration:true}); }catch(error){}
+    }
+    const permission=await plugin.requestPermissions();
+    if(permission&&permission.receive&&permission.receive!=='granted'){ if(paint) paint('لازم توافق على الإشعارات عشان تشتغل.',false); return false; }
+    await plugin.register();
+    if(paint) paint('بنفعّل الإشعارات على الجهاز ده...',false);
+    return true;
+  }catch(error){ console.error('FCM_ENABLE_FAILED',error&&error.message||error); if(paint) paint('تعذر تشغيل الإشعارات على الجهاز ده.',false); return false; }
+}
+async function zmNativePushDisable(){
+  try{ const plugin=zmNativePushPlugin(); if(plugin&&typeof plugin.unregister==='function') await plugin.unregister(); return true; }
+  catch(error){ return false; }
+}
 async function zmPushState(){
   zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
-  zmNativePushRegister('/api/student/platform/push/fcm').catch(()=>{});
+  const nativePush=zmNativePushSetup('/api/student/platform/push/fcm',zmPushPaint);
   const btn=$('#zmNotifPushBtn'); if(!btn) return;
+  if(nativePush){ zmPushPaint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); return; }
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     const t=$('#zmNotifPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح الموقع من Chrome على أندرويد.';
     btn.hidden=true; return;
@@ -2698,6 +2719,11 @@ window.__toggleStudentPush=async()=>{
   const btn=$('#zmNotifPushBtn'); if(!btn||btn.disabled) return;
   btn.disabled=true;
   try{
+    if(zmNativePushPlugin()){
+      if(btn.dataset.on==='1'){ await zmNativePushDisable(); zmPushPaint('تم إيقاف إشعارات الموبايل على الجهاز ده.',false); }
+      else { await zmNativePushEnable('/api/student/platform/push/fcm',zmPushPaint); }
+      return;
+    }
     if(btn.dataset.on==='1'){
       const reg=await navigator.serviceWorker.getRegistration();
       const sub=reg?await reg.pushManager.getSubscription():null;
