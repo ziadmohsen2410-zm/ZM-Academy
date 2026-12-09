@@ -6889,8 +6889,7 @@ if (method === "POST" && rejectPasswordMatch) {
     const notifCancelMatch=path.match(/^\/api\/admin\/platform\/notifications\/(\d+)\/cancel-schedule$/);
     if (method==='POST' && notifCancelMatch) {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
-      await ensureColumn(env,'notifications','cancelled_at','TEXT');
-      await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
+      await ensureNotificationSendColumns(env);
       const cancelId=Number(notifCancelMatch[1]);
       const row=await env.DB.prepare('SELECT id,sent_at,scheduled_at,cancelled_at FROM notifications WHERE id=?').bind(cancelId).first();
       if(!row) return reply(request, env, {success:false,error:'الإشعار غير موجود'},404);
@@ -6902,8 +6901,7 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
-      await ensureColumn(env,'notifications','cancelled_at','TEXT');
-      await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
+      await ensureNotificationSendColumns(env);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
       if (method==='POST') {
         const b=await readBody(request); const title=clean(b?.title,150); const bodyText=clean(b?.body,4000);
@@ -8222,10 +8220,7 @@ export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, 
 // A broadcast saved with a date is not sent by the compose action. This runs on the
 // cron trigger, claims each due row so two runs cannot send it twice, and pushes it.
 async function sendDueBroadcasts(env, ctx){
-  try{
-    await ensureColumn(env,'notifications','sent_attempts','INTEGER NOT NULL DEFAULT 0');
-    await ensureColumn(env,'notifications','cancelled_at','TEXT');
-  }catch(error){ console.error('SCHEDULED_COLUMN_FAILED',error?.message||error); }
+  await ensureNotificationSendColumns(env);
   const due=await env.DB.prepare("SELECT id,title,body,type,audience_type,audience_value,is_important,sent_attempts FROM notifications WHERE sent_at IS NULL AND cancelled_at IS NULL AND scheduled_at IS NOT NULL AND datetime(scheduled_at)<=datetime('now') ORDER BY id LIMIT 20").all();
   const out=[];
   for(const row of due.results||[]){
@@ -8250,6 +8245,18 @@ async function sendDueBroadcasts(env, ctx){
     }
   }
   return out;
+}
+// The schema helper above keeps an allowlist that does not include notifications, and the
+// cron runs outside that scope, so these two columns are added directly. A duplicate-column
+// error just means another run already added them.
+async function ensureNotificationSendColumns(env){
+  for(const ddl of [
+    'ALTER TABLE notifications ADD COLUMN sent_attempts INTEGER NOT NULL DEFAULT 0',
+    'ALTER TABLE notifications ADD COLUMN cancelled_at TEXT'
+  ]){
+    try{ await env.DB.prepare(ddl).run(); }
+    catch(error){ const message=String(error?.message||error); if(!/duplicate column|already exists/i.test(message)) console.error('NOTIFICATION_COLUMN_FAILED',ddl,message); }
+  }
 }
 // Every cron run leaves a row here, so a scheduled send can be checked from the database
 // instead of guessed at from the logs.
