@@ -394,6 +394,11 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
             <p class="muted small">الصيغ المدعومة: PDF وJPG وPNG وWEBP — الحد الأقصى 50 ميجابايت. ملفات الفيديو تُضاف كرابط خارجي، وليس برفع ملف فيديو.</p>
           </div>
           <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>ID</th><th>العنوان</th><th>المادة</th><th>السعر</th><th>إجراءات</th></tr></thead><tbody id="materialsTbody"></tbody></table></div>
+          <div class="card" style="margin-top:14px"><h3>تخزين الفيديو (مستودع GitHub خاص)</h3>
+            <p class="muted small">الصق هنا توكن GitHub الكلاسيكي اللي عليه علامة repo. التوكن بيتحفظ على السيرفر ومش بيتعرض تاني ولا بيرجع للمتصفح، وبيستخدمه السيرفر بس عشان يقرأ الفيديوهات ويحفظها. من غير توكن، رفع الأجزاء مش هيشتغل.</p>
+            <div class="row"><input id="vsRepo" placeholder="owner/repo" aria-label="اسم المستودع" value="ziadmohsen2410-zm/zm-academy-video"><input id="vsToken" type="password" placeholder="ghp_..." aria-label="توكن GitHub" autocomplete="off" spellcheck="false"></div>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="vsSaveToken" type="button">حفظ التوكن</button><span id="vsTokenState" class="muted small">جارٍ قراءة الحالة...</span></div>
+          </div>
           <div class="card" style="margin-top:14px"><h3>طلبات فتح مشاهدات إضافية</h3>
             <p class="muted small">الطالب بياخد 3 مشاهدات لكل جزء. لما يخلصهم بيطلب فتح إضافي، وانت بتحدد عدد المشاهدات اللي تتضاف.</p>
             <div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الجزء</th><th>السبب</th><th>المستخدم</th><th>إجراء</th></tr></thead><tbody id="videoUnlockTbody"></tbody></table></div>
@@ -1444,6 +1449,7 @@ async function loadMaterials(){
     tb.innerHTML=rows.map(m=>`<tr><td>${esc(m.id)}</td><td>${esc(m.title||m.name||'-')}</td><td>${esc(m.subject_name||m.subject_id||'-')}</td><td>${esc(m.price ?? (m.is_free?0:'-'))}</td><td>${Number(m.is_archived)===1?'<span class="badge warn">مؤرشف</span>':'<span class="badge ok">نشط</span>'} <button type="button" class="ghost small" data-material-action="edit" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}" data-material-subject="${Number(m.subject_id)}" data-material-type="${esc(m.type||'lesson')}" data-material-price="${Number(m.price||0)}" data-material-free="${Number(m.is_free||0)}">تعديل</button> <button type="button" class="ghost small" data-material-action="sections" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}">أجزاء الفيديو</button> <button type="button" class="ghost small" data-material-action="${Number(m.is_archived)===1?'restore':'archive'}" data-material-id="${Number(m.id)}">${Number(m.is_archived)===1?'استعادة':'أرشفة'}</button>${m.file_key?` <button type="button" class="ghost small" data-material-action="download" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'')}">تنزيل</button>`:''} <button type="button" class="danger small" data-material-action="delete" data-material-id="${Number(m.id)}" data-material-title="${esc(m.title||m.name||'المادة')}">حذف نهائي</button></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد محتوى</td></tr>';
   }catch(e){ tb.innerHTML=`<tr><td colspan="5">خطأ: ${esc(e.message)}</td></tr>`; }
   loadVideoUnlocks();
+  loadVideoStorage();
 }
 window.__toggleMaterialArchive=async(id,action)=>{
   try{
@@ -1802,7 +1808,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0830';
+const ADMIN_BUILD_ID='2026-12-09.0831';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2234,6 +2240,32 @@ document.addEventListener('click',async(e)=>{
   }catch(err){ b.disabled=false; showMsg('تعذر تنفيذ العملية: '+err.message); }
 });
 
+async function loadVideoStorage(){
+  const state=document.getElementById('vsTokenState');
+  if(!state) return;
+  try{
+    const d=await api('/api/admin/video/storage');
+    const repoEl=document.getElementById('vsRepo');
+    if(d.repo&&repoEl) repoEl.value=d.repo;
+    state.textContent=d.configured?('محفوظ على السيرفر: '+d.repo+' — التوكن ينتهي بـ '+d.token_tail):'مفيش توكن محفوظ لسه. الصق التوكن واحفظ.';
+  }catch(e){ state.textContent='تعذر قراءة الحالة: '+e.message; }
+}
+document.getElementById('vsSaveToken')?.addEventListener('click',async()=>{
+  const btn=document.getElementById('vsSaveToken');
+  const state=document.getElementById('vsTokenState');
+  const token=(document.getElementById('vsToken').value||'').trim();
+  const repo=(document.getElementById('vsRepo').value||'').trim();
+  if(!token){ state.textContent='الصق التوكن الأول.'; return; }
+  btn.disabled=true; btn.textContent='جارٍ الحفظ...';
+  try{
+    const d=await api('/api/admin/video/storage',{method:'POST',body:JSON.stringify({token,repo})});
+    document.getElementById('vsToken').value='';
+    state.textContent='تم الحفظ على السيرفر. التوكن مش هيظهر تاني. مستودع: '+d.repo+' — ينتهي بـ '+d.token_tail;
+    showMsg('تم حفظ توكن التخزين',true);
+  }catch(e){ state.textContent=e.message||'تعذر حفظ التوكن.'; }
+  finally{ btn.disabled=false; btn.textContent='حفظ التوكن'; }
+});
+
 $('#addMaterialBtn').onclick=async()=>{const btn=$('#addMaterialBtn');const editingId=Number($('#matEditId').value||0);try{const body={title:$('#matTitle').value.trim(),subject_id:Number($('#matSubjectId').value||0),type:$('#matType').value,price:Number($('#matPrice').value||0),is_free:Number($('#matFree').value||0)};const file=$('#matFile').files?.[0];if(!body.title||!body.subject_id)return showMsg('اكتب عنوان الدرس واختر المادة');if(!Number.isFinite(body.price)||body.price<0)return showMsg('السعر غير صحيح');if(file){if(!materialFileMime(file))return showMsg('الصيغ المسموحة: PDF وJPG وPNG وWEBP فقط');if(file.size<1||file.size>50*1024*1024)return showMsg('حجم الملف يجب ألا يتجاوز 50 ميجابايت');}if(body.type==='video'&&file)return showMsg('رفع ملفات الفيديو غير مدعوم حاليًا؛ استخدم رابطًا خارجيًا');btn.disabled=true;if(file){btn.textContent='جارٍ رفع الملف...';const fd=new FormData();fd.append('file',file,file.name);const response=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const uploaded=await response.json().catch(()=>({success:false,error:'استجابة رفع غير صالحة'}));if(!response.ok||uploaded.success!==true||!uploaded.file_key)throw new Error((uploaded.error||'تعذر رفع الملف')+(uploaded.request_id?' — مرجع: '+uploaded.request_id:''));body.file_key=uploaded.file_key;}btn.textContent=editingId?'جارٍ حفظ التعديلات...':'جارٍ حفظ المحتوى...';const result=await api('/api/admin/materials',{method:editingId?'PUT':'POST',body:JSON.stringify({...body,...(editingId?{id:editingId}:{})})});resetMaterialEditor();showMsg(editingId?'تم تحديث المحتوى بنجاح':'تمت إضافة المحتوى بنجاح (رقم '+result.id+')',true);await loadMaterials();}catch(e){showMsg(e.message);}finally{btn.disabled=false;btn.textContent=$('#matEditId').value?'حفظ التعديلات':'إضافة المحتوى';}};
 $('#reloadOrders').onclick=loadOrders;
 $('#reloadTeacherApplications')?.addEventListener('click',loadTeacherApplications);
@@ -2380,7 +2412,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0830';
+window.ZM_WEB_BUILD='2026-12-09.0831';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

@@ -6991,6 +6991,34 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_section.delete',entity_type:'video_section',entity_id:sectionId,ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
       return reply(request, env, {success:true,deleted_id:sectionId});
     }
+    if (path==='/api/admin/video/storage') {
+      await ensureVideoSchema(env);
+      const tokenRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
+      const repoRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
+      if (method==='GET') {
+        const token=tokenRow?.value||env.GITHUB_STORAGE_TOKEN||'';
+        return reply(request, env, {success:true,configured:!!token,repo:repoRow?.value||VIDEO_GITHUB_REPO_DEFAULT,token_tail:token?String(token).slice(-4):'',source:tokenRow?.value?'panel':(env.GITHUB_STORAGE_TOKEN?'server':'')});
+      }
+      if (method==='POST') {
+        const b=await readBody(request);
+        const token=String(b?.token||'').trim();
+        const repo=clean(b?.repo,120)||VIDEO_GITHUB_REPO_DEFAULT;
+        if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) return reply(request, env, {success:false,error:'اسم المستودع لازم يكون بالشكل owner/repo.'},400);
+        if(!token) return reply(request, env, {success:false,error:'الصق التوكن الأول.'},400);
+        // Reject anything that is not shaped like a GitHub token before it reaches the database.
+        if(!/^(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|gho_[A-Za-z0-9]{20,})$/.test(token)) {
+          return reply(request, env, {success:false,error:'ده مش شكل توكن GitHub. التوكن بيبدأ بـ ghp_ أو github_pat_ وطوله أطول من كده.'},400);
+        }
+        const check=await fetch('https://api.github.com/user',{headers:{Authorization:'Bearer '+token,'User-Agent':'zm-academy','Accept':'application/vnd.github+json'}});
+        if(check.status===401) return reply(request, env, {success:false,error:'GitHub رفض التوكن. اتأكد إنه لسه شغال ومتشالش.'},400);
+        if(!check.ok) return reply(request, env, {success:false,error:'مش قادر أتحقق من التوكن مع GitHub دلوقتي. جرّب تاني بعد شوية.'},502);
+        const who=await check.json().catch(()=>({}));
+        await env.DB.prepare("INSERT INTO video_secrets(name,value,updated_at) VALUES('github_token',?,datetime('now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(token).run();
+        await env.DB.prepare("INSERT INTO video_secrets(name,value,updated_at) VALUES('github_repo',?,datetime('now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(repo).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_storage.token_saved',entity_type:'video_secrets',entity_id:'github_token',details_json:{repo,login:who?.login||'',tail:token.slice(-4)},ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
+        return reply(request, env, {success:true,configured:true,repo,token_tail:token.slice(-4),login:who?.login||''});
+      }
+    }
     if (path==='/api/admin/materials/unlock-requests') {
       await ensureVideoSchema(env);
       const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
@@ -8449,6 +8477,9 @@ async function ensureTeacherDirectoryProfiles(env) {
 const VIDEO_SECTION_MAX_SECONDS = 20 * 60;
 const VIDEO_SECTION_MAX_BYTES = 1024 * 1024 * 1024;
 const VIDEO_DEFAULT_VIEWS = 3;
+// Where video sections live when R2 is not available: a private repo the Worker reaches
+// with a token the admin pastes once. The student never sees this URL.
+const VIDEO_GITHUB_REPO_DEFAULT = 'ziadmohsen2410-zm/zm-academy-video';
 const VIDEO_VIEW_GRACE_MINUTES = 25;
 const VIDEO_URL_TTL_SECONDS = 300;
 const VIDEO_UPLOAD_PART_BYTES = 20 * 1024 * 1024;
