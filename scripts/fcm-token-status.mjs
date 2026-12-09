@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// Read-only: how many app push tokens and browser subscriptions exist per role, and
+// whether any token has ever had a successful FCM delivery. Prints counts only.
+//
+// usage: CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... node scripts/fcm-token-status.mjs
+import { readFileSync } from 'node:fs';
+
+const API = 'https://api.cloudflare.com/client/v4';
+
+function databaseId() {
+  const toml = readFileSync('wrangler.toml', 'utf8');
+  const match = toml.match(/^database_id\s*=\s*"([^"]+)"/m);
+  if (!match) throw new Error('wrangler.toml has no database_id.');
+  return match[1];
+}
+
+async function query(accountId, token, dbId, sql, params = []) {
+  const response = await fetch(`${API}/accounts/${accountId}/d1/database/${dbId}/query`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ sql, params }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.success === false) {
+    const reason = body?.errors?.map((item) => item.message).join('; ') || response.status;
+    throw new Error(`Cloudflare refused the query: ${reason}`);
+  }
+  return body.result?.[0]?.results || [];
+}
+
+async function main() {
+  const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+  const token = String(process.env.CLOUDFLARE_API_TOKEN || '').trim();
+  if (!accountId || !token) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required.');
+  const dbId = databaseId();
+
+  const tokens = await query(accountId, token, dbId,
+    'SELECT user_type, count(*) AS tokens, sum(CASE WHEN last_success_at IS NULL THEN 0 ELSE 1 END) AS ever_delivered FROM fcm_tokens GROUP BY user_type ORDER BY user_type');
+  const subs = await query(accountId, token, dbId,
+    'SELECT count(*) AS subscriptions FROM push_subscriptions');
+
+  if (!tokens.length) console.log('App push tokens: none registered yet.');
+  for (const row of tokens) console.log(`App push tokens: ${row.user_type} ${row.tokens} registered, ${row.ever_delivered} with a successful delivery.`);
+  console.log(`Browser push subscriptions: ${subs[0]?.subscriptions ?? 0}.`);
+}
+
+main().catch((error) => {
+  console.error(`::error::${error.message}`);
+  process.exit(1);
+});
