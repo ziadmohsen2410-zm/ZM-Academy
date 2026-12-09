@@ -7027,7 +7027,6 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true,deleted_id:sectionId});
     }
     if (path==='/api/admin/platform/video/storage') {
-      if(admin.role==='teacher') return reply(request, env, {success:false,error:'إعدادات التخزين للإدارة بس.'},403);
       await ensureVideoSchema(env);
       const tokenRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
       const repoRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
@@ -7036,6 +7035,7 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true,configured:!!token,repo:repoRow?.value||VIDEO_GITHUB_REPO_DEFAULT,token_tail:token?String(token).slice(-4):'',source:tokenRow?.value?'panel':(env.GITHUB_STORAGE_TOKEN?'server':'')});
       }
       if (method==='POST') {
+        if(admin.role==='teacher') return reply(request, env, {success:false,error:'إعدادات التخزين للإدارة بس.'},403);
         const b=await readBody(request);
         const token=String(b?.token||'').trim();
         const repo=clean(b?.repo,120)||VIDEO_GITHUB_REPO_DEFAULT;
@@ -8567,8 +8567,20 @@ async function ghReleaseId(env, cfg, materialId){
   const found=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases/tags/'+encodeURIComponent(tag));
   if(found.status===200&&found.body?.id) return Number(found.body.id);
   if(found.status!==404) return 0;
-  const created=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tag_name:tag,name:tag,body:'Video sections for material '+Number(materialId),prerelease:true})});
-  return created.status===201?Number(created.body?.id||0):0;
+  const payload={tag_name:tag,name:tag,body:'Video sections for material '+Number(materialId),prerelease:true};
+  const created=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  if(created.status===201) return Number(created.body?.id||0);
+  if(created.status===422){
+    // GitHub will not cut a release in a repository that has no commits, and a freshly
+    // created private repo is exactly that. Give it a first commit and try once more.
+    const commits=await ghApi(env,cfg,'/repos/'+cfg.repo+'/commits?per_page=1');
+    if(commits.status!==200||!Array.isArray(commits.body)||!commits.body.length){
+      await ghApi(env,cfg,'/repos/'+cfg.repo+'/contents/README.md',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:'Initialize video storage',content:btoa('# ZM Academy video storage\n\nVideo sections are stored as release assets.\n')})});
+      const retry=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      return retry.status===201?Number(retry.body?.id||0):0;
+    }
+  }
+  return 0;
 }
 async function ghUploadAsset(env, cfg, releaseId, name, bytes, contentType){
   const response=await fetch('https://uploads.github.com/repos/'+cfg.repo+'/releases/'+releaseId+'/assets?name='+encodeURIComponent(name),{method:'POST',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':contentType||'application/octet-stream','User-Agent':'zm-academy'},body:bytes});
