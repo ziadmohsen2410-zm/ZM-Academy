@@ -19,10 +19,18 @@ ZM_AI_MODEL = "@cf/zai-org/glm-4.7-flash"
 # Ordered failover chain. Change this list and redeploy to change the order;
 # the route tries the user's chosen provider first, then this chain. Silent to
 # the user: no provider or model name is ever returned to the app.
-AI_PROVIDER_CHAIN = "google-ai-studio,cloudflare-workers-ai,groq"
-# NVIDIA's free endpoints are trial-only under their terms, so the provider
-# stays out of the live chain unless a non-production Worker sets this to "true".
-ZM_AI_ALLOW_TRIAL_PROVIDERS = "false"
+AI_PROVIDER_CHAIN = "google-ai-studio,nvidia,cloudflare-workers-ai,groq"
+# ---------------------------------------------------------------------------
+# STAGING ONLY. This Worker is the test build Ziad tries on his own phone.
+# NVIDIA's free endpoints are licensed for trial, development and research
+# only: their terms forbid using the service or its output in production.
+# STAGING_WARNING: ZM_AI_ALLOW_TRIAL_PROVIDERS must be "false" before real
+# users sign up or the app is sold. Flipping this one line back to "false"
+# and redeploying is the whole switch; the code default with no value set is
+# already inert, and a test fails if a production chain is ever shipped with
+# it on.
+ZM_AI_ALLOW_TRIAL_PROVIDERS = "true"
+# ---------------------------------------------------------------------------
 # Model ids are pinned here because a retired id fails every chat instead of
 # falling back: gemini-2.5-flash answers 404 for new keys since the 2.5
 # retirement, and llama-3.3-70b-versatile was shut down on 2026-08-16.

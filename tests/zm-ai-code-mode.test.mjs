@@ -33,12 +33,17 @@ test("the chat route reads the mode, keeps code off the streaming fast path and 
   assert.match(source, /output: generated\.text,\n          mode,/);
 });
 
-test("the deployed chain leaves the trial-only provider out", () => {
+test("the staging config turns the trial provider on deliberately and says when it must go off", () => {
   const toml = fs.readFileSync(
     new URL("../zm-control-room/worker-deploy/wrangler.toml", import.meta.url), "utf8"
   );
   const chain = (toml.match(/^AI_PROVIDER_CHAIN = "(.*)"$/m) || [])[1] || "";
   assert.ok(chain.length > 0, "AI_PROVIDER_CHAIN must be set");
-  assert.equal(chain.split(",").includes("nvidia"), false);
-  assert.match(toml, /^ZM_AI_ALLOW_TRIAL_PROVIDERS = "false"$/m);
+  // Ziad's staging build is a test, so NVIDIA may answer there.
+  assert.equal(chain.split(",").includes("nvidia"), true);
+  assert.match(toml, /^ZM_AI_ALLOW_TRIAL_PROVIDERS = "true"$/m);
+  // The config itself has to carry the condition for turning it back off, so it
+  // cannot be lost between sessions.
+  assert.match(toml, /STAGING ONLY/);
+  assert.match(toml, /must be "false" before real/);
 });
