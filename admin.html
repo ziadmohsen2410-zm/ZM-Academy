@@ -296,7 +296,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
     <div class="row" style="margin-top:14px"><button id="loginBtn" type="submit">تسجيل الدخول</button></div>
     </form>
-    <p class="muted small" style="margin-top:14px">الدخول مخصص لحسابات الإدارة فقط. · نسخة الواجهة <span data-admin-build>2026-12-08.1728</span></p>
+    <p class="muted small" style="margin-top:14px">الدخول مخصص لحسابات الإدارة فقط. · نسخة الواجهة <span data-admin-build>2026-12-08.1728</span> <span id="adminAppVersion"></span></p>
   </div>
 </div>
 
@@ -311,6 +311,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       <div>اختصار: <kbd>/</kbd> للبحث</div>
       <div style="margin-top:6px">الحالة: <span id="healthBadge" class="badge warn">غير معروف</span></div>
       <div style="margin-top:6px">نسخة الواجهة: <span data-admin-build>2026-12-08.1728</span></div>
+      <div class="muted small" style="margin-top:4px" id="adminAppVersionFooter"></div>
     </div>
   </aside>
   <main class="main">
@@ -1617,6 +1618,20 @@ function adminPushBytes(base64){ const pad='='.repeat((4-base64.length%4)%4); co
 // ---- notifications inside the installed app (Capacitor + Firebase) ----
 // Runs only in the native shell, and only when the worker has FCM switched on.
 // In a browser this function returns immediately, so Chrome push stays as it is.
+async // ---- which build is installed on this phone ----
+// Only meaningful inside the native app; in a browser the plugin is absent and
+// this returns an empty string, so the page looks exactly as it did.
+async function zmAppVersionText(){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(!plugin||typeof plugin.getInfo!=='function') return '';
+    const info=await plugin.getInfo();
+    const version=String(info&&info.version||'').trim();
+    const build=String(info&&info.build||'').trim();
+    if(!version) return '';
+    return `نسخة التطبيق: ${version}${build?` (${build})`:''}`;
+  }catch(error){ return ''; }
+}
 async function zmNativePushRegister(savePath){
   try{
     const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
@@ -1645,6 +1660,7 @@ async function zmNativePushRegister(savePath){
 }
 function adminPushPaint(text,on){ const t=$('#adminPushText'); if(t) t.textContent=text; const b=$('#adminPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
 async function adminPushState(){
+  zmAppVersionText().then(text=>{ if(!text) return; const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+text; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=text; });
   zmNativePushRegister('/api/admin/platform/push/fcm').catch(()=>{});
   const btn=$('#adminPushBtn'); if(!btn) return;
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){

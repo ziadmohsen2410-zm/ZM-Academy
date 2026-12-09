@@ -54,7 +54,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <div class="card"><h3>ملخص</h3><div id="summaryBox" class="muted">اختر طالبًا لعرض التفاصيل.</div></div>
     </div>
     <div class="card"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
-    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div class="muted" id="zmAppVersionLine" style="font-size:12px;padding:6px 16px"></div><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>إعلانات الأكاديمية</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>تفاصيل الطالب</h3><div id="childDetails" class="muted">لم يتم اختيار طالب.</div></div>
   </section>
@@ -79,6 +79,20 @@ function parentPushPaint(text,on){const t=$('#parentPushText');if(t)t.textConten
 // ---- notifications inside the installed app (Capacitor + Firebase) ----
 // Runs only in the native shell, and only when the worker has FCM switched on.
 // In a browser this function returns immediately, so Chrome push stays as it is.
+async // ---- which build is installed on this phone ----
+// Only meaningful inside the native app; in a browser the plugin is absent and
+// this returns an empty string, so the page looks exactly as it did.
+async function zmAppVersionText(){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(!plugin||typeof plugin.getInfo!=='function') return '';
+    const info=await plugin.getInfo();
+    const version=String(info&&info.version||'').trim();
+    const build=String(info&&info.build||'').trim();
+    if(!version) return '';
+    return `نسخة التطبيق: ${version}${build?` (${build})`:''}`;
+  }catch(error){ return ''; }
+}
 async function zmNativePushRegister(savePath){
   try{
     const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
@@ -106,6 +120,7 @@ async function zmNativePushRegister(savePath){
   }catch(error){ console.error('FCM_SETUP_FAILED',error&&error.message||error); return false; }
 }
 async function parentPushState(){
+  zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
   zmNativePushRegister('/api/parent/push/fcm').catch(()=>{});
   const btn=$('#parentPushBtn'); if(!btn) return;
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
