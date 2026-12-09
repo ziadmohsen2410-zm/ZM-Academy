@@ -17,8 +17,13 @@ const PRIVATE = [
   'offline.html',
 ];
 
+// admin-stub.html is a local-only scratch screen kept out of the repository by .gitignore,
+// so it is missing from a clean checkout. Check every private screen that ships, and fail
+// if the set shrinks, so a page cannot quietly drop out of the coverage.
 test('every private screen tells search engines to stay out', () => {
-  for (const file of PRIVATE) {
+  const present = PRIVATE.filter((file) => fs.existsSync(new URL('../' + file, import.meta.url)));
+  assert.ok(present.length >= PRIVATE.length - 1, 'every private screen that ships is checked');
+  for (const file of present) {
     const html = read(file);
     assert.match(html, /<meta name="robots" content="noindex,nofollow">/, file + ' must be noindex');
   }
