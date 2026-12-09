@@ -2101,6 +2101,23 @@ test("a teacher's deletion request closes even when the material is gone or has 
   assert.match(admin, /class="danger" onclick="window\.__openUser\('teacher',\$\{id\}\)">حذف الحساب<\/button>/);
 });
 
+test("the platform schema bootstrap runs once per database instead of on every cold isolate", () => {
+  const worker = read("worker.js");
+  // بصمة الـ DDL: أي تعديل في البوتستراب بيغيّر العلامة تلقائيًا، فمفيش رقم إصدار يتنسى.
+  assert.ok(worker.includes("function platformSchemaMarker()"));
+  assert.ok(worker.includes("String(ensurePlatformSchemaUncached)"));
+  // العلامة بتتقرأ الأول، والـ DDL ما بيشتغلش لو العلامة موجودة.
+  assert.ok(worker.includes("const marker = platformSchemaMarker();"));
+  assert.ok(worker.includes("if (await platformSchemaMarked(env, marker)) return;"));
+  assert.ok(worker.includes("await runSchemaWithRetry(() => ensurePlatformSchemaUncached(env));"));
+  assert.ok(worker.includes("INSERT OR IGNORE INTO platform_settings(key,value_json,updated_at)"));
+  // إعادة محاولة واحدة على خطأ D1 مؤقت.
+  assert.ok(worker.includes("const TRANSIENT_SCHEMA_ERROR = /locked|busy|D1_ERROR"));
+  assert.ok(worker.includes("await new Promise((resolve) => setTimeout(resolve, 150));"));
+  // DDL متزامن: الجدول أو العمود اللي اتعمل في isolate تاني مش فشل.
+  assert.ok(worker.includes("/already exists|duplicate column/i"));
+});
+
 test("the panel holds the assistant only, and the other entries live on the home row or the header", () => {
   const student = read("student.html");
   // panel: the assistant card alone
