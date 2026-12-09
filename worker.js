@@ -6934,9 +6934,9 @@ if (method === "POST" && rejectPasswordMatch) {
         const positionRow=await env.DB.prepare('SELECT COALESCE(MAX(position),0)+1 AS next FROM video_sections WHERE material_id=?').bind(materialId).first();
         const inserted=await env.DB.prepare('INSERT INTO video_sections(material_id,position,title,duration_seconds,size_bytes,content_type,created_by) VALUES(?,?,?,?,?,?,?)').bind(materialId,Number(positionRow?.next||1),title,duration,size,contentType,admin.username).run();
         const sectionId=Number(inserted.meta?.last_row_id||0);
-        const key=`videos/m${materialId}/s${sectionId}.mp4`;
-        await env.DB.prepare('UPDATE video_sections SET file_key=? WHERE id=?').bind(key,sectionId).run();
-        return reply(request, env, {success:true,id:sectionId,file_key:key,part_bytes:VIDEO_UPLOAD_PART_BYTES});
+        // The key is only written when the bytes are actually there, so a section that was
+        // created but never finished does not show up to a student as playable.
+        return reply(request, env, {success:true,id:sectionId,part_bytes:VIDEO_UPLOAD_PART_BYTES});
       }
     }
     const sectionPartMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/part$/);
@@ -6962,13 +6962,18 @@ if (method === "POST" && rejectPasswordMatch) {
         await env.DB.prepare('INSERT INTO video_section_parts(section_id,part_index,size_bytes,asset_id,asset_name) VALUES(?,?,?,?,?) ON CONFLICT(section_id,part_index) DO UPDATE SET size_bytes=excluded.size_bytes,asset_id=excluded.asset_id,asset_name=excluded.asset_name').bind(sectionId,index,body.byteLength,String(uploaded.body.id),name).run();
         return reply(request, env, {success:true,partNumber:index,etag:name});
       }
+      let fileKey=section.file_key;
+      if(!fileKey){
+        fileKey='videos/m'+Number(section.material_id)+'/s'+sectionId+'.mp4';
+        await env.DB.prepare('UPDATE video_sections SET file_key=? WHERE id=?').bind(fileKey,sectionId).run();
+      }
       let uploadId=section.upload_id;
       if(!uploadId){
-        const upload=await env.VIDEOS.createMultipartUpload(section.file_key,{httpMetadata:{contentType:section.content_type||'video/mp4'}});
+        const upload=await env.VIDEOS.createMultipartUpload(fileKey,{httpMetadata:{contentType:section.content_type||'video/mp4'}});
         uploadId=upload.uploadId;
         await env.DB.prepare('UPDATE video_sections SET upload_id=? WHERE id=?').bind(uploadId,sectionId).run();
       }
-      const multipart=env.VIDEOS.resumeMultipartUpload(section.file_key,uploadId);
+      const multipart=env.VIDEOS.resumeMultipartUpload(fileKey,uploadId);
       const part=await multipart.uploadPart(index,body);
       return reply(request, env, {success:true,partNumber:Number(part.partNumber||index),etag:part.etag});
     }
