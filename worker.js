@@ -1530,6 +1530,11 @@ async function route(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
 
+  const videoStreamMatch = path.match(/^\/api\/video\/(\d+)\/stream$/);
+  if (method === "GET" && videoStreamMatch) {
+    return await streamVideoSection(request, env, Number(videoStreamMatch[1]));
+  }
+
   if (method === "GET" && path === "/api/health") {
     try {
       await env.DB.prepare("SELECT 1").first();
@@ -2472,8 +2477,9 @@ if (method === "POST" && rejectPasswordMatch) {
     if (method === "GET" && path === "/api/admin/orders") {
       await ensureColumn(env, "orders", "payment_method", "TEXT NOT NULL DEFAULT 'cash'");
       await ensureColumn(env, "orders", "payment_reference", "TEXT");
+    await ensureColumn(env, "orders", "payment_proof", "TEXT");
       const rows = await env.DB.prepare(`
-        SELECT o.id, o.status, o.created_at, o.payment_method, o.payment_reference,
+        SELECT o.id, o.status, o.created_at, o.payment_method, o.payment_reference, o.payment_proof,
                s.name AS student_name, s.phone,
                m.title AS material_title, m.price
         FROM orders o
@@ -4807,11 +4813,23 @@ if (method === "POST" && rejectPasswordMatch) {
     const materialId = Number(body?.material_id);
     const paymentMethod = clean(body?.payment_method, 30);
     const paymentReference = clean(body?.payment_reference, 100);
+    // The proof used to be a typed reference only. A screenshot is optional, capped so a
+    // phone photo cannot fill a row, and stored inline with the order.
+    const paymentProof = String(body?.payment_proof || "").trim();
+    if (paymentProof) {
+      if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(paymentProof)) {
+        return reply(request, env, { success: false, error: "صورة إثبات الدفع غير صالحة. اختار صورة JPG أو PNG." }, 400);
+      }
+      if (paymentProof.length > 2000000) {
+        return reply(request, env, { success: false, error: "صورة إثبات الدفع كبيرة. اختار صورة أصغر." }, 400);
+      }
+    }
     if (!["cash", "wallet"].includes(paymentMethod)) {
       return reply(request, env, { success: false, error: "طريقة الدفع غير صالحة." }, 400);
     }
     await ensureColumn(env, "orders", "payment_method", "TEXT NOT NULL DEFAULT 'cash'");
     await ensureColumn(env, "orders", "payment_reference", "TEXT");
+    await ensureColumn(env, "orders", "payment_proof", "TEXT");
 
     if (!Number.isInteger(materialId) || materialId < 1) {
       return reply(
@@ -4891,8 +4909,8 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     const result = await env.DB.prepare(
-      `INSERT INTO orders (student_id, material_id, status, payment_method, payment_reference)
-       SELECT ?, ?, 'pending', ?, ?
+      `INSERT INTO orders (student_id, material_id, status, payment_method, payment_reference, payment_proof)
+       SELECT ?, ?, 'pending', ?, ?, ?
        WHERE NOT EXISTS (
          SELECT 1 FROM orders
          WHERE student_id = ?
@@ -4900,7 +4918,7 @@ if (method === "POST" && rejectPasswordMatch) {
            AND status IN ('pending', 'approved', 'completed')
        )`
     )
-      .bind(session.student_id, materialId, paymentMethod, paymentReference || null, session.student_id, materialId)
+      .bind(session.student_id, materialId, paymentMethod, paymentReference || null, paymentProof || null, session.student_id, materialId)
       .run();
 
     if (Number(result.meta?.changes||0)>0) {
@@ -6886,6 +6904,126 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
+    // ---- video sections: create, upload in parts, finish, delete, unlock requests ----
+    const sectionListMatch=path.match(/^\/api\/admin\/materials\/(\d+)\/sections$/);
+    if (sectionListMatch) {
+      await ensureVideoSchema(env);
+      const materialId=Number(sectionListMatch[1]);
+      const material=await env.DB.prepare('SELECT id,title,type,teacher_admin_id FROM materials WHERE id=?').bind(materialId).first();
+      if(!material) return reply(request, env, {success:false,error:'المحتوى غير موجود.'},404);
+      if(admin.role==='teacher' && Number(material.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
+      if(method==='GET'){
+        const rows=await env.DB.prepare('SELECT id,position,title,duration_seconds,size_bytes,file_key,created_at FROM video_sections WHERE material_id=? ORDER BY position,id').bind(materialId).all();
+        return reply(request, env, {success:true,part_bytes:VIDEO_UPLOAD_PART_BYTES,max_seconds:VIDEO_SECTION_MAX_SECONDS,max_bytes:VIDEO_SECTION_MAX_BYTES,storage:!!env.VIDEOS,sections:(rows.results||[]).map((row)=>({id:row.id,position:row.position,title:row.title,duration_seconds:row.duration_seconds,size_bytes:row.size_bytes,created_at:row.created_at,ready:!!row.file_key}))});
+      }
+      if(method==='POST'){
+        if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+        const b=await readBody(request);
+        const title=clean(b?.title,150);
+        const duration=Number(b?.duration_seconds||0);
+        const size=Number(b?.size_bytes||0);
+        const contentType=clean(b?.content_type,60)||'video/mp4';
+        if(!title) return reply(request, env, {success:false,error:'اكتب عنوان الجزء.'},400);
+        if(!Number.isFinite(duration)||duration<=0) return reply(request, env, {success:false,error:'مدة الجزء غير معروفة، ارفع ملف فيديو صالح.'},400);
+        if(duration>VIDEO_SECTION_MAX_SECONDS) return reply(request, env, {success:false,error:`الجزء أطول من ${VIDEO_SECTION_MAX_SECONDS/60} دقيقة. قسّم الفيديو لأجزاء أقصر.`},400);
+        if(!Number.isFinite(size)||size<=0) return reply(request, env, {success:false,error:'حجم الملف غير معروف.'},400);
+        if(size>VIDEO_SECTION_MAX_BYTES) return reply(request, env, {success:false,error:'حجم الجزء أكبر من 1 جيجابايت. قسّمه لأجزاء أصغر.'},400);
+        if(!/^video\/mp4$/.test(contentType)) return reply(request, env, {success:false,error:'الصيغة المسموحة MP4 فقط (H.264).'},400);
+        const positionRow=await env.DB.prepare('SELECT COALESCE(MAX(position),0)+1 AS next FROM video_sections WHERE material_id=?').bind(materialId).first();
+        const inserted=await env.DB.prepare('INSERT INTO video_sections(material_id,position,title,duration_seconds,size_bytes,content_type,created_by) VALUES(?,?,?,?,?,?,?)').bind(materialId,Number(positionRow?.next||1),title,duration,size,contentType,admin.username).run();
+        const sectionId=Number(inserted.meta?.last_row_id||0);
+        const key=`videos/m${materialId}/s${sectionId}.mp4`;
+        await env.DB.prepare('UPDATE video_sections SET file_key=? WHERE id=?').bind(key,sectionId).run();
+        return reply(request, env, {success:true,id:sectionId,file_key:key,part_bytes:VIDEO_UPLOAD_PART_BYTES});
+      }
+    }
+    const sectionPartMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/part$/);
+    if (method==='POST' && sectionPartMatch) {
+      if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+      await ensureVideoSchema(env);
+      const sectionId=Number(sectionPartMatch[1]);
+      const index=Number(new URL(request.url).searchParams.get('index')||0);
+      if(!Number.isInteger(index)||index<1) return reply(request, env, {success:false,error:'رقم الجزء غير صالح.'},400);
+      const section=await env.DB.prepare('SELECT s.id,s.file_key,s.upload_id,s.content_type,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
+      if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
+      if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
+      const body=await request.arrayBuffer();
+      if(!body.byteLength) return reply(request, env, {success:false,error:'الجزء فاضي.'},400);
+      if(body.byteLength>VIDEO_UPLOAD_PART_BYTES+1024) return reply(request, env, {success:false,error:'حجم الجزء أكبر من المسموح في الرفعة الواحدة.'},413);
+      let uploadId=section.upload_id;
+      if(!uploadId){
+        const upload=await env.VIDEOS.createMultipartUpload(section.file_key,{httpMetadata:{contentType:section.content_type||'video/mp4'}});
+        uploadId=upload.uploadId;
+        await env.DB.prepare('UPDATE video_sections SET upload_id=? WHERE id=?').bind(uploadId,sectionId).run();
+      }
+      const multipart=env.VIDEOS.resumeMultipartUpload(section.file_key,uploadId);
+      const part=await multipart.uploadPart(index,body);
+      return reply(request, env, {success:true,partNumber:Number(part.partNumber||index),etag:part.etag});
+    }
+    const sectionCompleteMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/complete$/);
+    if (method==='POST' && sectionCompleteMatch) {
+      if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+      const sectionId=Number(sectionCompleteMatch[1]);
+      const section=await env.DB.prepare('SELECT s.id,s.file_key,s.upload_id,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
+      if(!section?.upload_id) return reply(request, env, {success:false,error:'مفيش رفعة شغالة للجزء ده.'},409);
+      if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
+      const b=await readBody(request);
+      const parts=Array.isArray(b?.parts)?b.parts.map((p)=>({partNumber:Number(p?.partNumber||0),etag:String(p?.etag||'')})).filter((p)=>p.partNumber>0&&p.etag):[];
+      if(!parts.length) return reply(request, env, {success:false,error:'مفيش أجزاء مكتملة.'},400);
+      const multipart=env.VIDEOS.resumeMultipartUpload(section.file_key,section.upload_id);
+      const object=await multipart.complete(parts);
+      await env.DB.prepare('UPDATE video_sections SET upload_id=NULL,size_bytes=? WHERE id=?').bind(Number(object?.size||0),sectionId).run();
+      return reply(request, env, {success:true,id:sectionId,size_bytes:Number(object?.size||0)});
+    }
+    const sectionDeleteMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)$/);
+    if (method==='DELETE' && sectionDeleteMatch) {
+      const sectionId=Number(sectionDeleteMatch[1]);
+      const section=await env.DB.prepare('SELECT s.id,s.file_key,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
+      if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
+      if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
+      if(section.file_key && env.VIDEOS){ try{ await env.VIDEOS.delete(section.file_key); }catch(error){ console.error('VIDEO_OBJECT_DELETE_FAILED',error?.message||error); } }
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM video_entitlements WHERE section_id=?').bind(sectionId),
+        env.DB.prepare('DELETE FROM video_view_events WHERE section_id=?').bind(sectionId),
+        env.DB.prepare('DELETE FROM video_unlock_requests WHERE section_id=?').bind(sectionId),
+        env.DB.prepare('DELETE FROM video_sections WHERE id=?').bind(sectionId),
+      ]);
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_section.delete',entity_type:'video_section',entity_id:sectionId,ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
+      return reply(request, env, {success:true,deleted_id:sectionId});
+    }
+    if (path==='/api/admin/materials/unlock-requests') {
+      await ensureVideoSchema(env);
+      const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
+      const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted).all();
+      return reply(request, env, {success:true,requests:rows.results||[]});
+    }
+    const unlockReviewMatch=path.match(/^\/api\/admin\/materials\/unlock-requests\/(\d+)\/review$/);
+    if (method==='POST' && unlockReviewMatch) {
+      await ensureVideoSchema(env);
+      const requestId=Number(unlockReviewMatch[1]);
+      const b=await readBody(request);
+      const decision=clean(b?.decision,20);
+      if(!['approve','reject'].includes(decision)) return reply(request, env, {success:false,error:'قرار غير صالح.'},400);
+      const row=await env.DB.prepare('SELECT * FROM video_unlock_requests WHERE id=?').bind(requestId).first();
+      if(!row) return reply(request, env, {success:false,error:'الطلب غير موجود.'},404);
+      if(row.status!=='pending') return reply(request, env, {success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
+      const grant=Math.max(1,Math.min(50,Number(b?.grant_views||VIDEO_DEFAULT_VIEWS)));
+      if(decision==='approve'){
+        await videoEntitlement(env,row.student_id,row.section_id);
+        await env.DB.prepare("UPDATE video_entitlements SET views_allowed=views_allowed+?,updated_at=datetime('now') WHERE student_id=? AND section_id=?").bind(grant,row.student_id,row.section_id).run();
+      }
+      await env.DB.prepare("UPDATE video_unlock_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,granted_views=?,note=? WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,decision==='approve'?grant:null,clean(b?.note,300)||null,requestId).run();
+      const section=await env.DB.prepare('SELECT title FROM video_sections WHERE id=?').bind(row.section_id).first();
+      await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
+        title:decision==='approve'?'تم فتح مشاهدات إضافية':'لم تتم الموافقة على مشاهدات إضافية',
+        body:decision==='approve'
+          ?`تمت الموافقة على ${grant} مشاهدات إضافية للجزء «${clean(section?.title,80)||'الجزء'}».`
+          :`طلبك لمشاهدات إضافية للجزء «${clean(section?.title,80)||'الجزء'}» لم تتم الموافقة عليه.`,
+        type:'content',link:'materials',important:1
+      },ctx);
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_unlock.'+(decision==='approve'?'approved':'rejected'),entity_type:'video_unlock_request',entity_id:requestId,details_json:{student_id:Number(row.student_id),section_id:Number(row.section_id),grant},ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
+      return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected',granted:decision==='approve'?grant:0});
+    }
     const notifSendNow=path.match(/^\/api\/admin\/platform\/notifications\/(\d+)\/send-now$/);
     if (method==='POST' && notifSendNow) {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -7725,6 +7863,70 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
     // so the old path opens a request too.
+    // ---- video sections for a student ----
+    const studentVideoMaterial=path.match(/^\/api\/student\/video\/materials\/(\d+)$/);
+    if (method==='GET' && studentVideoMaterial) {
+      await ensureVideoSchema(env);
+      const materialId=Number(studentVideoMaterial[1]);
+      const access=await videoAccess(env,session.student_id,materialId);
+      if(!access.material) return reply(request, env, {success:false,error:'الملف غير موجود.'},404);
+      const sections=await videoSectionPayload(env,session.student_id,materialId);
+      return reply(request, env, {success:true,material:{id:Number(access.material.id),title:access.material.title,is_free:Number(access.material.is_free)||0,price:Number(access.material.price||0)},access:access.allowed,paid:!!access.paid,sections});
+    }
+    const studentVideoStart=path.match(/^\/api\/student\/video\/sections\/(\d+)\/start$/);
+    if (method==='POST' && studentVideoStart) {
+      await ensureVideoSchema(env);
+      const sectionId=Number(studentVideoStart[1]);
+      const section=await env.DB.prepare('SELECT id,material_id,title,file_key,duration_seconds FROM video_sections WHERE id=?').bind(sectionId).first();
+      if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
+      const access=await videoAccess(env,session.student_id,section.material_id);
+      if(!access.allowed) return reply(request, env, {success:false,error:'الملف ده محتاج شراء وموافقة من الإدارة الأول.'},403);
+      if(!section.file_key) return reply(request, env, {success:false,error:'الجزء ده لسه مش مرفوع.'},409);
+      const entitlement=await videoEntitlement(env,session.student_id,sectionId);
+      const allowed=Number(entitlement?.views_allowed||VIDEO_DEFAULT_VIEWS);
+      let used=Number(entitlement?.views_used||0);
+      const grace=await videoGraceActive(env,session.student_id,sectionId);
+      if(!grace){
+        // The counter is spent before a single byte is handed over, and the update is the
+        // gate: two devices asking at once cannot push views_used past views_allowed.
+        const claim=await env.DB.prepare("UPDATE video_entitlements SET views_used=views_used+1,updated_at=datetime('now') WHERE student_id=? AND section_id=? AND views_used < views_allowed").bind(session.student_id,sectionId).run();
+        if(!Number(claim.meta?.changes||0)){
+          return reply(request, env, {success:false,error:'انتهت مرات المشاهدة المسموحة للجزء ده. اطلب فتح إضافي من الإدارة.',views_left:0,views_allowed:allowed,can_request:true},403);
+        }
+        used+=1;
+        const ip=request.headers.get('cf-connecting-ip')||'';
+        const ua=String(request.headers.get('user-agent')||'').slice(0,200);
+        let ipHash='';
+        try{ ipHash=await videoSignature(env,'ip',ip,0); }catch(error){ ipHash=''; }
+        await env.DB.prepare('INSERT INTO video_view_events(student_id,section_id,ip_hash,user_agent) VALUES(?,?,?,?)').bind(session.student_id,sectionId,ipHash,ua).run();
+      }
+      const origin=new URL(request.url).origin;
+      const url=await videoPlaybackUrl(env,origin,session.student_id,sectionId);
+      return reply(request, env, {success:true,url,views_allowed:allowed,views_left:Math.max(0,allowed-used),grace});
+    }
+    const studentVideoUnlock=path.match(/^\/api\/student\/video\/sections\/(\d+)\/unlock-request$/);
+    if (method==='POST' && studentVideoUnlock) {
+      await ensureVideoSchema(env);
+      const sectionId=Number(studentVideoUnlock[1]);
+      const section=await env.DB.prepare('SELECT id,material_id,title FROM video_sections WHERE id=?').bind(sectionId).first();
+      if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
+      const access=await videoAccess(env,session.student_id,section.material_id);
+      if(!access.allowed) return reply(request, env, {success:false,error:'الملف ده محتاج شراء وموافقة الأول.'},403);
+      const b=await readBody(request);
+      const reason=clean(b?.reason,300);
+      const existing=await env.DB.prepare('SELECT id,status FROM video_unlock_requests WHERE student_id=? AND section_id=?').bind(session.student_id,sectionId).first();
+      if(existing?.status==='pending') return reply(request, env, {success:true,status:'pending',already:true});
+      if(existing){
+        await env.DB.prepare("UPDATE video_unlock_requests SET status='pending',created_at=datetime('now'),reviewed_at=NULL,reviewed_by=NULL,note=NULL,granted_views=NULL,reason=? WHERE id=?").bind(reason,existing.id).run();
+      }else{
+        await env.DB.prepare("INSERT INTO video_unlock_requests(section_id,student_id,reason,requested_views,status) VALUES(?,?,?,?,'pending')").bind(sectionId,session.student_id,reason,VIDEO_DEFAULT_VIEWS).run();
+      }
+      try{
+        const student=await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(session.student_id).first();
+        await notifyAdmins(env,{title:'طلب فتح مشاهدة إضافية',body:`«${clean(student?.name,80)||'طالب'}» طلب مشاهدات إضافية للجزء «${clean(section.title,80)}»${reason?` — السبب: ${reason}`:''}.`,type:'content',link:'materials',important:1},'content',null);
+      }catch(error){ console.error('VIDEO_UNLOCK_NOTIFY_FAILED',error?.message||error); }
+      return reply(request, env, {success:true,status:'pending'});
+    }
     if (method==='POST' && (path==='/api/student/platform/notifications/inbox/delete-request' || path==='/api/student/platform/notifications/inbox/delete')) {
       const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b,ctx); return reply(request, env, asked, asked.success?200:400);
     }
@@ -8238,6 +8440,146 @@ async function ensureTeacherDirectoryProfiles(env) {
         .bind(teacher.teacher_id,teacher.display_name,subject,grade,teacher.teacher_id).run();
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Video sections: a material (the "file") holds sections of 10-15 minutes, each
+// sold with the material and each carrying its own allowance of views.
+// ---------------------------------------------------------------------------
+const VIDEO_SECTION_MAX_SECONDS = 20 * 60;
+const VIDEO_SECTION_MAX_BYTES = 1024 * 1024 * 1024;
+const VIDEO_DEFAULT_VIEWS = 3;
+const VIDEO_VIEW_GRACE_MINUTES = 25;
+const VIDEO_URL_TTL_SECONDS = 300;
+const VIDEO_UPLOAD_PART_BYTES = 20 * 1024 * 1024;
+
+async function ensureVideoSchema(env){
+  await env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_sections(id INTEGER PRIMARY KEY AUTOINCREMENT,material_id INTEGER NOT NULL,position INTEGER NOT NULL DEFAULT 1,title TEXT NOT NULL,duration_seconds INTEGER NOT NULL DEFAULT 0,size_bytes INTEGER NOT NULL DEFAULT 0,file_key TEXT,upload_id TEXT,content_type TEXT,created_by TEXT,created_at TEXT NOT NULL DEFAULT (datetime(\'now\')))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_video_sections_material ON video_sections(material_id,position)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_entitlements(id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,section_id INTEGER NOT NULL,views_allowed INTEGER NOT NULL DEFAULT 3,views_used INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL DEFAULT (datetime(\'now\')),UNIQUE(student_id,section_id))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_view_events(id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,section_id INTEGER NOT NULL,started_at TEXT NOT NULL DEFAULT (datetime(\'now\')),ip_hash TEXT,user_agent TEXT)'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_video_view_events ON video_view_events(student_id,section_id,started_at DESC)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_unlock_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,section_id INTEGER NOT NULL,student_id INTEGER NOT NULL,reason TEXT,requested_views INTEGER NOT NULL DEFAULT 3,granted_views INTEGER,status TEXT NOT NULL DEFAULT \'pending\',created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(section_id,student_id))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_secrets(name TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT (datetime(\'now\')))'),
+  ]);
+}
+
+// The playback link is signed with a secret the worker generates once and keeps in D1, so
+// nothing has to be configured by hand and no key ever leaves the database.
+async function videoSecret(env){
+  const row=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='playback'").first();
+  if(row?.value) return row.value;
+  const bytes=crypto.getRandomValues(new Uint8Array(32));
+  const value=[...bytes].map((b)=>b.toString(16).padStart(2,'0')).join('');
+  await env.DB.prepare("INSERT OR IGNORE INTO video_secrets(name,value) VALUES('playback',?)").bind(value).run();
+  const saved=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='playback'").first();
+  return saved?.value||value;
+}
+async function videoSignature(env, studentId, sectionId, expiresAt){
+  const secret=await videoSecret(env);
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const mac=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(`video:${studentId}:${sectionId}:${expiresAt}`));
+  return [...new Uint8Array(mac)].map((b)=>b.toString(16).padStart(2,'0')).join('');
+}
+async function videoPlaybackUrl(env, origin, studentId, sectionId){
+  const expiresAt=Math.floor(Date.now()/1000)+VIDEO_URL_TTL_SECONDS;
+  const signature=await videoSignature(env,studentId,sectionId,expiresAt);
+  return `${origin}/api/video/${sectionId}/stream?u=${studentId}&e=${expiresAt}&s=${signature}`;
+}
+
+// A student may watch a section when the material is free, or when an order for that
+// material has been approved by the admin.
+async function videoAccess(env, studentId, materialId){
+  const material=await env.DB.prepare('SELECT id,title,is_free,type,price FROM materials WHERE id=?').bind(Number(materialId)).first();
+  if(!material) return {allowed:false,reason:'material-missing'};
+  if(Number(material.is_free)) return {allowed:true,material,paid:false};
+  const order=await env.DB.prepare("SELECT id FROM orders WHERE student_id=? AND material_id=? AND status IN ('approved','completed') ORDER BY id DESC LIMIT 1").bind(Number(studentId),Number(materialId)).first();
+  if(order) return {allowed:true,material,paid:true,order_id:Number(order.id)};
+  return {allowed:false,reason:'not-purchased',material};
+}
+
+// The allowance row is created on first play, so a section added after a purchase still
+// gets its own three views.
+async function videoEntitlement(env, studentId, sectionId){
+  await env.DB.prepare('INSERT OR IGNORE INTO video_entitlements(student_id,section_id,views_allowed) VALUES(?,?,?)').bind(Number(studentId),Number(sectionId),VIDEO_DEFAULT_VIEWS).run();
+  return await env.DB.prepare('SELECT views_allowed,views_used FROM video_entitlements WHERE student_id=? AND section_id=?').bind(Number(studentId),Number(sectionId)).first();
+}
+
+// A play start inside the grace window does not spend another view: a refresh, a network
+// drop or a resume must not cost a student one of three.
+async function videoGraceActive(env, studentId, sectionId){
+  const last=await env.DB.prepare('SELECT started_at FROM video_view_events WHERE student_id=? AND section_id=? ORDER BY id DESC LIMIT 1').bind(Number(studentId),Number(sectionId)).first();
+  if(!last?.started_at) return false;
+  const when=Date.parse(String(last.started_at).replace(' ','T')+'Z');
+  if(!Number.isFinite(when)) return false;
+  return Date.now()-when < VIDEO_VIEW_GRACE_MINUTES*60*1000;
+}
+
+// Serves one section. Authenticated by the signed link alone, because a <video> element
+// cannot send a session header. Range requests are passed to R2 so seeking works.
+async function streamVideoSection(request, env, sectionId){
+  if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+  const url=new URL(request.url);
+  const studentId=Number(url.searchParams.get('u')||0);
+  const expiresAt=Number(url.searchParams.get('e')||0);
+  const signature=String(url.searchParams.get('s')||'');
+  if(!studentId||!expiresAt||!signature) return reply(request, env, {success:false,error:'رابط التشغيل غير صالح.'},403);
+  if(Math.floor(Date.now()/1000)>expiresAt) return reply(request, env, {success:false,error:'انتهت صلاحية الرابط، افتح الدرس تاني.'},403);
+  const expected=await videoSignature(env,studentId,sectionId,expiresAt);
+  if(expected!==signature) return reply(request, env, {success:false,error:'رابط التشغيل غير صالح.'},403);
+  const section=await env.DB.prepare('SELECT id,material_id,file_key,content_type FROM video_sections WHERE id=?').bind(sectionId).first();
+  if(!section?.file_key) return reply(request, env, {success:false,error:'الجزء ده لسه مش مرفوع.'},404);
+  const access=await videoAccess(env,studentId,section.material_id);
+  if(!access.allowed) return reply(request, env, {success:false,error:'مش مسموح تشوف الجزء ده.'},403);
+  const head=await env.VIDEOS.head(section.file_key);
+  if(!head) return reply(request, env, {success:false,error:'الملف مش موجود في التخزين.'},404);
+  const total=Number(head.size||0);
+  const range=request.headers.get('range');
+  const baseHeaders={
+    'content-type': section.content_type||'video/mp4',
+    'accept-ranges': 'bytes',
+    'content-disposition': 'inline',
+    'cache-control': 'private, no-store',
+    'x-content-type-options': 'nosniff',
+  };
+  if(!range){
+    const object=await env.VIDEOS.get(section.file_key);
+    if(!object) return reply(request, env, {success:false,error:'الملف مش موجود في التخزين.'},404);
+    return new Response(object.body,{status:200,headers:{...corsHeaders(request,env),...baseHeaders,'content-length':String(total)}});
+  }
+  const match=/bytes=(\d*)-(\d*)/.exec(range);
+  const start=match&&match[1]!==''?Number(match[1]):0;
+  const end=match&&match[2]!==''?Number(match[2]):total-1;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||start>=total){
+    return new Response(null,{status:416,headers:{...corsHeaders(request,env),'content-range':`bytes */${total}`}});
+  }
+  const length=Math.min(end,total-1)-start+1;
+  const object=await env.VIDEOS.get(section.file_key,{range:{offset:start,length}});
+  if(!object) return reply(request, env, {success:false,error:'الملف مش موجود في التخزين.'},404);
+  return new Response(object.body,{status:206,headers:{...corsHeaders(request,env),...baseHeaders,'content-length':String(length),'content-range':`bytes ${start}-${start+length-1}/${total}`}});
+}
+
+async function videoSectionPayload(env, studentId, materialId){
+  const rows=await env.DB.prepare('SELECT id,position,title,duration_seconds,size_bytes,file_key FROM video_sections WHERE material_id=? ORDER BY position,id').bind(Number(materialId)).all();
+  const sections=[];
+  for(const row of rows.results||[]){
+    const ent=await videoEntitlement(env,studentId,row.id);
+    const used=Number(ent?.views_used||0), allowed=Number(ent?.views_allowed||VIDEO_DEFAULT_VIEWS);
+    const request=await env.DB.prepare('SELECT status,requested_views FROM video_unlock_requests WHERE student_id=? AND section_id=?').bind(Number(studentId),row.id).first();
+    sections.push({
+      id:Number(row.id),
+      position:Number(row.position||1),
+      title:row.title,
+      duration_seconds:Number(row.duration_seconds||0),
+      ready:!!row.file_key,
+      views_allowed:allowed,
+      views_used:used,
+      views_left:Math.max(0,allowed-used),
+      unlock_request:request?.status||null,
+    });
+  }
+  return sections;
 }
 
 export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, jwkRawPublic, fcmSignedJwt };

@@ -1565,6 +1565,131 @@ function refreshFooterBackings(root){
  });
 }
 
+
+// The proof used to be a typed reference only; a photo of the transfer can ride along now.
+function shrinkProof(file){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+   try{
+    const max=1280;
+    const scale=Math.min(1,max/Math.max(img.width,img.height));
+    const canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.width*scale));
+    canvas.height=Math.max(1,Math.round(img.height*scale));
+    canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+    let quality=0.8,data=canvas.toDataURL("image/jpeg",quality);
+    while(data.length>1500000&&quality>0.45){ quality-=0.1; data=canvas.toDataURL("image/jpeg",quality); }
+    URL.revokeObjectURL(url);
+    if(data.length>1900000){ reject(new Error("too-large")); return; }
+    resolve(data);
+   }catch(e){ URL.revokeObjectURL(url); reject(e); }
+  };
+  img.onerror=()=>{ URL.revokeObjectURL(url); reject(new Error("bad-image")); };
+  img.src=url;
+ });
+}
+async function requestUnlockForSection(section,button,msg,paint){
+ button.disabled=true;
+ const original=button.textContent;
+ button.textContent="جارٍ الإرسال...";
+ try{
+  await api("/api/student/video/sections/"+Number(section.id)+"/unlock-request",{method:"POST",body:JSON.stringify({reason:""})});
+  msg.textContent="تم إرسال طلب فتح مشاهدات إضافية للإدارة.";
+  section.unlock_requested=true;
+  button.textContent="الطلب قيد المراجعة";
+ }catch(e){
+  msg.textContent=e.message||"تعذر إرسال الطلب.";
+  button.disabled=false;
+  button.textContent=original;
+ }
+}
+async function startVideoSection(section,button,player,msg,paint){
+ button.disabled=true;
+ const original=button.textContent;
+ button.textContent="جارٍ التحضير...";
+ try{
+  const d=await api("/api/student/video/sections/"+Number(section.id)+"/start",{method:"POST"});
+  section.views_left=Number(d.views_left||0);
+  player.style.display="block";
+  player.src=d.url;
+  try{ await player.play(); }catch(e){}
+  msg.textContent="فاضل لك "+section.views_left+" مشاهدة على الجزء ده.";
+ }catch(e){
+  msg.textContent=e.message||"تعذر تشغيل الجزء.";
+  if(/انتهت مرات المشاهدة/.test(String(e.message||""))) section.views_left=0;
+ }finally{
+  button.disabled=false;
+  button.textContent=original;
+  paint();
+ }
+}
+async function appendVideoSections(container,material){
+ let data=null;
+ try{ data=await api("/api/student/video/materials/"+Number(material.id)); }catch(e){ return; }
+ const sections=(data&&data.sections)||[];
+ if(!sections.length) return;
+ const box=document.createElement("div");
+ box.className="item";
+ box.style.cssText="margin-top:12px";
+ const head=document.createElement("strong");
+ head.textContent="أجزاء الفيديو";
+ head.style.display="block";
+ head.style.marginBottom="8px";
+ const player=document.createElement("video");
+ player.controls=true;
+ player.setAttribute("playsinline","");
+ player.style.cssText="width:100%;border-radius:12px;display:none;margin-bottom:10px;background:#000";
+ const msg=document.createElement("div");
+ msg.className="muted small";
+ msg.style.marginBottom="8px";
+ const list=document.createElement("div");
+ list.style.cssText="display:grid;gap:8px";
+ box.append(head,player,msg,list);
+ container.appendChild(box);
+ const paint=()=>{
+  list.innerHTML="";
+  sections.forEach((s)=>{
+   const row=document.createElement("div");
+   row.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--border);border-radius:12px";
+   const label=document.createElement("span");
+   label.textContent=(s.position?s.position+". ":"")+s.title;
+   label.style.fontWeight="800";
+   const side=document.createElement("div");
+   side.style.cssText="display:flex;align-items:center;gap:8px";
+   const left=Number(s.views_left||0);
+   const badge=document.createElement("span");
+   badge.className="muted small";
+   badge.textContent=s.ready?(left>0?"متاح "+left+" مشاهدات":"انتهت المشاهدات"):"قيد الرفع";
+   side.appendChild(badge);
+   if(s.ready&&left>0){
+    const play=document.createElement("button");
+    play.type="button";
+    play.className="small";
+    play.textContent="تشغيل";
+    play.addEventListener("click",()=>startVideoSection(s,play,player,msg,paint));
+    side.appendChild(play);
+   }else if(s.ready&&!s.unlock_requested){
+    const ask=document.createElement("button");
+    ask.type="button";
+    ask.className="small ghost";
+    ask.textContent="طلب فتح إضافي";
+    ask.addEventListener("click",()=>requestUnlockForSection(s,ask,msg,paint));
+    side.appendChild(ask);
+   }else if(s.ready){
+    const waiting=document.createElement("span");
+    waiting.className="muted small";
+    waiting.textContent="الطلب قيد المراجعة";
+    side.appendChild(waiting);
+   }
+   row.append(label,side);
+   list.appendChild(row);
+  });
+ };
+ paint();
+}
+
 function openMaterialItem(item,resumePage=1){
  if(item?.type==='video'&&item?.external_url)return openProtectedVideo(item);
  if(item?.external_url){window.open(item.external_url,'_blank','noopener,noreferrer');return;}
@@ -2198,6 +2323,7 @@ async function loadDashboard(){
      open.textContent=saved>1?"متابعة من الصفحة "+saved:"فتح المذكرة";
      open.addEventListener("click",()=>openMaterialItem(m,saved));
      div.appendChild(open);
+     appendVideoSections(div,m);
      return;
     }
 
@@ -2286,7 +2412,31 @@ async function loadDashboard(){
     };
     paymentSelect.addEventListener("change",updatePaymentChoice);
     updatePaymentChoice();
-    paymentBox.append(paymentLabel,paymentChoices,paymentSelect,walletActions,cashActions,paymentHint,referenceInput);
+    const proofLabel=document.createElement("label");
+    proofLabel.textContent="صورة إثبات الدفع (اختياري)";
+    proofLabel.style.cssText="display:block;margin-top:10px;font-weight:800";
+    const proofInput=document.createElement("input");
+    proofInput.type="file";
+    proofInput.accept="image/*";
+    proofInput.style.cssText="width:100%;padding:10px;border-radius:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);margin-top:6px";
+    const proofPreview=document.createElement("div");
+    proofPreview.className="muted small";
+    let proofDataUrl="";
+    proofInput.addEventListener("change",async()=>{
+     proofDataUrl="";
+     const picked=proofInput.files&&proofInput.files[0];
+     if(!picked) return;
+     if(!/^image\//.test(picked.type)){ proofPreview.textContent="اختار صورة فقط."; proofInput.value=""; return; }
+     proofPreview.textContent="جارٍ تجهيز الصورة...";
+     try{
+      proofDataUrl=await shrinkProof(picked);
+      proofPreview.textContent="تم إرفاق الصورة ("+Math.round(proofDataUrl.length/1024)+" كيلوبايت).";
+     }catch(e){
+      proofPreview.textContent="الصورة كبيرة أو غير مقروءة. جرّب صورة تانية.";
+      proofInput.value="";
+     }
+    });
+    paymentBox.append(paymentLabel,paymentChoices,paymentSelect,walletActions,cashActions,paymentHint,referenceInput,proofLabel,proofInput,proofPreview);
     div.appendChild(paymentBox);
 
     const buy=document.createElement("button");
@@ -2306,7 +2456,7 @@ async function loadDashboard(){
      try{
       await api("/api/orders",{
        method:"POST",
-       body:JSON.stringify({material_id:id,payment_method:paymentSelect.value,payment_reference:referenceInput.value.trim()})
+       body:JSON.stringify({material_id:id,payment_method:paymentSelect.value,payment_reference:referenceInput.value.trim(),payment_proof:proofDataUrl||undefined})
       });
       message.textContent="تم إرسال طلب الشراء. انتظر مراجعة الإدارة وتأكيد استلام المبلغ.";
       await loadDashboard();
@@ -3070,7 +3220,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0820';
+window.ZM_WEB_BUILD='2026-12-09.0830';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
