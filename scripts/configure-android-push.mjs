@@ -45,11 +45,18 @@ try {
 } catch (error) {
   fail(error.message);
 }
-const packageName = parsed?.client?.[0]?.client_info?.android_client_info?.package_name;
+// The console can hand back one file holding both apps, so look for this build's
+// package anywhere in it instead of trusting the order of the clients.
 const expected = which === 'admin' ? 'com.zmacademy.admin' : 'com.zmacademy.app';
-if (packageName && packageName !== expected) {
-  fail(`${secretName} belongs to ${packageName}, but this build is ${expected}.`);
+const clients = Array.isArray(parsed?.client) ? parsed.client : [];
+const packages = clients
+  .map((client) => client?.client_info?.android_client_info?.package_name)
+  .filter(Boolean);
+if (!packages.length) fail(`${secretName} has no Android client in it; download the file again from Firebase.`);
+if (!packages.includes(expected)) {
+  fail(`${secretName} covers ${packages.join(', ')}, but this build is ${expected}.`);
 }
+const packageName = expected;
 fs.writeFileSync(target, JSON.stringify(parsed, null, 2));
 console.log(`google-services.json written for ${packageName || expected}.`);
 

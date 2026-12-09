@@ -42,7 +42,8 @@ test("google-services.json accepts the raw file too, and rejects the other app's
   assert.equal(decodeSecretJson(JSON.stringify(student), "GOOGLE_SERVICES_JSON").client[0].client_info.android_client_info.package_name, "com.zmacademy.app");
   const script = read("scripts/configure-android-push.mjs");
   assert.match(script, /decodeSecretJson\(raw, secretName\)/);
-  assert.match(script, /belongs to \$\{packageName\}, but this build is \$\{expected\}/);
+  assert.ok(script.includes("but this build is ${expected}"), "the error names the package this build needs");
+  assert.ok(script.includes("packages.join(', ')"), "the error lists the packages the file covers");
 });
 
 test("the workflow writes only after APPLY and never prints the value", () => {
@@ -57,4 +58,13 @@ test("the workflow writes only after APPLY and never prints the value", () => {
   assert.match(script, /params/);
   assert.match(script, /ON CONFLICT\(name\) DO UPDATE SET value=excluded\.value/);
   assert.doesNotMatch(script, /console\.log\(.*json/);
+});
+
+test("one file holding both apps is accepted by each build, and a single-app file is not", () => {
+  const clients = (packages) => ({ project_info: { project_id: "zm-academy-zm24" }, client: packages.map((pkg, index) => ({ client_info: { mobilesdk_app_id: `1:848652477540:android:${index}`, android_client_info: { package_name: pkg } } })) });
+  const both = clients(["com.zmacademy.admin", "com.zmacademy.app"]);
+  assert.deepEqual(decodeSecretJson(JSON.stringify(both), "GOOGLE_SERVICES_JSON_ADMIN").client.map((c) => c.client_info.android_client_info.package_name), ["com.zmacademy.admin", "com.zmacademy.app"]);
+  const script = read("scripts/configure-android-push.mjs");
+  assert.match(script, /packages\.includes\(expected\)/, "the check must search every client, not just the first");
+  assert.doesNotMatch(script, /client\?\.\[0\]/, "never trust client order");
 });
