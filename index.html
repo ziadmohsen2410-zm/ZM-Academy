@@ -711,21 +711,6 @@ grid.innerHTML=teachers.map(t=>{const photo=photoUrl(t.photo_url),initial=esc(St
 }).catch(()=>{grid.innerHTML='<div class="teacher-directory-empty">تعذر تحميل دليل المدرسين الآن. حاول مرة أخرى لاحقًا.</div>'});
 })();
 </script>
-<script src="./assets/subject-cards.js?v=1"></script>
-<script id="zm-public-subjects">
-(()=>{const API='https://zm-academy-api.ziadmohsen4567.workers.dev',S=window.ZmSubjectCards;if(!S)return;
-const grid=document.querySelector('#subjects .stage-grid');if(!grid)return;
-const cards={primary:null,prep:null,secondary:null};
-[...grid.querySelectorAll('.stage-card')].forEach(card=>{const h3=card.querySelector('h3'),title=h3?h3.textContent:'';if(/الابتدائية/.test(title))cards.primary=card;else if(/الإعدادية/.test(title))cards.prep=card;else if(/الثانوية/.test(title))cards.secondary=card;});
-fetch(API+'/api/public/subjects',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error('subjects');return r.json()}).then(d=>{
-const grouped=S.group((d.subjects||[]).filter(s=>s&&s.name&&s.grade));
-Object.keys(cards).forEach(stage=>{const card=cards[stage];if(!card)return;const rows=grouped[stage]||[];if(!rows.length)return;
-card.querySelectorAll('.stage-subject').forEach(node=>node.remove());
-const empty=card.querySelector('.stage-empty');if(empty)empty.remove();
-const h3=card.querySelector('h3');if(h3)h3.insertAdjacentHTML('afterend',rows.map(S.rowHtml).join(''));});
-}).catch(()=>{});
-})();
-</script>
 <script src="./zm-datetime.js"></script>
 </body>
 </html>
