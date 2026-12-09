@@ -1,0 +1,40 @@
+name: Send a test push
+
+# Sends one real push to the newest registered phone for a role, so delivery can be
+# proven from the phone itself without signing in as an admin.
+
+on:
+  workflow_dispatch:
+    inputs:
+      user_type:
+        description: "admin, student or parent"
+        required: false
+        default: admin
+        type: choice
+        options:
+          - admin
+          - student
+          - parent
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    name: Send one test push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Send the test push
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          USER_TYPE: ${{ inputs.user_type }}
+        run: node scripts/fcm-send-test.mjs "$USER_TYPE"
