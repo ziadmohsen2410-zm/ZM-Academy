@@ -536,7 +536,7 @@ async function requesterName(env, userType, userId){
 // A student or a parent cannot remove a notification themselves: a notification can be
 // important (an exam, a payment date), so their tap opens a request an admin decides.
 // Approving hides it for that one account; the message itself is untouched.
-async function requestInboxDelete(env, userType, userId, body){
+async function requestInboxDelete(env, userType, userId, body, ctx){
   const id=Number(body?.id||0);
   const source=clean(body?.source,20)==='broadcast'?'broadcast':'bell';
   if(!id) return {success:false,error:'إشعار غير صحيح'};
@@ -552,15 +552,18 @@ async function requestInboxDelete(env, userType, userId, body){
     const row=await env.DB.prepare('SELECT title FROM notifications WHERE id=?').bind(id).first();
     title=clean(row?.title,200);
   }
+  const name=await requesterName(env,userType,Number(userId));
   const existing=await env.DB.prepare('SELECT id,status FROM notification_delete_requests WHERE notification_id=? AND notification_source=? AND user_type=? AND user_id=?').bind(id,source,userType,Number(userId)).first();
   if(existing){
     if(existing.status==='pending') return {success:true,status:'pending',already:true};
     if(existing.status==='approved') return {success:true,status:'approved'};
     await env.DB.prepare("UPDATE notification_delete_requests SET status='pending',created_at=datetime('now'),reviewed_at=NULL,reviewed_by=NULL,note=NULL,notification_title=? WHERE id=?").bind(title,existing.id).run();
+    await notifyAdmins(env,{title:'طلب حذف إشعار',body:`${name||(userType==='student'?'طالب':'ولي أمر')} طلب حذف إشعار «${title}».`,type:'notifications',link:'notifications',important:1},'notifications',ctx);
     return {success:true,status:'pending'};
   }
-  const name=await requesterName(env,userType,Number(userId));
   await env.DB.prepare('INSERT INTO notification_delete_requests(notification_id,notification_source,user_type,user_id,requester_name,notification_title) VALUES(?,?,?,?,?,?)').bind(id,source,userType,Number(userId),name,title).run();
+  // The admin hears about the request without opening the panel: a bell row and a push.
+  await notifyAdmins(env,{title:'طلب حذف إشعار',body:`${name||(userType==='student'?'طالب':'ولي أمر')} طلب حذف إشعار «${title}».`,type:'notifications',link:'notifications',important:1},'notifications',ctx);
   return {success:true,status:'pending'};
 }
 // The admin's own bell row goes away immediately. A broadcast is never deleted per account:
@@ -5630,7 +5633,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
     // so the old path opens a request too.
     if (method==='POST' && (path==='/api/parent/notifications/inbox/delete-request' || path==='/api/parent/notifications/inbox/delete')) {
-      const b=await readBody(request); const asked=await requestInboxDelete(env,'parent',ps.parent_id,b); return reply(request, env, asked, asked.success?200:400);
+      const b=await readBody(request); const asked=await requestInboxDelete(env,'parent',ps.parent_id,b,ctx); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/parent/notifications/inbox/read-all') {
       await markNotificationsRead(env,'parent',ps.parent_id,null);
@@ -6874,13 +6877,12 @@ if (method === "POST" && rejectPasswordMatch) {
         }
       }
       await env.DB.prepare("UPDATE notification_delete_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,note=? WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,clean(b?.note,300)||null,requestId).run();
-      // A rejected requester hears back in their own bell, so the request does not look lost.
-      if(decision==='reject'){
-        await ensureUserNotifications(env);
-        const keptTitle=clean(row.notification_title,200)||'الإشعار';
-        await env.DB.prepare('INSERT INTO user_notifications(user_type,user_id,title,body,type) VALUES(?,?,?,?,?)')
-          .bind(row.user_type,Number(row.user_id),'الإشعار لم يُحذف',`طلبك لحذف إشعار «${keptTitle}» تم رفضه، والإشعار باقٍ في قائمتك.`,'general').run();
-      }
+      // Both outcomes answer the requester: a bell row and a phone push, whichever way it went.
+      const keptTitle=clean(row.notification_title,200)||'الإشعار';
+      const answer=decision==='approve'
+        ?{title:'تم حذف الإشعار',body:`طلبك لحذف إشعار «${keptTitle}» تمت الموافقة عليه، والإشعار اتشال من قائمتك.`}
+        :{title:'الإشعار لم يُحذف',body:`طلبك لحذف إشعار «${keptTitle}» تم رفضه، والإشعار باقٍ في قائمتك.`};
+      await notifyUsers(env,[{type:row.user_type,id:Number(row.user_id)}],{...answer,type:'notifications',link:'notifications',important:1},ctx);
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
@@ -7685,7 +7687,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
     // so the old path opens a request too.
     if (method==='POST' && (path==='/api/student/platform/notifications/inbox/delete-request' || path==='/api/student/platform/notifications/inbox/delete')) {
-      const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b); return reply(request, env, asked, asked.success?200:400);
+      const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b,ctx); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/student/platform/notifications/inbox/read-all') {
       await markNotificationsRead(env,'student',session.student_id,null);

@@ -102,6 +102,13 @@ async function main() {
     requests = r.length ? r.map((row) => `${row.status}=${row.c}`).join(', ') : 'none';
   } catch (error) { requests = 'table absent'; }
   console.log(`Delete requests: ${requests}.`);
+  try {
+    const rows = await query(accountId, token, dbId,
+      'SELECT id,notification_id,notification_source,user_type,user_id,requester_name,notification_title,status,created_at,reviewed_at,reviewed_by FROM notification_delete_requests ORDER BY id DESC LIMIT 10');
+    for (const row of rows) {
+      console.log(`  request #${row.id} ${row.user_type}#${row.user_id} ${row.requester_name || ''} -> ${row.notification_source} #${row.notification_id} «${row.notification_title || ''}» status=${row.status} asked=${row.created_at} reviewed=${row.reviewed_at || 'no'} by=${row.reviewed_by || '-'}`);
+    }
+  } catch (error) { console.log(`  request rows unavailable: ${error.message}`); }
 
   const counts = await query(accountId, token, dbId,
     "SELECT (SELECT count(*) FROM students WHERE COALESCE(is_active,1)=1) AS students, (SELECT count(*) FROM parents WHERE COALESCE(is_active,1)=1) AS parents, (SELECT count(*) FROM fcm_tokens) AS app_tokens");
