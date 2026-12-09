@@ -27,6 +27,8 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
       - name: Validate source before production deployment
         run: npm run check:all
 

@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check worker.js && node --check sw.js && node --check admin-extensions.js && node --check scripts/capacity-smoke.mjs && npm run check:html && node --check scripts/secure-android.mjs && node --check scripts/android-back-handler.mjs && node --check scripts/prepare-admin-mobile.mjs && node --check scripts/configure-android-push.mjs",
+    "check": "node --check worker.js && node --check sw.js && node --check admin-extensions.js && node --check scripts/capacity-smoke.mjs && npm run check:html && node --check scripts/secure-android.mjs && node --check scripts/android-back-handler.mjs && node --check scripts/prepare-admin-mobile.mjs && node --check scripts/configure-android-push.mjs && npm run check:runtime",
     "check:html": "node tests/check-html.mjs",
+    "check:runtime": "node tests/check-runtime.mjs",
     "check:migrations": "python3 tests/validate-migrations.py",
     "check:all": "npm test && npm run check && npm run check:migrations",
     "capacity:smoke": "node scripts/capacity-smoke.mjs",
@@ -22,6 +23,7 @@
     "@capacitor/push-notifications": "^7.0.7"
   },
   "devDependencies": {
-    "@capacitor/cli": "^7.4.3"
+    "@capacitor/cli": "^7.4.3",
+    "jsdom": "^31.0.1"
   }
 }
