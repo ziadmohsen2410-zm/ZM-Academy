@@ -55,12 +55,12 @@ async function main() {
   let rows = [];
   try {
     rows = await query(accountId, token, dbId,
-      'SELECT user_type, user_id, platform, substr(token,-6) AS tail, created_at, last_success_at, fail_count, substr(coalesce(user_agent,\'\'),1,120) AS agent FROM fcm_tokens ORDER BY created_at DESC LIMIT 20');
+      'SELECT id, user_type, user_id, platform, substr(token,-6) AS tail, created_at, last_success_at, fail_count, length(coalesce(user_agent,\'\')) AS agent_len, coalesce(user_agent,\'\') AS agent FROM fcm_tokens ORDER BY created_at DESC LIMIT 20');
   } catch (error) {
     if (!/no such table/i.test(error.message)) throw error;
   }
   for (const row of rows) {
-    console.log(`Token: ${row.user_type} #${row.user_id} platform=${row.platform} tail=…${row.tail} created=${row.created_at} last_success=${row.last_success_at || 'never'} fails=${row.fail_count}`);
+    console.log(`Token id=${row.id} ${row.user_type} #${row.user_id} platform=${row.platform} tail=…${row.tail} created=${row.created_at} last_success=${row.last_success_at || 'never'} fails=${row.fail_count} agent_len=${row.agent_len}`);
     console.log(`  agent: ${row.agent || '(none)'}`);
   }
 
