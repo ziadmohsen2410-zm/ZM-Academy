@@ -12,7 +12,7 @@ const worker = (await import(`data:text/javascript;base64,${Buffer.from(source).
 const SECRET = 'test-secret';
 const BODY = new Uint8Array(1000).map((_, i) => i % 256);
 
-function fakeEnv({ material = { id: 5, is_free: 1, price: 0 }, order = null, section = { id: 9, material_id: 5, file_key: 'videos/m5/s9.mp4', content_type: 'video/mp4' } } = {}) {
+function fakeEnv({ material = { id: 5, is_free: 1, price: 0 }, order = null, parts = [], github = null, section = { id: 9, material_id: 5, file_key: 'videos/m5/s9.mp4', content_type: 'video/mp4' } } = {}) {
   const hits = [];
   const bucketCalls = [];
   const prepare = (sql) => {
@@ -22,13 +22,19 @@ function fakeEnv({ material = { id: 5, is_free: 1, price: 0 }, order = null, sec
       bind(...args) { statement.args = args; return statement; },
       async first() {
         hits.push(sql);
-        if (/FROM video_secrets/.test(sql)) return { value: SECRET };
+        if (/FROM video_secrets/.test(sql)) {
+          if (/playback/.test(sql)) return { value: SECRET };
+          if (/github_token/.test(sql)) return github ? { value: github.token } : null;
+          if (/github_repo/.test(sql)) return github ? { value: github.repo } : null;
+          return null;
+        }
+        if (/FROM video_section_parts/.test(sql)) return { results: parts, part_index: 1 };
         if (/FROM video_sections/.test(sql)) return section;
         if (/FROM materials/.test(sql)) return material;
         if (/FROM orders/.test(sql)) return order;
         return null;
       },
-      async all() { hits.push(sql); return { results: [] }; },
+      async all() { hits.push(sql); return { results: /FROM video_section_parts/.test(sql) ? parts : [] }; },
       async run() { hits.push(sql); return { meta: { changes: 1 } }; },
     };
     return statement;
@@ -105,9 +111,10 @@ test('a valid link streams privately and honours a byte range', async () => {
   assert.ok(bucketCalls.some((c) => c[0] === 'get' && c[2] && c[2].range));
 });
 
-test('without a bucket the route says so instead of pretending', async () => {
+test('with no bucket and no token the route says so instead of pretending', async () => {
   const { env } = fakeEnv();
   delete env.VIDEOS;
+  delete env.GITHUB_STORAGE_TOKEN;
   const future = Math.floor(Date.now() / 1000) + 300;
   const res = await call(env, `?u=20&e=${future}&s=${await sign(20, 9, future)}`);
   assert.equal(res.status, 503);
@@ -118,4 +125,43 @@ test('the view counter is spent with a conditional update, not a read-then-write
   assert.ok(claim, 'the atomic claim must keep the views_used < views_allowed guard');
   assert.ok(/const VIDEO_SECTION_MAX_SECONDS = 20 \* 60;/.test(source), 'a section is capped at 20 minutes');
   assert.ok(/const VIDEO_DEFAULT_VIEWS = 3;/.test(source), 'a section starts with 3 views');
+});
+
+test('a signed link streams a byte range out of the private repo, in pieces', async () => {
+  const parts = [
+    { part_index: 1, size_bytes: 600, asset_id: '101' },
+    { part_index: 2, size_bytes: 400, asset_id: '102' },
+  ];
+  const { env } = fakeEnv({ parts, github: { token: 'tok', repo: 'owner/zm-academy-video' } });
+  delete env.VIDEOS;
+  const asked = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const target = String(url);
+    asked.push([target, opts.headers && (opts.headers.Range || opts.headers.range)]);
+    if (/\/releases\/assets\/101$/.test(target)) {
+      return new Response(null, { status: 302, headers: { location: 'https://signed.example/101' } });
+    }
+    if (/\/releases\/assets\/102$/.test(target)) {
+      return new Response(null, { status: 302, headers: { location: 'https://signed.example/102' } });
+    }
+    if (target === 'https://signed.example/101') return new Response(new Uint8Array(101), { status: 206 });
+    if (target === 'https://signed.example/102') return new Response(new Uint8Array(99), { status: 206 });
+    throw new Error('unexpected fetch ' + target);
+  };
+  try {
+    const future = Math.floor(Date.now() / 1000) + 300;
+    const res = await call(env, `?u=20&e=${future}&s=${await sign(20, 9, future)}`, { range: 'bytes=500-699' });
+    assert.equal(res.status, 206);
+    assert.equal(res.headers.get('content-range'), 'bytes 500-699/1000');
+    assert.equal(res.headers.get('content-length'), '200');
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    const body = new Uint8Array(await res.arrayBuffer());
+    assert.equal(body.length, 200);
+    const ranges = asked.filter((a) => /signed\.example/.test(a[0])).map((a) => a[1]);
+    assert.deepEqual(ranges, ['bytes=500-599', 'bytes=0-99']);
+    assert.ok(!asked.some((a) => /token|Bearer/.test(String(a[1] || ''))), 'the signed URLs are fetched without the token');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

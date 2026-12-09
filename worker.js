@@ -6914,10 +6914,12 @@ if (method === "POST" && rejectPasswordMatch) {
       if(admin.role==='teacher' && Number(material.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
       if(method==='GET'){
         const rows=await env.DB.prepare('SELECT id,position,title,duration_seconds,size_bytes,file_key,created_at FROM video_sections WHERE material_id=? ORDER BY position,id').bind(materialId).all();
-        return reply(request, env, {success:true,part_bytes:VIDEO_UPLOAD_PART_BYTES,max_seconds:VIDEO_SECTION_MAX_SECONDS,max_bytes:VIDEO_SECTION_MAX_BYTES,storage:!!env.VIDEOS,sections:(rows.results||[]).map((row)=>({id:row.id,position:row.position,title:row.title,duration_seconds:row.duration_seconds,size_bytes:row.size_bytes,created_at:row.created_at,ready:!!row.file_key}))});
+        const ghReady=env.VIDEOS?null:await videoGithubConfig(env);
+        return reply(request, env, {success:true,part_bytes:VIDEO_UPLOAD_PART_BYTES,max_seconds:VIDEO_SECTION_MAX_SECONDS,max_bytes:VIDEO_SECTION_MAX_BYTES,storage:!!env.VIDEOS||!!ghReady,sections:(rows.results||[]).map((row)=>({id:row.id,position:row.position,title:row.title,duration_seconds:row.duration_seconds,size_bytes:row.size_bytes,created_at:row.created_at,ready:!!row.file_key}))});
       }
       if(method==='POST'){
-        if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+        const ghReadyCreate=env.VIDEOS?null:await videoGithubConfig(env);
+        if(!env.VIDEOS&&!ghReadyCreate) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل. الصق توكن GitHub في لوحة التحكم الأول.'},503);
         const b=await readBody(request);
         const title=clean(b?.title,150);
         const duration=Number(b?.duration_seconds||0);
@@ -6939,17 +6941,27 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     const sectionPartMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/part$/);
     if (method==='POST' && sectionPartMatch) {
-      if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+      const gh=env.VIDEOS?null:await videoGithubConfig(env);
+      if(!env.VIDEOS&&!gh) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل. الصق توكن GitHub في لوحة التحكم الأول.'},503);
       await ensureVideoSchema(env);
       const sectionId=Number(sectionPartMatch[1]);
       const index=Number(new URL(request.url).searchParams.get('index')||0);
       if(!Number.isInteger(index)||index<1) return reply(request, env, {success:false,error:'رقم الجزء غير صالح.'},400);
-      const section=await env.DB.prepare('SELECT s.id,s.file_key,s.upload_id,s.content_type,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
+      const section=await env.DB.prepare('SELECT s.id,s.material_id,s.file_key,s.upload_id,s.content_type,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
       if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
       if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
       const body=await request.arrayBuffer();
       if(!body.byteLength) return reply(request, env, {success:false,error:'الجزء فاضي.'},400);
       if(body.byteLength>VIDEO_UPLOAD_PART_BYTES+1024) return reply(request, env, {success:false,error:'حجم الجزء أكبر من المسموح في الرفعة الواحدة.'},413);
+      if(gh){
+        const releaseId=await ghReleaseId(env,gh,section.material_id);
+        if(!releaseId) return reply(request, env, {success:false,error:'تعذر تجهيز مكان الرفع على GitHub. اتأكد إن التوكن عنده صلاحية الكتابة على المستودع.'},502);
+        const name='s'+sectionId+'.p'+index;
+        const uploaded=await ghUploadAsset(env,gh,releaseId,name,body,section.content_type||'video/mp4');
+        if(uploaded.status!==201||!uploaded.body?.id) return reply(request, env, {success:false,error:'GitHub رفض رفع الجزء: '+(uploaded.body?.message||uploaded.status)},502);
+        await env.DB.prepare('INSERT INTO video_section_parts(section_id,part_index,size_bytes,asset_id,asset_name) VALUES(?,?,?,?,?) ON CONFLICT(section_id,part_index) DO UPDATE SET size_bytes=excluded.size_bytes,asset_id=excluded.asset_id,asset_name=excluded.asset_name').bind(sectionId,index,body.byteLength,String(uploaded.body.id),name).run();
+        return reply(request, env, {success:true,partNumber:index,etag:name});
+      }
       let uploadId=section.upload_id;
       if(!uploadId){
         const upload=await env.VIDEOS.createMultipartUpload(section.file_key,{httpMetadata:{contentType:section.content_type||'video/mp4'}});
@@ -6962,13 +6974,23 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     const sectionCompleteMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/complete$/);
     if (method==='POST' && sectionCompleteMatch) {
-      if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+      const gh=env.VIDEOS?null:await videoGithubConfig(env);
+      if(!env.VIDEOS&&!gh) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل. الصق توكن GitHub في لوحة التحكم الأول.'},503);
       const sectionId=Number(sectionCompleteMatch[1]);
-      const section=await env.DB.prepare('SELECT s.id,s.file_key,s.upload_id,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
-      if(!section?.upload_id) return reply(request, env, {success:false,error:'مفيش رفعة شغالة للجزء ده.'},409);
+      const section=await env.DB.prepare('SELECT s.id,s.material_id,s.file_key,s.upload_id,s.content_type,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
+      if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
       if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
+      if(gh){
+        const rows=await env.DB.prepare('SELECT part_index,size_bytes FROM video_section_parts WHERE section_id=? ORDER BY part_index').bind(sectionId).all();
+        const parts=rows.results||[];
+        if(!parts.length) return reply(request, env, {success:false,error:'مفيش أجزاء مكتملة.'},400);
+        const total=parts.reduce((sum,row)=>sum+Number(row.size_bytes||0),0);
+        await env.DB.prepare('UPDATE video_sections SET upload_id=NULL,size_bytes=?,file_key=? WHERE id=?').bind(total,'gh:m'+Number(section.material_id)+'/s'+sectionId,sectionId).run();
+        return reply(request, env, {success:true,id:sectionId,size_bytes:total});
+      }
+      if(!section.upload_id) return reply(request, env, {success:false,error:'مفيش رفعة شغالة للجزء ده.'},409);
       const b=await readBody(request);
-      const parts=Array.isArray(b?.parts)?b.parts.map((p)=>({partNumber:Number(p?.partNumber||0),etag:String(p?.etag||'')})).filter((p)=>p.partNumber>0&&p.etag):[];
+      const parts=Array.isArray(b?.parts)?b.parts.map((part)=>({partNumber:Number(part?.partNumber||0),etag:String(part?.etag||'')})).filter((part)=>part.partNumber>0&&part.etag):[];
       if(!parts.length) return reply(request, env, {success:false,error:'مفيش أجزاء مكتملة.'},400);
       const multipart=env.VIDEOS.resumeMultipartUpload(section.file_key,section.upload_id);
       const object=await multipart.complete(parts);
@@ -6982,10 +7004,18 @@ if (method === "POST" && rejectPasswordMatch) {
       if(!section) return reply(request, env, {success:false,error:'الجزء غير موجود.'},404);
       if(admin.role==='teacher' && Number(section.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'المحتوى ده مش بتاعك.'},403);
       if(section.file_key && env.VIDEOS){ try{ await env.VIDEOS.delete(section.file_key); }catch(error){ console.error('VIDEO_OBJECT_DELETE_FAILED',error?.message||error); } }
+      const ghDel=env.VIDEOS?null:await videoGithubConfig(env);
+      if(ghDel){
+        try{
+          const rows=await env.DB.prepare('SELECT asset_id FROM video_section_parts WHERE section_id=?').bind(sectionId).all();
+          for(const row of rows.results||[]) await ghDeleteAsset(env,ghDel,row.asset_id);
+        }catch(error){ console.error('VIDEO_GH_PARTS_DELETE_FAILED',error?.message||error); }
+      }
       await env.DB.batch([
         env.DB.prepare('DELETE FROM video_entitlements WHERE section_id=?').bind(sectionId),
         env.DB.prepare('DELETE FROM video_view_events WHERE section_id=?').bind(sectionId),
         env.DB.prepare('DELETE FROM video_unlock_requests WHERE section_id=?').bind(sectionId),
+        env.DB.prepare('DELETE FROM video_section_parts WHERE section_id=?').bind(sectionId),
         env.DB.prepare('DELETE FROM video_sections WHERE id=?').bind(sectionId),
       ]);
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_section.delete',entity_type:'video_section',entity_id:sectionId,ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
@@ -8493,11 +8523,110 @@ async function ensureVideoSchema(env){
     env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_video_view_events ON video_view_events(student_id,section_id,started_at DESC)'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS video_unlock_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,section_id INTEGER NOT NULL,student_id INTEGER NOT NULL,reason TEXT,requested_views INTEGER NOT NULL DEFAULT 3,granted_views INTEGER,status TEXT NOT NULL DEFAULT \'pending\',created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(section_id,student_id))'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS video_secrets(name TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT (datetime(\'now\')))'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS video_section_parts(section_id INTEGER NOT NULL,part_index INTEGER NOT NULL,size_bytes INTEGER NOT NULL,asset_id TEXT NOT NULL,asset_name TEXT,created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),PRIMARY KEY(section_id,part_index))'),
   ]);
 }
 
 // The playback link is signed with a secret the worker generates once and keeps in D1, so
 // nothing has to be configured by hand and no key ever leaves the database.
+
+// Video can live in a private GitHub repo instead of R2, because R2 needs a card the
+// teacher does not have. The Worker holds the token, resolves a short-lived signed URL
+// per part, and streams the bytes itself, so a student never receives a usable link.
+// A section is stored as numbered release assets (s<id>.p1, s<id>.p2, ...) because a
+// phone upload arrives in 20 MB pieces and GitHub takes one file per asset.
+const VIDEO_GH_URL_CACHE = new Map();
+async function videoGithubConfig(env){
+  await ensureVideoSchema(env);
+  let token='', repo='';
+  try{
+    const t=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
+    const r=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
+    token=(t?.value||'').trim(); repo=(r?.value||'').trim();
+  }catch(error){ console.error('VIDEO_GH_CONFIG_FAILED',error?.message||error); }
+  if(!token) token=String(env.GITHUB_STORAGE_TOKEN||'').trim();
+  if(!repo) repo=VIDEO_GITHUB_REPO_DEFAULT;
+  if(!token||!repo) return null;
+  return {token,repo};
+}
+async function ghApi(env, cfg, path, opts={}){
+  const response=await fetch('https://api.github.com'+path,{...opts,headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','User-Agent':'zm-academy',...(opts.headers||{})}});
+  const text=await response.text();
+  let body=null;
+  try{ body=text?JSON.parse(text):null; }catch(error){ body=null; }
+  return {status:response.status,body,headers:response.headers};
+}
+async function ghReleaseId(env, cfg, materialId){
+  const tag='material-'+Number(materialId);
+  const found=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases/tags/'+encodeURIComponent(tag));
+  if(found.status===200&&found.body?.id) return Number(found.body.id);
+  if(found.status!==404) return 0;
+  const created=await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tag_name:tag,name:tag,body:'Video sections for material '+Number(materialId),prerelease:true})});
+  return created.status===201?Number(created.body?.id||0):0;
+}
+async function ghUploadAsset(env, cfg, releaseId, name, bytes, contentType){
+  const response=await fetch('https://uploads.github.com/repos/'+cfg.repo+'/releases/'+releaseId+'/assets?name='+encodeURIComponent(name),{method:'POST',headers:{Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json','Content-Type':contentType||'application/octet-stream','User-Agent':'zm-academy'},body:bytes});
+  const text=await response.text();
+  let body=null;
+  try{ body=text?JSON.parse(text):null; }catch(error){ body=null; }
+  return {status:response.status,body};
+}
+async function ghAssetUrl(env, cfg, assetId){
+  const key=String(assetId);
+  const cached=VIDEO_GH_URL_CACHE.get(key);
+  const now=Date.now();
+  if(cached&&cached.expiresAt>now+15000) return cached.url;
+  const response=await fetch('https://api.github.com/repos/'+cfg.repo+'/releases/assets/'+Number(assetId),{headers:{Authorization:'Bearer '+cfg.token,Accept:'application/octet-stream','User-Agent':'zm-academy'},redirect:'manual'});
+  const location=response.headers.get('location');
+  if(location){
+    VIDEO_GH_URL_CACHE.set(key,{url:location,expiresAt:now+240000});
+    return location;
+  }
+  if(response.status===200) return 'https://api.github.com/repos/'+cfg.repo+'/releases/assets/'+Number(assetId);
+  return '';
+}
+async function ghDeleteAsset(env, cfg, assetId){
+  try{ await ghApi(env,cfg,'/repos/'+cfg.repo+'/releases/assets/'+Number(assetId),{method:'DELETE'}); }catch(error){ console.error('VIDEO_GH_DELETE_FAILED',error?.message||error); }
+}
+// Which parts cover a byte range of the whole section, in order.
+function videoPartsSlice(parts, start, end){
+  const slice=[]; let offset=0;
+  for(const part of parts){
+    const size=Number(part.size_bytes||0);
+    const partStart=offset;
+    const partEnd=offset+size-1;
+    offset+=size;
+    if(partEnd<start) continue;
+    if(partStart>end) break;
+    slice.push({asset_id:part.asset_id,from:Math.max(start,partStart)-partStart,to:Math.min(end,partEnd)-partStart});
+  }
+  return slice;
+}
+async function ghStreamRange(env, cfg, parts, start, end){
+  const slice=videoPartsSlice(parts,start,end);
+  if(!slice.length) return null;
+  const encoder=new TextEncoder();
+  const stream=new ReadableStream({
+    async start(controller){
+      try{
+        for(const piece of slice){
+          const url=await ghAssetUrl(env,cfg,piece.asset_id);
+          if(!url) throw new Error('asset-url-missing');
+          const response=await fetch(url,{headers:{Range:'bytes='+piece.from+'-'+piece.to}});
+          if(!response.ok||!response.body) throw new Error('asset-fetch-'+response.status);
+          const reader=response.body.getReader();
+          for(;;){ const {done,value}=await reader.read(); if(done) break; controller.enqueue(value); }
+        }
+        controller.close();
+      }catch(error){
+        console.error('VIDEO_GH_STREAM_FAILED',error?.message||error);
+        try{ controller.error(error); }catch(inner){}
+      }
+    }
+  });
+  return stream;
+}
+
 async function videoSecret(env){
   const row=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='playback'").first();
   if(row?.value) return row.value;
@@ -8550,7 +8679,8 @@ async function videoGraceActive(env, studentId, sectionId){
 // Serves one section. Authenticated by the signed link alone, because a <video> element
 // cannot send a session header. Range requests are passed to R2 so seeking works.
 async function streamVideoSection(request, env, sectionId){
-  if(!env.VIDEOS) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
+  const gh=env.VIDEOS?null:await videoGithubConfig(env);
+  if(!env.VIDEOS&&!gh) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل على السيرفر.'},503);
   const url=new URL(request.url);
   const studentId=Number(url.searchParams.get('u')||0);
   const expiresAt=Number(url.searchParams.get('e')||0);
@@ -8563,6 +8693,36 @@ async function streamVideoSection(request, env, sectionId){
   if(!section?.file_key) return reply(request, env, {success:false,error:'الجزء ده لسه مش مرفوع.'},404);
   const access=await videoAccess(env,studentId,section.material_id);
   if(!access.allowed) return reply(request, env, {success:false,error:'مش مسموح تشوف الجزء ده.'},403);
+  if(gh){
+    const partRows=await env.DB.prepare('SELECT part_index,size_bytes,asset_id FROM video_section_parts WHERE section_id=? ORDER BY part_index').bind(sectionId).all();
+    const parts=partRows.results||[];
+    if(!parts.length) return reply(request, env, {success:false,error:'الجزء ده لسه مش مرفوع.'},404);
+    const total=parts.reduce((sum,row)=>sum+Number(row.size_bytes||0),0);
+    if(!total) return reply(request, env, {success:false,error:'الجزء ده لسه مش مرفوع.'},404);
+    const ghHeaders={
+      'content-type': section.content_type||'video/mp4',
+      'accept-ranges': 'bytes',
+      'content-disposition': 'inline',
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    };
+    const rangeHeader=request.headers.get('range');
+    if(!rangeHeader){
+      const body=await ghStreamRange(env,gh,parts,0,total-1);
+      if(!body) return reply(request, env, {success:false,error:'تعذر قراءة الملف من التخزين.'},502);
+      return new Response(body,{status:200,headers:{...corsHeaders(request,env),...ghHeaders,'content-length':String(total)}});
+    }
+    const rangeMatch=/bytes=(\d*)-(\d*)/.exec(rangeHeader);
+    const start=rangeMatch&&rangeMatch[1]!==''?Number(rangeMatch[1]):0;
+    const end=rangeMatch&&rangeMatch[2]!==''?Number(rangeMatch[2]):total-1;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||start>end||start>=total){
+      return new Response(null,{status:416,headers:{...corsHeaders(request,env),'content-range':'bytes */'+total}});
+    }
+    const last=Math.min(end,total-1);
+    const body=await ghStreamRange(env,gh,parts,start,last);
+    if(!body) return reply(request, env, {success:false,error:'تعذر قراءة الملف من التخزين.'},502);
+    return new Response(body,{status:206,headers:{...corsHeaders(request,env),...ghHeaders,'content-length':String(last-start+1),'content-range':'bytes '+start+'-'+last+'/'+total}});
+  }
   const head=await env.VIDEOS.head(section.file_key);
   if(!head) return reply(request, env, {success:false,error:'الملف مش موجود في التخزين.'},404);
   const total=Number(head.size||0);
