@@ -6961,6 +6961,11 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
     // ---- video sections: create, upload in parts, finish, delete, unlock requests ----
+    if (method==='GET' && path==='/api/admin/platform/video/my-materials') {
+      if(admin.role!=='teacher') return reply(request, env, {success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+      const rows=await env.DB.prepare('SELECT id,title,type FROM materials WHERE teacher_admin_id=? ORDER BY id DESC LIMIT 200').bind(admin.id).all();
+      return reply(request, env, {success:true,materials:rows.results||[]});
+    }
     const sectionListMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/(\d+)\/sections$/);
     if (sectionListMatch) {
       await ensureVideoSchema(env);
@@ -7114,7 +7119,7 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path==='/api/admin/platform/video/materials/unlock-requests') {
       await ensureVideoSchema(env);
       const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
-      const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted).all();
+      const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) AND (?=0 OR m.teacher_admin_id=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted,admin.role==='teacher'?Number(admin.id):0,admin.role==='teacher'?Number(admin.id):0).all();
       return reply(request, env, {success:true,requests:rows.results||[]});
     }
     const unlockReviewMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/unlock-requests\/(\d+)\/review$/);
@@ -7126,6 +7131,10 @@ if (method === "POST" && rejectPasswordMatch) {
       if(!['approve','reject'].includes(decision)) return reply(request, env, {success:false,error:'قرار غير صالح.'},400);
       const row=await env.DB.prepare('SELECT * FROM video_unlock_requests WHERE id=?').bind(requestId).first();
       if(!row) return reply(request, env, {success:false,error:'الطلب غير موجود.'},404);
+      if(admin.role==='teacher'){
+        const own=await env.DB.prepare('SELECT m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(row.section_id).first();
+        if(!own||Number(own.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'الطلب ده مش على محتوى بتاعك.'},403);
+      }
       if(row.status!=='pending') return reply(request, env, {success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
       const grant=Math.max(1,Math.min(50,Number(b?.grant_views||VIDEO_DEFAULT_VIEWS)));
       if(decision==='approve'){
