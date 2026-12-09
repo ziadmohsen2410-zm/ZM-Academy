@@ -79,7 +79,8 @@ test("the pages register for push only inside the installed app", () => {
   for (const page of ["admin.html", "student.html", "parent.html"]) {
     const html = read(page);
     assert.match(html, /Capacitor\.Plugins\.PushNotifications/, `${page} must look for the native plugin`);
-    assert.match(html, /zmNativePushRegister\('/, `${page} must call the native registration`);
+    assert.match(html, /zmNativePushSetup\('/, `${page} must attach the native listeners at load`);
+    assert.match(html, /zmNativePushEnable\('/, `${page} must register from the button, never at startup`);
   }
   assert.match(read("student.html"), /if\(!plugin\) return false;/, "a browser must skip the native path entirely");
 });
@@ -96,4 +97,22 @@ test("the Android build takes google-services.json from the repo, and a secret s
   assert.match(script, /mobile', 'firebase'/, "the build reads the committed file");
   assert.match(script, /ships without push/, "no file and no secret still builds an APK");
   assert.match(read("package.json"), /@capacitor\/push-notifications/);
+});
+
+test("no page carries a stray async keyword that would kill the rest of its script", () => {
+  for (const page of ["admin.html", "student.html", "parent.html"]) {
+    const html = read(page);
+    const bad = html.split("\n").filter((line) => /^\s*async\s*(\/\/.*)?$/.test(line));
+    assert.deepEqual(bad, [], `${page} has a bare async line, which throws ReferenceError and stops every handler after it`);
+  }
+});
+
+test("registering for push never happens while the app is opening", () => {
+  for (const page of ["admin.html", "student.html", "parent.html"]) {
+    const html = read(page);
+    assert.doesNotMatch(html, /zmNativePushRegister/, `${page} must not call the old startup register`);
+    const loadCall = html.match(/const nativePush=zmNativePushSetup\('([^']+)'/);
+    assert.ok(loadCall, `${page} must only attach listeners at load`);
+    assert.match(html, new RegExp(`zmNativePushEnable\\('${loadCall[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`), `${page} must register from the tap`);
+  }
 });
