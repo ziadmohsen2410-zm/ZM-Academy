@@ -5627,7 +5627,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'parent',ps.parent_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
-    if (method==='POST' && path==='/api/parent/notifications/inbox/delete-request') {
+    // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
+    // so the old path opens a request too.
+    if (method==='POST' && (path==='/api/parent/notifications/inbox/delete-request' || path==='/api/parent/notifications/inbox/delete')) {
       const b=await readBody(request); const asked=await requestInboxDelete(env,'parent',ps.parent_id,b); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/parent/notifications/inbox/read-all') {
@@ -7673,7 +7675,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'student',session.student_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
-    if (method==='POST' && path==='/api/student/platform/notifications/inbox/delete-request') {
+    // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
+    // so the old path opens a request too.
+    if (method==='POST' && (path==='/api/student/platform/notifications/inbox/delete-request' || path==='/api/student/platform/notifications/inbox/delete')) {
       const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/student/platform/notifications/inbox/read-all') {
