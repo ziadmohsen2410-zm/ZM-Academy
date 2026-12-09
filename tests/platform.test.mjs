@@ -2076,6 +2076,19 @@ test("the Android app asks for the microphone the same way it asks for notificat
   assert.match(student, /لازم تسمح للميكروفون من إعدادات التطبيق/);
 });
 
+test("a closed deletion request reports what actually happened to the material", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  assert.ok(worker.includes("let materialHidden = false;"));
+  assert.ok(worker.includes("hidden:materialHidden"));
+  assert.ok(worker.includes("'تم إغلاق طلب الحذف. '"));
+  assert.ok(worker.includes("ملكيته مش مؤكدة لهذا الطلب"));
+  assert.ok(worker.includes("المحتوى كان محذوفًا بالفعل قبل اعتماد الطلب."));
+  // تنزيل طلب محتوى المدرس لازم يحمل امتداد الملف.
+  assert.ok(admin.includes("window.downloadTeacherFile=async function(id,ext)"));
+  assert.ok(admin.includes("'.'+cleanExt"));
+});
+
 test("a teacher's deletion request closes even when the material is gone or has no owner", () => {
   const worker = read("worker.js");
   const admin = read("admin.html");

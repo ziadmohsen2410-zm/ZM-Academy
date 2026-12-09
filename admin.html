@@ -1340,7 +1340,8 @@ async function loadTeacherSubmissions(){
   const labels={pending:'بانتظار المراجعة',approved:'تمت الموافقة',rejected:'مرفوض'};
   const types={pdf:'PDF',image:'صورة',video:'فيديو',link:'رابط'};
   tb.innerHTML=(d.submissions||[]).map(x=>{
-   const attachment=x.file_key?'<button class="ghost small" type="button" onclick="window.previewTeacherFile('+Number(x.id)+')">معاينة الملف ↗</button> <button class="ghost small" type="button" onclick="window.downloadTeacherFile('+Number(x.id)+')">تنزيل</button>':x.external_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.external_url)+'">فتح الرابط ↗</a>':'—';
+   const ext=String(x.file_key||'').toLowerCase().split('.').pop().replace(/[^a-z0-9]/g,'');
+   const attachment=x.file_key?'<button class="ghost small" type="button" onclick="window.previewTeacherFile('+Number(x.id)+')">معاينة الملف ↗</button> <button class="ghost small" type="button" onclick="window.downloadTeacherFile('+Number(x.id)+',\''+ext+'\')">تنزيل</button>':x.external_url?'<a target="_blank" rel="noopener noreferrer" href="'+esc(x.external_url)+'">فتح الرابط ↗</a>':'—';
    const action=x.status==='pending'?'<button class="small" data-price="'+Number(x.price||0)+'" data-free="'+Number(x.is_free||0)+'" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'approved\')">موافقة ونشر</button> <button class="danger small" onclick="window.reviewTeacherSubmission('+Number(x.id)+',\'rejected\')">رفض</button>':'—';
    return '<tr><td>'+esc(x.teacher_name||x.username)+'</td><td>'+esc(x.grade)+' · '+esc(x.subject_name)+'</td><td><b>'+esc(x.title)+'</b><div class="muted small">'+(types[x.content_type]||esc(x.content_type))+'</div><div class="muted small">'+(Number(x.is_free)===1?'مجاني':'السعر المقترح: '+Number(x.price||0)+' جنيه')+'</div></td><td>'+attachment+'</td><td>'+esc(x.created_at||'—')+'</td><td>'+esc(labels[x.status]||x.status)+'</td><td>'+(x.review_note?'<div class="small">'+esc(x.review_note)+'</div>':'')+action+'</td></tr>';
   }).join('')||'<tr><td colspan="7" class="muted">لا توجد طلبات في هذا التصنيف.</td></tr>';
@@ -1357,7 +1358,7 @@ window.previewTeacherFile=async function(id){
   setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(e){if(previewWindow)previewWindow.close();showMsg(e.message||'تعذر معاينة الملف');}
 };
-window.downloadTeacherFile=async function(id){
+window.downloadTeacherFile=async function(id,ext){
  try{
   const response=await fetch(API+'/api/admin/platform/teacher-content/submissions/'+Number(id)+'/file',{headers:{Authorization:'Bearer '+state.token}});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'تعذر تنزيل الملف');}
@@ -1365,7 +1366,8 @@ window.downloadTeacherFile=async function(id){
   const name=(response.headers.get('content-disposition')||'').match(/filename\*=UTF-8''([^;]+)/i);
   const link=document.createElement('a');
   link.href=url;
-  link.download=name?decodeURIComponent(name[1]):('teacher-content-'+Number(id));
+  const cleanExt=String(ext||'').replace(/[^a-z0-9]/g,'');
+  link.download=name?decodeURIComponent(name[1]):('teacher-content-'+Number(id)+(cleanExt?'.'+cleanExt:''));
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   showMsg('تم تنزيل الملف على جهازك.',true);
