@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Wires Firebase Cloud Messaging into a freshly generated Capacitor Android project.
 //
-// The google-services.json file is never committed. It arrives as a base64 secret
-// (GOOGLE_SERVICES_JSON_BASE64 for the student app, GOOGLE_SERVICES_JSON_ADMIN_BASE64
-// for the admin app) and is written straight into android/app at build time.
+// The google-services.json file is never committed. It arrives as a repository
+// secret, the raw file or a base64 line (GOOGLE_SERVICES_JSON for the student app,
+// GOOGLE_SERVICES_JSON_ADMIN for the admin app), and is written straight into
+// android/app at build time.
 //
 // Run with no secret and this exits 0 with a notice: the APK still builds, it just
 // carries no push, which is what happens today until the Firebase files are in place.
@@ -11,9 +12,10 @@
 // usage: node scripts/configure-android-push.mjs student|admin
 import fs from 'node:fs';
 import path from 'node:path';
+import { decodeSecretJson } from './secret-json.mjs';
 
 const which = (process.argv[2] || 'student').toLowerCase();
-const secretName = which === 'admin' ? 'GOOGLE_SERVICES_JSON_ADMIN_BASE64' : 'GOOGLE_SERVICES_JSON_BASE64';
+const secretName = which === 'admin' ? 'GOOGLE_SERVICES_JSON_ADMIN' : 'GOOGLE_SERVICES_JSON';
 const root = process.cwd();
 const androidDir = path.join(root, 'android');
 const appGradle = path.join(androidDir, 'app', 'build.gradle');
@@ -35,15 +37,13 @@ if (!raw || !raw.trim()) {
   process.exit(0);
 }
 
-// Base64 is what GitHub secrets carry; a plain JSON blob is accepted too so the
-// script can be run by hand without encoding anything.
-let json = raw.trim();
-if (!json.startsWith('{')) json = Buffer.from(json, 'base64').toString('utf8');
+// The secret can be the raw file the Firebase console downloaded or a base64 line;
+// a phone paste is easier to get right without encoding anything by hand.
 let parsed;
 try {
-  parsed = JSON.parse(json);
+  parsed = decodeSecretJson(raw, secretName);
 } catch (error) {
-  fail(`${secretName} is not valid google-services JSON: ${error.message}`);
+  fail(error.message);
 }
 const packageName = parsed?.client?.[0]?.client_info?.android_client_info?.package_name;
 const expected = which === 'admin' ? 'com.zmacademy.admin' : 'com.zmacademy.app';

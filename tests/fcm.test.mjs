@@ -86,8 +86,8 @@ test("the pages register for push only inside the installed app", () => {
 
 test("the Android build takes google-services.json from a secret and never commits it", () => {
   const workflow = read(".github/workflows/mobile-build.yml");
-  assert.match(workflow, /GOOGLE_SERVICES_JSON_BASE64/);
-  assert.match(workflow, /GOOGLE_SERVICES_JSON_ADMIN_BASE64/);
+  assert.match(workflow, /GOOGLE_SERVICES_JSON/);
+  assert.match(workflow, /GOOGLE_SERVICES_JSON_ADMIN/);
   assert.match(workflow, /node scripts\/configure-android-push\.mjs student/);
   assert.match(workflow, /node scripts\/configure-android-push\.mjs admin/);
   assert.match(read(".gitignore"), /google-services\.json/);
