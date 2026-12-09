@@ -194,3 +194,10 @@ test('parent and teacher assistants are routed and the teacher one is teacher-on
   assert.ok(flat.includes("path==='/api/admin/platform/teacher-ai'"));
   assert.ok(/teacher-ai'\) \{\s*if\(admin\.role!=='teacher'\)/.test(flat));
 });
+
+test('AI exam drafts are stored as draft and never published by the assistant', () => {
+  const flat = source.replace(/\\\//g, '/');
+  assert.ok(flat.includes("teacher-portal/exams/ai-draft"));
+  assert.ok(/'draft',null,1,0,1,admin\.username/.test(flat));
+  assert.ok(/status='pending_review'[^`]*status='draft'/.test(flat));
+});

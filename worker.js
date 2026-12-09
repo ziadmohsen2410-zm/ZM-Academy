@@ -6068,6 +6068,61 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
+    // AI exam drafts: the assistant writes into the same exams tables as status 'draft'.
+    // Students only ever see 'published', so a draft stays private until the teacher sends it
+    // for review and an admin approves it, exactly like a hand-written teacher exam.
+    if (path === '/api/admin/platform/teacher-portal/exams/ai-draft' && method === 'POST') {
+      if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+      if (!(await consumeApiRateLimit(env,request,'teacher-exam-ai-draft',admin.id,5,3600)))
+        return reply(request,env,{success:false,error:'وصلت للحد المسموح لمسودات المساعد في الساعة. حاول لاحقًا.'},429);
+      const b = await readBody(request);
+      const subjectId = Number(b?.subject_id||0);
+      const topic = clean(b?.topic,500);
+      const count = Math.max(1, Math.min(20, Number(b?.count)||5));
+      if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
+      const subject = Number.isInteger(subjectId)&&subjectId>0 ? await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first() : null;
+      if (!subject) return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
+      const assignment = await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`)
+        .bind(admin.id,subject.grade,subject.name).first();
+      if (!assignment) return reply(request,env,{success:false,error:'هذه المادة ليست ضمن إسنادات حسابك.'},403);
+      const gen = await generateExamJson(env, subject.name, subject.grade, topic, count);
+      if (!gen.ok) return reply(request,env,{success:false,error:gen.error},gen.status||502);
+      const questions = gen.questions;
+      const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
+        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
+      const examId = created.meta?.last_row_id;
+      await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
+        .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
+      await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.ai_draft',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,message:'جهزت مسودة الاختبار. راجعها من قائمة اختباراتك قبل إرسالها للإدارة.'},201);
+    }
+    {
+      const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
+      if (m) {
+        if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+        const id = Number(m[1]);
+        const own = await env.DB.prepare('SELECT id,title,description,grade,status,duration_minutes,attempts_allowed FROM exams WHERE id=? AND created_by=?').bind(id,admin.username).first();
+        if (!own) return reply(request,env,{success:false,error:'الاختبار غير موجود.'},404);
+        if (method==='GET' && !m[2]) {
+          const qs = await env.DB.prepare('SELECT id,type,question_text,options_json,correct_answer_json,points,explanation FROM exam_questions WHERE exam_id=? ORDER BY order_index ASC,id ASC').bind(id).all();
+          return reply(request,env,{success:true,exam:own,questions:(qs.results||[]).map(q=>({id:q.id,type:q.type,question_text:q.question_text,options:safeJsonParse(q.options_json,[]),correct_answer:safeJsonParse(q.correct_answer_json,null),points:q.points,explanation:q.explanation}))});
+        }
+        if (method==='POST' && m[2]==='submit') {
+          const res = await env.DB.prepare(`UPDATE exams SET status='pending_review',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='draft'`).bind(id,admin.username).run();
+          if (!(res.meta?.changes>0)) return reply(request,env,{success:false,error:'هذا الاختبار ليس مسودة.'},409);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.submit',entity_type:'exam',entity_id:id,ip,user_agent:ua});
+          return reply(request,env,{success:true,status:'pending_review',message:'تم إرسال الاختبار إلى الإدارة للمراجعة.'});
+        }
+        if (method==='DELETE' && !m[2]) {
+          const att = await env.DB.prepare('SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?').bind(id).first();
+          if (own.status!=='draft' || Number(att?.c||0)>0) return reply(request,env,{success:false,error:'تقدر تحذف المسودات فقط.'},409);
+          await env.DB.prepare('DELETE FROM exam_questions WHERE exam_id=?').bind(id).run();
+          await env.DB.prepare(`DELETE FROM exams WHERE id=? AND status='draft'`).bind(id).run();
+          return reply(request,env,{success:true});
+        }
+      }
+    }
+
     // Teacher-submitted learning content: teacher uploads are private until admin approval.
     if (path.startsWith('/api/admin/platform/teacher-content') || path.startsWith('/api/admin/platform/teacher-portal/content')) {
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_content_submissions (
@@ -8361,6 +8416,52 @@ async function roleAssistantReply(request, env, scope, identity, who, systemProm
 }
 const PARENT_AI_PROMPT='أنت مساعد لأولياء أمور ZM Academy. ساعد ولي الأمر في فهم متابعة ابنه، وطريقة المذاكرة، وإزاي يستفيد من المنصة. اشرح بوضوح وبساطة بالعربي. لا تكشف بيانات أي طالب آخر، ولا تعطي إجابات اختبارات، وللأمور الخاصة بالحساب أو الدفع وجّهه للإدارة.';
 const TEACHER_AI_PROMPT='أنت مساعد للمدرسين في ZM Academy. ساعد المدرس في تحضير الشرح، وكتابة أسئلة واختبارات، وتبسيط الدروس، وأفكار للمتابعة مع الطلاب. اشرح بوضوح بالعربي. لا تكشف بيانات طلاب أو مدرسين آخرين، وللأمور الإدارية والمالية وجّهه للإدارة.';
+
+// Ask the model for exam questions as JSON and validate every one before anything is stored.
+async function generateExamJson(env, subjectName, grade, topic, count){
+  const requested=aiProvider(env,undefined);
+  if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
+  const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
+  const chain=alternate.key&&alternate.name!==requested.name?[requested,alternate]:[requested];
+  const sys='أنت تكتب أسئلة اختبار لمدرس. ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"true_false","question_text":"...","correct_answer":true,"points":1,"explanation":"..."}]}. الأنواع المسموحة mcq وtrue_false فقط. الأسئلة بالعربي وبمستوى الصف المذكور.';
+  const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع: ${topic}\nعدد الأسئلة: ${count}`;
+  for(const provider of chain){
+    try{
+      const ctl=typeof AbortController==='function'?new AbortController():null;
+      const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },40000):null;
+      let resp;
+      try{ resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:4000,messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})}); }
+      finally{ if(timer) clearTimeout(timer); }
+      const data=resp.ok?await resp.json().catch(()=>null):null;
+      const parsed=parseExamJson(data?.choices?.[0]?.message?.content||'',count);
+      if(parsed) return {ok:true,...parsed};
+    }catch(error){ console.error('EXAM_AI_FAILED',String(error?.message||error).slice(0,200)); }
+  }
+  return {ok:false,status:502,error:'تعذر تجهيز المسودة الآن. جرّب تاني بعد شوية.'};
+}
+function parseExamJson(text, max){
+  const s=String(text||''); const a=s.indexOf('{'), z=s.lastIndexOf('}');
+  if(a<0||z<=a) return null;
+  let obj; try{ obj=JSON.parse(s.slice(a,z+1)); }catch(e){ return null; }
+  const out=[];
+  for(const q of (Array.isArray(obj?.questions)?obj.questions:[]).slice(0,max)){
+    const type=q?.type, text=clean(q?.question_text,4000);
+    if(!text) continue;
+    const points=Number(q?.points)>0&&Number(q.points)<=1000?Number(q.points):1;
+    const explanation=clean(q?.explanation,2000);
+    if(type==='mcq'){
+      const options=(Array.isArray(q.options)?q.options:[]).map(o=>clean(String(o),500)).filter(Boolean);
+      const correct=clean(String(q.correct_answer??''),500);
+      if(options.length<2||!options.includes(correct)) continue;
+      out.push({type,text,options,correct,points,explanation});
+    } else if(type==='true_false'){
+      if(q.correct_answer!==true&&q.correct_answer!==false) continue;
+      out.push({type,text,options:[],correct:q.correct_answer,points,explanation});
+    }
+  }
+  if(!out.length) return null;
+  return {title:clean(obj?.title,160),questions:out};
+}
 
 function aiProvider(env, wanted) {
   const build = (name) => name === 'nvidia'
