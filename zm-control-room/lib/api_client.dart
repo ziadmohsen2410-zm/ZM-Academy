@@ -292,6 +292,8 @@ class ZmApiClient {
         return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
       case 'PROVIDER_UNAVAILABLE':
         return 'الخدمة مش متاحة دلوقتي. جرّب بعد شوية.';
+      case 'UPSTREAM_ERROR':
+        return 'الخدمة دي مش بترد دلوقتي. جرّب تاني.';
       case 'INTERNAL_ERROR':
         return 'حصل خطأ عندنا. جرّب تاني.';
       default:
@@ -436,6 +438,28 @@ class ZmApiClient {
     if (providers is! List) return <Map<String, dynamic>>[];
     return providers.whereType<Map<String, dynamic>>().toList();
   }
+
+  /// The free services the server can call without a key.
+  Future<List<Map<String, dynamic>>> servicesCatalog() async {
+    final data = await _send('GET', '/services', authenticated: true);
+    final services = data['services'];
+    if (services is! List) return <Map<String, dynamic>>[];
+    return services.whereType<Map<String, dynamic>>().toList();
+  }
+
+  /// Ask one service one question. The server calls the upstream; the phone
+  /// never sees a key or an upstream address.
+  Future<Map<String, dynamic>> serviceQuery({
+    required String id,
+    required String query,
+  }) =>
+      _send(
+        'POST',
+        '/services/${Uri.encodeComponent(id)}',
+        body: {'query': query.trim(), 'language': 'ar'},
+        authenticated: true,
+        timeout: const Duration(seconds: 25),
+      );
 
 
   Future<List<Map<String, dynamic>>> conversations() async {

@@ -104,4 +104,22 @@ void main() {
     // Owner-only tools must not be reachable by a normal person or a tester.
     expect(find.text('إعدادات متقدمة'), findsNothing);
   });
+
+  testWidgets('the services tab names the free services and never just spins', (tester) async {
+    await tester.pumpWidget(const ZmControlRoomApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('الخدمات'), findsOneWidget);
+    await tester.tap(find.text('الخدمات'));
+    // The tab asks the server for its list, so two frames are enough to see the
+    // answer; waiting for the spinner would wait forever.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('خدمات مجانية شغالة من غير أي مفتاح'), findsOneWidget);
+    // With no server address in this build the screen says so in plain words.
+    expect(find.text('محتاج نت الأول.'), findsOneWidget);
+    expect(find.text('جرّب تاني'), findsOneWidget);
+  });
+
 }

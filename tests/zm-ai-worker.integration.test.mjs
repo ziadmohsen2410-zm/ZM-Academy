@@ -976,3 +976,80 @@ test("limited research combines Wikipedia references and Crossref scholarly meta
     globalThis.fetch = originalFetch;
   }
 });
+
+test("the services centre lists every keyless service to a signed-in account", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const listed = await call(env, "/services", { token: ownerToken });
+  assert.equal(listed.response.status, 200);
+  assert.equal(listed.data.services.length >= 11, true);
+  // The app is never handed an upstream origin, only the service it may ask.
+  assert.equal(JSON.stringify(listed.data.services).includes("http"), false);
+  const anonymous = await call(env, "/services");
+  assert.equal(anonymous.response.status, 401);
+});
+
+test("a service query is answered by the server, not by the phone", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const originalFetch = globalThis.fetch;
+  let called = "";
+  globalThis.fetch = async (url) => {
+    called = String(url);
+    return new Response(JSON.stringify({ query: { search: [{ title: "منطق", snippet: "علم <b>المنطق</b>" }] } }), { status: 200 });
+  };
+  try {
+    const answer = await call(env, "/services/wikipedia", { method: "POST", token: ownerToken, body: { query: "منطق" } });
+    assert.equal(answer.response.status, 200);
+    assert.equal(answer.data.success, true);
+    assert.equal(answer.data.items.length, 1);
+    assert.equal(answer.data.items[0].title, "منطق");
+    assert.equal(answer.data.items[0].subtitle.includes("<b>"), false);
+    assert.match(called, /ar\.wikipedia\.org/);
+    // The app gets the article link, never the upstream call the server made.
+    assert.equal(JSON.stringify(answer.data).includes("api.php"), false);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("the services centre refuses what it cannot answer", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const unknown = await call(env, "/services/nothing-here", { method: "POST", token: ownerToken, body: { query: "logic" } });
+  assert.equal(unknown.response.status, 404);
+  const tooShort = await call(env, "/services/wikipedia", { method: "POST", token: ownerToken, body: { query: "a" } });
+  assert.equal(tooShort.response.status, 400);
+  const badBarcode = await call(env, "/services/openfoodfacts", { method: "POST", token: ownerToken, body: { query: "12" } });
+  assert.equal(badBarcode.response.status, 400);
+  const anonymous = await call(env, "/services/wikipedia", { method: "POST", body: { query: "logic" } });
+  assert.equal(anonymous.response.status, 401);
+});
+
+test("an upstream failure is reported in Arabic and never as an empty success", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response("boom", { status: 500 });
+    const failed = await call(env, "/services/wikipedia", { method: "POST", token: ownerToken, body: { query: "logic" } });
+    assert.equal(failed.response.status, 502);
+    assert.equal(failed.data.error.code, "UPSTREAM_ERROR");
+    globalThis.fetch = async () => new Response("", { status: 429 });
+    const limited = await call(env, "/services/wikipedia", { method: "POST", token: ownerToken, body: { query: "logic" } });
+    assert.equal(limited.response.status, 429);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("one account cannot hammer a free upstream", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const ownerToken = await createOwner(env);
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ query: { search: [] } }), { status: 200 });
+  try {
+    let last = null;
+    for (let index = 0; index < 31; index += 1) {
+      last = await call(env, "/services/wikipedia", { method: "POST", token: ownerToken, body: { query: "logic" } });
+    }
+    assert.equal(last.response.status, 429);
+    assert.equal(last.data.error.code, "RATE_LIMITED");
+  } finally { globalThis.fetch = originalFetch; }
+});

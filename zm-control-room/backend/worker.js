@@ -3,6 +3,7 @@
 import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.js";
 import { SYSTEM_PROMPT, buildSourcedSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
+import { getService, isQueryUsable, listServices, runService } from "./services_catalog.js";
 
 const PREFIX = "/api/v1";
 // Stamped so a diagnostic answer proves which code the serving version runs.
@@ -1153,6 +1154,85 @@ async function route(request, env) {
       statusLegend: ["planned","experimental","configured","tested","limited","unavailable"],
       capabilities: capabilityItems, providers: providerItems
     }, 200, requestId);
+  }
+
+  // The services centre: a fixed list of keyless public services, each called
+  // from the server so no key and no upstream origin ever reaches the app.
+  if (method === "GET" && path === PREFIX + "/services") {
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='services.center'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "مركز الخدمات مش متاح دلوقتي.", 503, {}, requestId);
+    }
+    return json(request, env, { success: true, services: listServices() }, 200, requestId);
+  }
+
+  if (method === "POST" && path.startsWith(PREFIX + "/services/")) {
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("services.center") ||
+        controlsState.emergencyDisabled.includes("services.center")) {
+      return error(request, env, "FORBIDDEN", "مركز الخدمات متوقف مؤقتًا.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='services.center'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "مركز الخدمات مش متاح دلوقتي.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+      catalogFeatures: ["services.center"],
+      ...controlsState
+    });
+    if (!entitlements.features["services.center"]) {
+      return error(request, env, "FORBIDDEN", "الخدمات دي مش مفعّلة على حسابك.", 403, {}, requestId);
+    }
+    const serviceId = decodeURIComponent(path.slice((PREFIX + "/services/").length)).trim();
+    const service = getService(serviceId);
+    if (!service) {
+      return error(request, env, "RESOURCE_NOT_FOUND", "الخدمة دي مش موجودة.", 404, {}, requestId);
+    }
+    const input = await readBody(request, 4096);
+    const query = clean(input && input.query, 200);
+    if (!isQueryUsable(service, query)) {
+      return error(request, env, "VALIDATION_ERROR",
+        service.input === "barcode" ? "اكتب باركود صحيح من ٦ لـ ١٤ رقم." : "اكتب كلمتين على الأقل.", 400, {}, requestId);
+    }
+    const language = input && input.language === "en" ? "en" : "ar";
+    // One shared budget per account per minute: these upstreams are free but they
+    // rate-limit hard, and a hammered free endpoint is one that stops answering.
+    const minuteBucket = Math.floor(Date.now() / 60000) * 60;
+    await env.DB.prepare("DELETE FROM service_rate_limits WHERE window_start < ?").bind(minuteBucket - 3600).run();
+    const rate = await env.DB.prepare(
+      "INSERT INTO service_rate_limits(user_id,window_start,request_count) VALUES(?,?,1) " +
+      "ON CONFLICT(user_id,window_start) DO UPDATE SET request_count=request_count+1 RETURNING request_count"
+    ).bind(principal.id, minuteBucket).first();
+    if (Number(rate && rate.request_count || 0) > 30) {
+      return error(request, env, "RATE_LIMITED", "هدّي شوية: ٣٠ طلب في الدقيقة كفاية.", 429, { retryAfterSeconds: 60 }, requestId);
+    }
+    const startedAt = Date.now();
+    try {
+      const items = await runService(service, query, { language });
+      return json(request, env, {
+        success: true,
+        service: { id: service.id, name: service.name, input: service.input },
+        query,
+        items,
+        tookMs: Date.now() - startedAt
+      }, 200, requestId);
+    } catch (exception) {
+      const code = exception && exception.code;
+      if (code === "UPSTREAM_RATE_LIMITED") {
+        return error(request, env, "RATE_LIMITED", "الخدمة دي مشغولة دلوقتي. استنى شوية وجرّب تاني.", 429, { retryAfterSeconds: 20 }, requestId);
+      }
+      if (code === "UPSTREAM_TIMEOUT" || code === "UPSTREAM_UNREACHABLE") {
+        return error(request, env, "UPSTREAM_ERROR", "الخدمة دي مش بترد دلوقتي. جرّب تاني.", 503, {}, requestId);
+      }
+      return error(request, env, "UPSTREAM_ERROR", "مفيش نتايج من الخدمة دي دلوقتي.", 502, {}, requestId);
+    }
   }
 
   if (method === "POST" && path === PREFIX + "/research/search") {

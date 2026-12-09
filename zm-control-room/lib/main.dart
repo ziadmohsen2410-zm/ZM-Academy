@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'assistant_page.dart';
 import 'image_page.dart';
 import 'search_page.dart';
+import 'services_page.dart';
 import 'settings_page.dart';
 import 'zm_theme.dart';
 
@@ -64,7 +65,7 @@ class _ZmControlRoomAppState extends State<ZmControlRoomApp>
   }
 }
 
-/// Three actions and one settings entry. Nothing technical lives here.
+/// Four actions and one settings entry. Nothing technical lives here.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -92,7 +93,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       body: IndexedStack(
         index: _index,
-        children: const [AssistantPage(), SearchPage(), ImagePage()],
+        children: const [AssistantPage(), SearchPage(), ImagePage(), ServicesPage()],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
@@ -101,6 +102,7 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'اسأل'),
           NavigationDestination(icon: Icon(Icons.search), label: 'ابحث'),
           NavigationDestination(icon: Icon(Icons.image_outlined), label: 'صوّر'),
+          NavigationDestination(icon: Icon(Icons.widgets_outlined), label: 'الخدمات'),
         ],
       ),
     );
