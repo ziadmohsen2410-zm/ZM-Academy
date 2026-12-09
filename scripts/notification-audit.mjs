@@ -49,6 +49,22 @@ async function main() {
     'SELECT user_type, user_id, title, created_at FROM user_notifications ORDER BY id DESC LIMIT 5');
   for (const row of recent) console.log(`  bell ${row.user_type} #${row.user_id} «${row.title}» ${row.created_at}`);
 
+  // What his student account would see in the student notifications list, and what the
+  // admin's own bell holds. The bell sheet reads per-user rows; the notifications list
+  // reads broadcasts. That difference is why a broadcast can be missing from a bell.
+  const sid = Number(process.argv[2] || 20);
+  const studentList = await query(accountId, token, dbId, `
+    SELECT n.id, n.title, n.audience_type FROM notifications n
+    WHERE (n.audience_type='all'
+       OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT))
+       OR (n.audience_type='grade' AND EXISTS (SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))
+      AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now'))
+    ORDER BY n.id DESC LIMIT 10`, [sid, sid]);
+  console.log(`Student #${sid} broadcast list: ${studentList.length ? studentList.map((r) => `#${r.id}(${r.audience_type}) «${r.title}»`).join(', ') : 'nothing'}.`);
+  const bellRows = await query(accountId, token, dbId,
+    "SELECT user_type, user_id, title, created_at FROM user_notifications WHERE user_type='admin' ORDER BY id DESC LIMIT 5");
+  console.log(`Admin bell (per-user rows): ${bellRows.length ? bellRows.map((r) => `${r.user_type}#${r.user_id} «${r.title}»`).join(', ') : 'empty'}.`);
+
   const counts = await query(accountId, token, dbId,
     "SELECT (SELECT count(*) FROM students WHERE COALESCE(is_active,1)=1) AS students, (SELECT count(*) FROM parents WHERE COALESCE(is_active,1)=1) AS parents, (SELECT count(*) FROM fcm_tokens) AS app_tokens");
   console.log(`Reachable: students ${counts[0]?.students ?? 0}, parents ${counts[0]?.parents ?? 0}, app push tokens ${counts[0]?.app_tokens ?? 0}.`);
