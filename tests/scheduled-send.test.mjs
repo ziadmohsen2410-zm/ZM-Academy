@@ -70,3 +70,14 @@ test('a run with nothing due still reports clean and claims nothing', async () =
   assert.equal(Number(heartbeat.args[1]), 0);
   assert.ok(!calls.some((call) => /UPDATE notifications SET sent_at/.test(call.sql)), 'nothing due means nothing claimed');
 });
+
+test('send now claims the row before it pushes, exactly like the cron', () => {
+  const start = source.indexOf('send-now$/');
+  assert.ok(start > 0, 'the send-now route must exist');
+  const body = source.slice(start, start + 2400);
+  const claim = body.indexOf('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL AND cancelled_at IS NULL');
+  const push = body.indexOf('await pushBroadcast(');
+  assert.ok(claim > 0, 'send now must claim the row');
+  assert.ok(push > claim, 'the claim must come before anything is delivered');
+  assert.ok(body.indexOf("action:'notification.send_now'") > push, 'a send now must be in the audit log');
+});

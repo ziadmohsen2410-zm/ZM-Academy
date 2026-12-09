@@ -6886,6 +6886,31 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
+    const notifSendNow=path.match(/^\/api\/admin\/platform\/notifications\/(\d+)\/send-now$/);
+    if (method==='POST' && notifSendNow) {
+      if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureNotificationSendColumns(env);
+      const sendId=Number(notifSendNow[1]);
+      const row=await env.DB.prepare('SELECT id,title,body,type,audience_type,audience_value,is_important,sent_at,cancelled_at,scheduled_at FROM notifications WHERE id=?').bind(sendId).first();
+      if(!row) return reply(request, env, {success:false,error:'الإشعار غير موجود'},404);
+      if(row.sent_at) return reply(request, env, {success:false,error:'الإشعار اتبعت بالفعل.'},409);
+      if(row.cancelled_at) return reply(request, env, {success:false,error:'الإشعار ده ملغي.'},409);
+      // Claim first, exactly like the cron: a send-now and a tick in the same minute cannot
+      // both deliver this row, because only one of them can change sent_at from NULL.
+      const claim=await env.DB.prepare('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL AND cancelled_at IS NULL').bind(new Date().toISOString(),sendId).run();
+      if(!Number(claim.meta?.changes||0)) return reply(request, env, {success:false,error:'الإشعار اتبعت أو اتلغى من لحظة، افتح السجل تاني.'},409);
+      try{
+        const sent=await pushBroadcast(env,row,ctx);
+        await env.DB.prepare('UPDATE notifications SET scheduled_at=NULL WHERE id=?').bind(sendId).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.send_now',entity_type:'notification',entity_id:sendId,details_json:{recipients:sent.recipients,pushed:sent.pushed},ip,user_agent:ua});
+        return reply(request, env, {success:true,id:sendId,recipients:sent.recipients,pushed:sent.pushed});
+      }catch(error){
+        // Hand the row back exactly as it was so he can try again or cancel it.
+        await env.DB.prepare('UPDATE notifications SET sent_at=NULL,scheduled_at=? WHERE id=?').bind(row.scheduled_at||null,sendId).run();
+        console.error('SEND_NOW_FAILED',sendId,error?.message||error);
+        return reply(request, env, {success:false,error:'تعذر الإرسال: '+(error?.message||String(error))},500);
+      }
+    }
     const notifCancelMatch=path.match(/^\/api\/admin\/platform\/notifications\/(\d+)\/cancel-schedule$/);
     if (method==='POST' && notifCancelMatch) {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -8217,6 +8242,18 @@ async function ensureTeacherDirectoryProfiles(env) {
 
 export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, jwkRawPublic, fcmSignedJwt };
 
+// One place that turns a broadcast row into deliveries, so a manual send, a scheduled send
+// and "send now" all resolve the audience and push the same way.
+async function pushBroadcast(env, row, ctx){
+  const recipients=await broadcastRecipients(env,clean(row.audience_type,30)||'all',clean(row.audience_value,120));
+  let pushed=0;
+  if(recipients.length){
+    const pushPayload={title:row.title,body:row.body,type:row.type||'general',link:'',important:!!row.is_important,tag:'broadcast:'+row.id};
+    try{ await sendWebPushForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('BROADCAST_WEBPUSH_FAILED',error?.message||error); }
+    try{ pushed=await sendFcmForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('BROADCAST_FCM_FAILED',error?.message||error); }
+  }
+  return {recipients:recipients.length,pushed};
+}
 // A broadcast saved with a date is not sent by the compose action. This runs on the
 // cron trigger, claims each due row so two runs cannot send it twice, and pushes it.
 async function sendDueBroadcasts(env, ctx){
@@ -8227,14 +8264,8 @@ async function sendDueBroadcasts(env, ctx){
     const claimed=await env.DB.prepare('UPDATE notifications SET sent_at=? WHERE id=? AND sent_at IS NULL').bind(new Date().toISOString(),Number(row.id)).run();
     if(!Number(claimed.meta?.changes||0)) continue;
     try{
-      const recipients=await broadcastRecipients(env,clean(row.audience_type,30)||'all',clean(row.audience_value,120));
-      let pushed=0;
-      if(recipients.length){
-        const pushPayload={title:row.title,body:row.body,type:row.type||'general',link:'',important:!!row.is_important,tag:'broadcast:'+row.id};
-        try{ await sendWebPushForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('SCHEDULED_WEBPUSH_FAILED',error?.message||error); }
-        try{ pushed=await sendFcmForRecipients(env,recipients,pushPayload,ctx); }catch(error){ console.error('SCHEDULED_FCM_FAILED',error?.message||error); }
-      }
-      out.push({id:Number(row.id),recipients:recipients.length,pushed});
+      const sent=await pushBroadcast(env,row,ctx);
+      out.push({id:Number(row.id),recipients:sent.recipients,pushed:sent.pushed});
     }catch(error){
       const attempts=Number(row.sent_attempts||0)+1;
       // Three tries, five minutes apart. After that the row stays marked sent so it cannot
