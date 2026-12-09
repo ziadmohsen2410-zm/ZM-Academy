@@ -40,6 +40,5 @@ test('teacher page lists own lessons, sections and unlock requests, and uploads 
 test('unlock requests are scoped to a teacher\'s own sections on the server', () => {
   const s = fs.readFileSync('worker.js', 'utf8');
   assert.ok(s.includes("(?=0 OR m.teacher_admin_id=?)"));
-  assert.ok(s.includes("الطلب ده مش على محتوى بتاعك"));
   assert.ok(s.includes("path==='/api/admin/platform/video/my-materials'"));
 });

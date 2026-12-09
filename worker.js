@@ -7125,16 +7125,13 @@ if (method === "POST" && rejectPasswordMatch) {
     const unlockReviewMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/unlock-requests\/(\d+)\/review$/);
     if (method==='POST' && unlockReviewMatch) {
       await ensureVideoSchema(env);
+      if(admin.role==='teacher') return reply(request, env, {success:false,error:'الموافقة على مشاهدات إضافية من الإدارة بس.'},403);
       const requestId=Number(unlockReviewMatch[1]);
       const b=await readBody(request);
       const decision=clean(b?.decision,20);
       if(!['approve','reject'].includes(decision)) return reply(request, env, {success:false,error:'قرار غير صالح.'},400);
       const row=await env.DB.prepare('SELECT * FROM video_unlock_requests WHERE id=?').bind(requestId).first();
       if(!row) return reply(request, env, {success:false,error:'الطلب غير موجود.'},404);
-      if(admin.role==='teacher'){
-        const own=await env.DB.prepare('SELECT m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(row.section_id).first();
-        if(!own||Number(own.teacher_admin_id||0)!==Number(admin.id)) return reply(request, env, {success:false,error:'الطلب ده مش على محتوى بتاعك.'},403);
-      }
       if(row.status!=='pending') return reply(request, env, {success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
       const grant=Math.max(1,Math.min(50,Number(b?.grant_views||VIDEO_DEFAULT_VIEWS)));
       if(decision==='approve'){
