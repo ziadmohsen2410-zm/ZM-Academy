@@ -84,14 +84,16 @@ test("the pages register for push only inside the installed app", () => {
   assert.match(read("student.html"), /if\(!plugin\) return false;/, "a browser must skip the native path entirely");
 });
 
-test("the Android build takes google-services.json from a secret and never commits it", () => {
+test("the Android build takes google-services.json from the repo, and a secret still overrides it", () => {
   const workflow = read(".github/workflows/mobile-build.yml");
-  assert.match(workflow, /GOOGLE_SERVICES_JSON/);
-  assert.match(workflow, /GOOGLE_SERVICES_JSON_ADMIN/);
   assert.match(workflow, /node scripts\/configure-android-push\.mjs student/);
   assert.match(workflow, /node scripts\/configure-android-push\.mjs admin/);
-  assert.match(read(".gitignore"), /google-services\.json/);
+  assert.doesNotMatch(workflow, /secrets\.GOOGLE_SERVICES_JSON/, "public app config needs no build secret");
+  const packages = (file) => file.client.map((client) => client.client_info.android_client_info.package_name);
+  assert.ok(packages(JSON.parse(read("mobile/firebase/student.json"))).includes("com.zmacademy.app"));
+  assert.ok(packages(JSON.parse(read("mobile/firebase/admin.json"))).includes("com.zmacademy.admin"));
   const script = read("scripts/configure-android-push.mjs");
-  assert.match(script, /ships without push/, "no secret means the build still succeeds");
+  assert.match(script, /mobile', 'firebase'/, "the build reads the committed file");
+  assert.match(script, /ships without push/, "no file and no secret still builds an APK");
   assert.match(read("package.json"), /@capacitor\/push-notifications/);
 });

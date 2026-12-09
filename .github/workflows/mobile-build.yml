@@ -40,8 +40,6 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Configure Firebase push (student app)
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: node scripts/configure-android-push.mjs student
       - name: Restore and verify stable Android signing key
         env:
@@ -121,8 +119,6 @@ jobs:
           npx --yes @capacitor/assets generate --android --assetPath assets
           bash scripts/apply-android-icon-set.sh
       - name: Configure Firebase push (admin app)
-        env:
-          GOOGLE_SERVICES_JSON_ADMIN: ${{ secrets.GOOGLE_SERVICES_JSON_ADMIN }}
         run: node scripts/configure-android-push.mjs admin
       - name: Build standalone admin APK
         run: cd android && ./gradlew assembleDebug

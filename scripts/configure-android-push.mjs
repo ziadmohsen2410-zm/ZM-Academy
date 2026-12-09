@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // Wires Firebase Cloud Messaging into a freshly generated Capacitor Android project.
 //
-// The google-services.json file is never committed. It arrives as a repository
-// secret, the raw file or a base64 line (GOOGLE_SERVICES_JSON for the student app,
-// GOOGLE_SERVICES_JSON_ADMIN for the admin app), and is written straight into
-// android/app at build time.
+// The google-services.json files are kept in mobile/firebase and copied into
+// android/app at build time, because the generated android/ project is not in the
+// repo. A repository secret (raw JSON or a base64 line) overrides the file.
 //
 // Run with no secret and this exits 0 with a notice: the APK still builds, it just
 // carries no push, which is what happens today until the Firebase files are in place.
@@ -31,9 +30,13 @@ if (!fs.existsSync(appGradle) || !fs.existsSync(rootGradle)) {
   fail('android/ is missing. Run "npx cap add android" before this script.');
 }
 
-const raw = process.env[secretName];
-if (!raw || !raw.trim()) {
-  console.log(`Firebase push not configured: ${secretName} is empty, so this APK ships without push.`);
+// The files live in the repo (mobile/firebase), because everything inside them is
+// already public in the shipped APK. A repository secret still wins if one is set,
+// so a rotation does not need a commit.
+const repoFile = path.join(root, 'mobile', 'firebase', which === 'admin' ? 'admin.json' : 'student.json');
+const raw = String(process.env[secretName] || '').trim() || (fs.existsSync(repoFile) ? fs.readFileSync(repoFile, 'utf8') : '');
+if (!raw.trim()) {
+  console.log(`Firebase push not configured: ${secretName} is empty and ${path.relative(root, repoFile)} is missing, so this APK ships without push.`);
   process.exit(0);
 }
 
