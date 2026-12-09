@@ -1,0 +1,27 @@
+name: Scheduled send probe
+# Manual only: proves the cron trigger picks up a due broadcast, using a row addressed to
+# nobody so no student or parent is ever notified.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: insert, check or delete
+        required: true
+        default: insert
+      id:
+        description: probe row id for check and delete
+        required: false
+        default: ''
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/scheduled-send-probe.mjs "${{ inputs.mode }}" "${{ inputs.id }}"
