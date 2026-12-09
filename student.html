@@ -967,7 +967,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
       <div class="card" id="supportSection">
         <h2>التواصل والدعم</h2>
         <nav id="zmContactLinks" aria-label="التواصل مع الأكاديمية" style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"></nav>
-        <div class="actions"><button type="button" class="secondary" id="logoutBtn">تسجيل الخروج</button></div>
+        <div class="actions"><a href="./index.html"><button type="button" class="secondary">الرئيسية</button></a> <button type="button" class="secondary" id="logoutBtn">تسجيل الخروج</button></div>
       </div>
     </div>
   </div>
@@ -3220,7 +3220,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0835';
+window.ZM_WEB_BUILD='2026-12-09.0836';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

@@ -55,6 +55,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     </div>
     <div class="card"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
     <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div class="muted" id="zmAppVersionLine" style="font-size:12px;padding:6px 16px"></div><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <section class="card" id="pAiCard"><h3>مساعد ZM Academy</h3><div class="muted" style="font-size:13px">اسأل عن متابعة ابنك وطريقة المذاكرة. الأسئلة الخاصة بالحساب أو الدفع للإدارة.</div><div id="pAiThread" style="display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:44vh;overflow:auto"></div><textarea id="pAiPrompt" rows="3" style="width:100%" placeholder="اكتب سؤالك..."></textarea><div style="margin-top:8px"><button id="pAiSend" type="button">إرسال</button> <button id="pAiNew" type="button" class="ghost">محادثة جديدة</button></div></section>
     <div class="card"><h3>إعلانات الأكاديمية</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>تفاصيل الطالب</h3><div id="childDetails" class="muted">لم يتم اختيار طالب.</div></div>
   </section>
@@ -340,7 +341,7 @@ boot();
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0835';
+window.ZM_WEB_BUILD='2026-12-09.0836';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
@@ -371,6 +372,11 @@ window.ZM_WEB_BUILD='2026-12-09.0835';
   }catch(error){}
   window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
 })();
+
+(()=>{const th=document.getElementById('pAiThread'),pr=document.getElementById('pAiPrompt'),sd=document.getElementById('pAiSend'),nw=document.getElementById('pAiNew');if(!th||!pr||!sd)return;let hist=[];
+const bub=(r,t)=>{const d=document.createElement('div');d.className='item';d.style.cssText='white-space:pre-wrap;'+(r==='user'?'':'border-color:var(--blue,#4d8de8)');d.textContent=t;th.appendChild(d);th.scrollTop=th.scrollHeight;return d};
+nw.onclick=()=>{hist=[];th.innerHTML='';pr.focus()};
+sd.onclick=async()=>{const q=pr.value.trim();if(!q)return;sd.disabled=true;pr.value='';bub('user',q);const b=bub('assistant','جارٍ التفكير...');try{const d=await (body=>api('/api/parent/ai',{method:'POST',body}))('{"prompt":'+JSON.stringify(q)+',"history":'+JSON.stringify(hist)+'}');b.textContent=d.text;hist.push({role:'user',content:q},{role:'assistant',content:d.text});}catch(e){b.textContent=e.message||'تعذر الإرسال.';}finally{sd.disabled=false}};})();
 </script>
 </body>
 </html>

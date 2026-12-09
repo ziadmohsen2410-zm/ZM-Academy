@@ -187,3 +187,10 @@ test('video routes live under the block prefix that actually dispatches them', (
   assert.ok(admin.includes('/api/admin/platform/video/storage'), 'the admin page calls the storage route');
   assert.ok(student.includes('/api/student/platform/video/materials/'), 'the student page calls the sections route');
 });
+
+test('parent and teacher assistants are routed and the teacher one is teacher-only', () => {
+  const flat = source.replace(/\\\//g, '/');
+  assert.ok(flat.includes("path==='/api/parent/ai'"));
+  assert.ok(flat.includes("path==='/api/admin/platform/teacher-ai'"));
+  assert.ok(/teacher-ai'\) \{\s*if\(admin\.role!=='teacher'\)/.test(flat));
+});

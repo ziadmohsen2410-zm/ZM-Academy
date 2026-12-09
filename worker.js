@@ -5609,6 +5609,7 @@ if (method === "POST" && rejectPasswordMatch) {
   if (path.startsWith('/api/parent/')) {
     const ps = await parentSession(request, env);
     if (!ps) return reply(request, env, {success:false,error:'Unauthorized'}, 401);
+    if (method==='POST' && path==='/api/parent/ai') return roleAssistantReply(request, env, 'parent_ai', ps.parent_id, 'parent', PARENT_AI_PROMPT);
     if (method==='GET' && path==='/api/parent/me') return reply(request, env, {success:true, parent:{id:ps.parent_id,name:ps.name,username:ps.username}});
     if (method==='POST' && path==='/api/parent/logout') {
       const t=bearer(request); if(t){ const h=await sha256(t); await env.DB.prepare(`DELETE FROM parent_sessions WHERE token_hash=?`).bind(h).run(); }
@@ -7457,6 +7458,10 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // AI proxy (admin)
+    if (method==='POST' && path==='/api/admin/platform/teacher-ai') {
+      if(admin.role!=='teacher') return reply(request, env, {success:false,error:'Forbidden'},403);
+      return roleAssistantReply(request, env, 'teacher_ai', admin.id, 'teacher', TEACHER_AI_PROMPT);
+    }
     if (method==='POST' && path==='/api/admin/platform/ai') {
       if (!hasPerm(admin.role,'ai')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const b = await readBody(request);
@@ -8322,6 +8327,41 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
 
 // مزودين المساعد: جيميني الافتراضي، ونفيديا بديل بنفس شكل OpenAI عشان نقارن على نفس السؤال.
 // لو المزود المطلوب مفيهوش مفتاح بنرجع للتاني المسجّل، والرد بيقول أي مزود اتستخدم.
+
+// A plain, stateless assistant for parents and teachers. The student assistant keeps saved
+// conversations; these two keep the thread in the browser and send the last few turns.
+async function roleAssistantReply(request, env, scope, identity, who, systemPrompt){
+  const b=await readBody(request);
+  const prompt=clean(b?.prompt,4000);
+  if(!prompt) return reply(request, env, {success:false,error:'اكتب سؤالك الأول.'},400);
+  if(!(await consumeApiRateLimit(env,request,scope,identity,10,60))) return reply(request, env, {success:false,error:'تم تجاوز الحد المؤقت لطلبات المساعد. حاول بعد دقيقة.'},429);
+  if(!(await consumeApiRateLimit(env,request,scope+'_daily',identity,60,86400))) return reply(request, env, {success:false,error:'وصلت إلى الحد اليومي لرسائل المساعد. جرّب بكرة.'},429);
+  const requested=aiProvider(env,b?.provider);
+  if(!requested.key) return reply(request, env, {success:false,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'},503);
+  const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
+  const chain=alternate.key&&alternate.name!==requested.name?[requested,alternate]:[requested];
+  const history=(Array.isArray(b?.history)?b.history:[]).slice(-10)
+    .map((m)=>({role:m?.role==='assistant'?'assistant':'user',content:clean(m?.content,3000)})).filter((m)=>m.content);
+  for(const provider of chain){
+    try{
+      const maxTokens=provider.name==='nvidia'?Math.max(2500,aiMaxTokens(env,500)):aiMaxTokens(env,500);
+      const ctl=typeof AbortController==='function'?new AbortController():null;
+      const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },30000):null;
+      let resp;
+      try{
+        resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:maxTokens,messages:[{role:'system',content:systemPrompt},...history,{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})});
+      }finally{ if(timer) clearTimeout(timer); }
+      const data=resp.ok?await resp.json().catch(()=>null):null;
+      const text=data?.choices?.[0]?.message?.content||'';
+      try{ await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind(who,identity,who+'_assistant',prompt.slice(0,200),text?'ok':'error').run(); }catch(e){}
+      if(text) return reply(request, env, {success:true,text:String(text).slice(0,8000),provider:provider.name});
+    }catch(error){ console.error('ROLE_AI_FAILED',who,String(error?.message||error).slice(0,200)); }
+  }
+  return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.'},502);
+}
+const PARENT_AI_PROMPT='أنت مساعد لأولياء أمور ZM Academy. ساعد ولي الأمر في فهم متابعة ابنه، وطريقة المذاكرة، وإزاي يستفيد من المنصة. اشرح بوضوح وبساطة بالعربي. لا تكشف بيانات أي طالب آخر، ولا تعطي إجابات اختبارات، وللأمور الخاصة بالحساب أو الدفع وجّهه للإدارة.';
+const TEACHER_AI_PROMPT='أنت مساعد للمدرسين في ZM Academy. ساعد المدرس في تحضير الشرح، وكتابة أسئلة واختبارات، وتبسيط الدروس، وأفكار للمتابعة مع الطلاب. اشرح بوضوح بالعربي. لا تكشف بيانات طلاب أو مدرسين آخرين، وللأمور الإدارية والمالية وجّهه للإدارة.';
+
 function aiProvider(env, wanted) {
   const build = (name) => name === 'nvidia'
     ? {
