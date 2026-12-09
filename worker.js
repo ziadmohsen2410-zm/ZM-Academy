@@ -6874,6 +6874,13 @@ if (method === "POST" && rejectPasswordMatch) {
         }
       }
       await env.DB.prepare("UPDATE notification_delete_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,note=? WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,clean(b?.note,300)||null,requestId).run();
+      // A rejected requester hears back in their own bell, so the request does not look lost.
+      if(decision==='reject'){
+        await ensureUserNotifications(env);
+        const keptTitle=clean(row.notification_title,200)||'الإشعار';
+        await env.DB.prepare('INSERT INTO user_notifications(user_type,user_id,title,body,type) VALUES(?,?,?,?,?)')
+          .bind(row.user_type,Number(row.user_id),'الإشعار لم يُحذف',`طلبك لحذف إشعار «${keptTitle}» تم رفضه، والإشعار باقٍ في قائمتك.`,'general').run();
+      }
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
