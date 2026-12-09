@@ -57,6 +57,13 @@ async function main() {
     console.log(`probe deleted id=${id}`);
     return;
   }
+  if (mode === 'clear-cron') {
+    // The cron heartbeat table only exists because of these probes; wipe its test rows.
+    await query(accountId, token, dbId, 'DELETE FROM cron_runs');
+    const left = await query(accountId, token, dbId, 'SELECT count(*) AS n FROM cron_runs');
+    console.log(`cron_runs cleared, rows left=${Number(left[0]?.n || 0)}`);
+    return;
+  }
   throw new Error(`unknown mode ${mode}`);
 }
 
