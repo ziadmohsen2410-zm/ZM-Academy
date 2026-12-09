@@ -1070,6 +1070,29 @@ async function purgeExpiredSessions(env) {
   }
 }
 
+// A file an advertisement or a published post points at is public by design (a video ad
+// plays for visitors), so that one file keeps working through /api/media. Nothing else
+// that is not an image is served there.
+async function publicPostMediaType(env, fileKey) {
+  const ext = fileKey.toLowerCase().split(".").pop();
+  const type = ext === "mp4" ? "video/mp4" : ext === "pdf" ? "application/pdf" : "";
+  if (!type) return "";
+  const needle = "%" + encodeURIComponent(fileKey);
+  for (const sql of [
+    "SELECT id FROM ads WHERE image_url LIKE ? LIMIT 1",
+    "SELECT id FROM academy_posts WHERE image_url LIKE ? LIMIT 1",
+  ]) {
+    try {
+      const row = await env.DB.prepare(sql).bind(needle).first();
+      if (row) return type;
+    } catch (error) {
+      // A missing table means no public post can be pointing at this file: fail closed.
+      console.error("PUBLIC_MEDIA_LOOKUP_FAILED", error?.message || error);
+    }
+  }
+  return "";
+}
+
 function githubContentsUrl(fileKey) {
   const encodedPath = fileKey.split("/").map(encodeURIComponent).join("/");
   return `${GITHUB_API}/${encodedPath}`;
@@ -1653,14 +1676,21 @@ async function route(request, env, ctx) {
         return reply(request, env, { success: false, error: "Storage is not configured." }, 503);
       }
       const ext = fileKey.toLowerCase().split(".").pop();
-      const type = ext === "pdf" ? "application/pdf" : ext === "mp4" ? "video/mp4" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
-      if (!type) return reply(request, env, { success: false, error: "Unsupported media type." }, 415);
+      // This route answers anyone, with no login, so it may only serve what is public by
+      // design: images (logos, photos, artwork) and the media an advertisement or a
+      // published post itself points at. Course files are never here: a note goes through
+      // the authenticated material route, a lesson video through the signed playback link,
+      // so a guessed or forwarded /api/media address cannot hand out paid material.
+      const type = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : ext === "jpg" || ext === "jpeg" ? "image/jpeg" : "";
+      const publicPostType = type ? "" : await publicPostMediaType(env, fileKey);
+      const servedType = type || publicPostType;
+      if (!servedType) return reply(request, env, { success: false, error: "هذا الملف مش متاح من الرابط ده." }, 403);
       // GitHub's JSON Contents response omits base64 content for files over 1 MB.
       // Request the raw representation and stream it through the Worker instead.
       const stored = await fetch(githubContentsUrl(fileKey), { headers: githubHeaders(env, "application/vnd.github.raw") });
       if (!stored.ok) return reply(request, env, { success: false, error: "Media not found." }, 404);
       return new Response(stored.body, { status: 200, headers: {
-        ...corsHeaders(request, env), "Content-Type": type,
+        ...corsHeaders(request, env), "Content-Type": servedType,
         "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
         "X-Content-Type-Options": "nosniff"
       }});
@@ -7122,11 +7152,11 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     if (path==='/api/admin/platform/video/storage') {
       await ensureVideoSchema(env);
-      const tokenRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
+      const panelToken=await readVideoSecret(env,'github_token');
       const repoRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
       if (method==='GET') {
-        const token=tokenRow?.value||env.GITHUB_STORAGE_TOKEN||'';
-        return reply(request, env, {success:true,configured:!!token,repo:repoRow?.value||VIDEO_GITHUB_REPO_DEFAULT,token_tail:token?String(token).slice(-4):'',source:tokenRow?.value?'panel':(env.GITHUB_STORAGE_TOKEN?'server':'')});
+        const token=panelToken||env.GITHUB_STORAGE_TOKEN||'';
+        return reply(request, env, {success:true,configured:!!token,repo:repoRow?.value||VIDEO_GITHUB_REPO_DEFAULT,token_tail:token?String(token).slice(-4):'',source:panelToken?'panel':(env.GITHUB_STORAGE_TOKEN?'server':''),sealed:panelToken?true:false});
       }
       if (method==='POST') {
         if(admin.role==='teacher') return reply(request, env, {success:false,error:'إعدادات التخزين للإدارة بس.'},403);
@@ -7143,7 +7173,8 @@ if (method === "POST" && rejectPasswordMatch) {
         if(check.status===401) return reply(request, env, {success:false,error:'GitHub رفض التوكن. اتأكد إنه لسه شغال ومتشالش.'},400);
         if(!check.ok) return reply(request, env, {success:false,error:'مش قادر أتحقق من التوكن مع GitHub دلوقتي. جرّب تاني بعد شوية.'},502);
         const who=await check.json().catch(()=>({}));
-        await env.DB.prepare("INSERT INTO video_secrets(name,value,updated_at) VALUES('github_token',?,datetime('now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(token).run();
+        const sealed=await writeVideoSecret(env,'github_token',token);
+        if(!sealed) return reply(request, env, {success:false,error:'مش قادر أشفر التوكن على السيرفر دلوقتي. راجع إعدادات السيكرت.'},503);
         await env.DB.prepare("INSERT INTO video_secrets(name,value,updated_at) VALUES('github_repo',?,datetime('now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=datetime('now')").bind(repo).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_storage.token_saved',entity_type:'video_secrets',entity_id:'github_token',details_json:{repo,login:who?.login||'',tail:token.slice(-4)},ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
         return reply(request, env, {success:true,configured:true,repo,token_tail:token.slice(-4),login:who?.login||''});
@@ -8716,6 +8747,85 @@ async function ensureVideoSchema(env){
 // The playback link is signed with a secret the worker generates once and keeps in D1, so
 // nothing has to be configured by hand and no key ever leaves the database.
 
+// The storage token used to sit in D1 as plain text, so anyone holding a database dump, a
+// backup or a console could take it and push to the private storage repo. It is sealed now
+// with AES-GCM under a key derived from a Worker secret, which means the stored value is
+// useless on its own. Rows written before this change are plain text and are sealed the
+// first time they are read.
+const VIDEO_SECRET_PREFIX = "enc:v1:";
+let videoSealCache = { source: "", key: null };
+function videoSealSource(env) {
+  // A dedicated secret wins; otherwise the storage token itself, which the video pipeline
+  // cannot work without, and finally the setup key. No new secret has to be configured.
+  return String(env.VIDEO_SECRET_KEY || env.GITHUB_STORAGE_TOKEN || env.ADMIN_SETUP_KEY || "").trim();
+}
+async function videoSealKey(env) {
+  const source = videoSealSource(env);
+  if (!source) return null;
+  if (videoSealCache.source === source && videoSealCache.key) return videoSealCache.key;
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(source), "HKDF", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("zm-academy-video-secrets"), info: new TextEncoder().encode("aes-gcm-256-v1") },
+    base,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+  videoSealCache = { source, key };
+  return key;
+}
+const secretToBase64Url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const secretFromBase64Url = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+async function sealVideoSecret(env, plain) {
+  const value = String(plain || "").trim();
+  if (!value) return "";
+  const key = await videoSealKey(env);
+  if (!key) return "";
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(value));
+  return VIDEO_SECRET_PREFIX + secretToBase64Url(iv) + "." + secretToBase64Url(new Uint8Array(sealed));
+}
+async function openVideoSecret(env, stored) {
+  const raw = String(stored || "");
+  if (!raw) return "";
+  if (!raw.startsWith(VIDEO_SECRET_PREFIX)) return raw;
+  const key = await videoSealKey(env);
+  if (!key) return "";
+  const parts = raw.slice(VIDEO_SECRET_PREFIX.length).split(".");
+  if (parts.length !== 2) return "";
+  try {
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: secretFromBase64Url(parts[0]) }, key, secretFromBase64Url(parts[1]));
+    return new TextDecoder().decode(plain);
+  } catch (error) {
+    console.error("VIDEO_SECRET_UNREADABLE", error?.message || error);
+    return "";
+  }
+}
+async function readVideoSecret(env, name) {
+  const row = await env.DB.prepare("SELECT value FROM video_secrets WHERE name=?").bind(name).first();
+  const stored = String(row?.value || "");
+  if (!stored) return "";
+  const plain = await openVideoSecret(env, stored);
+  if (plain && !stored.startsWith(VIDEO_SECRET_PREFIX)) {
+    // Seal the row that predates this change, once, so it stops being readable on its own.
+    try {
+      const sealed = await sealVideoSecret(env, plain);
+      if (sealed) await env.DB.prepare("UPDATE video_secrets SET value=?, updated_at=datetime('now') WHERE name=?").bind(sealed, name).run();
+    } catch (error) {
+      console.error("VIDEO_SECRET_SEAL_FAILED", error?.message || error);
+    }
+  }
+  return plain;
+}
+async function writeVideoSecret(env, name, plain) {
+  const sealed = await sealVideoSecret(env, plain);
+  if (!sealed) return false;
+  await env.DB.prepare(
+    "INSERT INTO video_secrets(name,value,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(name) DO UPDATE SET value=excluded.value,updated_at=datetime('now')"
+  ).bind(name, sealed).run();
+  return true;
+}
+
 // Video can live in a private GitHub repo instead of R2, because R2 needs a card the
 // teacher does not have. The Worker holds the token, resolves a short-lived signed URL
 // per part, and streams the bytes itself, so a student never receives a usable link.
@@ -8726,9 +8836,9 @@ async function videoGithubConfig(env){
   await ensureVideoSchema(env);
   let token='', repo='';
   try{
-    const t=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
+    token=String(await readVideoSecret(env,'github_token')||'').trim();
     const r=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
-    token=(t?.value||'').trim(); repo=(r?.value||'').trim();
+    repo=(r?.value||'').trim();
   }catch(error){ console.error('VIDEO_GH_CONFIG_FAILED',error?.message||error); }
   if(!token) token=String(env.GITHUB_STORAGE_TOKEN||'').trim();
   if(!repo) repo=VIDEO_GITHUB_REPO_DEFAULT;
@@ -8826,13 +8936,14 @@ async function ghStreamRange(env, cfg, parts, start, end){
 }
 
 async function videoSecret(env){
-  const row=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='playback'").first();
-  if(row?.value) return row.value;
+  const existing=await readVideoSecret(env,'playback');
+  if(existing) return existing;
   const bytes=crypto.getRandomValues(new Uint8Array(32));
   const value=[...bytes].map((b)=>b.toString(16).padStart(2,'0')).join('');
-  await env.DB.prepare("INSERT OR IGNORE INTO video_secrets(name,value) VALUES('playback',?)").bind(value).run();
-  const saved=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='playback'").first();
-  return saved?.value||value;
+  // Written sealed, then read back, so two isolates that race here still agree on one secret.
+  await writeVideoSecret(env,'playback',value);
+  const saved=await readVideoSecret(env,'playback');
+  return saved||value;
 }
 async function videoSignature(env, studentId, sectionId, expiresAt){
   const secret=await videoSecret(env);

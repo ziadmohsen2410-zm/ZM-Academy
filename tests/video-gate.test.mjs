@@ -23,9 +23,12 @@ function fakeEnv({ material = { id: 5, is_free: 1, price: 0 }, order = null, par
       async first() {
         hits.push(sql);
         if (/FROM video_secrets/.test(sql)) {
-          if (/playback/.test(sql)) return { value: SECRET };
-          if (/github_token/.test(sql)) return github ? { value: github.token } : null;
-          if (/github_repo/.test(sql)) return github ? { value: github.repo } : null;
+          // The worker reads secrets by name through a bound parameter, so the fake keys on
+          // the argument rather than on the SQL text.
+          const name = statement.args[0];
+          if (name === 'playback') return { value: SECRET };
+          if (name === 'github_token') return github ? { value: github.token } : null;
+          if (name === 'github_repo') return github ? { value: github.repo } : null;
           return null;
         }
         if (/FROM video_section_parts/.test(sql)) return { results: parts, part_index: 1 };
