@@ -1634,6 +1634,22 @@ async function zmAppVersionText(){
 function zmNativePushPlugin(){
   try{ return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications)||null; }catch(error){ return null; }
 }
+// True inside the installed app, including a build too old to carry the push plugin,
+// so the page can ask for an app update instead of sending him to Chrome.
+function zmInNativeShell(){
+  try{
+    const shell=window.Capacitor; if(!shell) return false;
+    if(typeof shell.isNativePlatform==='function') return !!shell.isNativePlatform();
+    return !!(shell.isNative||shell.platform==='android'||shell.platform==='ios');
+  }catch(error){ return false; }
+}
+// The native bridge can land a moment after the page's scripts run, so wait for the
+// plugin before deciding the phone has none.
+async function zmNativePushWait(ms){
+  const until=Date.now()+Number(ms||3000);
+  while(Date.now()<until&&!zmNativePushPlugin()) await new Promise(done=>setTimeout(done,250));
+  return !!zmNativePushPlugin();
+}
 function zmNativePushSetup(savePath,paint){
   try{
     const plugin=zmNativePushPlugin(); if(!plugin) return false;
@@ -1681,9 +1697,14 @@ async function zmNativePushDisable(){
 function adminPushPaint(text,on){ const t=$('#adminPushText'); if(t) t.textContent=text; const b=$('#adminPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
 async function adminPushState(){
   zmAppVersionText().then(text=>{ if(!text) return; const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+text; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=text; });
+  if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/admin/platform/push/fcm',adminPushPaint);
   const btn=$('#adminPushBtn'); if(!btn) return;
   if(nativePush){ adminPushPaint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); return; }
+  if(zmInNativeShell()){
+    const t=$('#adminPushText'); if(t) t.textContent='التطبيق اللي على الموبايل محتاج تحديث عشان الإشعارات تشتغل. نزّل آخر نسخة من صفحة التطبيقات.';
+    btn.hidden=true; return;
+  }
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     const t=$('#adminPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح اللوحة من Chrome على أندرويد.';
     btn.hidden=true; return;
@@ -1746,7 +1767,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0733';
+const ADMIN_BUILD_ID='2026-12-09.0740';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{

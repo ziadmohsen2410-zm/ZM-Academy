@@ -95,6 +95,22 @@ async function zmAppVersionText(){
 function zmNativePushPlugin(){
   try{ return (window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications)||null; }catch(error){ return null; }
 }
+// True inside the installed app, including a build too old to carry the push plugin,
+// so the page can ask for an app update instead of sending him to Chrome.
+function zmInNativeShell(){
+  try{
+    const shell=window.Capacitor; if(!shell) return false;
+    if(typeof shell.isNativePlatform==='function') return !!shell.isNativePlatform();
+    return !!(shell.isNative||shell.platform==='android'||shell.platform==='ios');
+  }catch(error){ return false; }
+}
+// The native bridge can land a moment after the page's scripts run, so wait for the
+// plugin before deciding the phone has none.
+async function zmNativePushWait(ms){
+  const until=Date.now()+Number(ms||3000);
+  while(Date.now()<until&&!zmNativePushPlugin()) await new Promise(done=>setTimeout(done,250));
+  return !!zmNativePushPlugin();
+}
 function zmNativePushSetup(savePath,paint){
   try{
     const plugin=zmNativePushPlugin(); if(!plugin) return false;
@@ -141,9 +157,14 @@ async function zmNativePushDisable(){
 }
 async function parentPushState(){
   zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
+  if(!zmNativePushPlugin()&&zmInNativeShell()) await zmNativePushWait(3000);
   const nativePush=zmNativePushSetup('/api/parent/push/fcm',parentPushPaint);
   const btn=$('#parentPushBtn'); if(!btn) return;
   if(nativePush){ parentPushPaint('شغّل الإشعارات عشان يوصلك التنبيه على الموبايل.',false); return; }
+  if(zmInNativeShell()){
+    const t=$('#parentPushText'); if(t) t.textContent='التطبيق اللي على الموبايل محتاج تحديث عشان الإشعارات تشتغل. نزّل آخر نسخة من صفحة التطبيقات.';
+    btn.hidden=true; return;
+  }
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     const t=$('#parentPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح الصفحة من Chrome على أندرويد.';
     btn.hidden=true; return;
