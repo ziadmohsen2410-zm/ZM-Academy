@@ -5,6 +5,7 @@ const PBKDF2_ITERATIONS = 100000;
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const MAX_PRICE = 1000000;
 const GITHUB_REPO = "ziadmohsen2410-zm/ZM-Academy-Storage";
+const MATERIAL_MEMORY = new Map();
 const GITHUB_API = "https://api.github.com/repos/" + GITHUB_REPO + "/contents";
 
 function json(data, status = 200, headers = {}) {
@@ -4558,8 +4559,13 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       const servedName = servedExtension === "jpeg" ? "jpg" : servedExtension;
 
+      // corsHeaders() carries a lowercase "cache-control: no-store" for API answers. Spreading it
+      // next to the capitalised header below sent both, and no-store won, so the browser could
+      // never keep the file and every open re-downloaded all of it. Drop it for this route.
+      const materialCors = { ...corsHeaders(request, env) };
+      delete materialCors["cache-control"];
       const clientHeaders = {
-        ...corsHeaders(request, env),
+        ...materialCors,
         "Content-Type": servedType,
         "Content-Disposition": `inline; filename="zm-academy-material.${servedName}"`,
         "Cache-Control": "private, max-age=600, must-revalidate",
@@ -4574,6 +4580,22 @@ if (method === "POST" && rejectPasswordMatch) {
       const cacheKey = edgeCache
         ? new Request(`${new URL(request.url).origin}/__material-cache/${encodeURIComponent(fileKey)}`, { method: "GET" })
         : null;
+
+      // Kept in this isolate's memory too: the edge cache is not dependable on a workers.dev
+      // address, and a file key is unique per upload, so a held copy can never be a stale one.
+      const clientEtag = request.headers.get("If-None-Match") || "";
+      const held = MATERIAL_MEMORY.get(fileKey);
+      if (held && Date.now() - held.at < 600000) {
+        if (clientEtag && clientEtag === held.etag) {
+          return new Response(null, { status: 304, headers: { ...clientHeaders, ETag: held.etag } });
+        }
+        if (!request.headers.get("Range")) {
+          return new Response(held.bytes, {
+            status: 200,
+            headers: { ...clientHeaders, ETag: held.etag, "Content-Length": String(held.bytes.byteLength) },
+          });
+        }
+      }
 
       if (edgeCache && cacheKey) {
         const hit = await edgeCache.match(cacheKey);
@@ -4594,10 +4616,16 @@ if (method === "POST" && rejectPasswordMatch) {
       const rangeIsValid = /^bytes=\d*-\d*$/.test(requestedRange);
       const upstreamHeaders = githubHeaders(env, "application/vnd.github.raw");
       if (rangeIsValid) upstreamHeaders.Range = requestedRange;
+      if (clientEtag && !rangeIsValid) upstreamHeaders["If-None-Match"] = clientEtag;
       const githubResponse = await fetch(githubContentsUrl(fileKey), {
         method: "GET",
         headers: upstreamHeaders,
       });
+
+      // The phone already holds this exact file: answer without sending it again.
+      if (githubResponse.status === 304 && clientEtag) {
+        return new Response(null, { status: 304, headers: { ...clientHeaders, ETag: clientEtag } });
+      }
 
       if (!githubResponse.ok) {
         const details = await githubResponse.text();
@@ -4629,6 +4657,10 @@ if (method === "POST" && rejectPasswordMatch) {
 
       const bytes = await githubResponse.arrayBuffer();
       const etag = githubResponse.headers.get("ETag") || `"zm-${bytes.byteLength}"`;
+      MATERIAL_MEMORY.set(fileKey, { bytes, etag, at: Date.now() });
+      while (MATERIAL_MEMORY.size > 3 || [...MATERIAL_MEMORY.values()].reduce((n, v) => n + v.bytes.byteLength, 0) > 48 * 1024 * 1024) {
+        MATERIAL_MEMORY.delete(MATERIAL_MEMORY.keys().next().value);
+      }
 
       if (edgeCache && cacheKey) {
         const stored = new Response(bytes, {

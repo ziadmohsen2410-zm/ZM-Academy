@@ -1759,12 +1759,39 @@ test("protected student PDFs open in one authenticated whole-file request, with 
   assert.ok(!/Range":"bytes=0-0"/.test(student), "the one-byte probe is gone");
   assert.ok(!/rangeChunkSize/.test(student), "PDF.js is not pointed at a byte-range URL");
   assert.ok(!/Compatibility fallback for storage providers/.test(student), "no dead fallback branch");
-  assert.match(student, /const response=await fetch\(viewUrl,\{headers:authHeaders\}\)/);
+  assert.match(student, /let response=await fetch\(viewUrl,\{headers:authHeaders,cache:"no-store"\}\)/);
   assert.match(student, /const buffer=await response\.arrayBuffer\(\)/);
   assert.match(student, /pdfjsLib\.getDocument\(\{data:new Uint8Array\(buffer\)\}\)\.promise/);
   assert.match(student, /createPersonalWatermark\(\)/);
 });
 
+
+test("a second open of the same material asks \"unchanged?\" instead of downloading 15 MB again", () => {
+  const worker = read("worker.js");
+  const student = read("student.html");
+  // The API's blanket no-store used to ride along beside the route's own header and win.
+  assert.match(worker, /const materialCors = \{ \.\.\.corsHeaders\(request, env\) \};/);
+  assert.match(worker, /delete materialCors\["cache-control"\];/);
+  // The phone sends the ETag it kept; the worker passes it to the storage API and answers 304.
+  assert.match(worker, /upstreamHeaders\["If-None-Match"\] = clientEtag/);
+  assert.match(worker, /if \(githubResponse\.status === 304 && clientEtag\)/);
+  assert.match(worker, /const MATERIAL_MEMORY = new Map\(\)/);
+  assert.match(student, /authHeaders\["If-None-Match"\]=tag/);
+  assert.match(student, /response\.status===304&&storedEntry/);
+  // The bytes the browser already has are kept on the device, and leave with the account.
+  assert.match(student, /caches\.open\("zm-material-v1"\)/);
+  assert.match(student, /caches\.delete\("zm-material-v1"\)/);
+  assert.match(student, /for\(let k=0;k<keys\.length-2;k\+\+\)await pdfStore\.delete/);
+});
+
+test("the material viewer shows how much is left instead of a still message", () => {
+  const student = read("student.html");
+  assert.match(student, /function ensurePdfProgressBar\(\)/);
+  assert.match(student, /pdfLoadBar/);
+  assert.match(student, /response\.body\.getReader\(\)/);
+  assert.match(student, /"جارٍ تحميل المذكرة "\+mb\+" \/ "/);
+  assert.ok(!/جارٍ تحميل المذكرة\.\.\."\);\n  if\(response\.status===401\)/.test(student), "the old still message is replaced by live progress");
+});
 
 test("protected materials are kept at the edge and in the browser so a second open is free", () => {
   const worker = read("worker.js");
