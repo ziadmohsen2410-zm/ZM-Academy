@@ -50,7 +50,7 @@ test("a broken service-account key yields no token request instead of throwing",
 test("in-app push stays off until both the flag and the key are in place", () => {
   const worker = read("worker.js");
   assert.match(worker, /function fcmEnabled\(env\)\{ return String\(env\?\.FCM_ENABLED\|\|'0'\)==='1'; \}/);
-  assert.match(read("wrangler.toml"), /FCM_ENABLED = "0"/, "the deployed default must be off");
+  assert.match(read("wrangler.toml"), /FCM_ENABLED = "1"/, "production runs with push on now that the key is in app_secrets");
   assert.match(read("wrangler.preview.toml"), /FCM_ENABLED = "0"/);
   const sender = worker.slice(worker.indexOf("async function sendFcmForRecipients"), worker.indexOf("async function saveFcmToken"));
   assert.match(sender, /if\(!fcmEnabled\(env\)\) return 0;/, "no FCM traffic while the flag is off");

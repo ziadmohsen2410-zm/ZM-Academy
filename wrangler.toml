@@ -3,7 +3,7 @@ main = "worker.js"
 compatibility_date = "2026-11-20"
 
 [vars]
-FCM_ENABLED = "0"
+FCM_ENABLED = "1"
 ALLOWED_ORIGINS = "https://ziadmohsen2410-zm.github.io,https://localhost,capacitor://localhost"
 # Must stay equal to the default in worker.js: a deploy replaces the Worker's plain
 # vars, so a value set only in the dashboard would be dropped by the next deploy.
