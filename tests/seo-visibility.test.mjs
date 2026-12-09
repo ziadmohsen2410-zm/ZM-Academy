@@ -91,3 +91,65 @@ test('structured data names the organisation, the site and the number', () => {
   assert.equal(site.inLanguage, 'ar');
   assert.equal(site.publisher['@id'], org['@id']);
 });
+
+// The two subject-and-grade pages are the pages a student searching for the material lands on.
+// Each one has to stand on its own: its own Arabic title and description, its own structured
+// data, the number as plain links, and an empty, hidden slot where the price goes once Ziad sets it.
+const SUBJECTS = [
+  { file: 'philosophy-logic-1sec.html', grade: 'الصف الأول الثانوي', subject: 'الفلسفة والمنطق' },
+  { file: 'psychology-sociology-2sec.html', grade: 'الصف الثاني الثانوي', subject: 'علم النفس والاجتماع' },
+];
+
+test('each subject page is a complete public page for one material and grade', () => {
+  for (const { file, grade, subject } of SUBJECTS) {
+    const html = read(file);
+    assert.doesNotMatch(html, /name="robots"[^>]*noindex/, file + ' is a public page');
+    const title = (html.match(/<title>([^<]+)<\/title>/) || [])[1] || '';
+    assert.ok(title.includes(subject) && title.includes(grade) && title.includes('ZM Academy'), file + ' title names the material, the grade and the academy: ' + title);
+    assert.ok(html.includes('<link rel="canonical" href="' + SITE + file + '">'), file + ' has its own canonical');
+    assert.match(html, /<meta property="og:site_name" content="ZM Academy">/);
+    const description = (html.match(/<meta name="description" content="([^"]+)">/) || [])[1] || '';
+    assert.ok(description.length > 60 && description.length <= 200, file + ' description length ' + description.length);
+    assert.ok(description.includes(subject.split(' و')[0]), file + ' description names the material');
+    assert.ok(description.includes(grade.replace(/^الصف /, '')), file + ' description names the grade');
+    assert.equal(description, (html.match(/<meta property="og:description" content="([^"]+)">/) || [])[1], file + ' descriptions agree');
+    assert.match(html, /href="tel:\+201115336341"/);
+    assert.match(html, /href="https:\/\/wa\.me\/201115336341"/);
+  }
+});
+
+test('each subject page carries Course structured data tied to the academy', () => {
+  for (const { file, grade, subject } of SUBJECTS) {
+    const html = read(file);
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.equal(blocks.length, 1, file + ' has one structured-data block');
+    const graph = JSON.parse(blocks[0])['@graph'] || [];
+    const org = graph.find((node) => node['@type'] === 'EducationalOrganization');
+    const course = graph.find((node) => node['@type'] === 'Course');
+    assert.ok(org && course, file + ' describes the course and the organisation');
+    assert.equal(org.telephone, '+201115336341');
+    assert.equal(course.provider['@id'], org['@id'], file + ' course is provided by the academy');
+    assert.equal(course.educationalLevel, grade);
+    assert.equal(course.inLanguage, 'ar');
+    assert.ok(course.name.includes(subject), file + ' course name names the material');
+    assert.equal(course.url, SITE + file);
+  }
+});
+
+test('the price and lesson slots are present, empty and hidden until Ziad fills them', () => {
+  for (const { file } of SUBJECTS) {
+    const html = read(file);
+    assert.match(html, /id="priceSlot"[^>]*data-price=""[^>]*hidden/, file + ' has an empty hidden price slot');
+    assert.match(html, /id="lessonSlot"[^>]*data-ready="false"[^>]*hidden/, file + ' has an empty hidden lesson slot');
+    assert.doesNotMatch(html, /ج\.م|جنيه|\bEGP\b/, file + ' publishes no price yet');
+  }
+});
+
+test('the subject pages are in the sitemap and linked from the homepage', () => {
+  const sitemap = read('sitemap.xml');
+  const home = read('index.html');
+  for (const { file } of SUBJECTS) {
+    assert.ok(sitemap.includes(SITE + file), file + ' is in the sitemap');
+    assert.ok(home.includes('href="./' + file + '"'), file + ' is linked from the homepage');
+  }
+});

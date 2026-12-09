@@ -3,6 +3,7 @@
 <head>
 <script src="./assets/zm-resilient-api.js?v=1"></script>
 <meta charset="UTF-8">
+<!-- GOOGLE_SITE_VERIFICATION: مكان ميتا توثيق Search Console. الصق السطر اللي جوجل بتديه لك هنا بالظبط، وبعدها اعمل نشر. -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#071226">
 <!-- Native app now opens the full academy homepage; role links remain available below. -->
@@ -14,11 +15,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-<meta name="description" content="شرح ومراجعات ومذكرات فلسفة والمنطق وعلم النفس والاجتماع للصف الأول والثاني والثالث الثانوي مع الأستاذ زياد محسن، ومتابعة تقدم الطالب من الموبايل. للتواصل: 0111 533 6341.">
+<meta name="description" content="شرح ومراجعات ومذكرات الفلسفة والمنطق للصف الأول الثانوي وعلم النفس والاجتماع للصف الثاني الثانوي مع الأستاذ زياد محسن، ومتابعة تقدم الطالب من الموبايل. للتواصل: 0111 533 6341.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ZM Academy">
 <meta property="og:title" content="ZM Academy | الأستاذ زياد محسن">
-<meta property="og:description" content="شرح ومراجعات ومذكرات فلسفة والمنطق وعلم النفس والاجتماع للصف الأول والثاني والثالث الثانوي مع الأستاذ زياد محسن، ومتابعة تقدم الطالب من الموبايل. للتواصل: 0111 533 6341.">
+<meta property="og:description" content="شرح ومراجعات ومذكرات الفلسفة والمنطق للصف الأول الثانوي وعلم النفس والاجتماع للصف الثاني الثانوي مع الأستاذ زياد محسن، ومتابعة تقدم الطالب من الموبايل. للتواصل: 0111 533 6341.">
 <meta property="og:url" content="https://ziadmohsen2410-zm.github.io/ZM-Academy/">
 <link rel="canonical" href="https://ziadmohsen2410-zm.github.io/ZM-Academy/">
 <title>ZM Academy | الأستاذ زياد محسن</title>
@@ -365,6 +366,9 @@ body[data-theme="light"] .hero{
 #subjects .stage-card .stage-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--panel-2);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent)}
 #subjects .stage-card h3{margin:0;font-size:1.05rem}
 #subjects .stage-card .stage-subject{display:flex;flex-direction:column;gap:2px;font-size:.92rem;background:var(--panel-2);border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);border-radius:12px;padding:8px 10px}
+#subjects a.stage-subject{text-decoration:none;color:inherit;transition:border-color .2s,transform .2s}
+#subjects a.stage-subject:hover{border-color:var(--accent);transform:translateY(-1px)}
+#subjects a.stage-subject .stage-more{font-size:.72rem;color:var(--accent);font-weight:700;opacity:.9}
 #subjects .stage-card .stage-grade{font-size:.76rem;color:var(--muted)}
 #subjects .stage-card .stage-empty{font-size:.86rem;color:var(--muted);margin:0}
 #subjects .stage-card .btn{margin-top:auto}
@@ -456,8 +460,8 @@ body[data-theme="light"] .hero{
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M8 7h7M8 11h7"/></svg></div><h3>المرحلة الابتدائية</h3><p class="stage-empty">لا توجد مواد مضافة لهذه المرحلة بعد.</p></article>
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5"/></svg></div><h3>المرحلة الإعدادية</h3><p class="stage-empty">لا توجد مواد مضافة لهذه المرحلة بعد.</p></article>
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4H11v16H5.5A2.5 2.5 0 0 0 3 22.5z"/><path d="M21 6.5A2.5 2.5 0 0 0 18.5 4H13v16h5.5A2.5 2.5 0 0 1 21 22.5z"/></svg></div><h3>المرحلة الثانوية</h3>
-    <div class="stage-subject"><span class="stage-grade">الصف الأول الثانوي</span><b>الفلسفة والمنطق</b></div>
-    <div class="stage-subject"><span class="stage-grade">الصف الثاني الثانوي</span><b>علم النفس والاجتماع</b></div>
+    <a class="stage-subject" href="./philosophy-logic-1sec.html"><span class="stage-grade">الصف الأول الثانوي</span><b>الفلسفة والمنطق</b><span class="stage-more">تفاصيل المادة ›</span></a>
+    <a class="stage-subject" href="./psychology-sociology-2sec.html"><span class="stage-grade">الصف الثاني الثانوي</span><b>علم النفس والاجتماع</b><span class="stage-more">تفاصيل المادة ›</span></a>
    </article>
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 9a3 3 0 1 1 4 2.8V13"/><circle cx="12" cy="17" r="1"/><path d="M4 5h16v14H4z"/></svg></div><h3>المراجعات وبنك الأسئلة</h3><div class="stage-subject"><b>جميع المواد والمراحل</b></div><p class="stage-empty">مراجعات مركزة ونماذج تدريبية وملفات مساعدة.</p><a class="btn outline" href="#library">استكشف المكتبة</a></article>
   </div>

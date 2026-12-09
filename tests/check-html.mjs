@@ -7,7 +7,8 @@ const pages = [
   "index.html", "welcome.html", "login.html", "register.html",
   "admin.html", "student.html", "parent.html", "page.html", "certificate.html",
   "feed.html", "subjects.html", "teachers.html", "settings.html", "social-admin.html",
-  "materials.html", "progress.html", "orders.html", "messages.html", "social-inbox.html"
+  "materials.html", "progress.html", "orders.html", "messages.html", "social-inbox.html",
+  "apps.html", "philosophy-logic-1sec.html", "psychology-sociology-2sec.html"
 ];
 
 for (const page of pages) {
