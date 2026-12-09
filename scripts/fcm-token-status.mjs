@@ -34,8 +34,16 @@ async function main() {
   if (!accountId || !token) throw new Error('CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are required.');
   const dbId = databaseId();
 
-  const tokens = await query(accountId, token, dbId,
-    'SELECT user_type, count(*) AS tokens, sum(CASE WHEN last_success_at IS NULL THEN 0 ELSE 1 END) AS ever_delivered FROM fcm_tokens GROUP BY user_type ORDER BY user_type');
+  // Before the first phone registers, the table may not exist yet. That is zero
+  // tokens, not a failure.
+  let tokens = [];
+  try {
+    tokens = await query(accountId, token, dbId,
+      'SELECT user_type, count(*) AS tokens, sum(CASE WHEN last_success_at IS NULL THEN 0 ELSE 1 END) AS ever_delivered FROM fcm_tokens GROUP BY user_type ORDER BY user_type');
+  } catch (error) {
+    if (!/no such table/i.test(error.message)) throw error;
+    console.log('App push tokens: the fcm_tokens table does not exist yet, so none are registered.');
+  }
   const subs = await query(accountId, token, dbId,
     'SELECT count(*) AS subscriptions FROM push_subscriptions');
 
