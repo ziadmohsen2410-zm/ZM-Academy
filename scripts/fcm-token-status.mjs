@@ -50,6 +50,20 @@ async function main() {
     "SELECT type, name FROM sqlite_master WHERE name IN ('fcm_tokens','idx_fcm_tokens_user') ORDER BY type DESC, name");
   console.log(`Schema: ${objects.map((row) => `${row.type} ${row.name}`).join(', ') || 'fcm_tokens and its index are missing'}.`);
 
+  // Per-token detail: which role and account, when it registered, and what the app
+  // reported about itself. The token itself is never printed, only its last 6 characters.
+  let rows = [];
+  try {
+    rows = await query(accountId, token, dbId,
+      'SELECT user_type, user_id, platform, substr(token,-6) AS tail, created_at, last_success_at, fail_count, substr(coalesce(user_agent,\'\'),1,120) AS agent FROM fcm_tokens ORDER BY created_at DESC LIMIT 20');
+  } catch (error) {
+    if (!/no such table/i.test(error.message)) throw error;
+  }
+  for (const row of rows) {
+    console.log(`Token: ${row.user_type} #${row.user_id} platform=${row.platform} tail=…${row.tail} created=${row.created_at} last_success=${row.last_success_at || 'never'} fails=${row.fail_count}`);
+    console.log(`  agent: ${row.agent || '(none)'}`);
+  }
+
   if (!tokens.length) console.log('App push tokens: none registered yet.');
   for (const row of tokens) console.log(`App push tokens: ${row.user_type} ${row.tokens} registered, ${row.ever_delivered} with a successful delivery.`);
   console.log(`Browser push subscriptions: ${subs[0]?.subscriptions ?? 0}.`);
