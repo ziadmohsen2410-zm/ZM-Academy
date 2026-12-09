@@ -95,6 +95,14 @@ async function main() {
   }
   console.log(`Student #${sid} bell after merge: ${merged.length ? merged.map((r) => `#${r.id} «${r.title}»`).join(', ') : 'nothing'}.`);
 
+  let requests = 'table absent';
+  try {
+    const r = await query(accountId, token, dbId,
+      'SELECT status, count(*) AS c FROM notification_delete_requests GROUP BY status');
+    requests = r.length ? r.map((row) => `${row.status}=${row.c}`).join(', ') : 'none';
+  } catch (error) { requests = 'table absent'; }
+  console.log(`Delete requests: ${requests}.`);
+
   const counts = await query(accountId, token, dbId,
     "SELECT (SELECT count(*) FROM students WHERE COALESCE(is_active,1)=1) AS students, (SELECT count(*) FROM parents WHERE COALESCE(is_active,1)=1) AS parents, (SELECT count(*) FROM fcm_tokens) AS app_tokens");
   console.log(`Reachable: students ${counts[0]?.students ?? 0}, parents ${counts[0]?.parents ?? 0}, app push tokens ${counts[0]?.app_tokens ?? 0}.`);

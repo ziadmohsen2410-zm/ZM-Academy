@@ -528,6 +528,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
         </div>
         <div class="card"><h3>سجل الإشعارات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>العنوان</th><th>النوع</th><th>الجمهور</th><th>التاريخ</th><th>إجراء</th></tr></thead><tbody id="notifTbody"></tbody></table></div></div>
       </div>
+      <div class="card"><h3>طلبات حذف الإشعارات</h3><p class="muted small">الطالب أو ولي الأمر مبيحذفش إشعار بنفسه. بيبعت طلب، وإنت اللي بتقرر: موافقة تشيله من قائمة صاحبه بس، ورفض يسيبه زي ما هو. الإشعار نفسه مبيتأثرش.</p><div class="table-wrap"><table><thead><tr><th>ID</th><th>الإشعار</th><th>الطالب / ولي الأمر</th><th>الحالة</th><th>التاريخ</th><th>إجراء</th></tr></thead><tbody id="notifReqTbody"></tbody></table></div></div>
     </section>
 
     <section id="sec-pages" class="section">
@@ -1610,7 +1611,7 @@ function renderNotifSheet(){
   const host=$('#notifList'); if(!host) return;
   const items=notifState.items||[];
   const sub=$('#notifSub'); if(sub) sub.textContent=notifState.unread?`${notifState.unread} غير مقروء`:'كل الإشعارات مقروءة';
-  host.innerHTML=items.length?items.map(n=>`<div class="notif-item${n.read_at?'':' unread'}"><div class="notif-top"><strong>${esc(n.title)}</strong><span style="display:flex;gap:6px">${n.source==='broadcast'?'':(n.read_at?'<span class="muted small">مقروء</span>':`<button class="ghost" type="button" onclick="window.__readNotif(${Number(n.id)})">تحديد كمقروء</button>`)}<button class="ghost" type="button" onclick="window.__deleteNotif(${Number(n.id)},'${n.source==='broadcast'?'broadcast':'bell'}')">حذف</button></span></div><div class="muted small">${esc(fmtDate(n.created_at))}</div><div class="notif-body">${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
+  host.innerHTML=items.length?items.map(n=>`<div class="notif-item${n.read_at?'':' unread'}"><div class="notif-top"><strong>${esc(n.title)}</strong><span style="display:flex;gap:6px">${n.source==='broadcast'?'':(n.read_at?'<span class="muted small">مقروء</span>':`<button class="ghost" type="button" onclick="window.__readNotif(${Number(n.id)})">تحديد كمقروء</button>`)}<button class="ghost" type="button" onclick="window.__deleteNotif(${Number(n.id)},'${n.source==='broadcast'?'broadcast':'bell'}')">${n.source==='broadcast'?'حذف للجميع':'حذف'}</button></span></div><div class="muted small">${esc(fmtDate(n.created_at))}</div><div class="notif-body">${esc(n.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
 }
 window.__openNotifSheet=async()=>{ const sheet=$('#notifSheet'); if(!sheet)return; sheet.hidden=false; renderNotifSheet(); adminPushState(); await loadNotificationsBell(); };
 /* phone notifications (web push): alerts for anything waiting on his decision */
@@ -1777,7 +1778,7 @@ try{ if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js'
 
 window.__closeNotifSheet=()=>{ const sheet=$('#notifSheet'); if(sheet) sheet.hidden=true; };
 window.__readNotif=async(id)=>{ try{ await api('/api/admin/platform/notifications/inbox/'+Number(id)+'/read',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعار'); } };
-window.__deleteNotif=async(id,source)=>{ try{ await api('/api/admin/platform/notifications/inbox/delete',{method:'POST',body:JSON.stringify({id:Number(id),source:source||'bell'})}); await loadNotificationsBell(); renderNotifSheet(); }catch(e){ showMsg(e.message||'تعذر حذف الإشعار'); } };
+window.__deleteNotif=async(id,source)=>{ try{ if(source==='broadcast') return window.__deleteNotification(id); await api('/api/admin/platform/notifications/inbox/delete',{method:'POST',body:JSON.stringify({id:Number(id),source:'bell'})}); await loadNotificationsBell(); renderNotifSheet(); }catch(e){ showMsg(e.message||'تعذر حذف الإشعار'); } };
 window.__readAllNotifications=async()=>{ try{ await api('/api/admin/platform/notifications/inbox/read-all',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعارات'); } };
 async function loadPendingSummary(){
   try{
@@ -1795,7 +1796,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0800';
+const ADMIN_BUILD_ID='2026-12-09.0805';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -1806,6 +1807,8 @@ const ADMIN_BUILD_ID='2026-12-09.0800';
   }).catch(()=>{});
 })();
 window.__deleteNotification=async(id)=>{ const notificationId=Number(id); if(!Number.isSafeInteger(notificationId)||notificationId<=0)return showMsg('رقم الإشعار غير صحيح'); if(!confirm('هل تريد حذف هذا الإشعار نهائيًا؟'))return; try{ await api('/api/admin/platform/notifications/'+notificationId,{method:'DELETE'}); showMsg('تم حذف الإشعار بنجاح',true); await loadNotifications(); }catch(e){ showMsg(e.message||'تعذر حذف الإشعار'); } };
+async function loadNotifRequests(){ try{ const d=await api('/api/admin/platform/notification-delete-requests?status=pending'); const rows=d.requests||[]; $('#notifReqTbody').innerHTML=rows.map(r=>`<tr><td>${r.id}</td><td>${esc(r.notification_title||('#'+r.notification_id))}<div class="muted small">${r.notification_source==='broadcast'?'إشعار عام':'إشعار شخصي'} #${r.notification_id}</div></td><td>${esc(r.requester_name||'بدون اسم')}<div class="muted small">${r.user_type==='student'?'طالب':'ولي أمر'} #${r.user_id}</div></td><td>${r.status==='pending'?'بانتظار المراجعة':esc(r.status)}</td><td>${esc(fmtDate(r.created_at))}</td><td><button type="button" class="ok" onclick="window.__reviewNotifRequest(${r.id},'approve')">موافقة</button> <button type="button" class="danger" onclick="window.__reviewNotifRequest(${r.id},'reject')">رفض</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا توجد طلبات حذف</td></tr>'; }catch(e){ $('#notifReqTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; } }
+window.__reviewNotifRequest=async(id,decision)=>{ try{ await api('/api/admin/platform/notification-delete-requests/'+Number(id)+'/review',{method:'POST',body:JSON.stringify({decision})}); showMsg(decision==='approve'?'تمت الموافقة: الإشعار اتشال من قائمة صاحبه':'تم الرفض: الإشعار باقي زي ما هو',true); await loadNotifRequests(); }catch(e){ showMsg(e.message||'تعذر تنفيذ القرار'); } };
 async function loadNotifications(){ try{ const d=await api('/api/admin/platform/notifications'); const rows=d.notifications||[]; $('#notifTbody').innerHTML=rows.map(n=>`<tr><td>${n.id}</td><td>${esc(n.title)}</td><td>${esc(n.type)}</td><td>${esc(n.audience_type)} ${esc(n.audience_value||'')}</td><td>${esc(fmtDate(n.created_at))}</td><td><button type="button" class="danger" onclick="window.__deleteNotification(${Number(n.id)})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#notifTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; } }
 let homepageDraft={};
 let homepageDraftDirty=false;
@@ -1998,7 +2001,7 @@ async function loadSection(key){
   if(key==='parents') return loadParents();
   if(key==='exams') return loadExams();
   if(key==='ads') return loadAds();
-  if(key==='notifications') return loadNotifications();
+  if(key==='notifications'){ loadNotifRequests(); return loadNotifications(); }
   if(key==='homepage') return loadHomepage();
   if(key==='curriculum') return loadOfficialReferences();
   if(key==='pages') return loadPage();
@@ -2247,7 +2250,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0800';
+window.ZM_WEB_BUILD='2026-12-09.0805';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

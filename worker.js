@@ -513,20 +513,67 @@ async function notificationInbox(env, userType, userId, limit){
     }
   }catch(error){ console.error('INBOX_BROADCAST_FAILED',error?.message||error); }
   items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||(Number(b.id)-Number(a.id)));
+  try{
+    await ensureNotificationDeleteRequests(env);
+    const requests=await env.DB.prepare('SELECT notification_id,notification_source,status FROM notification_delete_requests WHERE user_type=? AND user_id=?').bind(userType,Number(userId)).all();
+    const state={};
+    for(const row of requests.results||[]) state[row.notification_source+':'+row.notification_id]=row.status;
+    for(const item of items) item.delete_request=state[item.source+':'+item.id]||null;
+  }catch(error){ console.error('INBOX_REQUEST_STATE_FAILED',error?.message||error); }
   return { notifications: items.slice(0,cap), unread: Number(unread?.c||0) };
 }
-// Deleting a bell row removes it for that account. Deleting a broadcast only hides it for
-// that account: the broadcast row itself stays until an admin deletes it from the panel,
-// which removes it from every bell that shows it.
+async function ensureNotificationDeleteRequests(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_delete_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,notification_source TEXT NOT NULL DEFAULT 'bell',user_type TEXT NOT NULL,user_id INTEGER NOT NULL,requester_name TEXT,notification_title TEXT,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(notification_id,notification_source,user_type,user_id))`).run();
+}
+async function requesterName(env, userType, userId){
+  try{
+    if(userType==='student'){ const r=await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(userId).first(); return clean(r?.name,120); }
+    if(userType==='parent'){ const r=await env.DB.prepare('SELECT name FROM parents WHERE id=?').bind(userId).first(); return clean(r?.name,120); }
+    if(userType==='admin'){ const r=await env.DB.prepare('SELECT COALESCE(display_name,username) AS name FROM admin_users WHERE id=?').bind(userId).first(); return clean(r?.name,120); }
+  }catch(error){ console.error('REQUESTER_NAME_FAILED',error?.message||error); }
+  return '';
+}
+// A student or a parent cannot remove a notification themselves: a notification can be
+// important (an exam, a payment date), so their tap opens a request an admin decides.
+// Approving hides it for that one account; the message itself is untouched.
+async function requestInboxDelete(env, userType, userId, body){
+  const id=Number(body?.id||0);
+  const source=clean(body?.source,20)==='broadcast'?'broadcast':'bell';
+  if(!id) return {success:false,error:'إشعار غير صحيح'};
+  await ensureNotificationDeleteRequests(env);
+  let title='';
+  if(source==='bell'){
+    const row=await env.DB.prepare('SELECT title FROM user_notifications WHERE id=? AND user_type=? AND user_id=?').bind(id,userType,Number(userId)).first();
+    if(!row) return {success:false,error:'الإشعار غير موجود'};
+    title=clean(row.title,200);
+  }else{
+    const visible=(await broadcastInboxRows(env,userType,userId,100)).some((row)=>Number(row.id)===id);
+    if(!visible) return {success:false,error:'الإشعار غير موجود'};
+    const row=await env.DB.prepare('SELECT title FROM notifications WHERE id=?').bind(id).first();
+    title=clean(row?.title,200);
+  }
+  const existing=await env.DB.prepare('SELECT id,status FROM notification_delete_requests WHERE notification_id=? AND notification_source=? AND user_type=? AND user_id=?').bind(id,source,userType,Number(userId)).first();
+  if(existing){
+    if(existing.status==='pending') return {success:true,status:'pending',already:true};
+    if(existing.status==='approved') return {success:true,status:'approved'};
+    await env.DB.prepare("UPDATE notification_delete_requests SET status='pending',created_at=datetime('now'),reviewed_at=NULL,reviewed_by=NULL,note=NULL,notification_title=? WHERE id=?").bind(title,existing.id).run();
+    return {success:true,status:'pending'};
+  }
+  const name=await requesterName(env,userType,Number(userId));
+  await env.DB.prepare('INSERT INTO notification_delete_requests(notification_id,notification_source,user_type,user_id,requester_name,notification_title) VALUES(?,?,?,?,?,?)').bind(id,source,userType,Number(userId),name,title).run();
+  return {success:true,status:'pending'};
+}
+// The admin's own bell row goes away immediately. A broadcast is never deleted per account:
+// the panel deletes it once and it leaves every bell it reached.
 async function deleteInboxItem(env, userType, userId, body){
   const id=Number(body?.id||0); const source=clean(body?.source,20)||'bell';
   if(!id) return {removed:0};
   if(source==='broadcast'){
     await ensureNotificationDismissals(env);
-    await env.DB.prepare(`INSERT OR IGNORE INTO notification_dismissals(notification_id,user_type,user_id) VALUES(?,?,?)`).bind(id,userType,Number(userId)).run();
+    await env.DB.prepare('INSERT OR IGNORE INTO notification_dismissals(notification_id,user_type,user_id) VALUES(?,?,?)').bind(id,userType,Number(userId)).run();
     return {removed:1,source:'broadcast'};
   }
-  const res=await env.DB.prepare(`DELETE FROM user_notifications WHERE id=? AND user_type=? AND user_id=?`).bind(id,userType,Number(userId)).run();
+  const res=await env.DB.prepare('DELETE FROM user_notifications WHERE id=? AND user_type=? AND user_id=?').bind(id,userType,Number(userId)).run();
   return {removed:Number(res.meta?.changes||0),source:'bell'};
 }
 async function markNotificationsRead(env, userType, userId, notificationId){
@@ -5580,8 +5627,8 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'parent',ps.parent_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
-    if (method==='POST' && path==='/api/parent/notifications/inbox/delete') {
-      const b=await readBody(request); const done=await deleteInboxItem(env,'parent',ps.parent_id,b); return reply(request, env, {success:true,...done});
+    if (method==='POST' && path==='/api/parent/notifications/inbox/delete-request') {
+      const b=await readBody(request); const asked=await requestInboxDelete(env,'parent',ps.parent_id,b); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/parent/notifications/inbox/read-all') {
       await markNotificationsRead(env,'parent',ps.parent_id,null);
@@ -6798,6 +6845,36 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete',entity_type:'notification',entity_id:notificationId,ip,user_agent:ua});
       return reply(request, env, {success:true, deleted_id:notificationId});
     }
+    if (path==='/api/admin/platform/notification-delete-requests') {
+      if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureNotificationDeleteRequests(env);
+      const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
+      const rows=await env.DB.prepare(`SELECT id,notification_id,notification_source,user_type,user_id,requester_name,notification_title,status,created_at,reviewed_at,reviewed_by,note FROM notification_delete_requests WHERE (?='all' OR status=?) ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, id DESC LIMIT 200`).bind(wanted,wanted).all();
+      return reply(request, env, {success:true, requests: rows.results||[]});
+    }
+    const notifRequestReview=path.match(/^\/api\/admin\/platform\/notification-delete-requests\/(\d+)\/review$/);
+    if (method==='POST' && notifRequestReview) {
+      if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureNotificationDeleteRequests(env);
+      const requestId=Number(notifRequestReview[1]);
+      const b=await readBody(request);
+      const decision=clean(b?.decision,20);
+      if(!['approve','reject'].includes(decision)) return reply(request, env, {success:false,error:'قرار غير صالح'},400);
+      const row=await env.DB.prepare('SELECT * FROM notification_delete_requests WHERE id=?').bind(requestId).first();
+      if(!row) return reply(request, env, {success:false,error:'الطلب غير موجود'},404);
+      if(row.status!=='pending') return reply(request, env, {success:false,error:'تمت مراجعة الطلب بالفعل'},409);
+      if(decision==='approve'){
+        if(row.notification_source==='broadcast'){
+          await ensureNotificationDismissals(env);
+          await env.DB.prepare('INSERT OR IGNORE INTO notification_dismissals(notification_id,user_type,user_id) VALUES(?,?,?)').bind(Number(row.notification_id),row.user_type,Number(row.user_id)).run();
+        }else{
+          await env.DB.prepare('DELETE FROM user_notifications WHERE id=? AND user_type=? AND user_id=?').bind(Number(row.notification_id),row.user_type,Number(row.user_id)).run();
+        }
+      }
+      await env.DB.prepare("UPDATE notification_delete_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,note=? WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,clean(b?.note,300)||null,requestId).run();
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'notification.delete_request.'+(decision==='approve'?'approved':'rejected'),entity_type:'notification_delete_request',entity_id:requestId,details_json:{notification_id:Number(row.notification_id),source:row.notification_source,user_type:row.user_type,user_id:Number(row.user_id)},ip,user_agent:ua});
+      return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
+    }
     if (path==='/api/admin/platform/notifications') {
       if (!hasPerm(admin.role,'notifications')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT * FROM notifications ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, notifications: rows.results||[]}); }
@@ -7596,8 +7673,8 @@ if (method === "POST" && rejectPasswordMatch) {
       const data=await notificationInbox(env,'student',session.student_id,50);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
-    if (method==='POST' && path==='/api/student/platform/notifications/inbox/delete') {
-      const b=await readBody(request); const done=await deleteInboxItem(env,'student',session.student_id,b); return reply(request, env, {success:true,...done});
+    if (method==='POST' && path==='/api/student/platform/notifications/inbox/delete-request') {
+      const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b); return reply(request, env, asked, asked.success?200:400);
     }
     if (method==='POST' && path==='/api/student/platform/notifications/inbox/read-all') {
       await markNotificationsRead(env,'student',session.student_id,null);

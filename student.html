@@ -2626,9 +2626,9 @@ function renderStudentInbox(){
   const host=$('#zmNotifList'); if(!host) return;
   const unread=zmNotifItems.filter(x=>!x.read_at).length;
   const sub=$('#zmNotifSub'); if(sub) sub.textContent=unread?`${unread} غير مقروء`:'كل الإشعارات مقروءة';
-  host.innerHTML=zmNotifItems.length?zmNotifItems.map(x=>`<div class="zm-notif${x.read_at?'':' unread'}"><div class="zm-notif-top"><strong>${esc(x.title)}</strong><span class="zm-notif-acts">${x.source==='broadcast'?'':(x.read_at?'<span class="muted">مقروء</span>':`<button class="ghost" data-notif-read="${Number(x.id)}">تحديد كمقروء</button>`)}<button class="ghost" data-notif-del="${Number(x.id)}" data-notif-source="${x.source==='broadcast'?'broadcast':'bell'}">حذف</button></span></div><div class="muted">${esc(x.created_at||'')}</div><div>${esc(x.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
+  host.innerHTML=zmNotifItems.length?zmNotifItems.map(x=>`<div class="zm-notif${x.read_at?'':' unread'}"><div class="zm-notif-top"><strong>${esc(x.title)}</strong><span class="zm-notif-acts">${x.source==='broadcast'?'':(x.read_at?'<span class="muted">مقروء</span>':`<button class="ghost" data-notif-read="${Number(x.id)}">تحديد كمقروء</button>`)}${x.delete_request==='pending'?'<span class="muted">طلب الحذف قيد المراجعة</span>':`<button class="ghost" data-notif-req="${Number(x.id)}" data-notif-source="${x.source==='broadcast'?'broadcast':'bell'}">طلب حذف</button>`}</span></div><div class="muted">${esc(x.created_at||'')}</div><div>${esc(x.body)}</div></div>`).join(''):'<div class="muted">لا توجد إشعارات.</div>';
   host.querySelectorAll('[data-notif-read]').forEach(btn=>btn.onclick=async()=>{ try{ await api('/api/student/platform/notifications/inbox/'+btn.dataset.notifRead+'/read',{method:'POST'}); await loadStudentInbox(); renderStudentInbox(); }catch(e){} });
-  host.querySelectorAll('[data-notif-del]').forEach(btn=>btn.onclick=async()=>{ try{ await api('/api/student/platform/notifications/inbox/delete',{method:'POST',body:JSON.stringify({id:Number(btn.dataset.notifDel),source:btn.dataset.notifSource})}); await loadStudentInbox(); renderStudentInbox(); }catch(e){} });
+  host.querySelectorAll('[data-notif-req]').forEach(btn=>btn.onclick=async()=>{ try{ await api('/api/student/platform/notifications/inbox/delete-request',{method:'POST',body:JSON.stringify({id:Number(btn.dataset.notifReq),source:btn.dataset.notifSource})}); await loadStudentInbox(); renderStudentInbox(); }catch(e){} });
 }
 window.__openStudentInbox=async()=>{ const sheet=$('#zmNotifSheet'); if(!sheet)return; sheet.hidden=false; document.body.classList.add('zm-notif-open'); renderStudentInbox(); zmPushState(); await loadStudentInbox(); };
 window.__closeStudentInbox=()=>{ const sheet=$('#zmNotifSheet'); if(sheet) sheet.hidden=true; document.body.classList.remove('zm-notif-open'); };
@@ -3070,7 +3070,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0800';
+window.ZM_WEB_BUILD='2026-12-09.0805';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
