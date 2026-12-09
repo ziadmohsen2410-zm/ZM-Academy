@@ -1799,8 +1799,8 @@ async function openPdf(materialId,title,resumePage=1){
     if(part.done)break;
     chunks.push(part.value);got+=part.value.length;
     if(sequence!==pdfOpenSequence){try{reader.cancel()}catch(e){}return;}
-    const mb=(got/1048576).toFixed(1);
-    viewerMessage.textContent=total?("جارٍ تحميل المذكرة "+mb+" / "+(total/1048576).toFixed(1)+" م.ب ("+Math.min(100,Math.round(got*100/total))+"%)"):("جارٍ تحميل المذكرة "+mb+" م.ب");
+    const mb=(got/1000000).toFixed(1);
+    viewerMessage.textContent=total?("جارٍ تحميل المذكرة "+mb+" / "+(total/1000000).toFixed(1)+" م.ب ("+Math.min(100,Math.round(got*100/total))+"%)"):("جارٍ تحميل المذكرة "+mb+" م.ب");
     if(bar)bar.style.width=(total?Math.min(100,got*100/total):50)+"%";
    }
    if(bar)bar.parentNode.style.display="none";
@@ -3275,7 +3275,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0842';
+window.ZM_WEB_BUILD='2026-12-09.0843';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

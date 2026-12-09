@@ -86,6 +86,7 @@ test('the material is served cacheable: no no-store rides along beside the route
   assert.ok(!/no-store/.test(cc), 'no-store would make every open download the whole file again: ' + cc);
   assert.match(cc, /private, max-age=600, must-revalidate/);
   assert.equal(res.headers.get('etag'), UPSTREAM_ETAG);
+  assert.match(res.headers.get('access-control-expose-headers') || '', /ETag/i, 'the page must be allowed to read the ETag');
   assert.equal(res.headers.get('content-type'), 'application/pdf');
   assert.equal((await res.arrayBuffer()).byteLength, PDF.byteLength);
   assert.equal(upstreamCalls, 1);
@@ -95,6 +96,7 @@ test('a second open asks "unchanged?" and gets a 304 with no body', async () => 
   const res = await call('S1', '/api/student/materials/1/view', { 'If-None-Match': UPSTREAM_ETAG });
   assert.equal(res.status, 304);
   assert.equal(res.headers.get('etag'), UPSTREAM_ETAG);
+  assert.match(res.headers.get('access-control-expose-headers') || '', /ETag/i, 'the page must be allowed to read the ETag');
   assert.equal((await res.arrayBuffer()).byteLength, 0);
   assert.equal(upstreamCalls, 1, 'the worker answered from the copy it already holds');
 });
@@ -110,6 +112,14 @@ test('an unchanged file upstream answers 304 to the phone without resending it',
   const res = await call('S1', '/api/student/materials/3/view', { 'If-None-Match': '"sha-of-the-stored-file-v2"' });
   assert.equal(res.status, 304, 'the upstream ETag matches, so the phone keeps its copy');
   upstreamEtag = UPSTREAM_ETAG;
+});
+
+test('the preflight lets a phone send If-None-Match', async () => {
+  const res = await worker.fetch(new Request('https://academy.example/api/student/materials/1/view', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://academy.example', 'Access-Control-Request-Headers': 'authorization,if-none-match', 'Access-Control-Request-Method': 'GET' },
+  }), env, ctx);
+  assert.match(res.headers.get('access-control-allow-headers') || '', /If-None-Match/i);
 });
 
 test('the access gate still runs before any cached answer', async () => {

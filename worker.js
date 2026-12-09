@@ -41,7 +41,8 @@ function corsHeaders(request, env) {
         }
       : {}),
     "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "access-control-allow-headers": "Content-Type, Authorization",
+    // If-None-Match lets a phone ask "is this the copy I already have?" on a material.
+    "access-control-allow-headers": "Content-Type, Authorization, If-None-Match",
     "access-control-expose-headers": "x-ai-conversation, x-ai-model, x-ai-provider, x-ai-fallback-from, x-ai-fallback-detail",
     "access-control-max-age": "86400",
     // API answers are state, not documents: a cached one would tell a phone it has no
