@@ -20,7 +20,8 @@ test('the admin app bar and drawer respect the status bar', () => {
 });
 
 test('every page that draws its own top edge handles the inset', () => {
-  const pages = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html'));
+  // Only real pages: the Search Console verification file also ends in .html but is plain text.
+  const pages = readdirSync(new URL('../', import.meta.url)).filter((f) => f.endsWith('.html')).filter((f) => /<html/i.test(read(f)));
   const covered = new Set(['index.html', 'parent.html', 'student.html', 'apps.html', 'admin.html']);
   const missing = [];
   for (const page of pages) {
