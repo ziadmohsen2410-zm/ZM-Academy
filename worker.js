@@ -452,7 +452,7 @@ async function notifyExamPublished(env, examId, title, grade, ctx){
     for(const student of rows.results||[]){
       sent+=await notifyStudentAndParents(env, student.id, {
         title:'اختبار جديد في جدولك',
-        body:`تم نشر اختبار «${examTitle}» لصف ${targetGrade}. افتح قسم الاختبارات لمعرفة الموعد والتفاصيل.`,
+        body:`تم نشر اختبار «${examTitle}» في ${targetGrade}. افتح قسم الاختبارات لمعرفة الموعد والتفاصيل.`,
         type:'exam',
         link:'exams',
         important:1,
@@ -3471,7 +3471,7 @@ if (method === "POST" && rejectPasswordMatch) {
       // He asked to hear about a registration the moment it lands, not when he opens the page.
       await notifyAdmins(env, {
         title: 'طلب تسجيل جديد بانتظار موافقتك',
-        body: `قدّم «${clean(name,80)}» طلب تسجيل لصف ${clean(grade,40)}. افتح «الحسابات الجديدة» لاعتماده أو رفضه.`,
+        body: `قدّم «${clean(name,80)}» طلب تسجيل في ${clean(grade,40)}. افتح «الحسابات الجديدة» لاعتماده أو رفضه.`,
         type: 'account',
         link: 'pending-accounts',
         important: 1,
