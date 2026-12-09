@@ -296,7 +296,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     <label>كلمة المرور</label><input id="loginPass" name="password" type="password" autocomplete="current-password">
     <div class="row" style="margin-top:14px"><button id="loginBtn" type="submit">تسجيل الدخول</button></div>
     </form>
-    <p class="muted small" style="margin-top:14px">الدخول مخصص لحسابات الإدارة فقط. · نسخة الواجهة <span data-admin-build>2026-12-08.1728</span></p>
+    <p class="muted small" style="margin-top:14px">الدخول مخصص لحسابات الإدارة فقط. · نسخة الواجهة <span data-admin-build>2026-12-08.1728</span> <span id="adminAppVersion"></span></p>
   </div>
 </div>
 
@@ -311,6 +311,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       <div>اختصار: <kbd>/</kbd> للبحث</div>
       <div style="margin-top:6px">الحالة: <span id="healthBadge" class="badge warn">غير معروف</span></div>
       <div style="margin-top:6px">نسخة الواجهة: <span data-admin-build>2026-12-08.1728</span></div>
+      <div class="muted small" style="margin-top:4px" id="adminAppVersionFooter"></div>
     </div>
   </aside>
   <main class="main">
@@ -1614,8 +1615,53 @@ function renderNotifSheet(){
 window.__openNotifSheet=async()=>{ const sheet=$('#notifSheet'); if(!sheet)return; sheet.hidden=false; renderNotifSheet(); adminPushState(); await loadNotificationsBell(); };
 /* phone notifications (web push): alerts for anything waiting on his decision */
 function adminPushBytes(base64){ const pad='='.repeat((4-base64.length%4)%4); const raw=atob((base64+pad).replace(/-/g,'+').replace(/_/g,'/')); const out=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i); return out; }
+// ---- notifications inside the installed app (Capacitor + Firebase) ----
+// Runs only in the native shell, and only when the worker has FCM switched on.
+// In a browser this function returns immediately, so Chrome push stays as it is.
+async // ---- which build is installed on this phone ----
+// Only meaningful inside the native app; in a browser the plugin is absent and
+// this returns an empty string, so the page looks exactly as it did.
+async function zmAppVersionText(){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(!plugin||typeof plugin.getInfo!=='function') return '';
+    const info=await plugin.getInfo();
+    const version=String(info&&info.version||'').trim();
+    const build=String(info&&info.build||'').trim();
+    if(!version) return '';
+    return `نسخة التطبيق: ${version}${build?` (${build})`:''}`;
+  }catch(error){ return ''; }
+}
+async function zmNativePushRegister(savePath){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
+    if(!plugin) return false;
+    const already=window.__zmNativePushHooked;
+    if(already) return true;
+    window.__zmNativePushHooked=true;
+    plugin.addListener('registration', async token=>{
+      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); }
+      catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); }
+    });
+    plugin.addListener('registrationError', error=>{ console.error('FCM_REGISTRATION_FAILED',(error&&error.error)||error); });
+    plugin.addListener('pushNotificationActionPerformed', action=>{
+      try{
+        const link=action&&action.notification&&action.notification.data&&action.notification.data.link;
+        if(link&&typeof window.__zmOpenSection==='function') window.__zmOpenSection(link);
+      }catch(error){}
+    });
+    if(typeof plugin.createChannel==='function'){
+      try{ await plugin.createChannel({id:'zm_academy',name:'ZM Academy',description:'تنبيهات الأكاديمية',importance:5,visibility:1,lights:true,vibration:true}); }catch(error){}
+    }
+    await plugin.requestPermissions();
+    await plugin.register();
+    return true;
+  }catch(error){ console.error('FCM_SETUP_FAILED',error&&error.message||error); return false; }
+}
 function adminPushPaint(text,on){ const t=$('#adminPushText'); if(t) t.textContent=text; const b=$('#adminPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
 async function adminPushState(){
+  zmAppVersionText().then(text=>{ if(!text) return; const top=document.querySelector('#adminAppVersion'); if(top) top.textContent='· '+text; const foot=document.querySelector('#adminAppVersionFooter'); if(foot) foot.textContent=text; });
+  zmNativePushRegister('/api/admin/platform/push/fcm').catch(()=>{});
   const btn=$('#adminPushBtn'); if(!btn) return;
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     const t=$('#adminPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح اللوحة من Chrome على أندرويد.';
@@ -1674,7 +1720,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0703';
+const ADMIN_BUILD_ID='2026-12-09.0721';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{

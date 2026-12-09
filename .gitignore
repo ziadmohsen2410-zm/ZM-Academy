@@ -6,3 +6,7 @@ admin-stub.html
 
 # local wrangler state (miniflare D1, caches)
 .wrangler/
+
+# Firebase push config arrives from a secret at build time, never from the repo
+android/app/google-services.json
+google-services.json

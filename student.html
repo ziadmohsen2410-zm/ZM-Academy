@@ -849,7 +849,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
  </div>
 </header>
 <style>#zmNotifSheet{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}#zmNotifSheet[hidden]{display:none}.zm-notif-sheet{width:min(680px,100%);max-height:88vh;display:flex;flex-direction:column;background:var(--card,#131211);border:1px solid rgba(217,164,65,.3);border-radius:18px 18px 0 0}.zm-notif-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(217,164,65,.18)}.zm-notif-body{padding:12px 16px;overflow:auto}.zm-notif{padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}.zm-notif:last-child{border-bottom:0}.zm-notif-top{display:flex;justify-content:space-between;gap:10px;align-items:center}.zm-notif.unread strong{color:#F0C766}.zm-notif-actions{padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);display:flex;gap:8px}.zm-notif-count{position:absolute;top:-6px;inset-inline-start:-6px;min-width:18px;height:18px;border-radius:9px;background:#d94b72;color:#fff;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 4px}#zmNotifBell{position:relative}.zm-notif-push{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-top:1px solid rgba(217,164,65,.18);background:rgba(217,164,65,.06)}</style>
-<div id="zmNotifSheet" hidden><div class="zm-notif-sheet"><div class="zm-notif-head"><div><strong>الإشعارات</strong><div class="muted" id="zmNotifSub" style="font-size:12px"></div></div><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div><div class="zm-notif-body" id="zmNotifList"></div><div class="zm-notif-push"><div><strong>إشعارات الموبايل</strong><div class="muted" id="zmNotifPushText" style="font-size:12px">شغّلها عشان يوصلك الجديد حتى لو الصفحة مقفولة.</div></div><button class="ghost" type="button" id="zmNotifPushBtn" data-on="0" onclick="window.__toggleStudentPush()">تشغيل</button></div><div class="zm-notif-actions"><button class="ghost" type="button" onclick="window.__readAllStudentInbox()">تعليم الكل كمقروء</button><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div></div></div>
+<div id="zmNotifSheet" hidden><div class="zm-notif-sheet"><div class="zm-notif-head"><div><strong>الإشعارات</strong><div class="muted" id="zmNotifSub" style="font-size:12px"></div></div><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div><div class="zm-notif-body" id="zmNotifList"></div><div class="muted" id="zmAppVersionLine" style="font-size:12px;padding:6px 16px"></div><div class="zm-notif-push"><div><strong>إشعارات الموبايل</strong><div class="muted" id="zmNotifPushText" style="font-size:12px">شغّلها عشان يوصلك الجديد حتى لو الصفحة مقفولة.</div></div><button class="ghost" type="button" id="zmNotifPushBtn" data-on="0" onclick="window.__toggleStudentPush()">تشغيل</button></div><div class="zm-notif-actions"><button class="ghost" type="button" onclick="window.__readAllStudentInbox()">تعليم الكل كمقروء</button><button class="ghost" type="button" onclick="window.__closeStudentInbox()">إغلاق</button></div></div></div>
 
 
 <main>
@@ -2635,7 +2635,52 @@ window.__readAllStudentInbox=async()=>{ try{ await api('/api/student/platform/no
 /* phone notifications (web push) */
 function zmPushBytes(base64){ const pad='='.repeat((4-base64.length%4)%4); const raw=atob((base64+pad).replace(/-/g,'+').replace(/_/g,'/')); const out=new Uint8Array(raw.length); for(let i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i); return out; }
 function zmPushPaint(text, on){ const t=$('#zmNotifPushText'); if(t) t.textContent=text; const b=$('#zmNotifPushBtn'); if(b){ b.textContent=on?'إيقاف':'تشغيل'; b.dataset.on=on?'1':'0'; b.hidden=false; } }
+// ---- notifications inside the installed app (Capacitor + Firebase) ----
+// Runs only in the native shell, and only when the worker has FCM switched on.
+// In a browser this function returns immediately, so Chrome push stays as it is.
+async // ---- which build is installed on this phone ----
+// Only meaningful inside the native app; in a browser the plugin is absent and
+// this returns an empty string, so the page looks exactly as it did.
+async function zmAppVersionText(){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.App;
+    if(!plugin||typeof plugin.getInfo!=='function') return '';
+    const info=await plugin.getInfo();
+    const version=String(info&&info.version||'').trim();
+    const build=String(info&&info.build||'').trim();
+    if(!version) return '';
+    return `نسخة التطبيق: ${version}${build?` (${build})`:''}`;
+  }catch(error){ return ''; }
+}
+async function zmNativePushRegister(savePath){
+  try{
+    const plugin=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.PushNotifications;
+    if(!plugin) return false;
+    const already=window.__zmNativePushHooked;
+    if(already) return true;
+    window.__zmNativePushHooked=true;
+    plugin.addListener('registration', async token=>{
+      try{ await api(savePath,{method:'POST',body:JSON.stringify({token:token.value,platform:'android'})}); }
+      catch(error){ console.error('FCM_TOKEN_SAVE_FAILED',error&&error.message||error); }
+    });
+    plugin.addListener('registrationError', error=>{ console.error('FCM_REGISTRATION_FAILED',(error&&error.error)||error); });
+    plugin.addListener('pushNotificationActionPerformed', action=>{
+      try{
+        const link=action&&action.notification&&action.notification.data&&action.notification.data.link;
+        if(link&&typeof window.__zmOpenSection==='function') window.__zmOpenSection(link);
+      }catch(error){}
+    });
+    if(typeof plugin.createChannel==='function'){
+      try{ await plugin.createChannel({id:'zm_academy',name:'ZM Academy',description:'تنبيهات الأكاديمية',importance:5,visibility:1,lights:true,vibration:true}); }catch(error){}
+    }
+    await plugin.requestPermissions();
+    await plugin.register();
+    return true;
+  }catch(error){ console.error('FCM_SETUP_FAILED',error&&error.message||error); return false; }
+}
 async function zmPushState(){
+  zmAppVersionText().then(text=>{ const el=document.getElementById('zmAppVersionLine'); if(el&&text) el.textContent=text; });
+  zmNativePushRegister('/api/student/platform/push/fcm').catch(()=>{});
   const btn=$('#zmNotifPushBtn'); if(!btn) return;
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){
     const t=$('#zmNotifPushText'); if(t) t.textContent='الإشعارات دي مش مدعومة في المتصفح ده. افتح الموقع من Chrome على أندرويد.';

@@ -39,6 +39,8 @@ jobs:
           node scripts/android-back-handler.mjs
       - name: Sync Capacitor
         run: npx cap sync android
+      - name: Configure Firebase push (student app)
+        run: node scripts/configure-android-push.mjs student
       - name: Restore and verify stable Android signing key
         env:
           ANDROID_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
@@ -116,6 +118,8 @@ jobs:
           cp assets/app-splash.png assets/splash.png
           npx --yes @capacitor/assets generate --android --assetPath assets
           bash scripts/apply-android-icon-set.sh
+      - name: Configure Firebase push (admin app)
+        run: node scripts/configure-android-push.mjs admin
       - name: Build standalone admin APK
         run: cd android && ./gradlew assembleDebug
       - name: Verify the admin APK declares the microphone permission

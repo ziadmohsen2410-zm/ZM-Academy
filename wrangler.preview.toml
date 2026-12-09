@@ -4,6 +4,7 @@ compatibility_date = "2026-11-20"
 workers_dev = true
 
 [vars]
+FCM_ENABLED = "0"
 ALLOWED_ORIGINS = ""
 DEBUG_ERRORS = "0"
 
