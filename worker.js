@@ -6905,7 +6905,7 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true,status:decision==='approve'?'approved':'rejected'});
     }
     // ---- video sections: create, upload in parts, finish, delete, unlock requests ----
-    const sectionListMatch=path.match(/^\/api\/admin\/materials\/(\d+)\/sections$/);
+    const sectionListMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/(\d+)\/sections$/);
     if (sectionListMatch) {
       await ensureVideoSchema(env);
       const materialId=Number(sectionListMatch[1]);
@@ -6939,7 +6939,7 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true,id:sectionId,part_bytes:VIDEO_UPLOAD_PART_BYTES});
       }
     }
-    const sectionPartMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/part$/);
+    const sectionPartMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/section\/(\d+)\/part$/);
     if (method==='POST' && sectionPartMatch) {
       const gh=env.VIDEOS?null:await videoGithubConfig(env);
       if(!env.VIDEOS&&!gh) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل. الصق توكن GitHub في لوحة التحكم الأول.'},503);
@@ -6977,7 +6977,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const part=await multipart.uploadPart(index,body);
       return reply(request, env, {success:true,partNumber:Number(part.partNumber||index),etag:part.etag});
     }
-    const sectionCompleteMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)\/complete$/);
+    const sectionCompleteMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/section\/(\d+)\/complete$/);
     if (method==='POST' && sectionCompleteMatch) {
       const gh=env.VIDEOS?null:await videoGithubConfig(env);
       if(!env.VIDEOS&&!gh) return reply(request, env, {success:false,error:'تخزين الفيديو لسه مش متفعّل. الصق توكن GitHub في لوحة التحكم الأول.'},503);
@@ -7002,7 +7002,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare('UPDATE video_sections SET upload_id=NULL,size_bytes=? WHERE id=?').bind(Number(object?.size||0),sectionId).run();
       return reply(request, env, {success:true,id:sectionId,size_bytes:Number(object?.size||0)});
     }
-    const sectionDeleteMatch=path.match(/^\/api\/admin\/materials\/section\/(\d+)$/);
+    const sectionDeleteMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/section\/(\d+)$/);
     if (method==='DELETE' && sectionDeleteMatch) {
       const sectionId=Number(sectionDeleteMatch[1]);
       const section=await env.DB.prepare('SELECT s.id,s.file_key,m.teacher_admin_id FROM video_sections s JOIN materials m ON m.id=s.material_id WHERE s.id=?').bind(sectionId).first();
@@ -7026,7 +7026,8 @@ if (method === "POST" && rejectPasswordMatch) {
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'video_section.delete',entity_type:'video_section',entity_id:sectionId,ip:request.headers.get('cf-connecting-ip')||null,user_agent:String(request.headers.get('user-agent')||'').slice(0,200)});
       return reply(request, env, {success:true,deleted_id:sectionId});
     }
-    if (path==='/api/admin/video/storage') {
+    if (path==='/api/admin/platform/video/storage') {
+      if(admin.role==='teacher') return reply(request, env, {success:false,error:'إعدادات التخزين للإدارة بس.'},403);
       await ensureVideoSchema(env);
       const tokenRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_token'").first();
       const repoRow=await env.DB.prepare("SELECT value FROM video_secrets WHERE name='github_repo'").first();
@@ -7054,13 +7055,13 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true,configured:true,repo,token_tail:token.slice(-4),login:who?.login||''});
       }
     }
-    if (path==='/api/admin/materials/unlock-requests') {
+    if (path==='/api/admin/platform/video/materials/unlock-requests') {
       await ensureVideoSchema(env);
       const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
       const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted).all();
       return reply(request, env, {success:true,requests:rows.results||[]});
     }
-    const unlockReviewMatch=path.match(/^\/api\/admin\/materials\/unlock-requests\/(\d+)\/review$/);
+    const unlockReviewMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/unlock-requests\/(\d+)\/review$/);
     if (method==='POST' && unlockReviewMatch) {
       await ensureVideoSchema(env);
       const requestId=Number(unlockReviewMatch[1]);
@@ -7927,7 +7928,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // The 0800 page shipped a plain delete button; a cached copy of it must not hit a 404,
     // so the old path opens a request too.
     // ---- video sections for a student ----
-    const studentVideoMaterial=path.match(/^\/api\/student\/video\/materials\/(\d+)$/);
+    const studentVideoMaterial=path.match(/^\/api\/student\/platform\/video\/materials\/(\d+)$/);
     if (method==='GET' && studentVideoMaterial) {
       await ensureVideoSchema(env);
       const materialId=Number(studentVideoMaterial[1]);
@@ -7936,7 +7937,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const sections=await videoSectionPayload(env,session.student_id,materialId);
       return reply(request, env, {success:true,material:{id:Number(access.material.id),title:access.material.title,is_free:Number(access.material.is_free)||0,price:Number(access.material.price||0)},access:access.allowed,paid:!!access.paid,sections});
     }
-    const studentVideoStart=path.match(/^\/api\/student\/video\/sections\/(\d+)\/start$/);
+    const studentVideoStart=path.match(/^\/api\/student\/platform\/video\/sections\/(\d+)\/start$/);
     if (method==='POST' && studentVideoStart) {
       await ensureVideoSchema(env);
       const sectionId=Number(studentVideoStart[1]);
@@ -7967,7 +7968,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const url=await videoPlaybackUrl(env,origin,session.student_id,sectionId);
       return reply(request, env, {success:true,url,views_allowed:allowed,views_left:Math.max(0,allowed-used),grace});
     }
-    const studentVideoUnlock=path.match(/^\/api\/student\/video\/sections\/(\d+)\/unlock-request$/);
+    const studentVideoUnlock=path.match(/^\/api\/student\/platform\/video\/sections\/(\d+)\/unlock-request$/);
     if (method==='POST' && studentVideoUnlock) {
       await ensureVideoSchema(env);
       const sectionId=Number(studentVideoUnlock[1]);

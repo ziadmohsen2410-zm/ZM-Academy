@@ -1808,7 +1808,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-09.0833';
+const ADMIN_BUILD_ID='2026-12-09.0834';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2144,7 +2144,7 @@ function __vsModal(){
     if(!b) return;
     if(!confirm('حذف الجزء ده نهائي؟')) return;
     b.disabled=true;
-    try{ await api('/api/admin/materials/section/'+Number(b.dataset.vsDel),{method:'DELETE'}); showMsg('تم حذف الجزء',true); await __vsLoad(); }
+    try{ await api('/api/admin/platform/video/materials/section/'+Number(b.dataset.vsDel),{method:'DELETE'}); showMsg('تم حذف الجزء',true); await __vsLoad(); }
     catch(err){ b.disabled=false; showMsg('تعذر الحذف: '+err.message); }
   });
   return el;
@@ -2174,7 +2174,7 @@ async function __vsLoad(){
   const el=__vsModal(); const list=el.querySelector('#vsList'); const note=el.querySelector('#vsNote');
   list.innerHTML='<div class="muted small">جارٍ التحميل...</div>';
   try{
-    const d=await api('/api/admin/materials/'+__vsMaterialId+'/sections');
+    const d=await api('/api/admin/platform/video/materials/'+__vsMaterialId+'/sections');
     note.textContent=d.storage?'':'تخزين الفيديو لسه مش متفعّل على السيرفر؛ الرفع هيفشل لحد ما يتفعّل.';
     const rows=d.sections||[];
     list.innerHTML=rows.map(s=>'<div class="item" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><span>'+esc(s.position)+'. '+esc(s.title)+' <span class="muted small">'+(Math.round(Number(s.duration_seconds||0)/6)/10)+' دقيقة · '+(Number(s.size_bytes||0)/1048576).toFixed(1)+' ميجا</span> '+(s.ready?'<span class="badge ok">جاهز</span>':'<span class="badge warn">غير مكتمل</span>')+'</span><button type="button" class="danger small" data-vs-del="'+Number(s.id)+'">حذف</button></div>').join('')||'<div class="muted small">مفيش أجزاء لسه.</div>';
@@ -2195,7 +2195,7 @@ async function __vsUpload(){
     if(!duration) throw new Error('تعذر قراءة مدة الفيديو. تأكد إن الملف MP4 سليم.');
     if(duration>1200) throw new Error('الجزء أطول من 20 دقيقة. قسّم الفيديو لأجزاء أقصر.');
     prog.textContent='جارٍ إنشاء الجزء...';
-    const created=await api('/api/admin/materials/'+__vsMaterialId+'/sections',{method:'POST',body:JSON.stringify({title,duration_seconds:duration,size_bytes:file.size,content_type:'video/mp4'})});
+    const created=await api('/api/admin/platform/video/materials/'+__vsMaterialId+'/sections',{method:'POST',body:JSON.stringify({title,duration_seconds:duration,size_bytes:file.size,content_type:'video/mp4'})});
     const sectionId=Number(created.id||0);
     if(!sectionId) throw new Error('تعذر إنشاء الجزء.');
     const partBytes=Number(created.part_bytes||20971520);
@@ -2204,13 +2204,13 @@ async function __vsUpload(){
     for(let i=1;i<=total;i++){
       prog.textContent='جارٍ الرفع... جزء '+i+' من '+total;
       const blob=file.slice((i-1)*partBytes,Math.min(i*partBytes,file.size));
-      const res=await fetch(API+'/api/admin/materials/section/'+sectionId+'/part?index='+i,{method:'POST',headers:{Authorization:'Bearer '+state.token,'Content-Type':'application/octet-stream'},body:blob});
+      const res=await fetch(API+'/api/admin/platform/video/materials/section/'+sectionId+'/part?index='+i,{method:'POST',headers:{Authorization:'Bearer '+state.token,'Content-Type':'application/octet-stream'},body:blob});
       const data=await res.json().catch(()=>({success:false,error:'استجابة غير صالحة'}));
       if(!res.ok||data.success!==true) throw new Error(data.error||('فشل رفع الجزء '+i));
       parts.push({partNumber:data.partNumber,etag:data.etag});
     }
     prog.textContent='جارٍ إنهاء الرفع...';
-    await api('/api/admin/materials/section/'+sectionId+'/complete',{method:'POST',body:JSON.stringify({parts})});
+    await api('/api/admin/platform/video/materials/section/'+sectionId+'/complete',{method:'POST',body:JSON.stringify({parts})});
     prog.textContent='تم رفع الجزء بنجاح.';
     input.value=''; el.querySelector('#vsNewTitle').value='';
     await __vsLoad();
@@ -2220,7 +2220,7 @@ async function loadVideoUnlocks(){
   const tb=document.getElementById('videoUnlockTbody');
   if(!tb) return;
   try{
-    const d=await api('/api/admin/materials/unlock-requests');
+    const d=await api('/api/admin/platform/video/materials/unlock-requests');
     const rows=d.requests||[];
     tb.innerHTML=rows.map(r=>'<tr><td>'+esc(r.student_name||r.student_id)+'</td><td>'+esc(r.material_title)+' — '+esc(r.section_title)+'</td><td>'+esc(r.reason||'—')+'</td><td class="small">'+esc((r.views_used==null?'0':r.views_used)+' / '+(r.views_allowed==null?'3':r.views_allowed))+'</td><td class="small"><input type="number" min="1" max="50" value="3" style="width:64px;padding:6px;border-radius:8px" data-unlock-views="'+Number(r.id)+'"> <button class="ghost small" data-unlock-act="approve" data-unlock-id="'+Number(r.id)+'">موافقة</button> <button class="ghost small" data-unlock-act="reject" data-unlock-id="'+Number(r.id)+'">رفض</button></td></tr>').join('')||'<tr><td colspan="5" class="muted">لا توجد طلبات</td></tr>';
   }catch(e){ tb.innerHTML='<tr><td colspan="5" class="muted">تعذر التحميل: '+esc(e.message)+'</td></tr>'; }
@@ -2234,7 +2234,7 @@ document.addEventListener('click',async(e)=>{
   const grant=Math.max(1,Math.min(50,Number(input&&input.value)||3));
   b.disabled=true;
   try{
-    await api('/api/admin/materials/unlock-requests/'+id+'/review',{method:'POST',body:JSON.stringify({decision,grant_views:grant})});
+    await api('/api/admin/platform/video/materials/unlock-requests/'+id+'/review',{method:'POST',body:JSON.stringify({decision,grant_views:grant})});
     showMsg(decision==='approve'?('تمت الموافقة وإضافة '+grant+' مشاهدات'):'تم رفض الطلب',true);
     await loadVideoUnlocks();
   }catch(err){ b.disabled=false; showMsg('تعذر تنفيذ العملية: '+err.message); }
@@ -2244,7 +2244,7 @@ async function loadVideoStorage(){
   const state=document.getElementById('vsTokenState');
   if(!state) return;
   try{
-    const d=await api('/api/admin/video/storage');
+    const d=await api('/api/admin/platform/video/storage');
     const repoEl=document.getElementById('vsRepo');
     if(d.repo&&repoEl) repoEl.value=d.repo;
     state.textContent=d.configured?('محفوظ على السيرفر: '+d.repo+' — التوكن ينتهي بـ '+d.token_tail):'مفيش توكن محفوظ لسه. الصق التوكن واحفظ.';
@@ -2258,7 +2258,7 @@ document.getElementById('vsSaveToken')?.addEventListener('click',async()=>{
   if(!token){ state.textContent='الصق التوكن الأول.'; return; }
   btn.disabled=true; btn.textContent='جارٍ الحفظ...';
   try{
-    const d=await api('/api/admin/video/storage',{method:'POST',body:JSON.stringify({token,repo})});
+    const d=await api('/api/admin/platform/video/storage',{method:'POST',body:JSON.stringify({token,repo})});
     document.getElementById('vsToken').value='';
     state.textContent='تم الحفظ على السيرفر. التوكن مش هيظهر تاني. مستودع: '+d.repo+' — ينتهي بـ '+d.token_tail;
     showMsg('تم حفظ توكن التخزين',true);
@@ -2412,7 +2412,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0833';
+window.ZM_WEB_BUILD='2026-12-09.0834';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

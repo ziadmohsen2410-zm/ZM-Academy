@@ -165,3 +165,25 @@ test('a signed link streams a byte range out of the private repo, in pieces', as
     globalThis.fetch = realFetch;
   }
 });
+
+// A route only exists if its path matches the block it was written into. The admin and
+// student video routes were first written with the plain /api/admin and /api/student
+// prefixes and every one of them answered "not found" in production. This keeps the
+// prefix honest.
+test('video routes live under the block prefix that actually dispatches them', () => {
+  const admin = readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+  const student = readFileSync(new URL('../student.html', import.meta.url), 'utf8');
+  const flat = source.replace(/\\\//g, '/');
+  for (const path of ['/api/admin/platform/video/storage', '/api/admin/platform/video/materials/', '/api/admin/platform/video/materials/unlock-requests']) {
+    assert.ok(flat.includes(path), 'worker must route ' + path);
+  }
+  for (const path of ['/api/student/platform/video/materials/', '/api/student/platform/video/sections/']) {
+    assert.ok(flat.includes(path), 'worker must route ' + path);
+  }
+  assert.ok(!flat.includes("'/api/admin/video/"), 'no admin video route outside the platform block');
+  assert.ok(!flat.includes("'/api/student/video/"), 'no student video route outside the platform block');
+  assert.ok(!admin.includes("'/api/admin/video/storage'"), 'the admin page must call the platform path');
+  assert.ok(!admin.includes("'/api/admin/materials/unlock-requests'"), 'the admin page must call the platform path');
+  assert.ok(admin.includes('/api/admin/platform/video/storage'), 'the admin page calls the storage route');
+  assert.ok(student.includes('/api/student/platform/video/materials/'), 'the student page calls the sections route');
+});

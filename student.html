@@ -1595,7 +1595,7 @@ async function requestUnlockForSection(section,button,msg,paint){
  const original=button.textContent;
  button.textContent="جارٍ الإرسال...";
  try{
-  await api("/api/student/video/sections/"+Number(section.id)+"/unlock-request",{method:"POST",body:JSON.stringify({reason:""})});
+  await api("/api/student/platform/video/sections/"+Number(section.id)+"/unlock-request",{method:"POST",body:JSON.stringify({reason:""})});
   msg.textContent="تم إرسال طلب فتح مشاهدات إضافية للإدارة.";
   section.unlock_requested=true;
   button.textContent="الطلب قيد المراجعة";
@@ -1610,7 +1610,7 @@ async function startVideoSection(section,button,player,msg,paint){
  const original=button.textContent;
  button.textContent="جارٍ التحضير...";
  try{
-  const d=await api("/api/student/video/sections/"+Number(section.id)+"/start",{method:"POST"});
+  const d=await api("/api/student/platform/video/sections/"+Number(section.id)+"/start",{method:"POST"});
   section.views_left=Number(d.views_left||0);
   player.style.display="block";
   player.src=d.url;
@@ -1627,7 +1627,7 @@ async function startVideoSection(section,button,player,msg,paint){
 }
 async function appendVideoSections(container,material){
  let data=null;
- try{ data=await api("/api/student/video/materials/"+Number(material.id)); }catch(e){ return; }
+ try{ data=await api("/api/student/platform/video/materials/"+Number(material.id)); }catch(e){ return; }
  const sections=(data&&data.sections)||[];
  if(!sections.length) return;
  const box=document.createElement("div");
@@ -3220,7 +3220,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-09.0833';
+window.ZM_WEB_BUILD='2026-12-09.0834';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
