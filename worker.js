@@ -8663,8 +8663,8 @@ const VIDEO_DEFAULT_VIEWS = 3;
 // Where video sections live when R2 is not available: a private repo the Worker reaches
 // with a token the admin pastes once. The student never sees this URL.
 const VIDEO_GITHUB_REPO_DEFAULT = 'ziadmohsen2410-zm/zm-academy-video';
-const VIDEO_VIEW_GRACE_MINUTES = 25;
-const VIDEO_URL_TTL_SECONDS = 300;
+const VIDEO_VIEW_GRACE_MINUTES = 2;
+const VIDEO_URL_TTL_SECONDS = 1800;
 const VIDEO_UPLOAD_PART_BYTES = 20 * 1024 * 1024;
 
 async function ensureVideoSchema(env){
