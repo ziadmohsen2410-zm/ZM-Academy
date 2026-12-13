@@ -1,0 +1,148 @@
+name: ZM AI isolated staging deploy
+# Health smoke test uses a single-line curl command to keep shell parsing deterministic.
+# Owner bootstrap secret is provisioned only to this isolated staging Worker.
+# Firebase identity exchange and D1 auth mapping are enabled only on isolated ZM AI staging.
+# Project ID is resolved from the repository variable or the private Firebase Android config.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feat/zm-control-room-flutter"
+    paths:
+      - "zm-control-room/backend/**"
+      - "zm-control-room/worker-deploy/**"
+      - ".github/workflows/zm-ai-isolated-staging-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-ai-isolated-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    # The feature branch can deploy without merging, but only with an explicit
+    # [deploy-staging] commit marker. Ordinary commits never deploy resources.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[deploy-staging]')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate Cloudflare secrets and resolve Firebase project ID
+        id: validate
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          FIREBASE_PROJECT_ID: ${{ vars.ZM_AI_FIREBASE_PROJECT_ID }}
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test "${#BOOTSTRAP_SECRET}" -ge 32 || { echo "Missing or too-short ZM_AI_OWNER_BOOTSTRAP_SECRET repository secret"; exit 1; }
+          if [[ -z "$FIREBASE_PROJECT_ID" ]]; then
+            FIREBASE_PROJECT_ID="$(python3 - <<'PY'
+          import json, os
+          raw = os.environ.get("FIREBASE_CONFIG_JSON", "")
+          try:
+              config = json.loads(raw)
+              project_id = config["project_info"]["project_id"]
+          except (json.JSONDecodeError, KeyError, TypeError):
+              raise SystemExit("Firebase project ID is missing from both repository variable and private Firebase config secret.")
+          print(project_id)
+          PY
+          )"
+          fi
+          [[ "$FIREBASE_PROJECT_ID" =~ ^[a-z0-9][a-z0-9-]{4,28}[a-z0-9]$ ]] || { echo "Firebase project ID is missing or invalid."; exit 1; }
+          echo "firebase_project_id=$FIREBASE_PROJECT_ID" >> "$GITHUB_OUTPUT"
+          echo "Required secrets and Firebase project configuration validated without exposing values."
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Create or find the dedicated D1 database
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
+          existing="$(curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$api?per_page=100" | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          if [ -z "$existing" ]; then
+            existing="$(curl --fail-with-body --silent --show-error -X POST \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data '{"name":"zm-ai-control-room-staging"}' "$api" | jq -r '.result.uuid')"
+          fi
+          [[ "$existing" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo "Could not resolve dedicated D1 database ID"; exit 1; }
+          echo "database_id=$existing" >> "$GITHUB_OUTPUT"
+          echo "D1 database ready (ID masked)."
+
+      - name: Prepare isolated Wrangler config
+        env:
+          D1_ID: ${{ steps.d1.outputs.database_id }}
+        run: |
+          set -euo pipefail
+          sed "s/__ZM_AI_D1_DATABASE_ID__/$D1_ID/g" \
+            zm-control-room/worker-deploy/wrangler.toml \
+            > zm-control-room/worker-deploy/wrangler.deploy.toml
+          grep -q "$D1_ID" zm-control-room/worker-deploy/wrangler.deploy.toml
+
+      - name: Validate Worker bundle without deploying
+        run: |
+          npx --yes wrangler@4 deploy --dry-run --outdir /tmp/zm-ai-staging-dry-run \
+            --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Apply dedicated D1 migrations
+        run: |
+          npx --yes wrangler@4 d1 migrations apply zm-ai-control-room-staging --remote \
+            --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Configure owner bootstrap secret on isolated staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ZM_AI_OWNER_BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$ZM_AI_OWNER_BOOTSTRAP_SECRET" | npx --yes wrangler@4 secret put ZM_AI_OWNER_BOOTSTRAP_SECRET --config zm-control-room/worker-deploy/wrangler.deploy.toml
+
+      - name: Configure Firebase project ID on isolated staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          FIREBASE_PROJECT_ID: ${{ steps.validate.outputs.firebase_project_id }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$FIREBASE_PROJECT_ID" | npx --yes wrangler@4 secret put ZM_AI_FIREBASE_PROJECT_ID --config zm-control-room/worker-deploy/wrangler.deploy.toml
+          echo "Firebase project ID configured on isolated staging Worker."
+
+      - name: Deploy isolated staging Worker
+        run: |
+          npx --yes wrangler@4 deploy --config zm-control-room/worker-deploy/wrangler.deploy.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Verify staging health endpoint
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+        run: |
+          set -euo pipefail
+          response="$(curl --fail-with-body --silent --show-error --retry 8 --retry-delay 3 --retry-all-errors "$STAGING_URL/api/v1/health")"
+          echo "$response" | jq -e '.success == true and .service == "zm-ai-identity-entitlements"' >/dev/null
+          echo "Isolated staging Worker health and D1 connectivity verified after deploy."

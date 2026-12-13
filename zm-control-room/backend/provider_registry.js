@@ -1,0 +1,77 @@
+const WORKERS_AI_ID = "cloudflare-workers-ai";
+
+export function normalizeProviderError(error, providerId = WORKERS_AI_ID) {
+  const status = Number(error && (error.status ?? error.statusCode));
+  const networkCodes = new Set(["ECONNRESET", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED"]);
+  const networkFailure = Boolean(error && (
+    error.name === "TypeError" || networkCodes.has(String(error.code || "").toUpperCase())
+  ));
+  const retryable = networkFailure || status === 408 || status === 425 || status === 429 || status >= 500;
+  const normalized = new Error(
+    retryable ? "The AI provider is temporarily unavailable." : "The AI provider rejected the request."
+  );
+  normalized.name = "ProviderExecutionError";
+  normalized.code = retryable ? "PROVIDER_TEMPORARY_FAILURE" : "PROVIDER_REQUEST_FAILED";
+  normalized.providerId = providerId;
+  normalized.retryable = retryable;
+  normalized.status = Number.isInteger(status) && status >= 400 && status <= 599 ? status : null;
+  return normalized;
+}
+const MODEL_PATTERN = /^@[a-z0-9][a-z0-9/._:-]+$/i;
+
+function validModel(value) {
+  return typeof value === "string" && value.length <= 160 && MODEL_PATTERN.test(value.trim());
+}
+
+/**
+ * Server-side provider registry.
+ *
+ * Only adapters returned here can execute. Catalog rows alone never create an
+ * adapter, and credentials/bindings are never serialized into public metadata.
+ * Additional vendors must implement this contract and pass their own tests
+ * before being added to this registry.
+ */
+export function createProviderRegistry(env = {}) {
+  const model = typeof env.ZM_AI_MODEL === "string" ? env.ZM_AI_MODEL.trim() : "";
+  const configured = Boolean(env.AI && typeof env.AI.run === "function" && validModel(model));
+
+  const workersAi = {
+    id: WORKERS_AI_ID,
+    name: "Cloudflare Workers AI",
+    status: configured ? "configured" : "unavailable",
+    configured,
+    executable: configured,
+    capabilities: ["assistant.chat"],
+    costApprovalRequired: true,
+    constraints: {
+      upstreamQuotasApply: true,
+      providerTermsApply: true,
+      thirdPartyCostsMayApply: true
+    },
+    ...(configured ? {
+      generate: async ({ messages, systemPrompt, maxTokens = 1024 }) => {
+        try {
+          return await env.AI.run(model, {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            max_tokens: maxTokens
+          });
+        } catch (error) {
+          throw normalizeProviderError(error, WORKERS_AI_ID);
+        }
+      }
+    } : {})
+  };
+
+  return [workersAi];
+}
+
+export function getProviderAdapter(env, providerId, capability = "assistant.chat") {
+  const provider = createProviderRegistry(env).find((item) =>
+    item.id === providerId && item.executable && item.capabilities.includes(capability)
+  );
+  return provider || null;
+}
+
+export function listProviderMetadata(env) {
+  return createProviderRegistry(env).map(({ generate, ...metadata }) => metadata);
+}

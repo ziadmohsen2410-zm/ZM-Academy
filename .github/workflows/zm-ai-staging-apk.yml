@@ -1,0 +1,318 @@
+name: ZM AI staging Android APK
+# Rebuild with approved ZM AI artwork and Firebase staging config. [staging release rebuild] [build-staging-apk]
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Exact HTTPS base URL of the deployed isolated ZM AI staging Worker (no /api path); defaults to repository variable ZM_AI_API_BASE_URL"
+        required: false
+        type: string
+  push:
+    branches:
+      - "feat/zm-control-room-flutter"
+    paths:
+      - "zm-control-room/**"
+      - ".github/workflows/zm-ai-staging-apk.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-ai-staging-apk
+  cancel-in-progress: false
+
+jobs:
+  build-staging-apk:
+    # A marker explicitly requests a staging build on push; manual dispatch also builds.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[build-staging-apk]')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zm-control-room
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate staging API URL
+        env:
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "Provide only the exact HTTPS origin, for example https://worker.example.workers.dev"
+            exit 1
+          fi
+          echo "Building against the isolated ZM AI staging endpoint."
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform scaffold
+        run: flutter create --platforms=android --project-name zm_control_room .
+      - name: Configure Firebase for Android (private Actions secret)
+        env:
+          FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$FIREBASE_CONFIG" ]]; then
+            echo "::error::Missing FIREBASE_GOOGLE_SERVICES_JSON repository Actions secret."
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_CONFIG" > android/app/google-services.json
+          # The Google Services Gradle plugin is not used here: on this scaffold it
+          # compiled an APK without default_web_client_id even though the config
+          # carried a Web OAuth client (run 160). Write the same string resources
+          # the plugin would generate, straight from the private config.
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.sax.saxutils import escape
+          import json
+
+          PACKAGE = "com.example.zm_control_room"
+
+          config = Path("android/app/google-services.json")
+          if not config.is_file() or config.stat().st_size == 0:
+              raise SystemExit("Firebase Android configuration was not written.")
+          data = json.loads(config.read_text())
+          clients = [
+              item for item in data.get("client", [])
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name") == PACKAGE
+          ]
+          if not clients:
+              raise SystemExit(f"Firebase config does not contain Android package {PACKAGE}.")
+          client = clients[0]
+          web_client_ids = [
+              oauth.get("client_id") for oauth in client.get("oauth_client", [])
+              if oauth.get("client_type") == 3
+              and isinstance(oauth.get("client_id"), str)
+              and oauth.get("client_id", "").endswith(".apps.googleusercontent.com")
+          ]
+          if not web_client_ids:
+              raise SystemExit(
+                  "The Android package entry is missing its Web OAuth client (client_type 3). "
+                  "Add a Web application OAuth client to this exact Android app in Firebase, "
+                  "then replace FIREBASE_GOOGLE_SERVICES_JSON with the newly downloaded file."
+              )
+
+          project = data.get("project_info", {})
+          values = {"default_web_client_id": web_client_ids[0]}
+          app_id = client.get("client_info", {}).get("mobilesdk_app_id")
+          if app_id:
+              values["google_app_id"] = app_id
+          api_key = (client.get("api_key") or [{}])[0].get("current_key")
+          if api_key:
+              values["google_api_key"] = api_key
+          if project.get("project_number"):
+              values["gcm_defaultSenderId"] = str(project["project_number"])
+          if project.get("project_id"):
+              values["project_id"] = str(project["project_id"])
+          if project.get("firebase_url"):
+              values["firebase_database_url"] = str(project["firebase_url"])
+          if project.get("storage_bucket"):
+              values["google_storage_bucket"] = str(project["storage_bucket"])
+
+          res_values = Path("android/app/src/main/res/values")
+          res_values.mkdir(parents=True, exist_ok=True)
+          xml = [
+              '<?xml version="1.0" encoding="utf-8"?>',
+              "<!-- Generated at build time from the private Firebase config. Never committed. -->",
+              "<resources>",
+          ]
+          for name in sorted(values):
+              xml.append(f'    <string name="{name}" translatable="false">{escape(str(values[name]))}</string>')
+          xml.append("</resources>")
+          (res_values / "firebase-google-services-values.xml").write_text(
+              "\n".join(xml) + "\n", encoding="utf-8"
+          )
+
+          # The release build shrinks unused resources, and every one of these
+          # strings is only looked up by name at runtime, so keep them all.
+          raw_dir = Path("android/app/src/main/res/raw")
+          raw_dir.mkdir(parents=True, exist_ok=True)
+          keep_names = sorted(values) + ["firebase_database_url", "ga_trackingId"]
+          keep_rules = ",".join("@string/" + name for name in keep_names)
+          (raw_dir / "keep.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+              f'    tools:keep="{keep_rules}" />\n',
+              encoding="utf-8",
+          )
+          expected = Path("/tmp/zm-expected-web-client.txt")
+          expected.write_text(web_client_ids[0] + "\n", encoding="utf-8")
+          expected.chmod(0o600)
+          print("Wrote Firebase Android resources: " + ", ".join(sorted(values)) + "; values stay private.")
+          print("Wrote res/raw/keep.xml so resource shrinking cannot drop them.")
+          PY
+
+      - name: Configure persistent Android release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ZM_ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ZM_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ZM_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ZM_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_BASE64" || -z "$KEYSTORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Missing signing secrets. Configure ZM_ANDROID_KEYSTORE_BASE64, ZM_ANDROID_KEYSTORE_PASSWORD, ZM_ANDROID_KEY_ALIAS, and ZM_ANDROID_KEY_PASSWORD in repository Actions secrets."
+            exit 1
+          fi
+          # Remove accidental clipboard whitespace before decoding the one-line Base64 secret.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/zm-academy-release.jks
+          test -s android/app/zm-academy-release.jks
+          keytool -list -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          keytool -certreq -keystore android/app/zm-academy-release.jks -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -keypass "$KEY_PASSWORD" -file /tmp/zm-signing-check.csr >/dev/null
+          rm -f /tmp/zm-signing-check.csr
+          cat >> android/app/build.gradle.kts <<'KOTLIN'
+
+          // Stable signing identity: keep this keystore unchanged for every future update.
+          android {
+              signingConfigs {
+                  create("zmStableRelease") {
+                      storeFile = file("zm-academy-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("zmStableRelease")
+                  }
+              }
+          }
+          KOTLIN
+          echo "Persistent release signing configured and keystore alias verified."
+
+      - name: Generate approved launcher icons for all Android densities
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/res/drawable-nodpi
+          mkdir -p android/app/src/main/res/mipmap-anydpi-v26
+          cp tooling/zm_launcher_icon.jpg android/app/src/main/res/drawable-nodpi/zm_launcher_icon.jpg
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+
+          source = Path("tooling/zm_launcher_icon.jpg")
+          image = Image.open(source).convert("RGBA")
+          sizes = {
+              "mdpi": 48,
+              "hdpi": 72,
+              "xhdpi": 96,
+              "xxhdpi": 144,
+              "xxxhdpi": 192,
+          }
+          for density, size in sizes.items():
+              directory = Path(f"android/app/src/main/res/mipmap-{density}")
+              directory.mkdir(parents=True, exist_ok=True)
+              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher.png", optimize=True)
+              image.resize((size, size), Image.Resampling.LANCZOS).save(directory / "ic_launcher_round.png", optimize=True)
+
+          adaptive = Path("android/app/src/main/res/mipmap-anydpi-v26")
+          adaptive.mkdir(parents=True, exist_ok=True)
+          xml = """<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@android:color/black" />
+              <foreground android:drawable="@drawable/zm_launcher_icon" />
+          </adaptive-icon>
+          """
+          (adaptive / "ic_launcher.xml").write_text(xml)
+          (adaptive / "ic_launcher_round.xml").write_text(xml)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          text = manifest.read_text()
+          import re
+          # Firebase signInWithProvider uses a Chrome Custom Tab. Flutter's
+          # default empty taskAffinity can close that tab during the OAuth
+          # hand-off and prevent returning to the app. Keep the activity in
+          # the normal task so Firebase can complete the provider flow.
+          text, affinity_count = re.subn(r'\s+android:taskAffinity=""', '', text)
+          print(f"Removed {affinity_count} empty taskAffinity attribute(s) for Firebase OAuth hand-off.")
+          text, icon_count = re.subn(r'android:icon="@[^"]+"', 'android:icon="@mipmap/ic_launcher"', text, count=1)
+          if icon_count != 1:
+              raise SystemExit("Could not set Android launcher icon in manifest")
+          text, round_count = re.subn(r'android:roundIcon="@[^"]+"', 'android:roundIcon="@mipmap/ic_launcher_round"', text, count=1)
+          if round_count == 0:
+              text = text.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', 1)
+          manifest.write_text(text)
+          print("Approved ZM AI artwork generated for all launcher densities and adaptive icons.")
+          PY
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Widget tests
+        run: flutter test
+
+      - name: Build signed staging release APK
+        env:
+          API_BASE_URL: ${{ github.event_name == 'workflow_dispatch' && inputs.api_base_url || vars.ZM_AI_API_BASE_URL || 'https://zm-ai-control-room.ziadmohsen4567.workers.dev' }}
+          KEYSTORE_PASSWORD: ${{ secrets.ZM_ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ZM_ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ZM_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --dart-define=ZM_AI_API_BASE_URL="$API_BASE_URL"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          echo "== build-tools: $BUILD_TOOLS"
+          ls -l "$BUILD_TOOLS" | grep -E 'aapt|apksigner' || true
+          echo "== generated values file"
+          ls -l android/app/src/main/res/values/
+          echo "== merged resource files that mention default_web_client_id"
+          grep -rl 'default_web_client_id' build/app/intermediates 2>/dev/null | head -5 || true
+          echo "== res/raw/keep.xml present: $(test -f android/app/src/main/res/raw/keep.xml && echo yes || echo no)"
+          echo "== resource names inside the built APK (resources.arsc)"
+          python3 - <<'PYDIAG'
+          import zipfile
+          data = zipfile.ZipFile("build/app/outputs/flutter-apk/app-release.apk").read("resources.arsc")
+          for name in ["google_app_id", "default_web_client_id", "gcm_defaultSenderId",
+                       "google_api_key", "project_id", "google_storage_bucket"]:
+              print(f"arsc has {name}: {name.encode() in data}")
+          PYDIAG
+          echo "== aapt dump resources"
+          "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt || echo "aapt dump exit=$?"
+          wc -l /tmp/zm-apk-resources.txt
+          echo "== aapt string names of interest"
+          grep -oE 'string/(google_app_id|default_web_client_id|gcm_defaultSenderId|project_id|google_api_key|google_storage_bucket)' /tmp/zm-apk-resources.txt | sort | uniq -c || echo "no match in aapt dump"
+          echo "== aapt dump tail"
+          tail -3 /tmp/zm-apk-resources.txt
+          for resource in google_app_id default_web_client_id; do
+            if ! grep -q "$resource" /tmp/zm-apk-resources.txt; then
+              echo "::error::The compiled APK is missing $resource. Refusing to publish a Google sign-in build with incomplete Firebase resources."
+              exit 1
+            fi
+          done
+          "$BUILD_TOOLS/aapt" dump strings "$APK" \
+            | grep -oE '[A-Za-z0-9._-]+\.apps\.googleusercontent\.com' | sort -u \
+            > /tmp/zm-apk-web-clients.txt || true
+          if ! grep -qxF -f /tmp/zm-expected-web-client.txt /tmp/zm-apk-web-clients.txt; then
+            echo "::error::The compiled APK does not carry the Web OAuth client id from the Firebase config (candidates found: $(wc -l < /tmp/zm-apk-web-clients.txt))."
+            exit 1
+          fi
+          echo "Compiled APK carries google_app_id, default_web_client_id, and the exact Web OAuth client id from the config."
+          rm -f /tmp/zm-expected-web-client.txt /tmp/zm-apk-web-clients.txt
+          "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
+          grep -Eq "(Signer #1 certificate SHA-256 digest|V[0-9.]+ Signer: certificate SHA-256 digest):" /tmp/zm-apk-certificate.txt
+          rm -f android/app/zm-academy-release.jks
+          echo "Signed release APK verified. Keep using the exact same keystore for all future app updates."
+
+      - name: Upload signed staging APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-ai-staging-signed-release-apk
+          path: zm-control-room/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
+# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [verify-firebase-strings]
