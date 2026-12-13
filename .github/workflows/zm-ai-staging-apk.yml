@@ -141,6 +141,9 @@ jobs:
               f'    tools:keep="{keep_rules}" />\n',
               encoding="utf-8",
           )
+          expected = Path("/tmp/zm-expected-web-client.txt")
+          expected.write_text(web_client_ids[0] + "\n", encoding="utf-8")
+          expected.chmod(0o600)
           print("Wrote Firebase Android resources: " + ", ".join(sorted(values)) + "; values stay private.")
           print("Wrote res/raw/keep.xml so resource shrinking cannot drop them.")
           PY
@@ -267,16 +270,7 @@ jobs:
           ls -l android/app/src/main/res/values/
           echo "== merged resource files that mention default_web_client_id"
           grep -rl 'default_web_client_id' build/app/intermediates 2>/dev/null | head -5 || true
-          echo "== shrink / minify settings in the generated scaffold"
-          grep -nE 'shrink|minify|proguard' android/app/build.gradle.kts android/gradle.properties 2>/dev/null || echo "none"
-          echo "== intermediates top level"
-          ls build/app/intermediates 2>/dev/null | tr '\n' ' ' ; echo
-          echo "== resource shrinker report"
-          find build/app -name 'resources.txt' 2>/dev/null | head -3
-          for report in $(find build/app -name 'resources.txt' 2>/dev/null | head -2); do
-            echo "-- $report"
-            grep -E 'default_web_client_id|google_app_id' "$report" | head -6 || echo "no mention"
-          done
+          echo "== res/raw/keep.xml present: $(test -f android/app/src/main/res/raw/keep.xml && echo yes || echo no)"
           echo "== resource names inside the built APK (resources.arsc)"
           python3 - <<'PYDIAG'
           import zipfile
@@ -292,21 +286,21 @@ jobs:
           grep -oE 'string/(google_app_id|default_web_client_id|gcm_defaultSenderId|project_id|google_api_key|google_storage_bucket)' /tmp/zm-apk-resources.txt | sort | uniq -c || echo "no match in aapt dump"
           echo "== aapt dump tail"
           tail -3 /tmp/zm-apk-resources.txt
-          echo "== aapt2 dump resources"
-          "$BUILD_TOOLS/aapt2" dump resources "$APK" > /tmp/zm-apk-resources2.txt || echo "aapt2 dump exit=$?"
-          wc -l /tmp/zm-apk-resources2.txt
-          grep -oE 'string/(google_app_id|default_web_client_id|gcm_defaultSenderId|project_id|google_api_key|google_storage_bucket)' /tmp/zm-apk-resources2.txt | sort | uniq -c || echo "no match in aapt2 dump"
           for resource in google_app_id default_web_client_id; do
             if ! grep -q "$resource" /tmp/zm-apk-resources.txt; then
               echo "::error::The compiled APK is missing $resource. Refusing to publish a Google sign-in build with incomplete Firebase resources."
               exit 1
             fi
           done
-          if ! grep -Eq 'default_web_client_id.*"[^"]+"' /tmp/zm-apk-resources.txt; then
-            echo "::error::default_web_client_id is present but empty in the compiled APK."
+          "$BUILD_TOOLS/aapt" dump strings "$APK" \
+            | grep -oE '[A-Za-z0-9._-]+\.apps\.googleusercontent\.com' | sort -u \
+            > /tmp/zm-apk-web-clients.txt || true
+          if ! grep -qxF -f /tmp/zm-expected-web-client.txt /tmp/zm-apk-web-clients.txt; then
+            echo "::error::The compiled APK does not carry the Web OAuth client id from the Firebase config (candidates found: $(wc -l < /tmp/zm-apk-web-clients.txt))."
             exit 1
           fi
-          echo "Compiled APK contains non-empty google_app_id and default_web_client_id resources."
+          echo "Compiled APK carries google_app_id, default_web_client_id, and the exact Web OAuth client id from the config."
+          rm -f /tmp/zm-expected-web-client.txt /tmp/zm-apk-web-clients.txt
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
           grep -Eq "(Signer #1 certificate SHA-256 digest|V[0-9.]+ Signer: certificate SHA-256 digest):" /tmp/zm-apk-certificate.txt
@@ -321,4 +315,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [diag-resources] [keep-firebase-strings]
+# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [verify-firebase-strings]
