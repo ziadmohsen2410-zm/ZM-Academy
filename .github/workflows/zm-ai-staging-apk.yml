@@ -63,45 +63,72 @@ jobs:
             exit 1
           fi
           printf '%s' "$FIREBASE_CONFIG" > android/app/google-services.json
+          # The Google Services Gradle plugin is not used here: on this scaffold it
+          # compiled an APK without default_web_client_id even though the config
+          # carried a Web OAuth client (run 160). Write the same string resources
+          # the plugin would generate, straight from the private config.
           python3 - <<'PY'
           from pathlib import Path
-          import re
+          from xml.sax.saxutils import escape
           import json
-          settings = Path("android/settings.gradle.kts")
-          content = settings.read_text()
-          if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services") version "4.4.4" apply false', content, count=1)
-          settings.write_text(content)
-          app = Path("android/app/build.gradle.kts")
-          content = app.read_text()
-          if 'id("com.google.gms.google-services")' not in content:
-              content = re.sub(r'(plugins\s*\{)', r'\1\n    id("com.google.gms.google-services")', content, count=1)
-          app.write_text(content)
+
+          PACKAGE = "com.example.zm_control_room"
+
           config = Path("android/app/google-services.json")
           if not config.is_file() or config.stat().st_size == 0:
               raise SystemExit("Firebase Android configuration was not written.")
           data = json.loads(config.read_text())
-          clients = data.get("client", [])
-          matching_clients = [
-              item for item in clients
-              if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
-              == "com.example.zm_control_room"
+          clients = [
+              item for item in data.get("client", [])
+              if item.get("client_info", {}).get("android_client_info", {}).get("package_name") == PACKAGE
           ]
-          if not matching_clients:
-              raise SystemExit("Firebase config does not contain Android package com.example.zm_control_room.")
-          web_oauth_ok = any(
-              oauth.get("client_type") == 3 and isinstance(oauth.get("client_id"), str)
+          if not clients:
+              raise SystemExit(f"Firebase config does not contain Android package {PACKAGE}.")
+          client = clients[0]
+          web_client_ids = [
+              oauth.get("client_id") for oauth in client.get("oauth_client", [])
+              if oauth.get("client_type") == 3
+              and isinstance(oauth.get("client_id"), str)
               and oauth.get("client_id", "").endswith(".apps.googleusercontent.com")
-              for item in matching_clients
-              for oauth in item.get("oauth_client", [])
-          )
-          if not web_oauth_ok:
+          ]
+          if not web_client_ids:
               raise SystemExit(
                   "The Android package entry is missing its Web OAuth client (client_type 3). "
                   "Add a Web application OAuth client to this exact Android app in Firebase, "
                   "then replace FIREBASE_GOOGLE_SERVICES_JSON with the newly downloaded file."
               )
-          print("Matching Android package and Web OAuth client verified; config contents remain private.")
+
+          project = data.get("project_info", {})
+          values = {"default_web_client_id": web_client_ids[0]}
+          app_id = client.get("client_info", {}).get("mobilesdk_app_id")
+          if app_id:
+              values["google_app_id"] = app_id
+          api_key = (client.get("api_key") or [{}])[0].get("current_key")
+          if api_key:
+              values["google_api_key"] = api_key
+          if project.get("project_number"):
+              values["gcm_defaultSenderId"] = str(project["project_number"])
+          if project.get("project_id"):
+              values["project_id"] = str(project["project_id"])
+          if project.get("firebase_url"):
+              values["firebase_database_url"] = str(project["firebase_url"])
+          if project.get("storage_bucket"):
+              values["google_storage_bucket"] = str(project["storage_bucket"])
+
+          res_values = Path("android/app/src/main/res/values")
+          res_values.mkdir(parents=True, exist_ok=True)
+          xml = [
+              '<?xml version="1.0" encoding="utf-8"?>',
+              "<!-- Generated at build time from the private Firebase config. Never committed. -->",
+              "<resources>",
+          ]
+          for name in sorted(values):
+              xml.append(f'    <string name="{name}" translatable="false">{escape(str(values[name]))}</string>')
+          xml.append("</resources>")
+          (res_values / "firebase-google-services-values.xml").write_text(
+              "\n".join(xml) + "\n", encoding="utf-8"
+          )
+          print("Wrote Firebase Android resources: " + ", ".join(sorted(values)) + "; values stay private.")
           PY
 
       - name: Configure persistent Android release signing
@@ -221,15 +248,17 @@ jobs:
           test -s "$APK"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
-          if ! grep -q 'default_web_client_id' /tmp/zm-apk-resources.txt; then
-            echo "::error::The compiled APK is missing default_web_client_id. Refusing to publish a Google sign-in build with incomplete Firebase OAuth resources."
+          for resource in google_app_id default_web_client_id; do
+            if ! grep -q "$resource" /tmp/zm-apk-resources.txt; then
+              echo "::error::The compiled APK is missing $resource. Refusing to publish a Google sign-in build with incomplete Firebase resources."
+              exit 1
+            fi
+          done
+          if ! grep -Eq 'default_web_client_id.*"[^"]+"' /tmp/zm-apk-resources.txt; then
+            echo "::error::default_web_client_id is present but empty in the compiled APK."
             exit 1
           fi
-          if ! grep -q 'google_app_id' /tmp/zm-apk-resources.txt; then
-            echo "::error::The compiled APK is missing google_app_id."
-            exit 1
-          fi
-          echo "Compiled APK contains Firebase app and Web OAuth resources."
+          echo "Compiled APK contains non-empty google_app_id and default_web_client_id resources."
           "$BUILD_TOOLS/apksigner" verify --verbose "$APK"
           "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner" verify --print-certs "$APK" | tee /tmp/zm-apk-certificate.txt
           grep -Eq "(Signer #1 certificate SHA-256 digest|V[0-9.]+ Signer: certificate SHA-256 digest):" /tmp/zm-apk-certificate.txt
@@ -244,4 +273,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Rebuild staging APK with strict Firebase OAuth resource validation. [build-staging-apk] [verify-web-oauth-client]
+# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client]
