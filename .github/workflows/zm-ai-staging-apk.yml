@@ -128,7 +128,21 @@ jobs:
           (res_values / "firebase-google-services-values.xml").write_text(
               "\n".join(xml) + "\n", encoding="utf-8"
           )
+
+          # The release build shrinks unused resources, and every one of these
+          # strings is only looked up by name at runtime, so keep them all.
+          raw_dir = Path("android/app/src/main/res/raw")
+          raw_dir.mkdir(parents=True, exist_ok=True)
+          keep_names = sorted(values) + ["firebase_database_url", "ga_trackingId"]
+          keep_rules = ",".join("@string/" + name for name in keep_names)
+          (raw_dir / "keep.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources xmlns:tools="http://schemas.android.com/tools"\n'
+              f'    tools:keep="{keep_rules}" />\n',
+              encoding="utf-8",
+          )
           print("Wrote Firebase Android resources: " + ", ".join(sorted(values)) + "; values stay private.")
+          print("Wrote res/raw/keep.xml so resource shrinking cannot drop them.")
           PY
 
       - name: Configure persistent Android release signing
@@ -253,6 +267,16 @@ jobs:
           ls -l android/app/src/main/res/values/
           echo "== merged resource files that mention default_web_client_id"
           grep -rl 'default_web_client_id' build/app/intermediates 2>/dev/null | head -5 || true
+          echo "== shrink / minify settings in the generated scaffold"
+          grep -nE 'shrink|minify|proguard' android/app/build.gradle.kts android/gradle.properties 2>/dev/null || echo "none"
+          echo "== intermediates top level"
+          ls build/app/intermediates 2>/dev/null | tr '\n' ' ' ; echo
+          echo "== resource shrinker report"
+          find build/app -name 'resources.txt' 2>/dev/null | head -3
+          for report in $(find build/app -name 'resources.txt' 2>/dev/null | head -2); do
+            echo "-- $report"
+            grep -E 'default_web_client_id|google_app_id' "$report" | head -6 || echo "no mention"
+          done
           echo "== resource names inside the built APK (resources.arsc)"
           python3 - <<'PYDIAG'
           import zipfile
@@ -297,4 +321,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [diag-resources]
+# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [diag-resources] [keep-firebase-strings]
