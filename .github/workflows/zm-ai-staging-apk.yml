@@ -247,7 +247,31 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
-          "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt
+          echo "== build-tools: $BUILD_TOOLS"
+          ls -l "$BUILD_TOOLS" | grep -E 'aapt|apksigner' || true
+          echo "== generated values file"
+          ls -l android/app/src/main/res/values/
+          echo "== merged resource files that mention default_web_client_id"
+          grep -rl 'default_web_client_id' build/app/intermediates 2>/dev/null | head -5 || true
+          echo "== resource names inside the built APK (resources.arsc)"
+          python3 - <<'PYDIAG'
+          import zipfile
+          data = zipfile.ZipFile("build/app/outputs/flutter-apk/app-release.apk").read("resources.arsc")
+          for name in ["google_app_id", "default_web_client_id", "gcm_defaultSenderId",
+                       "google_api_key", "project_id", "google_storage_bucket"]:
+              print(f"arsc has {name}: {name.encode() in data}")
+          PYDIAG
+          echo "== aapt dump resources"
+          "$BUILD_TOOLS/aapt" dump resources "$APK" > /tmp/zm-apk-resources.txt || echo "aapt dump exit=$?"
+          wc -l /tmp/zm-apk-resources.txt
+          echo "== aapt string names of interest"
+          grep -oE 'string/(google_app_id|default_web_client_id|gcm_defaultSenderId|project_id|google_api_key|google_storage_bucket)' /tmp/zm-apk-resources.txt | sort | uniq -c || echo "no match in aapt dump"
+          echo "== aapt dump tail"
+          tail -3 /tmp/zm-apk-resources.txt
+          echo "== aapt2 dump resources"
+          "$BUILD_TOOLS/aapt2" dump resources "$APK" > /tmp/zm-apk-resources2.txt || echo "aapt2 dump exit=$?"
+          wc -l /tmp/zm-apk-resources2.txt
+          grep -oE 'string/(google_app_id|default_web_client_id|gcm_defaultSenderId|project_id|google_api_key|google_storage_bucket)' /tmp/zm-apk-resources2.txt | sort | uniq -c || echo "no match in aapt2 dump"
           for resource in google_app_id default_web_client_id; do
             if ! grep -q "$resource" /tmp/zm-apk-resources.txt; then
               echo "::error::The compiled APK is missing $resource. Refusing to publish a Google sign-in build with incomplete Firebase resources."
@@ -273,4 +297,4 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client]
+# Generate Firebase string resources in CI, then verify them on the built APK. [build-staging-apk] [verify-web-oauth-client] [diag-resources]
