@@ -20,9 +20,19 @@ async function tokenHash(token) {
   return base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(token))));
 }
 
+// The per-minute image limit lives in a migration, not in the baseline schema,
+// so the harness applies it too: without it the route fails on a missing table
+// before it ever reaches the grant check.
+const imageLimitMigration = readFileSync(
+  new URL("../zm-control-room/worker-deploy/migrations/0010_ai_images.sql", import.meta.url), "utf8");
+const imageRewriteMigration = readFileSync(
+  new URL("../zm-control-room/worker-deploy/migrations/0013_ai_image_prompt_rewrite.sql", import.meta.url), "utf8");
+
 function makeDb() {
   const raw = new DatabaseSync(":memory:");
   raw.exec(schema);
+  raw.exec(imageLimitMigration);
+  raw.exec(imageRewriteMigration);
   const statement = (sql, values = []) => ({
     bind(...boundValues) { return statement(sql, boundValues); },
     first: async () => raw.prepare(sql).get(...values) ?? null,
@@ -118,4 +128,57 @@ test("an unconfirmed address is refused before the model, and the refusal is rec
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].model_id, "images.generate");
   assert.match(recorded[0].error_detail, /refused:email EMAIL_NOT_VERIFIED 403/);
+});
+
+test("a grant that names images.generate opens the image path, and the request is logged as success", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const owner = await call(env, "/bootstrap/owner", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "owner@example.test", displayName: "ZM Owner", password: "a-very-long-test-password" }
+  });
+  assert.equal(owner.response.status, 201);
+  const member = await createMember(db, "granted@example.test");
+  const scope = { allFeatures: false, features: ["images.generate"], providers: [], connectors: [], agents: [] };
+  db.raw.prepare(
+    "INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at) VALUES(?,?,?,?,?,?)"
+  ).run(crypto.randomUUID(), owner.data.owner.id, member.id, JSON.stringify(scope),
+    "images only, for the grant test", new Date().toISOString());
+  env.AI = { run: async () => ({ image: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AL+3wAAAABJRU5ErkJggg==" }) };
+
+  const result = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", shape: "square" } });
+  assert.equal(result.response.status, 200, JSON.stringify(result.data).slice(0, 200));
+  assert.equal(typeof result.data.image, "string");
+
+  const recorded = rows(db, "SELECT model_id,status FROM ai_requests WHERE user_id=?", member.id);
+  assert.equal(recorded.length, 1);
+  assert.equal(recorded[0].status, "success");
+  assert.equal(recorded[0].model_id, "@cf/black-forest-labs/flux-1-schnell");
+});
+
+test("the panel's all-features grant opens images but leaves the chat provider ungranted", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const owner = await call(env, "/bootstrap/owner", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "owner@example.test", displayName: "ZM Owner", password: "a-very-long-test-password" }
+  });
+  assert.equal(owner.response.status, 201);
+  const member = await createMember(db, "allfeatures@example.test");
+  // What the owner's panel sends when "all features" is left ticked.
+  const scope = { allFeatures: true, features: [], providers: [], connectors: [], agents: [] };
+  db.raw.prepare(
+    "INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at) VALUES(?,?,?,?,?,?)"
+  ).run(crypto.randomUUID(), owner.data.owner.id, member.id, JSON.stringify(scope),
+    "all features, for the panel test", new Date().toISOString());
+  env.AI = { run: async () => ({ image: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AL+3wAAAABJRU5ErkJggg==", response: "ok" }) };
+  env.ZM_AI_MODEL = "@cf/test-model";
+
+  const image = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", shape: "square" } });
+  assert.equal(image.response.status, 200, "all features must open image generation");
+
+  const chat = await call(env, "/ai/responses", {
+    method: "POST", token: member.token, body: { messages: [{ role: "user", content: "ازيك" }] }
+  });
+  assert.equal(chat.response.status, 403);
+  assert.equal(chat.data.error.code, "FORBIDDEN");
+  assert.match(chat.data.error.message, /provider has not been granted/);
 });
