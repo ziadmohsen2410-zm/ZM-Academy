@@ -571,7 +571,13 @@ test("AI per-account minute limits are enforced by an atomic counter", async () 
   const logged = db.raw.prepare(
     "SELECT COUNT(*) AS count FROM ai_requests WHERE user_id=?"
   ).get(member.id);
-  assert.equal(logged.count, 10);
+  // The ten that ran, plus one row for the request the limit refused: a refusal
+  // is recorded too, so a rate limit is visible afterwards instead of invisible.
+  assert.equal(logged.count, 11);
+  const refusals = db.raw.prepare(
+    "SELECT COUNT(*) AS count FROM ai_requests WHERE user_id=? AND error_detail LIKE 'refused:rate%'"
+  ).get(member.id);
+  assert.equal(refusals.count, 1);
 });
 
 test("AI response gateway rejects invalid roles and missing provider configuration", async () => {

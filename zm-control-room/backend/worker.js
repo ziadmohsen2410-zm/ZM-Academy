@@ -41,6 +41,22 @@ function unconfirmedAddress(request, env, principal, requestId) {
 function error(request, env, code, message, status = 400, details = {}, requestId = crypto.randomUUID()) {
   return json(request, env, { error: { code, message, retryable: false, details } }, status, requestId);
 }
+
+// A refused request used to leave no trace: its row was written only once a
+// model was about to run, so a refusal and a request that never arrived looked
+// identical from the database, and the app's one generic sentence was the only
+// evidence. Every refusal now writes its own row first, so the reason is
+// readable afterwards without asking anyone to read a code off a screen.
+async function recordRefusal(env, { requestId, userId, feature, gate, code, status, chars = 0 }) {
+  try {
+    await env.DB.prepare(
+      "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,error_detail) VALUES(?,?,?,?,?,'failed',?)"
+    ).bind(String(requestId), String(userId), DEFAULT_PROVIDER_ID, String(feature), Number(chars) || 0,
+      String(`refused:${gate} ${code} ${status}`).slice(0, 300)).run();
+  } catch {
+    // A diagnostic never changes the answer the person gets.
+  }
+}
 function clean(value, max = 200) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
@@ -1237,7 +1253,10 @@ async function route(request, env) {
 
   if (method === "POST" && path === PREFIX + "/research/search") {
     const unconfirmed = unconfirmedAddress(request, env, principal, requestId);
-    if (unconfirmed) return unconfirmed;
+    if (unconfirmed) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "research.search", gate: "email", code: "EMAIL_NOT_VERIFIED", status: 403 });
+      return unconfirmed;
+    }
     const input = await readBody(request, 8192);
     const query = clean(input && input.query, 300);
     const language = input && input.language === "ar" ? "ar" : "en";
@@ -1534,22 +1553,28 @@ async function route(request, env) {
 
   if (method === "POST" && path === PREFIX + "/ai/images") {
     const unconfirmed = unconfirmedAddress(request, env, principal, requestId);
-    if (unconfirmed) return unconfirmed;
+    if (unconfirmed) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "email", code: "EMAIL_NOT_VERIFIED", status: 403 });
+      return unconfirmed;
+    }
     const input = await readBody(request, 8192);
     const prompt = clean(input && input.prompt, 600);
     if (!prompt || prompt.length < 3) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "prompt", code: "VALIDATION_ERROR", status: 400, chars: prompt.length });
       return error(request, env, "VALIDATION_ERROR", "Describe the image in a few words.", 400, {}, requestId);
     }
     const shape = ["portrait", "square", "landscape"].includes(input && input.shape) ? input.shape : "portrait";
     const controlsState = await controls(env);
     if (controlsState.hardDenied.includes("images.generate") ||
         controlsState.emergencyDisabled.includes("images.generate")) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "safety-control", code: "FORBIDDEN", status: 403 });
       return error(request, env, "FORBIDDEN", "Image generation is currently disabled by a safety control.", 403, {}, requestId);
     }
     const feature = await env.DB.prepare(
       "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='images.generate'"
     ).first();
     if (!feature || !feature.enabled) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "catalog", code: "PROVIDER_UNAVAILABLE", status: 503 });
       return error(request, env, "PROVIDER_UNAVAILABLE", "Image generation is not enabled in the service catalog.", 503, {}, requestId);
     }
     const grants = await activeGrants(env, principal.id);
@@ -1560,9 +1585,11 @@ async function route(request, env) {
       ...controlsState
     });
     if (!entitlements.features["images.generate"]) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "entitlement", code: "FORBIDDEN", status: 403 });
       return error(request, env, "FORBIDDEN", "Image generation has not been granted to this account.", 403, {}, requestId);
     }
     if (!env.AI || typeof env.AI.run !== "function") {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "binding", code: "PROVIDER_UNAVAILABLE", status: 503 });
       return error(request, env, "PROVIDER_UNAVAILABLE", "Image generation is not available right now.", 503, {}, requestId);
     }
     const minuteBucket = Math.floor(Date.now() / 60000) * 60;
@@ -1574,6 +1601,7 @@ async function route(request, env) {
       "RETURNING request_count"
     ).bind(principal.id, minuteBucket).first();
     if (Number(rate && rate.request_count || 0) > 5) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "rate", code: "RATE_LIMITED", status: 429 });
       return error(request, env, "RATE_LIMITED", "Image generation is limited to 5 images per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
     // The shape the user picked is the size the picture comes back in, not a
@@ -1935,6 +1963,7 @@ async function route(request, env) {
     const controlsState = await controls(env);
     if (controlsState.hardDenied.includes("assistant.chat") ||
         controlsState.emergencyDisabled.includes("assistant.chat")) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "assistant.chat", gate: "safety-control", code: "FORBIDDEN", status: 403 });
       return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
     }
     // The owner chose Google AI Studio as the one that answers first; the rest of
@@ -1957,6 +1986,7 @@ async function route(request, env) {
       "SELECT enabled FROM catalog_entries WHERE kind='providers' AND item_key=?"
     ).bind(requestedProviderId).first();
     if (!feature || !feature.enabled || !provider || !provider.enabled) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "assistant.chat", gate: "catalog", code: "PROVIDER_UNAVAILABLE", status: 503 });
       return error(request, env, "PROVIDER_UNAVAILABLE", "AI chat is not enabled in the service catalog.", 503, {}, requestId);
     }
     const grants = await activeGrants(env, principal.id);
@@ -1971,9 +2001,11 @@ async function route(request, env) {
       ...controlsState
     });
     if (!entitlements.features["assistant.chat"]) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "assistant.chat", gate: "entitlement", code: "FORBIDDEN", status: 403 });
       return error(request, env, "FORBIDDEN", "AI chat access has not been granted to this account.", 403, {}, requestId);
     }
     if (!entitlements.providers[requestedProviderId]) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "assistant.chat", gate: "provider-entitlement", code: "FORBIDDEN", status: 403 });
       return error(request, env, "FORBIDDEN", "Access to this AI provider has not been granted to this account.", 403, {}, requestId);
     }
     const requestedModel = resolveProviderModel(env, requestedProviderId);
@@ -1989,6 +2021,7 @@ async function route(request, env) {
       "RETURNING request_count"
     ).bind(principal.id, minuteBucket).first();
     if (Number(rate && rate.request_count || 0) > 10) {
+      await recordRefusal(env, { requestId, userId: principal.id, feature: "assistant.chat", gate: "rate", code: "RATE_LIMITED", status: 429 });
       return error(request, env, "RATE_LIMITED", "The service safety limit is 10 requests per minute per account.", 429, { retryAfterSeconds: 60 }, requestId);
     }
     const startedAt = Date.now();

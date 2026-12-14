@@ -30,6 +30,7 @@ class _AssistantPageState extends State<AssistantPage> {
   final TextEditingController _composer = TextEditingController();
   final List<Map<String, String>> _messages = [];
   List<Map<String, dynamic>> _recent = [];
+  bool _recentFailed = false;
   bool _sending = false;
   // عام writes an answer; برمجة writes code in fenced blocks the bubble renders
   // as code. Same assistant, same permissions, same providers.
@@ -60,13 +61,23 @@ class _AssistantPageState extends State<AssistantPage> {
       if (!mounted) return;
       setState(() => _recent = list.take(5).toList());
     } catch (_) {
-      // Recent conversations are a convenience; a failure here is not shown.
+      // Recent conversations are a convenience, but a silent failure reads as
+      // "you have none", which sent everyone looking in the wrong place.
+      if (!mounted) return;
+      setState(() => _recentFailed = true);
     }
   }
 
   String _plainError(Object error) {
     if (!_api.isConfigured) return 'محتاج نت الأول.';
-    if (error is ZmApiException && error.statusCode == 401) return 'سجّل دخولك الأول.';
+    if (error is ZmApiException) {
+      if (error.statusCode == 401) return 'سجّل دخولك الأول.';
+      final reason = error.message.trim();
+      if (reason.isNotEmpty) {
+        final code = error.code;
+        return code == null || code.isEmpty ? reason : '$reason ($code)';
+      }
+    }
     return 'مش قادر أرد دلوقتي.';
   }
 
@@ -643,7 +654,10 @@ class _AssistantPageState extends State<AssistantPage> {
             style: TextStyle(
                 color: ZmColors.text, fontSize: ZmType.title, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
-        if (_recent.isEmpty)
+        if (_recentFailed)
+          Text('مش قادر أجيب محادثاتك دلوقتي. اتأكد من النت وجرّب تاني.',
+              style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta))
+        else if (_recent.isEmpty)
           Text('لسه مفيش محادثات. اكتب سؤالك فوق وابدأ.',
               style: TextStyle(color: ZmColors.faint, fontSize: ZmType.meta))
         else

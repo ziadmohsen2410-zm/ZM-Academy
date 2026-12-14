@@ -57,9 +57,17 @@ class _ImagePageState extends State<ImagePage> {
 
   String _plainError(Object error) {
     if (!_api.isConfigured) return 'محتاج نت الأول.';
-    if (error is ZmApiException && error.statusCode == 401) return 'سجّل دخولك الأول.';
-    if (error is ZmApiException && error.statusCode == 429) {
-      return 'وصلت لحد الصور النهاردة. جرّب بكرة.';
+    if (error is ZmApiException) {
+      if (error.statusCode == 401) return 'سجّل دخولك الأول.';
+      if (error.statusCode == 429) return 'وصلت لحد الصور النهاردة. جرّب بكرة.';
+      // The server already says why in Arabic. Hiding it behind one generic
+      // sentence is why a failure took a day to explain; the code stays on the
+      // line so a screenshot is enough to trace it.
+      final reason = error.message.trim();
+      if (reason.isNotEmpty && reason != 'empty') {
+        final code = error.code;
+        return code == null || code.isEmpty ? reason : '$reason ($code)';
+      }
     }
     return 'تعذر عمل الصورة دلوقتي. جرّب تاني.';
   }
