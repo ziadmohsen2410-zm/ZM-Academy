@@ -873,7 +873,7 @@ jobs:
           curl --fail-with-body --silent --show-error \
             -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
             -X POST "$api/$uuid/query" \
-            --data '{"sql":"SELECT email, display_name, role, status, created_at FROM users ORDER BY created_at DESC LIMIT 12"}' \
+            --data '{"sql":"SELECT u.email, u.display_name, u.role, u.status, u.created_at, i.provider, i.email_verified FROM users u LEFT JOIN auth_identities i ON i.user_id=u.id ORDER BY u.created_at DESC LIMIT 12"}' \
             | jq -r '.result[0].results[] | @json'
 
       - name: Give one staging account every feature and provider
