@@ -11,6 +11,10 @@ on:
         description: "Also measure chat latency and read the latency rows"
         required: false
         default: "false"
+      grant_email:
+        description: "Optional: give this staging account every feature and provider, then stop"
+        required: false
+        default: ""
   push:
     branches:
       - "feat/zm-control-room-flutter"
@@ -854,3 +858,47 @@ jobs:
               status, _ = call(mail_api + "/accounts/" + mailbox_id, token=mail_token, method="DELETE")
               print("18. throwaway mailbox removed ->", status)
           PY
+
+      - name: List the newest accounts on staging
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/d1/database"
+          uuid="$(curl --fail-with-body --silent --show-error -H "Authorization: Bearer $CF_TOKEN" "$api?per_page=100" \
+            | jq -r '.result[] | select(.name=="zm-ai-control-room-staging") | .uuid' | head -n1)"
+          test -n "$uuid" || { echo "staging database not found"; exit 1; }
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $CF_TOKEN" -H "content-type: application/json" \
+            -X POST "$api/$uuid/query" \
+            --data '{"sql":"SELECT email, display_name, role, status, created_at FROM users ORDER BY created_at DESC LIMIT 12"}' \
+            | jq -r '.result[0].results[] | @json'
+
+      - name: Give one staging account every feature and provider
+        if: ${{ github.event.inputs.measure == 'true' && github.event.inputs.grant_email != '' }}
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          GRANT_EMAIL: ${{ github.event.inputs.grant_email }}
+        run: |
+          set -euo pipefail
+          token="$(curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/diag/session" \
+            -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP_SECRET" | jq -r '.accessToken')"
+          test -n "$token" || { echo "no owner session token"; exit 1; }
+          user_id="$(curl --fail-with-body --silent --show-error --max-time 60 -G "$STAGING_URL/api/v1/admin/users" \
+            --data-urlencode "q=$GRANT_EMAIL" -H "Authorization: Bearer $token" \
+            | jq -r --arg email "$GRANT_EMAIL" '.users[] | select(.email==$email) | .id' | head -n1)"
+          test -n "$user_id" || { echo "no active account with that email"; exit 1; }
+          echo "account: $GRANT_EMAIL -> $user_id"
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            -X POST "$STAGING_URL/api/v1/admin/users/$user_id/grants" \
+            -H "Authorization: Bearer $token" -H "content-type: application/json" \
+            --data '{"scope":{"allFeatures":true},"reason":"Ziad test build: the second Google account he signs in with"}' \
+            | jq -c '{ok:.success, grantId:.grant.id, scope:.grant.scope, status:.grant.status}'
+          echo "== what the account can do now =="
+          curl --fail-with-body --silent --show-error --max-time 60 \
+            "$STAGING_URL/api/v1/admin/users/$user_id/grants" -H "Authorization: Bearer $token" \
+            | jq -c '.grants[] | {scope, status, reason}'

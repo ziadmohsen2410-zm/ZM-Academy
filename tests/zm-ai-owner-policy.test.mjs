@@ -23,6 +23,24 @@ test("complimentary grants unlock only their explicit features", () => {
   assert.equal(isEntitlementAllowed("assistant.coding", { grants }), false);
 });
 
+test("an all-features grant covers providers, connectors and agents too", () => {
+  // The owner's panel offers one tick called "all features". A chat answer needs
+  // the provider as well as the feature, so that tick has to mean every kind.
+  const result = resolveEntitlements({
+    grants: [{ scope: { allFeatures: true, features: [], providers: [], connectors: [], agents: [] } }],
+    catalogFeatures: ["assistant.chat", "images.generate"],
+    catalogProviders: ["google-ai-studio", "cloudflare-workers-ai"],
+    catalogConnectors: ["github.read"],
+    catalogAgents: ["research-agent"]
+  });
+  assert.equal(result.features["assistant.chat"], true);
+  assert.equal(result.features["images.generate"], true);
+  assert.equal(result.providers["google-ai-studio"], true);
+  assert.equal(result.providers["cloudflare-workers-ai"], true);
+  assert.equal(result.connectors["github.read"], true);
+  assert.equal(result.agents["research-agent"], true);
+});
+
 test("expired, future, and revoked grants do not unlock features", () => {
   for (const grant of [
     { scope: { allFeatures: true }, expired: true },

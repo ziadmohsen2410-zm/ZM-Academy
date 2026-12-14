@@ -155,7 +155,7 @@ test("a grant that names images.generate opens the image path, and the request i
   assert.equal(recorded[0].model_id, "@cf/black-forest-labs/flux-1-schnell");
 });
 
-test("the panel's all-features grant opens images but leaves the chat provider ungranted", async () => {
+test("the panel's all-features grant opens images and chat for the same account", async () => {
   const db = makeDb(), env = makeEnv(db);
   const owner = await call(env, "/bootstrap/owner", {
     method: "POST", secret: bootstrapSecret,
@@ -175,10 +175,11 @@ test("the panel's all-features grant opens images but leaves the chat provider u
   const image = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", shape: "square" } });
   assert.equal(image.response.status, 200, "all features must open image generation");
 
+  // "All features" used to open the feature and leave the provider shut, so the
+  // same account could make a picture and not get an answer. It now covers both.
   const chat = await call(env, "/ai/responses", {
     method: "POST", token: member.token, body: { messages: [{ role: "user", content: "ازيك" }] }
   });
-  assert.equal(chat.response.status, 403);
-  assert.equal(chat.data.error.code, "FORBIDDEN");
-  assert.match(chat.data.error.message, /provider has not been granted/);
+  assert.equal(chat.response.status, 200, JSON.stringify(chat.data).slice(0, 200));
+  assert.equal(typeof chat.data.output, "string");
 });

@@ -48,7 +48,10 @@ function isScopedItemAllowed(kind, key, {
   return grants.some((grant) => {
     if (grant.revokedAt || grant.expired || grant.notStarted) return false;
     const scope = grant.scope || {};
-    return (scope[kind] || []).includes(key);
+    // "All features" is what the owner's panel says, so it has to mean all of
+    // them: a grant that only opened features left every provider shut, and a
+    // chat answer needs the provider as well as the feature.
+    return scope.allFeatures === true || (scope[kind] || []).includes(key);
   });
 }
 
