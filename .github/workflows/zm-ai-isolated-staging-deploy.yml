@@ -902,3 +902,57 @@ jobs:
           curl --fail-with-body --silent --show-error --max-time 60 \
             "$STAGING_URL/api/v1/admin/users/$user_id/grants" -H "Authorization: Bearer $token" \
             | jq -c '.grants[] | {scope, status, reason}'
+
+      - name: Probe the image models on this account
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/probe
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/ai"
+          P="A young Egyptian teacher in a navy shirt standing in a bright classroom, warm afternoon light, shallow depth of field, photorealistic"
+          for task in Text-to-Image Text-to-Video Image-to-Image; do
+            echo "== $task =="
+            curl -s --max-time 60 -H "Authorization: Bearer $CF_TOKEN" \
+              "$api/models/search?task=$task&per_page=30" | jq -r '.result[]?.name' | head -12
+          done
+          show() {
+            label="$1"; out="$2"
+            code="$3"
+            echo "-- $label http=$code"
+            jq -r 'if .success then "  ok chars=\((.result.image // "")|length)" else "  error=\((.errors[0].message // .errors[0].code // "unknown")|tostring)" end' "$out.json" 2>/dev/null || head -c 300 "$out.json"
+            jq -r '.result.image // empty' "$out.json" 2>/dev/null | base64 -d > "$out" 2>/dev/null || true
+            if [ -s "$out" ]; then echo "  saved $(stat -c%s "$out") bytes sha256=$(sha256sum "$out" | cut -c1-16)"; fi
+          }
+          run_json() {
+            model="$1"; out="$2"; body="$3"
+            code="$(curl -s --max-time 240 -o "$out.json" -w '%{http_code}' \
+              -X POST "$api/run/$model" -H "Authorization: Bearer $CF_TOKEN" \
+              -H 'content-type: application/json' -d "$body")"
+            show "$model json" "$out" "$code"
+          }
+          run_multipart() {
+            model="$1"; out="$2"; prompt="$3"
+            code="$(curl -s --max-time 240 -o "$out.json" -w '%{http_code}' \
+              -X POST "$api/run/$model" -H "Authorization: Bearer $CF_TOKEN" -F "prompt=$prompt")"
+            show "$model multipart" "$out" "$code"
+          }
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe/1-schnell-seed4242-a.jpg "{\"prompt\":\"$P\",\"steps\":4,\"seed\":4242}"
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe/2-schnell-seed4242-b.jpg "{\"prompt\":\"$P\",\"steps\":4,\"seed\":4242}"
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe/3-schnell-seed7.jpg "{\"prompt\":\"$P\",\"steps\":4,\"seed\":7}"
+          echo "== the same seed twice, then a different seed =="
+          sha256sum /tmp/probe/*.jpg 2>/dev/null | cut -c1-20
+          run_multipart "@cf/black-forest-labs/flux-2-klein-4b" /tmp/probe/4-klein4b.jpg "$P"
+          run_multipart "@cf/black-forest-labs/flux-2-klein-9b" /tmp/probe/5-klein9b.jpg "$P"
+          run_multipart "@cf/black-forest-labs/flux-2-dev" /tmp/probe/6-flux2dev.jpg "$P"
+          ls -l /tmp/probe || true
+
+      - name: Keep the probe images
+        if: ${{ always() && github.event.inputs.measure == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-ai-image-probe
+          path: /tmp/probe
+          if-no-files-found: ignore
