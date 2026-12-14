@@ -169,7 +169,17 @@ class ZmApiClient {
       // FirebaseAuth.signInWithProvider answers an opaque
       // "An internal error occurred" on Android, while this path returns real
       // error codes and is proven on this device by the account-linking flow.
-      final googleUser = await GoogleSignIn().signIn();
+      //
+      // Sign out of the cached Google account first: google_sign_in otherwise
+      // answers with the account used last time without ever showing the
+      // chooser, so a second Google account could never be picked.
+      final google = GoogleSignIn();
+      try {
+        await google.signOut();
+      } catch (_) {
+        // A failed silent sign-out must not block an explicit sign-in.
+      }
+      final googleUser = await google.signIn();
       if (googleUser == null) {
         throw const ZmApiException('تم إلغاء تسجيل الدخول بحساب Google.');
       }
@@ -359,6 +369,19 @@ class ZmApiClient {
       }
     } finally {
       await _storage.delete(key: _tokenKey);
+      // Leave no identity behind: Firebase keeps its own signed-in user and
+      // google_sign_in caches the last account, and either one makes the next
+      // Google sign-in reuse that account instead of asking which one to use.
+      try {
+        await FirebaseAuth.instance.signOut();
+      } catch (_) {
+        // The local session is already cleared, so this cannot block logout.
+      }
+      try {
+        await GoogleSignIn().signOut();
+      } catch (_) {
+        // Nothing cached to clear.
+      }
     }
   }
 
