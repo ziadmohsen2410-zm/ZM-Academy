@@ -1571,7 +1571,9 @@ async function route(request, env) {
       return unconfirmed;
     }
     const input = await readBody(request, 8192);
-    const prompt = clean(input && input.prompt, 600);
+    // A scene description with the character inside it runs past six hundred
+    // characters; cutting the tail would cut the scene itself.
+    const prompt = clean(input && input.prompt, 1000);
     if (!prompt || prompt.length < 3) {
       await recordRefusal(env, { requestId, userId: principal.id, feature: "images.generate", gate: "prompt", code: "VALIDATION_ERROR", status: 400, chars: prompt.length });
       return error(request, env, "VALIDATION_ERROR", "Describe the image in a few words.", 400, {}, requestId);

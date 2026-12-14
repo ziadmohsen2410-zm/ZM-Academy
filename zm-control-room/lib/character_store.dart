@@ -137,7 +137,7 @@ class ZmCharacterStore {
 /// Kept as one function so the tab and its test agree on the exact wording, and
 /// so the server's 600 character limit is respected here rather than failing
 /// there.
-String composeImagePrompt(String prompt, ZmCharacter? character, {int limit = 600}) {
+String composeImagePrompt(String prompt, ZmCharacter? character, {int limit = 1000}) {
   final base = prompt.trim();
   final clause = character?.description.trim() ?? '';
   if (clause.isEmpty) return base.length > limit ? base.substring(0, limit) : base;

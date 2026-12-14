@@ -62,6 +62,6 @@ void main() {
   test('the composed prompt never passes the length the server accepts', () {
     final long = 'ا' * 700;
     final character = ZmCharacter(id: 'c1', name: 'طويل', description: 'ب' * 300);
-    expect(composeImagePrompt(long, character).length, lessThanOrEqualTo(600));
+    expect(composeImagePrompt(long, character).length, lessThanOrEqualTo(1000));
   });
 }
