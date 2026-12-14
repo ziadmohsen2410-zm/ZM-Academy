@@ -956,3 +956,54 @@ jobs:
           name: zm-ai-image-probe
           path: /tmp/probe
           if-no-files-found: ignore
+
+      - name: Probe determinism and reference images
+        if: ${{ github.event.inputs.measure == 'true' }}
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/probe2
+          api="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/ai"
+          P="A young Egyptian teacher in a navy shirt standing in a bright classroom, warm afternoon light, shallow depth of field, photorealistic"
+          run_json() {
+            model="$1"; out="$2"; body="$3"
+            code="$(curl -s --max-time 240 -o "$out.json" -w '%{http_code}' \
+              -X POST "$api/run/$model" -H "Authorization: Bearer $CF_TOKEN" \
+              -H 'content-type: application/json' -d "$body")"
+            echo "-- $model json http=$code"
+            jq -r 'if .success then "  ok chars=\((.result.image // "")|length)" else "  error=\((.errors[0].message // .errors[0].code // "unknown")|tostring)" end' "$out.json" 2>/dev/null || head -c 300 "$out.json"
+            jq -r '.result.image // empty' "$out.json" 2>/dev/null | base64 -d > "$out" 2>/dev/null || true
+            if [ -s "$out" ]; then echo "  saved $(stat -c%s "$out") bytes sha256=$(sha256sum "$out" | cut -c1-16)"; fi
+          }
+          run_form() {
+            model="$1"; out="$2"; shift 2
+            code="$(curl -s --max-time 240 -o "$out.json" -w '%{http_code}' \
+              -X POST "$api/run/$model" -H "Authorization: Bearer $CF_TOKEN" "$@")"
+            echo "-- $model form http=$code"
+            jq -r 'if .success then "  ok chars=\((.result.image // "")|length)" else "  error=\((.errors[0].message // .errors[0].code // "unknown")|tostring)" end' "$out.json" 2>/dev/null || head -c 300 "$out.json"
+            jq -r '.result.image // empty' "$out.json" 2>/dev/null | base64 -d > "$out" 2>/dev/null || true
+            if [ -s "$out" ]; then echo "  saved $(stat -c%s "$out") bytes sha256=$(sha256sum "$out" | cut -c1-16)"; fi
+          }
+          echo "== flux-1-schnell: same prompt twice, then eight steps =="
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe2/1-schnell-a.jpg "{\"prompt\":\"$P\",\"steps\":4}"
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe2/2-schnell-b.jpg "{\"prompt\":\"$P\",\"steps\":4}"
+          run_json "@cf/black-forest-labs/flux-1-schnell" /tmp/probe2/3-schnell-steps8.jpg "{\"prompt\":\"$P\",\"steps\":8}"
+          sha256sum /tmp/probe2/*.jpg 2>/dev/null | cut -c1-20 || true
+          echo "== does a reference image field exist? =="
+          run_form "@cf/black-forest-labs/flux-2-klein-9b" /tmp/probe2/4-klein9b-ref-image.jpg \
+            -F "prompt=$P, same person as the reference" -F "image=@/tmp/probe/5-klein9b.jpg"
+          run_form "@cf/black-forest-labs/flux-2-klein-9b" /tmp/probe2/5-klein9b-ref-input.jpg \
+            -F "prompt=$P, same person as the reference" -F "input_image=@/tmp/probe/5-klein9b.jpg"
+          run_form "@cf/black-forest-labs/flux-2-klein-9b" /tmp/probe2/6-klein9b-ref-images.jpg \
+            -F "prompt=$P, same person as the reference" -F "images=@/tmp/probe/5-klein9b.jpg"
+          ls -l /tmp/probe2 || true
+
+      - name: Keep the second probe
+        if: ${{ always() && github.event.inputs.measure == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-ai-image-probe2
+          path: /tmp/probe2
+          if-no-files-found: ignore
