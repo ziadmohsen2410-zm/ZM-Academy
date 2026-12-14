@@ -290,6 +290,8 @@ class ZmApiClient {
         return 'مفيش حاجة بالاسم ده.';
       case 'RATE_LIMITED':
         return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
+      case 'QUOTA_EXHAUSTED':
+        return 'خلص رصيد الصور المجاني النهاردة. بيرجع تاني بعد ١٢ بالليل بتوقيت جرينتش.';
       case 'PROVIDER_UNAVAILABLE':
         return 'الخدمة مش متاحة دلوقتي. جرّب بعد شوية.';
       case 'UPSTREAM_ERROR':
@@ -596,13 +598,14 @@ class ZmApiClient {
   Future<Map<String, dynamic>> generateImage({
     required String prompt,
     String shape = 'portrait',
+    String quality = 'standard',
   }) =>
       _send(
         'POST',
         '/ai/images',
-        body: {'prompt': prompt.trim(), 'shape': shape},
+        body: {'prompt': prompt.trim(), 'shape': shape, 'quality': quality},
         authenticated: true,
-        timeout: const Duration(seconds: 90),
+        timeout: const Duration(seconds: 120),
       );
 
   /// Send a photo the user attached and get the answer back in Arabic.

@@ -251,6 +251,19 @@ async function rewriteImagePrompt(env, request, shape) {
   return { prompt: request, source: "original", note: notes.join(" | ").slice(0, 300) };
 }
 
+// The FLUX.2 models take their input as a form and the older one as JSON, and
+// asking with the wrong shape comes back as a validation error rather than a
+// failure of the model. So the shape follows the model id.
+async function runImageModel(env, model, params) {
+  if (/^@cf\/black-forest-labs\/flux-2/i.test(model)) {
+    const form = new FormData();
+    form.append("prompt", String(params.prompt || ""));
+    form.append("steps", String(params.steps || 4));
+    return env.AI.run(model, form);
+  }
+  return env.AI.run(model, params);
+}
+
 async function verifyFirebaseIdToken(idToken, projectId) {
   if (typeof idToken !== "string" || idToken.length < 100 || idToken.length > 8192) return null;
   const parts = idToken.split(".");
@@ -1617,14 +1630,26 @@ async function route(request, env) {
     // Only one free image model here answers a plain prompt: the newer one wants
     // a multipart upload and the older shape model was deprecated, so the picture
     // comes back square and the app no longer offers a shape it cannot deliver.
-    const primaryImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
+    //
+    // The everyday model is FLUX.2 [klein] 4B: it follows an Arabic wish, it can
+    // put Arabic on a board, and it costs about a hundred neurons a picture, so a
+    // full day of the free allowance is around ninety-five pictures. The sharper
+    // 9B model is a choice the person makes, because it is seven pictures a day.
+    const quality = input && input.quality === "high" ? "high" : "standard";
+    const standardImageModel = clean(env.ZM_AI_IMAGE_MODEL, 120) || "@cf/black-forest-labs/flux-2-klein-4b";
+    const highImageModel = clean(env.ZM_AI_IMAGE_HQ_MODEL, 120) || "@cf/black-forest-labs/flux-2-klein-9b";
+    const primaryImageModel = quality === "high" ? highImageModel : standardImageModel;
     const rewrite = await rewriteImagePrompt(env, prompt, shape);
     const drawPrompt = rewrite.prompt;
-    // This model has no negative-prompt parameter, so what to avoid is folded
-    // into the rewritten prompt instead of a field it would ignore.
+    // The cheapest model stays behind the chosen one, so a busy or refused model
+    // never costs the person their picture.
+    const fallbackImageModel = clean(env.ZM_AI_IMAGE_FALLBACK_MODEL, 120) || "@cf/black-forest-labs/flux-1-schnell";
     const attempts = [
       { model: primaryImageModel, params: { prompt: drawPrompt, steps: 4 } }
     ];
+    if (fallbackImageModel && fallbackImageModel !== primaryImageModel) {
+      attempts.push({ model: fallbackImageModel, params: { prompt: drawPrompt, steps: 4 } });
+    }
     const startedAt = Date.now();
     await env.DB.prepare(
       "INSERT INTO ai_requests(id,user_id,provider_id,model_id,input_chars,status,image_prompt_rewrite) VALUES(?,?,?,?,?,'started',?)"
@@ -1640,7 +1665,7 @@ async function route(request, env) {
       let lastError = null;
       for (const attempt of attempts) {
         try {
-          const result = await env.AI.run(attempt.model, attempt.params);
+          const result = await runImageModel(env, attempt.model, attempt.params);
           const candidate = typeof result?.image === "string" ? result.image
             : typeof result?.result?.image === "string" ? result.result.image : "";
           if (!candidate) throw new Error("The image model returned no image.");
@@ -1671,17 +1696,23 @@ async function route(request, env) {
         latencyMs: Date.now() - startedAt
       }, 200, requestId);
     } catch (exception) {
+      const detail = String((lastAttemptError && lastAttemptError.message) || exception?.message || exception);
+      // A spent free allowance is not a fault: it comes back at midnight UTC, and
+      // the person deserves to be told that instead of "try again".
+      const outOfAllowance = /neuron|daily free allocation|quota/i.test(detail);
       await env.DB.prepare(
         "UPDATE ai_requests SET status='failed',latency_ms=?,error_detail=? WHERE id=?"
-      ).bind(Date.now() - startedAt, String((lastAttemptError && lastAttemptError.message) || exception?.message || exception).slice(0, 300), requestId).run();
+      ).bind(Date.now() - startedAt, detail.slice(0, 300), requestId).run();
       return json(request, env, {
         error: {
-          code: "PROVIDER_TEMPORARY_FAILURE",
-          message: "تعذر عمل الصورة دلوقتي. جرّب تاني بعد شوية.",
-          retryable: true,
+          code: outOfAllowance ? "QUOTA_EXHAUSTED" : "PROVIDER_TEMPORARY_FAILURE",
+          message: outOfAllowance
+            ? "خلص رصيد الصور المجاني النهاردة. بيرجع تاني بعد ١٢ بالليل بتوقيت جرينتش."
+            : "تعذر عمل الصورة دلوقتي. جرّب تاني بعد شوية.",
+          retryable: !outOfAllowance,
           details: {}
         }
-      }, 503, requestId);
+      }, outOfAllowance ? 429 : 503, requestId);
     }
   }
 

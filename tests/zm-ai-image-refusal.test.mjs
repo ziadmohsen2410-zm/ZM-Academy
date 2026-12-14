@@ -152,7 +152,7 @@ test("a grant that names images.generate opens the image path, and the request i
   const recorded = rows(db, "SELECT model_id,status FROM ai_requests WHERE user_id=?", member.id);
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].status, "success");
-  assert.equal(recorded[0].model_id, "@cf/black-forest-labs/flux-1-schnell");
+  assert.equal(recorded[0].model_id, "@cf/black-forest-labs/flux-2-klein-4b");
 });
 
 test("the panel's all-features grant opens images and chat for the same account", async () => {
@@ -182,4 +182,56 @@ test("the panel's all-features grant opens images and chat for the same account"
   });
   assert.equal(chat.response.status, 200, JSON.stringify(chat.data).slice(0, 200));
   assert.equal(typeof chat.data.output, "string");
+});
+
+async function memberWithEverything(env, db, email) {
+  const owner = await call(env, "/bootstrap/owner", {
+    method: "POST", secret: bootstrapSecret,
+    body: { email: "owner@example.test", displayName: "ZM Owner", password: "a-very-long-test-password" }
+  });
+  assert.equal(owner.response.status, 201);
+  const member = await createMember(db, email);
+  const scope = { allFeatures: true, features: [], providers: [], connectors: [], agents: [] };
+  db.raw.prepare(
+    "INSERT INTO complimentary_grants(id,grantor_id,recipient_id,scope_json,reason,starts_at) VALUES(?,?,?,?,?,?)"
+  ).run(crypto.randomUUID(), owner.data.owner.id, member.id, JSON.stringify(scope), "for the model test", new Date().toISOString());
+  return member;
+}
+
+const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AL+3wAAAABJRU5ErkJggg==";
+
+test("the everyday model is klein 4b, and higher quality switches to klein 9b", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await memberWithEverything(env, db, "models@example.test");
+  const seen = [];
+  env.AI = { run: async (model) => { seen.push(model); return { image: PNG }; } };
+
+  const standard = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", shape: "square" } });
+  assert.equal(standard.response.status, 200, JSON.stringify(standard.data).slice(0, 200));
+  const high = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", shape: "square", quality: "high" } });
+  assert.equal(high.response.status, 200, JSON.stringify(high.data).slice(0, 200));
+
+  assert.equal(seen[0], "@cf/black-forest-labs/flux-2-klein-4b");
+  assert.equal(seen[1], "@cf/black-forest-labs/flux-2-klein-9b");
+});
+
+test("an unknown quality falls back to the everyday model instead of an error", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await memberWithEverything(env, db, "quality@example.test");
+  const seen = [];
+  env.AI = { run: async (model) => { seen.push(model); return { image: PNG }; } };
+  const result = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي", quality: "ultra" } });
+  assert.equal(result.response.status, 200);
+  assert.equal(seen[0], "@cf/black-forest-labs/flux-2-klein-4b");
+});
+
+test("a spent daily allowance is said plainly, not reported as a temporary failure", async () => {
+  const db = makeDb(), env = makeEnv(db);
+  const member = await memberWithEverything(env, db, "quota@example.test");
+  env.AI = { run: async () => { throw new Error("AiError: you have used up your daily free allocation of 10000 neurons"); } };
+  const result = await call(env, "/ai/images", { method: "POST", token: member.token, body: { prompt: "تخيلي" } });
+  assert.equal(result.response.status, 429);
+  assert.equal(result.data.error.code, "QUOTA_EXHAUSTED");
+  assert.equal(result.data.error.retryable, false);
+  assert.match(result.data.error.message, /رصيد الصور المجاني/);
 });

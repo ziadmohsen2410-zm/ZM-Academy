@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
+import 'character_store.dart';
 import 'clip_encoder.dart';
 import 'image_history.dart';
 import 'zm_theme.dart';
@@ -27,10 +28,16 @@ class ImagePage extends StatefulWidget {
 class _ImagePageState extends State<ImagePage> {
   final ZmApiClient _api = ZmApiClient();
   final ZmImageStore _store = ZmImageStore();
+  final ZmCharacterStore _characterStore = ZmCharacterStore();
   final TextEditingController _prompt = TextEditingController();
   final Map<String, String> _clips = {};
   final Set<String> _clipBusy = {};
   List<ZmImageTurn> _turns = const [];
+  List<ZmCharacter> _characters = const [];
+  ZmCharacter? _character;
+  // The everyday model by default; the sharper one is a choice, because it is
+  // roughly seven pictures a day on the free allowance.
+  String _quality = 'standard';
   bool _busy = false;
   String? _notice;
   ZmAttachment? _reference;
@@ -40,6 +47,13 @@ class _ImagePageState extends State<ImagePage> {
   void initState() {
     super.initState();
     _loadHistory();
+    _loadCharacters();
+  }
+
+  Future<void> _loadCharacters() async {
+    final characters = await _characterStore.load();
+    if (!mounted) return;
+    setState(() => _characters = characters);
   }
 
   @override
@@ -59,6 +73,9 @@ class _ImagePageState extends State<ImagePage> {
     if (!_api.isConfigured) return 'محتاج نت الأول.';
     if (error is ZmApiException) {
       if (error.statusCode == 401) return 'سجّل دخولك الأول.';
+      if (error.code == 'QUOTA_EXHAUSTED') {
+        return 'خلص رصيد الصور المجاني النهاردة. بيرجع تاني بعد ١٢ بالليل بتوقيت جرينتش.';
+      }
       if (error.statusCode == 429) return 'وصلت لحد الصور النهاردة. جرّب بكرة.';
       // The server already says why in Arabic. Hiding it behind one generic
       // sentence is why a failure took a day to explain; the code stays on the
@@ -129,7 +146,11 @@ class _ImagePageState extends State<ImagePage> {
     try {
       // Every picture comes back square, so the tab asks for one shape and does
       // not offer a control that would change nothing.
-      final result = await _api.generateImage(prompt: text, shape: 'square');
+      final result = await _api.generateImage(
+        prompt: composeImagePrompt(text, _character),
+        shape: 'square',
+        quality: _quality,
+      );
       final encoded = result['image'];
       if (encoded is! String || encoded.isEmpty) {
         throw const ZmApiException('empty');
@@ -346,6 +367,120 @@ class _ImagePageState extends State<ImagePage> {
     );
   }
 
+  Widget _qualityChip(String value, String label) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: _quality == value,
+      onSelected: _busy ? null : (_) => setState(() => _quality = value),
+    );
+  }
+
+  Future<void> _pickCharacter() async {
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: const Text('من غير شخصية'),
+              trailing: _character == null ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(sheetContext, ''),
+            ),
+            for (final character in _characters)
+              ListTile(
+                title: Text(character.name),
+                subtitle: Text(character.description,
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+                trailing: _character?.id == character.id ? const Icon(Icons.check) : null,
+                onTap: () => Navigator.pop(sheetContext, character.id),
+                onLongPress: () async {
+                  final left = await _characterStore.remove(character.id);
+                  if (!mounted) return;
+                  setState(() {
+                    _characters = left;
+                    if (_character?.id == character.id) _character = null;
+                  });
+                  Navigator.pop(sheetContext, '');
+                },
+              ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('أضف شخصية'),
+              onTap: () => Navigator.pop(sheetContext, 'new'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    if (chosen == 'new') {
+      await _addCharacter();
+      return;
+    }
+    ZmCharacter? next;
+    for (final character in _characters) {
+      if (character.id == chosen) next = character;
+    }
+    setState(() => _character = chosen.isEmpty ? null : next);
+  }
+
+  Future<void> _addCharacter() async {
+    final name = TextEditingController();
+    final description = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('شخصية جديدة'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: name,
+              decoration: const InputDecoration(labelText: 'الاسم'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: description,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(
+                labelText: 'الوصف الثابت',
+                hintText: 'شاب مصري في العشرين، شعر أسود قصير، قميص كحلي، نظرة هادية',
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+                'الوصف بيتضاف لكل صورة تختار الشخصية فيها، فالوصف بيفضل هو هو. الوجه نفسه مش مضمون يتكرر.',
+                style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro)),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('احفظ')),
+        ],
+      ),
+    );
+    if (saved == true) {
+      final left = await _characterStore.add(
+        name: name.text,
+        description: description.text,
+      );
+      if (!mounted) return;
+      setState(() {
+        _characters = left;
+        if (left.isNotEmpty) _character = left.first;
+      });
+    }
+    name.dispose();
+    description.dispose();
+  }
+
   Widget _composerBar() {
     final reference = _reference;
     return SafeArea(
@@ -357,6 +492,32 @@ class _ImagePageState extends State<ImagePage> {
             AttachmentChip(
               attachment: reference,
               onRemove: () => setState(() => _reference = null),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Row(
+              children: [
+                _qualityChip('standard', 'عادي'),
+                const SizedBox(width: 8),
+                _qualityChip('high', 'جودة أعلى'),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _busy ? null : _pickCharacter,
+                  icon: const Icon(Icons.person_outline, size: 18),
+                  label: Text(_character?.name ?? 'شخصية'),
+                ),
+              ],
+            ),
+          ),
+          if (_quality == 'high' || _character != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+              child: Text(
+                _quality == 'high'
+                    ? 'جودة أعلى: حوالي ٧ صور في اليوم، والشخصية بتثبت الوصف مش الوجه.'
+                    : 'الشخصية بتثبت الوصف، لكن الوجه نفسه مش مضمون يتكرر.',
+                style: TextStyle(color: ZmColors.faint, fontSize: ZmType.micro),
+              ),
             ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
