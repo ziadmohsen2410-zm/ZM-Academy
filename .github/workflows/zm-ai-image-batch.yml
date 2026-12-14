@@ -1,0 +1,74 @@
+name: ZM AI picture batch
+# Turns a list of prompts into pictures through the deployed staging Worker, in
+# one dispatch. The Worker does the drawing and the entitlements; this only
+# carries the list in and the pictures out.
+
+on:
+  workflow_dispatch:
+    inputs:
+      prompts_json:
+        description: 'JSON array of prompts, or of {"name","prompt"} objects'
+        required: true
+        type: string
+      quality:
+        description: "standard (klein 4b, about 95 a day) or high (klein 9b, about 7 a day)"
+        required: false
+        default: "standard"
+        type: choice
+        options:
+          - standard
+          - high
+      shape:
+        description: "square, portrait or landscape"
+        required: false
+        default: "square"
+        type: choice
+        options:
+          - square
+          - portrait
+          - landscape
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zm-ai-picture-batch
+  cancel-in-progress: false
+
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Write the prompt list
+        env:
+          PROMPTS_JSON: ${{ github.event.inputs.prompts_json }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PROMPTS_JSON" > /tmp/prompts.json
+          node -e 'const list = JSON.parse(require("fs").readFileSync("/tmp/prompts.json","utf8")); if(!Array.isArray(list)||!list.length) { console.error("the list is empty"); process.exit(1); } console.log("prompts:", list.length);'
+
+      - name: Draw them
+        env:
+          STAGING_URL: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP_SECRET: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          PROMPTS_FILE: /tmp/prompts.json
+          QUALITY: ${{ github.event.inputs.quality }}
+          SHAPE: ${{ github.event.inputs.shape }}
+          OUT_DIR: out
+        run: node scripts/zm-ai-batch-images.mjs
+
+      - name: Keep the pictures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zm-ai-picture-batch
+          path: out
+          if-no-files-found: warn
