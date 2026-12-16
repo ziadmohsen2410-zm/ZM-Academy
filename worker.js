@@ -6217,16 +6217,33 @@ if (method === "POST" && rejectPasswordMatch) {
       const assignment = await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`)
         .bind(admin.id,subject.grade,subject.name).first();
       if (!assignment) return reply(request,env,{success:false,error:'هذه المادة ليست ضمن إسنادات حسابك.'},403);
-      const gen = await generateExamJson(env, subject.name, subject.grade, topic, count);
+      // Coverage comes from the official reference of the selected grade, so a two-part
+      // curriculum (philosophy and logic) cannot quietly become one part. No reference, no draft.
+      const scope = await examCurriculumParts(env, subject.grade);
+      if (!scope.parts.length) return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل للصف «'+subject.grade+'»، فمش هخمّن المنهج. اكتب موضوع الدرس في المادة، أو اطلب من الإدارة تضيف المرجع الرسمي للصف.'},409);
+      let gen = await generateExamJson(env, subject.name, subject.grade, topic, count, scope.parts);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error},gen.status||502);
-      const questions = gen.questions;
+      let questions = gen.questions;
+      let coverage = examCoverageReport(questions, scope.parts);
+      let missing = coverage.filter(part=>!part.covered).map(part=>part.label);
+      if (missing.length) {
+        // One corrective retry that names the parts the draft left out.
+        const retry = await generateExamJson(env, subject.name, subject.grade, topic, count, scope.parts, missing);
+        if (retry.ok) {
+          questions = retry.questions;
+          coverage = examCoverageReport(questions, scope.parts);
+          missing = coverage.filter(part=>!part.covered).map(part=>part.label);
+        }
+      }
+      if (missing.length) return reply(request,env,{success:false,error:'المسودة ما غطّتش المنهج كله، فمش هحفظها كده. الأجزاء الناقصة: '+missing.join('، ')+'. جرّب تاني أو ضيّق الموضوع.',missing},422);
+      if (!questions.some(q=>q.type==='essay') || !questions.some(q=>q.type==='mcq')) return reply(request,env,{success:false,error:'المسودة لازم فيها سؤال مقالي وسؤال اختيار من متعدد. جرّب تاني.',missing:[]},422);
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
         .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
       await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.ai_draft',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,message:'جهزت مسودة الاختبار. راجعها من قائمة اختباراتك قبل إرسالها للإدارة.'},201);
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,coverage:coverage.map(part=>({label:part.label,covered:part.covered})),message:'جهزت مسودة الاختبار على منهج '+subject.grade+' كله. راجعها من قائمة اختباراتك قبل إرسالها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
@@ -8638,13 +8655,60 @@ const PARENT_AI_PROMPT='أنت مساعد لأولياء أمور ZM Academy. س
 const TEACHER_AI_PROMPT='أنت مساعد للمدرسين في ZM Academy. ساعد المدرس في تحضير الشرح، وكتابة أسئلة واختبارات، وتبسيط الدروس، وأفكار للمتابعة مع الطلاب. اشرح بوضوح بالعربي. لا تكشف بيانات طلاب أو مدرسين آخرين، وللأمور الإدارية والمالية وجّهه للإدارة.';
 
 // Ask the model for exam questions as JSON and validate every one before anything is stored.
-async function generateExamJson(env, subjectName, grade, topic, count){
+
+// Arabic-insensitive comparison for curriculum coverage. Diacritics, tatweel, the definite
+// article and the alef/ya/ta-marbuta variants all fold, so a unit title and a question that
+// talks about the same thing compare equal.
+function examNorm(value){
+  return String(value??'')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g,'')
+    .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/^\u0627\u0644/,'').replace(/\s+/g,' ').trim().toLowerCase();
+}
+// The published homepage settings carry the official reference per grade with its units.
+// Coverage is measured against those units, never against what the model says it covered.
+async function examCurriculumParts(env, grade){
+  let row=null;
+  try{ row=await env.DB.prepare('SELECT published_json FROM homepage_settings WHERE id=1').first(); }catch(error){ row=null; }
+  const settings=sanitizeHomepageSettings(parseHomepageJson(row?.published_json));
+  const wanted=examNorm(grade);
+  const reference=(settings.officialReferences||[]).find(r=>r.visible!==false&&examNorm(r.grade)===wanted)||null;
+  if(!reference) return {reference:null,parts:[]};
+  const parts=(reference.units||[]).filter(u=>u.title||u.topics).map(u=>({label:u.title||u.topics,topics:u.topics||''}));
+  return {reference,parts};
+}
+const EXAM_UNIT_FILLER=new Set(['وحده','اولي','ثانيه','ثالثه','رابعه','خامسه','سادسه','سابعه','ثامنه','تاسعه','عاشره','اول','ثاني','ثالث','رابع']);
+function examDistinctiveWords(value){
+  return examNorm(value).replace(/[^\p{L}\p{N} ]/gu,' ').split(' ')
+    .map(w=>w.length>3&&w.startsWith('ال')?w.slice(2):w)
+    .filter(w=>w.length>2&&!EXAM_UNIT_FILLER.has(w));
+}
+function examCoverageReport(questions, parts){
+  const hay=(questions||[]).map(q=>examNorm((q.text||'')+' '+(q.explanation||''))).join(' | ');
+  return (parts||[]).map(part=>{
+    // A unit title such as "الوحدة الأولى" carries no subject word, so the topics of that unit
+    // stand in for it. A unit with neither cannot be judged, and is never reported as missing.
+    let words=examDistinctiveWords(part.label);
+    if(!words.length) words=examDistinctiveWords(part.topics);
+    if(!words.length) return {...part,covered:true,unchecked:true};
+    // Arabic morphology changes the ending of a unit word inside a question (فلسفة becomes
+    // الفلسفي), so the comparison uses the first four letters of each distinctive word.
+    const covered=words.some(w=>hay.includes(w.length>=4?w.slice(0,4):w));
+    return {...part,covered};
+  });
+}
+
+async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels){
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
   const chain=alternate.key&&alternate.name!==requested.name?[requested,alternate]:[requested];
   const sys='أنت تكتب أسئلة اختبار لمدرس. ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"true_false","question_text":"...","correct_answer":true,"points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة"}]}. الأنواع المسموحة: mcq وtrue_false وessay. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
-  const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع: ${topic}\nعدد الأسئلة: ${count}`;
+  const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
+  const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
+  const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
+    (curriculum?`\nأجزاء المنهج الرسمي للصف ده، ولازم كل جزء منهم ياخد سؤال واحد على الأقل:\n${curriculum}`:'')+
+    `\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.${mustCover}`;
   for(const provider of chain){
     try{
       const ctl=typeof AbortController==='function'?new AbortController():null;
