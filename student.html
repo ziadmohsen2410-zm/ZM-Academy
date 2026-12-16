@@ -3378,7 +3378,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0910';
+window.ZM_WEB_BUILD='2026-12-16.0911';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
@@ -3410,5 +3410,59 @@ window.ZM_WEB_BUILD='2026-12-16.0910';
   window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
 })();
 </script>
+<style id="zm-plat-launcher-offset">
+/* The launcher sits above whatever is fixed at the bottom of the page: the phone
+   navigation bar, measured at run time, or just the home-indicator inset when the
+   bar is not shown. The page's own bottom padding grows with it, so the launcher
+   never covers the last card or a submit button. */
+#zmPlatBtn{bottom:var(--zm-plat-lift,calc(20px + env(safe-area-inset-bottom,0px)))!important}
+@media(max-width:980px){
+  #zmPlatBtn{bottom:var(--zm-plat-lift,96px)!important}
+  #zmPlat{bottom:calc(var(--zm-plat-lift,96px) + 8px)!important}
+  main{padding-bottom:calc(var(--zm-plat-lift,96px) + 72px)!important}
+}
+@media(max-width:560px){
+  #zmPlatBtn{bottom:var(--zm-plat-lift,96px)!important}
+  #zmPlat{bottom:calc(var(--zm-plat-lift,96px) + 8px)!important}
+}
+</style>
+<script id="zm-plat-launcher-offset-js">
+(()=>{
+  const root=document.documentElement;
+  const bar=()=>document.querySelector('.zm-bottom-nav');
+  // The home-indicator inset, read the way the page reads it everywhere else.
+  const safeBottom=()=>{
+    const probe=document.createElement('div');
+    probe.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    const height=Math.round(probe.getBoundingClientRect().height||0);
+    probe.remove();
+    return height;
+  };
+  const GAP=12;      // the launcher's own breathing room above the bar
+  const FLOOR=16;    // never closer to the bottom edge than this, inset included
+  function paint(){
+    const nav=bar();
+    const navShown=!!nav&&getComputedStyle(nav).display!=='none'&&nav.getBoundingClientRect().height>0;
+    const lift=navShown
+      ? Math.round(nav.getBoundingClientRect().height)+GAP
+      : Math.max(20, safeBottom()+FLOOR);
+    root.style.setProperty('--zm-plat-lift', lift+'px');
+  }
+  paint();
+  window.addEventListener('resize',paint,{passive:true});
+  window.addEventListener('orientationchange',paint,{passive:true});
+  if(window.visualViewport) window.visualViewport.addEventListener('resize',paint,{passive:true});
+  // the bar appears when the layout crosses into the phone width, and the app can
+  // return to the foreground at a different size
+  if(window.ResizeObserver){
+    const ro=new ResizeObserver(paint);
+    const nav=bar(); if(nav) ro.observe(nav);
+  }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) paint(); });
+  window.addEventListener('load',()=>setTimeout(paint,300));
+})();
+</script>
 </body>
+
 </html>
