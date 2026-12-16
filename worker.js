@@ -6242,11 +6242,13 @@ if (method === "POST" && rejectPasswordMatch) {
       let curriculumWarning = '';
       let curriculumUnits = [];
       let referenceTitles = [];
+      let referenceEditions = [];
       try {
         const assignments = await env.DB.prepare(`SELECT subject FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}`).bind(admin.id, subject.grade).all();
         const assignedSubjects = (assignments.results||[]).map(row=>String(row.subject||'')).filter(Boolean);
         const curriculum = await examCurriculumFor(env, subject.grade, assignedSubjects.length?assignedSubjects:[subject.name]);
         referenceTitles = curriculum.resolved.map(item=>item.reference.title);
+        referenceEditions = curriculum.resolved.map(item=>({title:item.reference.title,edition:referenceEdition(item.reference),current:referenceIsCurrent(item.reference)}));
         const selectedWords = examDistinctiveWords(subject.name).sort().join('|');
         const selected = curriculum.resolved.find(item=>examKey(item.subject)===examKey(subject.name))
           || curriculum.resolved.find(item=>examDistinctiveWords(item.subject).sort().join('|')===selectedWords);
@@ -6277,8 +6279,12 @@ if (method === "POST" && rejectPasswordMatch) {
       const capMessage = countCapped
         ? 'الحد الأقصى للمسودة الواحدة '+EXAM_COUNT_CAP+' سؤال، فاتعمل '+count+' من '+rawCount+'. قسّم الباقي على مسودة تانية.'
         : '';
-      const note = [capMessage, shortMessage, curriculumWarning].filter(Boolean).join(' ');
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      const staleReferences = referenceEditions.filter(item=>!item.current);
+      const editionWarning = staleReferences.length
+        ? 'المرجع الرسمي للمادة مش طبعة '+CURRENT_CURRICULUM_YEAR+' ('+staleReferences.map(item=>item.title+(item.edition?' — '+item.edition:' — من غير سنة في الرابط')).join('، ')+')، فالمسودة ممكن تكون على منهج قديم. راجع المرجع قبل ما تبعتها.'
+        : '';
+      const note = [capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
@@ -8779,6 +8785,17 @@ function examAsksWholeSyllabus(topic){
   return EXAM_SYLLABUS_MARKERS.some(marker=>t.includes(examNorm(marker)));
 }
 function examWordHit(hay,word){ return hay.includes(word.length>=4?word.slice(0,4):word); }
+// The Ministry path carries the curriculum year: .../elearnningcontent/2026_2027/...
+// Reading it from the URL is proof of the edition, unlike a label someone typed.
+const CURRENT_CURRICULUM_YEAR='2026-2027';
+function referenceEdition(reference){
+  const url=String(reference?.pdfUrl||reference?.pdf_url||'');
+  const m=url.match(/(20\d{2})[_-](20\d{2})/);
+  return m?(m[1]+'-'+m[2]):'';
+}
+function referenceIsCurrent(reference){
+  return referenceEdition(reference)===CURRENT_CURRICULUM_YEAR;
+}
 async function examCurriculumFor(env, grade, subjectNames){
   let row=null;
   try{ row=await env.DB.prepare('SELECT published_json FROM homepage_settings WHERE id=1').first(); }catch(error){ row=null; }
