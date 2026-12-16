@@ -38,3 +38,14 @@ test('the panel keeps the server reason instead of a generic line', () => {
   assert.equal(fn({ status: 401, message: 'انتهت الجلسة' }), 'انتهت جلسة الدخول. حدّث الصفحة أو سجّل الدخول من جديد.');
   assert.equal(fn({ status: 502, message: 'Bad Gateway' }), 'الخادم مش متاح دلوقتي. جرّب تاني بعد لحظات.');
 });
+
+test('the draft limit says how long is left, and the screen shows the count', () => {
+  const teacher = fs.readFileSync(new URL('../teacher.html', import.meta.url), 'utf8');
+  assert.match(worker, /function arabicMinutesPhrase/, 'Arabic minutes wording exists');
+  assert.match(worker, /وصلت لحد ٥ مسودات في الساعة، جرّب تاني بعد '\+arabicMinutesPhrase\(minutesLeft\)/, 'the refusal names the wait');
+  assert.match(worker, /exams\/ai-draft\/limit/, 'the screen can read the remaining count');
+  assert.match(worker, /remaining:windowState\.remaining/, 'the count is reported');
+  assert.match(teacher, /id="examAiQuota"/, 'the count has a place on the screen');
+  assert.match(teacher, /function loadAiQuota\(\)/, 'the screen loads it');
+  assert.match(teacher, /btn\.disabled=left<=0/, 'the button stops when the hour is spent');
+});

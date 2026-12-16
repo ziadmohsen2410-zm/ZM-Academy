@@ -154,6 +154,28 @@ async function consumeApiRateLimit(env, request, scope, identity, maxAttempts, w
   return Number(row?.attempts || 0) <= maxAttempts;
 }
 
+// The draft limit is a real wall for a teacher working through a paper, so a refusal says how long
+// it lasts instead of only saying no. Reads the window without consuming an attempt.
+async function apiRateLimitWindow(env, request, scope, identity, maxAttempts, windowSeconds){
+  try{
+    await ensureApiRateLimitTable(env);
+    const ip = clean(request.headers.get("CF-Connecting-IP"), 80) || "unknown";
+    const key = await sha256(`${scope}|${ip}|${String(identity || "*").toLowerCase()}`);
+    const row = await env.DB.prepare("SELECT attempts,window_start FROM api_rate_limits WHERE rate_key=?").bind(key).first();
+    const now = Math.floor(Date.now()/1000);
+    const start = Number(row?.window_start || 0);
+    const attempts = Number(row?.attempts || 0);
+    return { attempts, remaining: Math.max(0, maxAttempts - attempts), retryAfterSeconds: start ? Math.max(0, start + windowSeconds - now) : 0 };
+  }catch(error){ return { attempts:0, remaining:maxAttempts, retryAfterSeconds:0 }; }
+}
+function arabicMinutesPhrase(minutes){
+  const n = Math.max(1, Math.round(Number(minutes) || 1));
+  if(n === 1) return 'دقيقة واحدة';
+  if(n === 2) return 'دقيقتين';
+  if(n <= 10) return n + ' دقايق';
+  return n + ' دقيقة';
+}
+
 function randomToken(bytes = 32) {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
@@ -6404,14 +6426,23 @@ if (method === "POST" && rejectPasswordMatch) {
     // AI exam drafts: the assistant writes into the same exams tables as status 'draft'.
     // Students only ever see 'published', so a draft stays private until the teacher sends it
     // for review and an admin approves it, exactly like a hand-written teacher exam.
+    if (path === '/api/admin/platform/teacher-portal/exams/ai-draft/limit' && method === 'GET') {
+      if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+      const windowState = await apiRateLimitWindow(env,request,'teacher-exam-ai-draft',admin.id,5,3600);
+      const minutesLeft = Math.max(1, Math.ceil(windowState.retryAfterSeconds / 60));
+      return reply(request,env,{success:true,limit:5,used:windowState.attempts,remaining:windowState.remaining,retry_after_seconds:windowState.retryAfterSeconds,message:windowState.remaining>0?('مسودات المساعد: '+windowState.remaining+' من 5'):('وصلت لحد ٥ مسودات في الساعة، جرّب تاني بعد '+arabicMinutesPhrase(minutesLeft)+'.')});
+    }
     if (path === '/api/admin/platform/teacher-portal/exams/ai-draft' && method === 'POST') {
       // A crash here used to answer with a bare English server error and nothing else: the teacher
       // could not tell whether a draft was saved, and the reason was invisible. Stage is logged.
       let aiStage='start';
       try{
       if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
-      if (!(await consumeApiRateLimit(env,request,'teacher-exam-ai-draft',admin.id,5,3600)))
-        return reply(request,env,{success:false,error:'وصلت للحد المسموح لمسودات المساعد في الساعة. حاول لاحقًا.'},429);
+      if (!(await consumeApiRateLimit(env,request,'teacher-exam-ai-draft',admin.id,5,3600))){
+        const windowState = await apiRateLimitWindow(env,request,'teacher-exam-ai-draft',admin.id,5,3600);
+        const minutesLeft = Math.max(1, Math.ceil(windowState.retryAfterSeconds / 60));
+        return reply(request,env,{success:false,error:'وصلت لحد ٥ مسودات في الساعة، جرّب تاني بعد '+arabicMinutesPhrase(minutesLeft)+'.',limit:5,remaining:0,retry_after_seconds:windowState.retryAfterSeconds},429);
+      }
       const b = await readBody(request);
       const subjectId = Number(b?.subject_id||0);
       const topic = clean(b?.topic,500);
