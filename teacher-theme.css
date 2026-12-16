@@ -94,9 +94,13 @@ p.ok,.ok{color:var(--ok)}
   .main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
   .topbar{display:block;padding:12px;margin-bottom:12px}
   .topbar .title{display:none}
-  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) 44px 44px;gap:8px;width:100%;align-items:stretch}
+  /* the app bar already carries refresh and home on a phone, so the top bar keeps
+     one row: the way out, then the bell */
+  .topbar .actions{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;width:100%;align-items:stretch}
   .topbar .actions>*{min-width:0;flex:none}
-  .topbar .actions #logout{grid-column:1/-1;width:100%!important;min-height:44px}
+  .topbar .actions #pageRefresh,.topbar .actions>a{display:none!important}
+  .topbar .actions #logout{grid-column:1;grid-row:1;width:100%!important;min-height:44px}
+  .topbar .actions #tNotifBell{grid-column:2;grid-row:1}
   .bottom-nav{display:flex}
 }
 @media(max-width:600px){
