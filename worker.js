@@ -6837,6 +6837,30 @@ if (method === "POST" && rejectPasswordMatch) {
         }
       }
 
+      // A teacher account without a profile row is invisible to the exam owner picker, and an
+      // exam can only be owned by a profile. This links the two instead of leaving the picker
+      // empty with no explanation: one profile per teacher account, no duplicates.
+      if (path === '/api/admin/platform/teacher-directory/sync' && method === 'POST') {
+        await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+        const accounts = await env.DB.prepare("SELECT id,username,COALESCE(NULLIF(TRIM(display_name),''),username) AS label FROM admin_users WHERE COALESCE(role,'super_admin')='teacher' AND COALESCE(is_active,1)=1 ORDER BY id").all();
+        let linked = 0, created = 0;
+        for (const account of accounts.results || []) {
+          const already = await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(account.id).first();
+          if (already) continue;
+          const byName = await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE COALESCE(teacher_admin_id,0)=0 AND TRIM(display_name)=TRIM(?) LIMIT 1").bind(account.label).first();
+          if (byName) {
+            await env.DB.prepare('UPDATE academy_teacher_profiles SET teacher_admin_id=? WHERE id=?').bind(account.id, byName.id).run();
+            linked += 1;
+          } else {
+            await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,is_active,teacher_admin_id) VALUES(?,?,?,1,?)')
+              .bind(clean(account.label,120), '', '', account.id).run();
+            created += 1;
+          }
+        }
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.directory.sync',entity_type:'teacher_profile',entity_id:null,details_json:{linked,created},ip,user_agent:ua});
+        const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,is_active,teacher_admin_id FROM academy_teacher_profiles ORDER BY sort_order,id').all();
+        return reply(request,env,{success:true,linked,created,teachers:rows.results||[]});
+      }
       const galleryMatch = path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
       if (galleryMatch) {
         const id = Number(galleryMatch[1]);
