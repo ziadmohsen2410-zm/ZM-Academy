@@ -1913,7 +1913,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0880';
+const ADMIN_BUILD_ID='2026-12-16.0881';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2146,13 +2146,28 @@ function resetTeacherGalleryForm(){
   $('#tgOrder').value='0';$('#tgActive').checked=true;$('#tgPhoto').value='';
   $('#tgSave').textContent='إضافة المدرس للمعرض';
 }
+// What the panel shows about the card: whether it is complete, and whether the teacher was
+// asked and answered. The card itself stays in the directory either way.
+function teacherCardState(t){
+  const complete=!!(t.photo_url||String(t.bio||'').trim());
+  const status=String(t.card_request_status||'');
+  let line='';
+  if(status==='pending') line='مستني رد المدرس على طلب تكملة الكارت.';
+  else if(status==='declined_photo') line='المدرس قال إنه مش عايز صورة، والكارت ظاهر باسمه ومواده.';
+  else if(status==='done') line='المدرس كمّل كارتة.';
+  else if(complete) line='الكارت مكتمل من غير طلب.';
+  else line=Number(t.teacher_admin_id)?'لسه مكتبعتلوش طلب تكملة الكارت.':'المدرس مش مربوط بحساب، فمفيش إشعار يتبعتله.';
+  return {complete,line};
+}
 async function loadTeacherGallery(){
   const d=await api('/api/admin/platform/teacher-directory');
   const rows=d.teachers||[];
   $('#tgList').innerHTML=rows.map(t=>'<article class="item" style="padding:12px;border:1px solid var(--line);border-radius:14px;display:grid;gap:7px">'+
     (t.photo_url?'<img src="'+esc(t.photo_url)+'" alt="" style="width:100%;height:150px;object-fit:cover;border-radius:10px">':'<div style="height:90px;display:grid;place-items:center;background:var(--surface2);border-radius:10px">لا توجد صورة</div>')+
     '<b>'+esc(t.display_name)+'</b><span class="muted small">'+esc(t.subject)+' · '+esc(t.grade)+'</span><span class="badge '+(Number(t.is_active)?'ok':'warn')+'">'+(Number(t.is_active)?'ظاهر':'مخفي')+'</span>'+
-    '<div class="row"><button type="button" class="ghost" data-tg-edit="'+Number(t.id)+'">تعديل</button><button type="button" class="danger" data-tg-delete="'+Number(t.id)+'">حذف</button></div></article>').join('')||'<p class="muted">لا يوجد مدرسون في المعرض حتى الآن.</p>';
+    '<span class="badge '+(teacherCardState(t).complete?'ok':'warn')+'">'+(teacherCardState(t).complete?'الكارت مكتمل':'الكارت ناقص')+'</span>'+
+    '<div class="muted small">'+esc(teacherCardState(t).line)+'</div>'+
+    '<div class="row"><button type="button" class="ghost" data-tg-cardask="'+Number(t.id)+'"'+(Number(t.teacher_admin_id)?'':' disabled title="المدرس ده مش مربوط بحساب، فمش هينفع يوصله إشعار."')+'>'+(['declined_photo','done'].includes(String(t.card_request_status||''))?'اطلب تاني':'اطلب من المدرس يكمّل كارتة')+'</button><button type="button" class="ghost" data-tg-edit="'+Number(t.id)+'">تعديل</button><button type="button" class="danger" data-tg-delete="'+Number(t.id)+'">حذف</button></div></article>').join('')||'<p class="muted">لا يوجد مدرسون في المعرض حتى الآن.</p>';
   rows.forEach(t=>{
     const edit=$('[data-tg-edit="'+Number(t.id)+'"]');
     if(edit)edit.onclick=()=>{
@@ -2160,6 +2175,15 @@ async function loadTeacherGallery(){
       $('#tgName').value=t.display_name||'';$('#tgSubject').value=t.subject||'';$('#tgGrade').value=t.grade||'';$('#tgBio').value=t.bio||'';
       $('#tgOrder').value=t.sort_order||0;$('#tgActive').checked=!!Number(t.is_active);
       $('#tgSave').textContent='حفظ التعديلات';$('#tgMsg').textContent='يمكنك اختيار صورة جديدة أو الاحتفاظ بالصورة الحالية.';
+    };
+    const cardAsk=$('[data-tg-cardask="'+Number(t.id)+'"]');
+    if(cardAsk)cardAsk.onclick=async()=>{
+      if(!confirm('هنبعت للمدرس إشعار في حسابه يطلب منه يكمّل كارتة بصورة ونبذة، ولو مش عايز صورة يقول. الكارت هيفضل في الدليل على أي حال. نبعته؟'))return;
+      try{
+        const sent=await api('/api/admin/platform/teacher-directory/'+Number(t.id)+'/card-request',{method:'POST',body:JSON.stringify({force:['declined_photo','done'].includes(String(t.card_request_status||''))})});
+        showMsg(sent&&sent.message?sent.message:'تم إرسال الطلب للمدرس.',true);
+        await loadTeacherGallery();
+      }catch(e){ showMsg(e.message||'تعذر إرسال الطلب.'); }
     };
     const del=$('[data-tg-delete="'+Number(t.id)+'"]');
     if(del)del.onclick=async()=>{
@@ -2538,7 +2562,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0880';
+window.ZM_WEB_BUILD='2026-12-16.0881';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

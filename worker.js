@@ -471,7 +471,8 @@ const ADMIN_QUEUE_TITLES = [
   'طلب انضمام جديد لمدرس',
   'تم اعتماد طلب انضمام',
   'تم رفض طلب انضمام',
-  'طلب فتح مشاهدة إضافية'
+  'طلب فتح مشاهدة إضافية',
+  'رد المدرس على تكملة الكارت'
 ];
 async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
@@ -6092,7 +6093,7 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true});
         }
       }
-      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo') {
+      if (path==='/api/admin/platform/teacher-portal/me' || path==='/api/admin/platform/teacher-portal/assignments' || path==='/api/admin/platform/teacher-portal/subjects' || path==='/api/admin/platform/teacher-portal/roster' || path==='/api/admin/platform/teacher-portal/profile' || path==='/api/admin/platform/teacher-portal/profile/photo' || path==='/api/admin/platform/teacher-portal/card-request') {
         if(admin.role!=='teacher')return reply(request,env,{success:false,error:'هذه البوابة مخصصة لحسابات المدرسين.'},403);
         if(path.endsWith('/profile/photo') && method==='POST'){
           if(!await consumeApiRateLimit(env,request,'teacher-profile-photo',admin.id,8,3600))return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
@@ -6112,12 +6113,30 @@ if (method === "POST" && rejectPasswordMatch) {
             await ensureTeacherDirectoryProfiles(env);
             const saved=await env.DB.prepare('UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?').bind(photoUrl,admin.id).run();
             if(!(saved.meta?.changes||0))return reply(request,env,{success:false,error:'ملف المدرس غير موجود. راجع إسنادات حسابك.'},404);
+            await env.DB.prepare("UPDATE academy_teacher_profiles SET card_request_status='done',card_request_answered_at=datetime('now') WHERE teacher_admin_id=?").bind(admin.id).run();
             await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.photo.update',entity_type:'teacher_profile',ip,user_agent:ua});
             return reply(request,env,{success:true,photo_url:photoUrl});
           }catch(error){
             console.error('TEACHER_PROFILE_PHOTO_ERROR:',error?.message||error);
             return reply(request,env,{success:false,error:'تعذر رفع الصورة الشخصية. تحقق من إعدادات التخزين وحاول مرة أخرى.'},500);
           }
+        }
+        if(path==='/api/admin/platform/teacher-portal/card-request' && method==='POST'){
+          const b=await readBody(request).catch(()=>null);
+          const decision=clean(b?.decision,20);
+          if(decision!=='no_photo')return reply(request,env,{success:false,error:'اختر «مش عايز صورة» أو أضف صورتك من ملفك الشخصي.'},400);
+          await ensureTeacherDirectoryProfiles(env);
+          const profile=await env.DB.prepare('SELECT id,display_name FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
+          if(!profile)return reply(request,env,{success:false,error:'مفيش كارت ليك في دليل المدرسين لسه. راجع الإدارة.'},404);
+          await env.DB.prepare("UPDATE academy_teacher_profiles SET card_request_status='declined_photo',card_request_answered_at=datetime('now') WHERE id=?").bind(profile.id).run();
+          await notifyAdmins(env,{
+            title:'رد المدرس على تكملة الكارت',
+            body:`${profile.display_name} مش عايز صورة. كارتة هيفضل ظاهر في الدليل باسمه ومواده.`,
+            type:'card_request_answer', link:'teacher-gallery', important:1,
+            dedupe:`card-request-answer:${profile.id}:no_photo`
+          },'roles',ctx,admin.id);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.card.request.answer',entity_type:'teacher_profile',entity_id:profile.id,details_json:JSON.stringify({decision}),ip,user_agent:ua});
+          return reply(request,env,{success:true,message:'تمام، مش هنطلب صورة تاني. كارتك ظاهر باسمك وموادك.'});
         }
         if(path.endsWith('/profile') && method==='PUT'){
           const b=await readBody(request),name=clean(b?.display_name,120),bio=clean(b?.bio,1000),contact=clean(b?.contact_url,1000);
@@ -6126,7 +6145,7 @@ if (method === "POST" && rejectPasswordMatch) {
           await ensureTeacherDirectoryProfiles(env);
           await env.DB.batch([
             env.DB.prepare("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'").bind(name,admin.id),
-            env.DB.prepare('UPDATE academy_teacher_profiles SET display_name=?,bio=?,contact_url=? WHERE teacher_admin_id=?').bind(name,bio,contact||null,admin.id)
+            env.DB.prepare("UPDATE academy_teacher_profiles SET display_name=?,bio=?,contact_url=?,card_request_status=CASE WHEN card_request_status='done' OR TRIM(?)<>'' THEN 'done' ELSE card_request_status END WHERE teacher_admin_id=?").bind(name,bio,contact||null,bio,admin.id)
           ]);
           await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.profile.update',entity_type:'teacher_profile',ip,user_agent:ua});
           return reply(request,env,{success:true,message:'تم تحديث ملفك الشخصي.'});
@@ -6134,7 +6153,7 @@ if (method === "POST" && rejectPasswordMatch) {
         if(path.endsWith('/me')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
           await ensureTeacherDirectoryProfiles(env);
-          const profile=await env.DB.prepare('SELECT display_name,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
+          const profile=await env.DB.prepare('SELECT display_name,bio,photo_url,contact_url,card_request_status,card_request_sent_at,card_request_answered_at FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
           return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},profile:profile||null,assignments:rows.results||[]});
         }
         if(path.endsWith('/assignments')){
@@ -6798,6 +6817,9 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'roles') && !hasPerm(admin.role,'content') && !(directoryRead && hasPerm(admin.role,'exams'))) return reply(request,env,{success:false,error:'Forbidden'},403);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
       await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+      await ensureColumn(env, 'academy_teacher_profiles', 'card_request_status', "TEXT NOT NULL DEFAULT ''");
+      await ensureColumn(env, 'academy_teacher_profiles', 'card_request_sent_at', 'TEXT');
+      await ensureColumn(env, 'academy_teacher_profiles', 'card_request_answered_at', 'TEXT');
 
       if (path === '/api/admin/platform/teacher-directory/photo' && method === 'POST') {
         if (!await consumeApiRateLimit(env, request, 'admin-teacher-gallery-photo', admin.id, 20, 3600)) return reply(request,env,{success:false,error:'محاولات رفع كثيرة. حاول لاحقًا.'},429);
@@ -6824,7 +6846,7 @@ if (method === "POST" && rejectPasswordMatch) {
 
       if (path === '/api/admin/platform/teacher-directory') {
         if (method === 'GET') {
-          const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,bio,photo_url,contact_url,is_active,sort_order,created_at FROM academy_teacher_profiles ORDER BY sort_order,id').all();
+          const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,bio,photo_url,contact_url,is_active,sort_order,created_at,teacher_admin_id,card_request_status,card_request_sent_at,card_request_answered_at FROM academy_teacher_profiles ORDER BY sort_order,id').all();
           return reply(request,env,{success:true,teachers:rows.results||[]});
         }
         if (method === 'POST') {
@@ -6863,6 +6885,29 @@ if (method === "POST" && rejectPasswordMatch) {
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.directory.sync',entity_type:'teacher_profile',entity_id:null,details_json:{linked,created},ip,user_agent:ua});
         const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,is_active,teacher_admin_id FROM academy_teacher_profiles ORDER BY sort_order,id').all();
         return reply(request,env,{success:true,linked,created,teachers:rows.results||[]});
+      }
+      // Ask the teacher to complete the card (photo and description). The card stays in the
+      // directory either way; a "no photo" answer is remembered so nobody asks twice.
+      const cardRequestMatch = path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)\/card-request$/);
+      if (cardRequestMatch && method === 'POST') {
+        const id = Number(cardRequestMatch[1]);
+        const b = await readBody(request).catch(()=>null);
+        const profile = await env.DB.prepare('SELECT id,display_name,teacher_admin_id,photo_url,bio,card_request_status FROM academy_teacher_profiles WHERE id=?').bind(id).first();
+        if (!profile) return reply(request,env,{success:false,error:'المدرس مش موجود في الدليل.'},404);
+        const teacherId = Number(profile.teacher_admin_id||0);
+        if (!teacherId) return reply(request,env,{success:false,error:'المدرس ده مش مربوط بحساب، فمش هينفع يوصله إشعار. اربط حسابه من قسم المدرسين الأول.'},409);
+        const askStatus = String(profile.card_request_status||'');
+        const force = !!(b && b.force);
+        if (askStatus === 'done' && !force) return reply(request,env,{success:false,error:'المدرس كمّل كارتة بالفعل.'},409);
+        if (askStatus === 'pending' && !force) return reply(request,env,{success:true,already:true,message:'الطلب مستني رد المدرس.'});
+        await env.DB.prepare("UPDATE academy_teacher_profiles SET card_request_status='pending',card_request_sent_at=datetime('now') WHERE id=?").bind(id).run();
+        const notified = await notifyUsers(env,[{type:'admin',id:teacherId}],{
+          title:'كمّل كارتك في دليل المدرسين',
+          body:'كارتك ظاهر للطلاب باسمك وموادك. تحب تضيف صورة ونبذة قصيرة عشان يبقى أوضح؟ لو مش عايز صورة، قولنا وهنسيب الكارت باسمك وموادك زي ما هو.',
+          type:'card_request', important:1, dedupe:`card-request:${id}:${Date.now()}`
+        },ctx);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.card.request',entity_type:'teacher_profile',entity_id:id,ip,user_agent:ua});
+        return reply(request,env,{success:true,notified,message:'وصل طلب تكملة الكارت للمدرس.'});
       }
       const galleryMatch = path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
       if (galleryMatch) {
@@ -9356,6 +9401,13 @@ async function ensureTeacherDirectoryProfiles(env) {
   if(!(columns.results||[]).some(x=>x.name==='teacher_admin_id')) {
     await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
   }
+  // The card itself always stays in the directory: a student signing up picks a teacher from it.
+  // What is optional is its content, so the panel asks the teacher to complete it and remembers
+  // an answer of "no photo" instead of asking the same person twice.
+  const cardNames=new Set((columns.results||[]).map(x=>x.name));
+  if(!cardNames.has('card_request_status')) await env.DB.prepare("ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_status TEXT NOT NULL DEFAULT ''").run();
+  if(!cardNames.has('card_request_sent_at')) await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_sent_at TEXT').run();
+  if(!cardNames.has('card_request_answered_at')) await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_answered_at TEXT').run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,teacher_admin_id INTEGER NOT NULL,
     grade TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',

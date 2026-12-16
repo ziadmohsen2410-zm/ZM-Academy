@@ -56,6 +56,7 @@ html[data-zm-mode="dark"] body{
 </details>
 <a href="./index.html">العودة للأكاديمية</a></section>
 <section class="card hidden" id="profileBox"><h2>ملفي الشخصي في دليل المدرسين</h2><div class="grid"><div><img id="teacherProfilePhoto" alt="الصورة الشخصية للمدرس" style="display:none;width:112px;height:112px;object-fit:cover;border-radius:50%;border:2px solid #477fca"><label>الصورة الشخصية (JPG أو PNG أو WEBP حتى 5 ميجابايت)</label><input id="teacherPhotoFile" type="file" accept="image/jpeg,image/png,image/webp"><button id="uploadTeacherPhoto" type="button">رفع الصورة</button></div><div><label>الاسم الظاهر للطلاب</label><input id="teacherDisplayName" maxlength="120" placeholder="زياد محسن"><label>نبذة مختصرة</label><input id="teacherBio" maxlength="1000" placeholder="نبذة عن المدرس"><label>رابط تواصل آمن (اختياري)</label><input id="teacherContactUrl" type="url" placeholder="https://..."><button id="saveTeacherProfile" type="button">حفظ الملف الشخصي</button></div></div><p id="teacherProfileMsg" aria-live="polite"></p></section>
+<section class="card hidden" id="cardRequestBox"><h2>كارتك في دليل المدرسين</h2><p class="muted" id="cardRequestState">كارتك ظاهر للطلاب باسمك وموادك، وده اللي الطالب بيختار منه مدرسه.</p><div id="cardRequestActions" class="hidden"><p>تحب تضيف صورة ونبذة قصيرة عشان الكارت يبقى أوضح؟ الصورة اختيارية، ولو مش عايزها الكارت هيفضل باسمك وموادك زي ما هو.</p><div class="row"><button id="cardRequestAdd" type="button">هضيف صورة ونبذة</button><button id="cardRequestNoPhoto" type="button" class="ghost">مش عايز صورة</button></div></div><p id="cardRequestMsg" aria-live="polite"></p></section>
 <section class="card hidden" id="portal"><h2 id="welcome">أهلاً بك</h2><p class="muted">اختر إسنادًا لعرض كشف طلاب الصف المرتبط به.</p><div class="grid"><div><label>الصف المسند</label><select id="grade"></select></div><div><label>المادة المسندة</label><select id="subject"></select></div></div><button id="loadRoster">عرض كشف الطلاب</button><p id="status"></p><div id="roster"></div></section><section class="card hidden" id="contentBox"><h2>إضافة محتوى للمادة</h2><p class="muted">كل ما تضيفه يذهب إلى الإدارة للمراجعة، ولن يظهر للطلاب إلا بعد الموافقة.</p>
 <div class="grid"><div><label>الصف المسند</label><select id="contentGrade"></select></div><div><label>المادة المسندة</label><select id="contentSubject"></select></div><div><label>عنوان المحتوى</label><input id="contentTitle" maxlength="180" placeholder="مثال: شرح الدرس الأول"></div>
 <div><label>نوع المحتوى</label><select id="contentType"><option value="pdf">ملف PDF</option><option value="image">صورة تعليمية</option><option value="video">رابط فيديو</option><option value="link">رابط خارجي</option></select></div>
@@ -87,7 +88,7 @@ const zmNativeTeacherToken={
 function getTeacherDeviceToken(){let v=localStorage.getItem('zm_teacher_device_token')||'';if(/^[a-f0-9]{64}$/i.test(v))return v;if(!crypto?.getRandomValues)throw Error('المتصفح لا يدعم إنشاء رمز آمن للجهاز.');const b=new Uint8Array(32);crypto.getRandomValues(b);v=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('zm_teacher_device_token',v);return v;}
 const $=id=>document.getElementById(id),norm=s=>String(s??'').trim().toLowerCase(),normAr=s=>String(s??'').trim().toLowerCase().replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ال/g,'').replace(/[\sـ\u064B-\u065F]/g,''),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function req(path,opts={}){const r=await fetch(API+path,{...opts,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...(opts.headers||{})}});const d=await r.json().catch(()=>({success:false,error:'استجابة غير مفهومة'}));if(!r.ok||!d.success){const e=new Error(d.error||'تعذر تنفيذ الطلب');e.status=r.status;throw e;}return d}
-function showPortal(data){document.getElementById('tAiCard')?.classList.remove('hidden');assignments=data.assignments||[];$('welcome').textContent='أهلاً '+(data.teacher?.name||'بك');$('grade').innerHTML=assignments.map(x=>'<option value="'+esc(x.grade)+'">'+esc(x.grade)+'</option>').join('');fillSubjects();const p=data.profile||{};$('teacherDisplayName').value=p.display_name||data.teacher?.name||'';$('teacherBio').value=p.bio||'';$('teacherContactUrl').value=p.contact_url||'';const photo=$('teacherProfilePhoto');if(p.photo_url){photo.src=p.photo_url;photo.style.display='block'}else{photo.removeAttribute('src');photo.style.display='none'}$('loginBox').classList.add('hidden');$('profileBox').classList.remove('hidden');$('portal').classList.remove('hidden');$('contentBox').classList.remove('hidden');$('examBox').classList.remove('hidden');$('tVideoBox').classList.remove('hidden');window.tvInit&&window.tvInit();$('attendanceBox').classList.remove('hidden');$('logout').classList.remove('hidden');loadContentSubjects().then(loadMySubmissions).then(()=>loadMyExams().catch(()=>{})).then(()=>{initAttendance();return loadAttendanceSessions()}).catch(e=>$('contentMsg').textContent=e.message)}
+function showPortal(data){document.getElementById('tAiCard')?.classList.remove('hidden');assignments=data.assignments||[];$('welcome').textContent='أهلاً '+(data.teacher?.name||'بك');$('grade').innerHTML=assignments.map(x=>'<option value="'+esc(x.grade)+'">'+esc(x.grade)+'</option>').join('');fillSubjects();const p=data.profile||{};window.__teacherProfileCache=p;$('teacherDisplayName').value=p.display_name||data.teacher?.name||'';$('teacherBio').value=p.bio||'';$('teacherContactUrl').value=p.contact_url||'';const photo=$('teacherProfilePhoto');if(p.photo_url){photo.src=p.photo_url;photo.style.display='block'}else{photo.removeAttribute('src');photo.style.display='none'}$('loginBox').classList.add('hidden');$('profileBox').classList.remove('hidden');$('portal').classList.remove('hidden');$('contentBox').classList.remove('hidden');$('examBox').classList.remove('hidden');$('tVideoBox').classList.remove('hidden');window.tvInit&&window.tvInit();$('attendanceBox').classList.remove('hidden');$('logout').classList.remove('hidden');loadContentSubjects().then(loadMySubmissions).then(()=>loadMyExams().catch(()=>{})).then(()=>{initAttendance();return loadAttendanceSessions()}).then(()=>loadCardRequest(window.__teacherProfileCache)).catch(e=>$('contentMsg').textContent=e.message)}
 
 let teacherSubjects=[];
 function setContentFields(){const type=$('contentType').value;const file=type==='pdf'||type==='image';$('contentFileWrap').classList.toggle('hidden',!file);$('contentUrlWrap').classList.toggle('hidden',file);$('contentPriceWrap').classList.toggle('hidden',$('contentPricing').value==='free');}
@@ -138,6 +139,39 @@ async function submitTeacherContent(){
 }
 function fillSubjects(){const g=$('grade').value,rows=assignments.filter(x=>normAr(x.grade)===normAr(g));$('subject').innerHTML=rows.map(x=>'<option value="'+esc(x.subject)+'">'+esc(x.subject)+'</option>').join('')}
 async function load(){const d=await req('/api/admin/platform/teacher-portal/me');if(!assignments.length)showPortal(d);else showPortal(d)}
+
+/* the card request: the panel asks for a photo and a bio; saying no to the photo is recorded */
+async function loadCardRequest(profile){
+  const box=$('cardRequestBox'); if(!box) return;
+  const p=profile||(window.__teacherProfileCache||{});
+  const status=String(p.card_request_status||'');
+  const actions=$('cardRequestActions'), state=$('cardRequestState');
+  box.classList.remove('hidden');
+  if(status==='pending'){
+    state.textContent='الإدارة طلبت منك تكمّل كارتك. الكارت ظاهر باسمك وموادك، والصورة اختيارية.';
+    actions.classList.remove('hidden');
+  }else if(status==='declined_photo'){
+    state.textContent='تمام، مش هنطلب منك صورة. كارتك ظاهر في الدليل باسمك وموادك.';
+    actions.classList.add('hidden');
+  }else if(status==='done'){
+    state.textContent='كارتك مكتمل، شكرًا. تقدر تعدّل صورتك أو نبذتك في أي وقت من ملفك الشخصي.';
+    actions.classList.add('hidden');
+  }else{
+    state.textContent='كارتك ظاهر للطلاب باسمك وموادك. تقدر تضيف صورة ونبذة في أي وقت من ملفك الشخصي.';
+    actions.classList.add('hidden');
+  }
+}
+async function answerCardRequest(decision){
+  const msg=$('cardRequestMsg'); msg.className='';
+  try{
+    const r=await req('/api/admin/platform/teacher-portal/card-request',{method:'POST',body:JSON.stringify({decision})});
+    msg.textContent=(r&&r.message)||'تم.'; msg.className='ok';
+    window.__teacherProfileCache=Object.assign({},window.__teacherProfileCache||{},{card_request_status:'declined_photo'});
+    await loadCardRequest(window.__teacherProfileCache);
+  }catch(e){ msg.textContent=e.message||'تعذر حفظ اختيارك.'; msg.className='error'; }
+}
+$('cardRequestNoPhoto').onclick=()=>answerCardRequest('no_photo');
+$('cardRequestAdd').onclick=()=>{ $('teacherPhotoFile').focus(); $('profileBox').scrollIntoView({behavior:'smooth',block:'start'}); };
 
 /* in-app notifications for the teacher portal (same admin-panel account) */
 (function(){
