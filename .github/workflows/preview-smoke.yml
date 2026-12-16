@@ -929,6 +929,14 @@ jobs:
           timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-teacher')=0 THEN 'PREVIEW_AI_SCOPE_PASS' ELSE 'PREVIEW_AI_SCOPE_FAIL' END AS result;" | tee /tmp/zm-ai-verify.txt
           grep -q "PREVIEW_AI_SCOPE_PASS" /tmp/zm-ai-verify.txt
 
+          # The same synthetic teacher proves the bell scope: an announcement written for students
+          # must not appear in a teacher's inbox, an academy-wide one must.
+          timeout 60s $D1 "INSERT INTO notifications(title,body,type,audience_type,audience_value,created_by) VALUES ('PREVIEW_STUDENTS_ONLY','x','general','students',NULL,'preview'),('PREVIEW_EVERYONE','x','general','all',NULL,'preview');"
+          BELL_STATUS="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-bell.json -w '%{http_code}')"
+          echo "Teacher bell HTTP status: $BELL_STATUS"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-bell.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'PREVIEW_STUDENTS_ONLY' not in titles, titles; assert 'PREVIEW_EVERYONE' in titles, titles; print('PREVIEW_BELL_SCOPE_PASS', len(titles))" "$BELL_STATUS"
+
       - name: Clean up isolated Preview fixtures
         if: always()
         run: |
