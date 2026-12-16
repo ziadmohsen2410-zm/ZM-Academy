@@ -6140,6 +6140,14 @@ if (method === "POST" && rejectPasswordMatch) {
         await env.DB.batch(cleanQuestions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
           .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
         await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.submit',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
+        // A submitted exam has to reach the dashboard: the bell for the admins who review exams,
+        // and the review queue behind the "بانتظار قرارك" card. Before this the submit only
+        // changed the status, so nothing on the dashboard ever moved.
+        await notifyAdmins(env,{
+          title:'اختبار جديد بانتظار المراجعة',
+          body:'المدرس '+admin.username+' أرسل اختبار «'+title+'» لـ'+subject.grade+' · '+subject.name+'، وفيه '+cleanQuestions.length+' سؤالًا.',
+          type:'exam',link:'exams',important:1,dedupe:'exam:'+examId+':pending'
+        },'exams',ctx,admin.id);
         return reply(request,env,{success:true,id:examId,status:'pending_review',message:'تم إرسال الاختبار إلى الإدارة للمراجعة.'},201);
       }
     }
@@ -6279,6 +6287,12 @@ if (method === "POST" && rejectPasswordMatch) {
           const res = await env.DB.prepare(`UPDATE exams SET status='pending_review',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='draft'`).bind(id,admin.username).run();
           if (!(res.meta?.changes>0)) return reply(request,env,{success:false,error:'هذا الاختبار ليس مسودة.'},409);
           await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.submit',entity_type:'exam',entity_id:id,ip,user_agent:ua});
+          const submittedCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM exam_questions WHERE exam_id=?').bind(id).first();
+          await notifyAdmins(env,{
+            title:'اختبار جديد بانتظار المراجعة',
+            body:'المدرس '+admin.username+' أرسل اختبار «'+clean(own.title,160)+'» لـ'+clean(own.grade,40)+'، وفيه '+Number(submittedCount?.c||0)+' سؤالًا.',
+            type:'exam',link:'exams',important:1,dedupe:'exam:'+id+':pending'
+          },'exams',ctx,admin.id);
           return reply(request,env,{success:true,status:'pending_review',message:'تم إرسال الاختبار إلى الإدارة للمراجعة.'});
         }
         if (method==='DELETE' && !m[2]) {
@@ -7004,14 +7018,15 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'dashboard')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const count = async (sql) => { try { const row=await env.DB.prepare(sql).first(); return Number(row?.c||0); } catch { return 0; } };
       const newAccounts=await count(`SELECT (SELECT COUNT(*) FROM students WHERE COALESCE(approval_status,'approved')='pending') + (SELECT COUNT(*) FROM parents WHERE approval_status='pending') AS c`);
-      const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks]=await Promise.all([
+      const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks,examReviews]=await Promise.all([
         count(`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM teacher_applications WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM student_teacher_requests WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM teacher_content_submissions WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM teacher_content_deletion_requests WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM account_devices WHERE status='pending'`),
-        count(`SELECT COUNT(*) AS c FROM parent_student_links WHERE status='pending'`)
+        count(`SELECT COUNT(*) AS c FROM parent_student_links WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM exams WHERE status='pending_review'`)
       ]);
       const items=[
         {key:'new-accounts',label:'حسابات جديدة بانتظار الموافقة',count:newAccounts,section:'pending-accounts'},
@@ -7019,6 +7034,7 @@ if (method === "POST" && rejectPasswordMatch) {
         {key:'teacher-applications',label:'طلبات مدرسين جدد',count:teacherApplications,section:'teachers'},
         {key:'join-requests',label:'طلبات انضمام طلاب لمدرسين',count:joinRequests,section:'students'},
         {key:'content',label:'محتوى بانتظار المراجعة',count:contentSubmissions,section:'teacher-content'},
+        {key:'exam-reviews',label:'اختبارات بانتظار المراجعة',count:examReviews,section:'exams'},
         {key:'deletions',label:'طلبات حذف محتوى',count:deletionRequests,section:'teacher-content'},
         {key:'devices',label:'أجهزة بانتظار الاعتماد',count:devices,section:'devices'},
         {key:'parents',label:'طلبات ربط أولياء أمور',count:parentLinks,section:'parents'}
