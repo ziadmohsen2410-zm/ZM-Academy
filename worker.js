@@ -547,9 +547,11 @@ async function broadcastInboxRows(env, userType, userId, limit, role){
   }else if(userType==='parent'){
     audience=`n.audience_type IN ('parents','all')`;
   }else if(role==='teacher'){
-    // A teacher reads academy-wide announcements and the ones written for teachers. Student,
-    // grade and parent announcements stay out of the teacher's bell.
-    audience=`n.audience_type IN ('all','teachers')`;
+    // The composer's audiences are «الطلاب وأولياء الأمور» (all), «كل الطلاب», «أولياء الأمور»,
+    // a single student, or a grade. "all" is students and parents together, so it is not a teacher
+    // audience: a teacher bell that read it made the label lie. Nothing writes a teacher audience
+    // today, so a teacher bell holds only the rows written for that account.
+    audience=`n.audience_type='teachers'`;
   }
   const rows=await env.DB.prepare(`SELECT n.id,n.title,n.body,n.type,n.is_important,n.created_at,(SELECT r.id FROM notification_reads r WHERE r.notification_id=n.id AND r.user_type=? AND r.user_id=? LIMIT 1) AS read_marker FROM notifications n WHERE ${audience} AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) AND NOT EXISTS(SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type=? AND d.user_id=?) ORDER BY n.id DESC LIMIT ?`).bind(userType,Number(userId),...params,userType,Number(userId),Math.min(100,Math.max(1,Number(limit)||50))).all();
   return rows.results||[];

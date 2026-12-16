@@ -43,3 +43,14 @@ test('the send side still excludes the teacher role', () => {
   assert.match(fn, /String\(a\.role\|\|''\)!=='teacher'/);
   assert.match(fn, /!perm\|\|hasPerm\(a\.role,perm\)/);
 });
+
+test('no student or parent broadcast reaches a teacher bell', () => {
+  const start = worker.indexOf("}else if(role==='teacher'){");
+  assert.ok(start > 0, 'the teacher audience branch exists');
+  const raw = worker.slice(start, worker.indexOf('}', worker.indexOf('audience=', start)) + 1);
+  const branch = raw.split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+  for (const value of ['all', 'students', 'parents', 'student', 'grade']) {
+    assert.ok(!new RegExp(`'${value}'`).test(branch), `the teacher audience must not read '${value}'`);
+  }
+  assert.match(branch, /audience_type='teachers'/);
+});

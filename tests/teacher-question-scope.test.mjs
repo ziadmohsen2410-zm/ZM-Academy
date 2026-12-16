@@ -51,7 +51,7 @@ test('a broadcast reaches only the audience it names', async () => {
 
   assert.deepEqual(await seen('student', 7), ['صف أول', 'عام', 'كل الطلاب', 'طالب واحد'].sort(), 'a student gets the academy, the whole-students, their grade and their own row');
   assert.deepEqual(await seen('parent', 3), ['أولياء الأمور', 'عام'].sort(), 'a parent gets the academy and parent rows only');
-  assert.deepEqual(await seen('admin', 2, 'teacher'), ['عام'].sort(), 'a teacher gets academy-wide announcements only');
+  assert.deepEqual(await seen('admin', 2, 'teacher'), [], 'no broadcast audience is a teacher: «all» is students and parents together');
   assert.equal((await seen('admin', 1, 'super_admin')).length, 5, 'an admin still reads every announcement');
 });
 
