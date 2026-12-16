@@ -99,3 +99,15 @@ test('a pair the subject is not taught in refuses instead of drafting', async ()
   assert.equal(res.status, 400, JSON.stringify(body));
   assert.match(body.error, /مش مقررة/);
 });
+
+test('a marks conflict inside the specification gets its own sentence', async () => {
+  const spec = { blueprint_type: 'per_item', paper: { total_marks: 40, final_marks: 20, marks_note: 'تقسم 40÷2=20', sections: [{ question: 1, type: 'اختيار من متعدد', items: 2, marks: 4 }] }, open_fields: ['عدد الأسئلة الكلي'] };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('الدراسات الاجتماعية','الصف الثالث الإعدادي','per_item',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (9,'الدراسات الاجتماعية','الصف الثالث الإعدادي')`);
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (2,'الصف الثالث الإعدادي','الدراسات الاجتماعية')`);
+  const res = await draft(9, 5);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /المواصفة نفسها فيها تعارض: الجدول بيقول ٤٠ درجة والنص بيقول ٢٠\. راجعها قبل النشر\./);
+  assert.match(body.message, /المسودة بتحسب على ٤٠ زي الجدول/);
+});

@@ -9793,12 +9793,21 @@ function blueprintNote(subjectName, grade, blueprint, askedCount, topic){
   const base=blueprint.blueprint_type==='aggregate'
     ? 'المسودة متبعة لإجماليات ورقة الوزارة لـ«'+subjectName+'» — '+grade+' (العدد والأنواع والدرجات وتوزيع المستويات)، من غير تخصيص مستوى لكل سؤال.'
     : 'المسودة متبنية على نظام ورقة الوزارة لـ«'+subjectName+'» — '+grade+(blueprint.source_label?' ('+blueprint.source_label+')':'')+'.';
+  // One paper prints 40 marks in its table and 20 in its text. A teacher should not have to read a
+  // list of open fields to notice that, so it gets its own sentence first, and the draft says which
+  // number it actually used instead of leaving the choice invisible.
+  const paperNums=(blueprint.spec||{}).paper||{};
+  const tableMarks=Number(paperNums.total_marks||0), finalMarks=Number(paperNums.final_marks||0);
+  const arabicNum=(n)=>String(n).replace(/[0-9]/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+  const marksConflict=tableMarks>0&&finalMarks>0&&tableMarks!==finalMarks
+    ? 'المواصفة نفسها فيها تعارض: الجدول بيقول '+arabicNum(tableMarks)+' درجة والنص بيقول '+arabicNum(finalMarks)+'. راجعها قبل النشر. والمسودة بتحسب على '+arabicNum(tableMarks)+' زي الجدول، فلو المعتمد '+arabicNum(finalMarks)+' عدّلها قبل النشر.'
+    : '';
   const dev=blueprintDeviation(blueprint, askedCount, topic);
   // The document itself leaves some fields open, and one paper prints 40 marks in its table then 20
   // in its text. The draft names those instead of picking a number the Ministry did not settle.
   const openFields=Array.isArray((blueprint.spec||{}).open_fields)?blueprint.spec.open_fields.filter(Boolean):[];
   const openNote=openFields.length?(' حقول لسه مفتوحة في المواصفة نفسها ومش هخترعها: '+openFields.slice(0,4).map(x=>String(x)).join(' · ')+'.'):'';
-  return (dev?base+' ومخالف لمواصفة الوزارة: '+dev+'.':base)+openNote;
+  return (marksConflict?(marksConflict+' '):'')+(dev?base+' ومخالف لمواصفة الوزارة: '+dev+'.':base)+openNote;
 }
 async function examCurriculumFor(env, grade, subjectNames){
   let row=null;
