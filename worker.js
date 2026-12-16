@@ -8064,12 +8064,13 @@ if (method === "POST" && rejectPasswordMatch) {
       const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
+      const blueprintDuration = applyBlueprintSlots(blueprint, questions);
       const coverage = examStructuredCoverage(questions, curriculumUnits);
       const allUncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
       const uncovered = gen.topicUnit ? allUncovered.filter(label=>examNorm(label)===examNorm(gen.topicUnit)) : allUncovered;
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by,owner_teacher_profile_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username,ownerProfile).run();
+        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username,ownerProfile).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
@@ -9513,6 +9514,39 @@ async function examBlueprintFor(env, subjectName, grade, system){
     console.error('EXAM_BLUEPRINT_LOOKUP_FAILED', error?.message||error);
     return {ok:false, status:'error', reason:'', system:key};
   }
+}
+// The model writes usable questions but its own arithmetic is not the paper's: a 21-item draft came
+// back worth 36 marks, with no duration and no unit on any item. The admin route applies the same
+// rule the teacher route inlines: the paper's marks per slot, its duration, and each item's unit.
+function examBlueprintSlots(blueprint){
+  const spec=(blueprint&&blueprint.ok&&blueprint.spec)||{};
+  const paper=spec.paper||{};
+  const slots=[];
+  for(const section of (paper.sections||[])){
+    const items=Number(section.items)||0;
+    const sectionMarks=Number(section.marks)||0;
+    const per=Number(section.marks_per_item)||(items?Math.floor(sectionMarks/items):0)||1;
+    let remainder=items?Math.max(0,sectionMarks-per*items):0;
+    for(let k=0;k<items;k+=1){
+      const marks=per+(remainder>0?1:0);
+      if(remainder>0) remainder-=1;
+      slots.push({marks,unit:section.unit||''});
+    }
+  }
+  const fixed=Array.isArray(spec.item_blueprint)&&spec.item_blueprint.length?spec.item_blueprint:slots;
+  return {slots:fixed,duration:Number(paper.duration_minutes)>0?Number(paper.duration_minutes):null};
+}
+function applyBlueprintSlots(blueprint, questions){
+  const {slots,duration}=examBlueprintSlots(blueprint);
+  if(slots.length&&Array.isArray(questions)){
+    questions.forEach((question,idx)=>{
+      const slot=slots[Math.min(idx,slots.length-1)]||null;
+      if(!slot) return;
+      if(questions.length===slots.length&&Number(slot.marks)>0) question.points=Number(slot.marks);
+      if(slot.unit&&(questions.length===slots.length||!question.unit)) question.unit=slot.unit;
+    });
+  }
+  return duration;
 }
 function examBlueprintPrompt(blueprint, askedCount, topic){
   if(!blueprint||!blueprint.ok) return '';

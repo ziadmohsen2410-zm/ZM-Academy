@@ -201,6 +201,6 @@ test('parent and teacher assistants are routed and the teacher one is teacher-on
 test('AI exam drafts are stored as draft and never published by the assistant', () => {
   const flat = source.replace(/\\\//g, '/');
   assert.ok(flat.includes("teacher-portal/exams/ai-draft"));
-  assert.ok(/'draft',null,1,0,1,admin\.username/.test(flat));
+  assert.ok(/'draft',(?:null|blueprintDuration),1,0,1,admin\.username/.test(flat));
   assert.ok(/status='pending_review'[^`]*status='draft'/.test(flat));
 });
