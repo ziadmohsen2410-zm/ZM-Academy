@@ -9,12 +9,14 @@ import fs from 'node:fs';
 const worker = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
 const admin = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
 
-test('a draft asks the model in small batches', () => {
+test('a draft asks the model in small batches, two at a time', () => {
   const loop = worker.slice(worker.indexOf('async function generateExamQuestions'), worker.indexOf('async function generateExamJson'));
-  assert.match(loop, /const ask=Math\.min\(6,need\);/, 'six questions per call');
-  assert.doesNotMatch(loop, /Math\.min\(12,need\)/);
-  assert.match(loop, /const budgetMs=75000;/, 'a wall-clock budget keeps a long draft from being cut off');
-  assert.match(loop, /if\(round>0 && Date\.now\(\)-startedAt>budgetMs\) break;/);
+  assert.match(loop, /asks\.push\(Math\.min\(6,/, 'six questions per call');
+  assert.doesNotMatch(loop, /Math\.min\(12,/);
+  assert.match(loop, /const CONCURRENT_BATCHES=2;/, 'a full paper needs more than one batch, so two run together');
+  assert.match(loop, /const budgetMs=90000;/, 'a wall-clock budget keeps a long draft from being cut off');
+  assert.match(loop, /while\(collected\.length<wanted && Date\.now\(\)-startedAt<budgetMs\)/);
+  assert.match(loop, /if\(!collected\.length && firstFailure\) return firstFailure;/, 'a draft with nothing collected reports the provider failure');
 });
 
 test('the provider call keeps its output budget small and fails fast', () => {

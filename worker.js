@@ -9491,22 +9491,33 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   // in a single call pushed the model past the per-call timeout. Six per call, and a wall-clock
   // budget so a long draft still returns instead of being cut off with nothing.
   const startedAt=Date.now();
-  const budgetMs=75000;
-  for(let round=0; round<40 && collected.length<wanted; round+=1){
-    if(round>0 && Date.now()-startedAt>budgetMs) break;
+  const budgetMs=90000;
+  // A 21-item paper is four batches. Run two at a time: sequentially the fourth batch started after
+  // the wall budget was already spent, so a full Ministry paper failed while a five-item sample
+  // worked. Two in flight keeps the provider load the same shape it answers reliably.
+  const CONCURRENT_BATCHES=2;
+  let firstFailure=null;
+  while(collected.length<wanted && Date.now()-startedAt<budgetMs){
     const need=wanted-collected.length;
-    const ask=Math.min(6,need);
-    const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint);
-    if(!gen.ok) return collected.length?{ok:true,questions:collected,requested:wanted,delivered:collected.length}:gen;
+    const asks=[];
+    for(let slot=0; slot<Math.min(CONCURRENT_BATCHES,Math.ceil(need/6)); slot+=1){
+      asks.push(Math.min(6, Math.max(1, need-slot*6)));
+    }
+    const results=await Promise.all(asks.map(ask=>generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint)));
     let added=0;
-    for(const question of gen.questions){
-      const key=examNorm(question.text);
-      if(seen.has(key)) continue;
-      seen.add(key); collected.push(question); added+=1;
+    for(const gen of results){
+      if(!gen.ok){ firstFailure=firstFailure||gen; continue; }
+      for(const question of (gen.questions||[])){
+        const key=examNorm(question.text);
+        if(seen.has(key)) continue;
+        seen.add(key); collected.push(question); added+=1;
+        if(collected.length>=wanted) break;
+      }
       if(collected.length>=wanted) break;
     }
     if(!added) break;
   }
+  if(!collected.length && firstFailure) return firstFailure;
   // The model often leaves unit empty even when the topic names the unit. Filling it from the
   // topic keeps the coverage check honest instead of warning about a draft that is on target.
   const unitLabels=(parts||[]).map(part=>String(part.label||'')).filter(Boolean);
