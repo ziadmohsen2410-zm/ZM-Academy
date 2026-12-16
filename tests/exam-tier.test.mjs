@@ -212,3 +212,18 @@ test('book chapters the paper does not cover are excluded and named as unconfirm
   assert.match(body.message, /الفصل الثالث: المرأة المصرية/);
   assert.match(body.message, /لحد ما يتأكد النطاق/);
 });
+
+test('a book index that covers one term says so', async () => {
+  const spec = { blueprint_type: 'book_structure', textbook: { title: 'التربية الدينية الإسلامية - أولى ثانوي' }, textbook_structure: { units: [{ unit: 'الوحدة الأولى', lessons: [{ lesson: 'درس', page: 28 }] }], note: 'الفهرس بيغطي الفصل الدراسي الأول فقط (الكتاب فيه الترمين)' } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('التربية الدينية','الصف الأول الثانوي','book_structure',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (16,'التربية الدينية','الصف الأول الثانوي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (9,'th','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (9,?,datetime('now','+1 day'),'dev9')`).run(await hash('TH'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',9,'dev9','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (9,'الصف الأول الثانوي','التربية الدينية')`);
+  const res = await call('TH', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 16, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /بيغطي الترم الأول بس/);
+  assert.match(body.message, /الكتاب فيه الترمين/);
+});
