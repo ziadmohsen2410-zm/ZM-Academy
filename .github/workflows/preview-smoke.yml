@@ -59,7 +59,21 @@ jobs:
           test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
 
       - name: Apply migrations to isolated Preview D1 only
-        run: wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml
+        run: |
+          set +e
+          out=$(wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml 2>&1)
+          rc=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ $rc -ne 0 ]; then
+            # A column the Worker already added at request time is not a migration failure, and the
+            # production apply workflow skips present columns the same way. Anything else fails.
+            printf '%s' "$out" | grep -qi 'duplicate column' || exit $rc
+            for name in $(printf '%s' "$out" | grep -oE '[0-9]{3}_[A-Za-z0-9_]+\.sql' | sort -u); do
+              echo "SKIP $name: a column the Worker already added at request time"
+              wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL); INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('$name', datetime('now'));"
+            done
+          fi
 
       - name: Deploy isolated Preview Worker
         run: wrangler deploy --config wrangler.preview.toml
@@ -948,6 +962,53 @@ jobs:
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-bell.json -w '%{http_code}')"
           echo "Teacher bell HTTP status: $BELL_STATUS"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-bell.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'PREVIEW_STUDENTS_ONLY' not in titles, titles; assert 'PREVIEW_EVERYONE' in titles, titles; print('PREVIEW_BELL_SCOPE_PASS', len(titles))" "$BELL_STATUS"
+
+      - name: Exercise the admin exam assistant, an owner is required and nothing is left ownerless
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          D1="wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command"
+          # Preview fixtures only: a synthetic admin, a session we mint here and a teacher profile.
+          ADMIN_TOKEN="preview-admin-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          echo "::add-mask::$ADMIN_TOKEN"
+          TOKEN_HASH="$(python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$ADMIN_TOKEN")"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_users(id,username,password_hash,role,is_active) VALUES (990020,'preview-admin','x','super_admin',1);"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990020,'$TOKEN_HASH',datetime('now','+1 day'),'dev-preview-admin');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO academy_teacher_profiles(id,display_name,subject,grade,is_active) VALUES (990030,'Preview teacher','الفلسفة والمنطق','الصف الأول الثانوي',1);"
+
+          # No owner: refused. An exam with no owner reaches nobody and must never become a
+          # grade-wide default, so the admin route creates the draft already owned.
+          NOOWNER_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/exams/ai-draft" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990011,"topic":"المنهج كله","count":5}' -o /tmp/zm-admin-ai-noowner.json -w '%{http_code}')"
+          echo "Admin draft without owner HTTP status: $NOOWNER_STATUS"
+          cat /tmp/zm-admin-ai-noowner.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-ai-noowner.json')); assert sys.argv[1]=='400', (sys.argv[1], d); assert d.get('success') is False" "$NOOWNER_STATUS"
+
+          # An owner that is not an active teacher profile is refused too.
+          BADOWNER_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/exams/ai-draft" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990011,"owner_teacher_profile_id":990099,"topic":"المنهج كله","count":5}' -o /tmp/zm-admin-ai-badowner.json -w '%{http_code}')"
+          echo "Admin draft with unknown owner HTTP status: $BADOWNER_STATUS"
+          cat /tmp/zm-admin-ai-badowner.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-ai-badowner.json')); assert sys.argv[1]=='400', (sys.argv[1], d)" "$BADOWNER_STATUS"
+
+          # A real owner and a real subject get past every guard. This Preview has no model key,
+          # so the assistant-unavailable 503 is the expected answer, not a refusal.
+          OWNED_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/exams/ai-draft" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990011,"owner_teacher_profile_id":990030,"topic":"المنهج كله","count":5}' -o /tmp/zm-admin-ai-owned.json -w '%{http_code}')"
+          echo "Admin draft with owner HTTP status: $OWNED_STATUS"
+          cat /tmp/zm-admin-ai-owned.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-ai-owned.json')); assert sys.argv[1] in ('503','201','422'), (sys.argv[1], d); assert d.get('reason')!='no_curriculum_for_subject', d" "$OWNED_STATUS"
+
+          # Nothing an admin draft creates may be ownerless.
+          timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-admin' AND owner_teacher_profile_id IS NULL)=0 THEN 'PREVIEW_ADMIN_AI_PASS' ELSE 'PREVIEW_ADMIN_AI_FAIL' END AS result;" | tee /tmp/zm-admin-ai-verify.txt
+          grep -q "PREVIEW_ADMIN_AI_PASS" /tmp/zm-admin-ai-verify.txt
 
       - name: Clean up isolated Preview fixtures
         if: always()

@@ -64,19 +64,26 @@ jobs:
           #  - ALTER TABLE ... ADD COLUMN: applied one column at a time, because the Worker may
           #    already have created that column lazily at runtime.
           #  - CREATE TABLE / CREATE INDEX written with IF NOT EXISTS: replayed as a whole file.
-          alters=$(grep -Eio 'ALTER TABLE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+ADD[[:space:]]+COLUMN[[:space:]]+[A-Za-z0-9_]+' "$MIGRATION" || true)
+          # The declared type travels with the statement: an id column added as TEXT would make
+          # every comparison against an integer id silently false.
+          alters=$(grep -Eio 'ALTER TABLE[[:space:]]+[A-Za-z0-9_]+[[:space:]]+ADD[[:space:]]+COLUMN[[:space:]]+[A-Za-z0-9_]+([[:space:]]+(INTEGER|TEXT|REAL|BLOB|NUMERIC))?' "$MIGRATION" || true)
 
           if [ -n "$alters" ]; then
             printf '%s\n' "$alters" | while read -r stmt; do
               [ -n "$stmt" ] || continue
               table=$(printf '%s' "$stmt" | awk '{print $3}')
               column=$(printf '%s' "$stmt" | awk '{print $6}')
-              echo "== $table.$column"
+              type=$(printf '%s' "$stmt" | awk '{print $7}')
+              case "$(printf '%s' "$type" | tr '[:lower:]' '[:upper:]')" in
+                INTEGER|TEXT|REAL|BLOB|NUMERIC) type=$(printf '%s' "$type" | tr '[:lower:]' '[:upper:]') ;;
+                *) type=TEXT ;;
+              esac
+              echo "== $table.$column ($type)"
               present=$(query "SELECT name FROM pragma_table_info('$table') WHERE name='$column'" | python3 -c "import json,sys; d=json.load(sys.stdin); rows=d[0].get('results',[]) if isinstance(d,list) else d.get('results',[]); print('yes' if rows else 'no')")
               if [ "$present" = "yes" ]; then
                 echo "   already present, skipping"
               else
-                query "ALTER TABLE $table ADD COLUMN $column TEXT"
+                query "ALTER TABLE $table ADD COLUMN $column $type"
                 echo "   added"
               fi
             done

@@ -7648,6 +7648,71 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true, id: res.meta?.last_row_id});
       }
     }
+    // The admin drafts an exam with the same assistant the teacher uses: one prompt, one
+    // curriculum scope, the same caps. It is created as a draft owned by one teacher, because an
+    // exam with no owner reaches nobody and must never become a grade-wide default.
+    if (path==='/api/admin/platform/exams/ai-draft' && method==='POST') {
+      if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      if (!await ensureExamOwnerColumn(env)) return reply(request,env,{success:false,error:'مش قادر أجهز قاعدة البيانات لربط الاختبار بمدرس دلوقتي. جرّب تاني بعد شوية.'},503);
+      if (!(await consumeApiRateLimit(env,request,'admin-exam-ai-draft',admin.id,5,3600)))
+        return reply(request,env,{success:false,error:'وصلت للحد المسموح لمسودات المساعد في الساعة. حاول لاحقًا.'},429);
+      const b = await readBody(request);
+      const subjectId = Number(b?.subject_id||0);
+      const topic = clean(b?.topic,500);
+      const ownerProfile = examOwnerProfileId(b);
+      const askedFromText = examCountFromText(b?.topic);
+      const askedFromBox = Number(b?.count);
+      const rawCount = askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5);
+      const count = Math.max(1, Math.min(EXAM_COUNT_CAP, rawCount));
+      const countCapped = rawCount > EXAM_COUNT_CAP;
+      if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
+      if (!ownerProfile) return reply(request,env,{success:false,error:'اختار المدرس اللي الاختبار بتاعه قبل ما المساعد يكتب. مفيش اختبار بيتعمل من غير مدرس.'},400);
+      if (!await teacherProfileExists(env,ownerProfile)) return reply(request,env,{success:false,error:'المدرس المختار غير موجود أو غير مفعّل.'},400);
+      const subject = Number.isInteger(subjectId)&&subjectId>0 ? await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first() : null;
+      if (!subject) return reply(request,env,{success:false,error:'اختار المادة.'},400);
+      let curriculumWarning = '';
+      let curriculumUnits = [];
+      let referenceTitles = [];
+      let referenceEditions = [];
+      try {
+        const curriculum = await examCurriculumFor(env, subject.grade, [subject.name]);
+        referenceTitles = curriculum.resolved.map(item=>item.reference.title);
+        referenceEditions = curriculum.resolved.map(item=>({title:item.reference.title,edition:referenceEdition(item.reference),current:referenceIsCurrent(item.reference)}));
+        const selectedWords = examDistinctiveWords(subject.name).sort().join('|');
+        const selected = curriculum.resolved.find(item=>examKey(item.subject)===examKey(subject.name))
+          || curriculum.resolved.find(item=>examDistinctiveWords(item.subject).sort().join('|')===selectedWords);
+        if (selected) curriculumUnits = curriculum.units;
+        else curriculumWarning = 'المسودة اتعملت من غير ربط بمرجع الوزارة لمادة «'+subject.name+'» في '+subject.grade+'، فراجع تغطيتها بنفسك.';
+      } catch (error) {
+        console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
+        curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
+      }
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits);
+      if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
+      const questions = gen.questions;
+      const coverage = examStructuredCoverage(questions, curriculumUnits);
+      const allUncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
+      const uncovered = gen.topicUnit ? allUncovered.filter(label=>examNorm(label)===examNorm(gen.topicUnit)) : allUncovered;
+      if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
+      const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by,owner_teacher_profile_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username,ownerProfile).run();
+      const examId = created.meta?.last_row_id;
+      await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
+        .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'admin.exam.ai_draft',entity_type:'exam',entity_id:examId,details_json:{subject_id:subject.id,grade:subject.grade,owner_teacher_profile_id:ownerProfile,asked:rawCount,delivered:questions.length},ip,user_agent:ua});
+      const shortMessage = gen.delivered < gen.requested
+        ? 'طلبت '+gen.requested+' سؤال والمساعد رجّع '+gen.delivered+'، ومش هضيف أسئلة من عندي. جرّب تاني أو قسّم الطلب على موضوعين أصغر.'
+        : '';
+      const capMessage = countCapped
+        ? 'الحد الأقصى للمسودة الواحدة '+EXAM_COUNT_CAP+' سؤال، فاتعمل '+count+' من '+rawCount+'. قسّم الباقي على مسودة تانية.'
+        : '';
+      const staleReferences = referenceEditions.filter(item=>!item.current);
+      const editionWarning = staleReferences.length
+        ? 'المرجع الرسمي للمادة مش طبعة '+CURRENT_CURRICULUM_YEAR+' ('+staleReferences.map(item=>item.title+(item.edition?' — '+item.edition:' — من غير سنة في الرابط')).join('، ')+')، فالمسودة ممكن تكون على منهج قديم. راجع المرجع قبل ما تبعتها.'
+        : '';
+      const note = [capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',owner_teacher_profile_id:ownerProfile,questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة، ومربوطة بالمدرس المختار. راجع الأسئلة قبل ما تبعتها.'},201);
+    }
     if (/^\/api\/admin\/platform\/exams\/\d+\/review$/.test(path) && method==='POST') {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const id = Number(path.split('/')[5]);
@@ -8947,8 +9012,28 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
 // An exam belongs to one teacher profile. Teacher-authored exams are matched through the
 // account that created them; an admin picks the profile explicitly, and an exam with no owner
 // is visible to nobody rather than to every student in the grade.
+// This runs outside the request handler, where the handler's own ensureColumn helper is not in
+// scope: calling it there threw a ReferenceError that was swallowed, so the column was never
+// added and every query that reads it failed. It checks and alters on its own, and remembers the
+// answer for the isolate so a hot route pays for it once.
+let examOwnerColumnReady=false;
 async function ensureExamOwnerColumn(env){
-  try{ await ensureColumn(env,'exams','owner_teacher_profile_id','INTEGER'); }catch(error){ console.error('EXAM_OWNER_COLUMN_FAILED',error?.message||error); }
+  if(examOwnerColumnReady) return true;
+  const columnsOf=async()=>{
+    const info=await env.DB.prepare("SELECT name FROM pragma_table_info('exams')").all();
+    return (info.results||[]).map(row=>String(row.name));
+  };
+  try{
+    let names=await columnsOf();
+    if(!names.includes('owner_teacher_profile_id')){
+      try{ await env.DB.prepare('ALTER TABLE exams ADD COLUMN owner_teacher_profile_id INTEGER').run(); }
+      catch(error){ if(!/duplicate column/i.test(String(error?.message||error))) throw error; }
+      names=await columnsOf();
+    }
+    examOwnerColumnReady=names.includes('owner_teacher_profile_id');
+    if(!examOwnerColumnReady) console.error('EXAM_OWNER_COLUMN_FAILED','column still missing after alter');
+    return examOwnerColumnReady;
+  }catch(error){ console.error('EXAM_OWNER_COLUMN_FAILED',error?.message||error); return false; }
 }
 async function teacherProfileExists(env, profileId){
   try{
