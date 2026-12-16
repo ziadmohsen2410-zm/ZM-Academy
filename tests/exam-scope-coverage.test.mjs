@@ -212,6 +212,26 @@ test('a subject written differently in the assignment and the subjects row still
   assert.deepEqual(body.scope.units.sort(), [PHILOSOPHY_UNIT, LOGIC_UNIT].sort());
 });
 
+test('every spelling the assignment gate accepts resolves: article, conjunction and ta-marbuta', async () => {
+  // '&' is excluded on purpose: the assignment gate rejects it before the resolver, with its
+  // own message, so it is not a reachable shape for the curriculum refusal.
+  const variants = ['فلسفة ومنطق', 'الفلسفة والمنطق', 'فلسفه ومنطق', 'الفلسفه والمنطق'];
+  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (8,'tv','x','teacher')`);
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (8,?,datetime('now','+1 day'),'dev8')`).run(await hash('TV'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',8,'dev8','approved')`).run();
+  let id = 20;
+  for (const rowName of variants) {
+    id += 1;
+    db.prepare(`INSERT OR REPLACE INTO subjects(id,name,grade) VALUES (?,?,?)`).run(id, rowName, G1);
+    db.prepare(`INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (8,?,?)`).run(G1, 'الفلسفة والمنطق');
+    calls = 0; replies = [bothParts];
+    const res = await draft('TV', id);
+    const body = await res.json();
+    assert.equal(res.status, 201, rowName + ' -> ' + JSON.stringify(body));
+    assert.deepEqual(body.scope.references, ['كتاب الفلسفة والمنطق'], rowName);
+  }
+});
+
 test('a draft that never says which unit each question covers is refused', async () => {
   calls = 0; replies = [undeclared, undeclared];
   const before = exams();

@@ -6238,7 +6238,9 @@ if (method === "POST" && rejectPasswordMatch) {
         if (sameWords.length === 1) selectedMatches = sameWords[0];
       }
       if (!selectedMatches) {
-        return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل لمادة «'+subject.name+'» في '+subject.grade+'، فمش هخمّن المنهج ولا هستخدم منهج مادة تانية. اطلب من الإدارة تضيف المرجع الرسمي للمادة دي.',reason:'no_curriculum_for_subject'},409);
+        // The comparison is returned with the refusal so a mismatched name explains itself
+        // instead of leaving the teacher with a message they cannot act on.
+        return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل لمادة «'+subject.name+'» في '+subject.grade+'، فمش هخمّن المنهج ولا هستخدم منهج مادة تانية. اطلب من الإدارة تضيف المرجع الرسمي للمادة دي.',reason:'no_curriculum_for_subject',diagnostic:{subject:subject.name,grade:subject.grade,assignments:assignedSubjects,references:curriculum.gradeReferences.map(reference=>reference.title),resolved:curriculum.resolved.map(item=>item.subject),subject_key:examKey(subject.name)}},409);
       }
       if (!curriculum.units.length) {
         return reply(request,env,{success:false,error:'المرجع الرسمي لمادة «'+subject.name+'» في '+subject.grade+' مش فيه وحدات مسجّلة، فمش هخمّن المنهج.',reason:'no_units'},409);
@@ -8698,14 +8700,24 @@ function examNorm(value){
     .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
     .replace(/^\u0627\u0644/,'').replace(/\s+/g,' ').trim().toLowerCase();
 }
-// The assignment text and the subjects row name can differ only in spacing or in how the
-// conjunction is written, while both mean the same subject. Identity comparisons use a key
-// with the spaces removed; text matching keeps the words.
-function examKey(value){ return examNorm(value).replace(/\s+/g,''); }
+// One word of a subject name can carry the definite article, the conjunction, or both:
+// الفلسفة، والمنطق، منطق all name the same thing once both prefixes are folded away. The same
+// fold is used for the identity key and for the words, so two spellings of one subject match.
+function examFoldWord(word){
+  let out=String(word||'');
+  for(let i=0;i<2;i+=1){
+    if(out.length>3&&out.startsWith('ال')) out=out.slice(2);
+    else if(out.length>3&&out.startsWith('و')) out=out.slice(1);
+    else break;
+  }
+  return out;
+}
+function examWords(value){
+  return examNorm(value).replace(/[^\p{L}\p{N} ]/gu,' ').split(' ').filter(Boolean).map(examFoldWord);
+}
+function examKey(value){ return examWords(value).join(''); }
 function examDistinctiveWords(value){
-  return examNorm(value).replace(/[^\p{L}\p{N} ]/gu,' ').split(' ')
-    .map(w=>w.length>3&&w.startsWith('ال')?w.slice(2):w)
-    .filter(w=>w.length>2&&!EXAM_UNIT_FILLER.has(w));
+  return examWords(value).filter(w=>w.length>2&&!EXAM_UNIT_FILLER.has(w));
 }
 const EXAM_UNIT_FILLER=new Set(['وحده','اولي','ثانيه','ثالثه','رابعه','خامسه','سادسه','سابعه','ثامنه','تاسعه','عاشره','اول','ثاني','ثالث','رابع']);
 // The published homepage settings carry the official reference per grade with its units.
