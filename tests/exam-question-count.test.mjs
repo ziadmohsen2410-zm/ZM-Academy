@@ -39,20 +39,32 @@ db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES 
 
 const realFetch = globalThis.fetch;
 let perCall = 5;      // how many questions the fake model returns per request
+let repeatSame = false; // when true the model keeps returning one identical question
 let calls = 0;
 globalThis.fetch = async (url, init = {}) => {
   if (!String(url).includes('ai.example')) return realFetch(url, init);
   calls += 1;
   const questions = [];
   for (let i = 0; i < perCall; i += 1) {
-    questions.push({ type: i % 4 === 0 ? 'essay' : 'mcq', question_text: 'سؤال رقم ' + calls + '-' + i + ' في الفلسفة والمنطق؟', options: i % 4 === 0 ? undefined : ['أ', 'ب'], correct_answer: i % 4 === 0 ? undefined : 'أ', points: 1, unit: 'الوحدة الأولى: الفلسفة' });
+    questions.push({ type: i % 4 === 0 ? 'essay' : 'mcq', question_text: repeatSame ? 'سؤال واحد متكرر في الفلسفة والمنطق؟' : 'سؤال رقم ' + calls + '-' + i + ' في الفلسفة والمنطق؟', options: i % 4 === 0 ? undefined : ['أ', 'ب'], correct_answer: i % 4 === 0 ? undefined : 'أ', points: 1, unit: 'الوحدة الأولى: الفلسفة' });
   }
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
-const draft = (count) => call('TA', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count });
+let teacherSeq = 0;
+async function freshTeacher() {
+  teacherSeq += 1;
+  const id = 100 + teacherSeq;
+  const token = 'T' + id;
+  db.prepare(`INSERT OR REPLACE INTO admin_users(id,username,password_hash,role) VALUES (?,?,'x','teacher')`).run(id, 't' + id);
+  db.prepare(`INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (?,?,datetime('now','+1 day'),?)`).run(id, await hash(token), 'dev' + id);
+  db.prepare(`INSERT OR REPLACE INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',?,?,'approved')`).run(id, 'dev' + id);
+  db.prepare(`INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (?,?,'الفلسفة والمنطق')`).run(id, G1);
+  return token;
+}
+const draft = async (count) => call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count });
 const savedQuestions = (id) => db.prepare('SELECT COUNT(*) AS c FROM exam_questions WHERE exam_id=?').get(id).c;
 
-for (const wanted of [5, 15, 30]) {
+for (const wanted of [5, 30, 140]) {
   test('a request for ' + wanted + ' questions delivers ' + wanted, async () => {
     perCall = 5; calls = 0;
     const res = await draft(wanted);
@@ -66,8 +78,27 @@ for (const wanted of [5, 15, 30]) {
   });
 }
 
-test('a model that keeps under-delivering is reported instead of hidden', async () => {
-  perCall = 1; calls = 0;
+test('a count written in the topic line is used instead of the box', async () => {
+  perCall = 5; calls = 0;
+  const res = await call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'الوحدة الأولى، ٣٠ سؤال', count: 5 });
+  const body = await res.json();
+  assert.equal(body.requested, 30, 'the Arabic-Indic number in the text wins');
+  assert.equal(body.delivered, 30);
+});
+
+test('a request above the hard cap is filled to the cap and says so', async () => {
+  perCall = 12; calls = 0;
+  const res = await draft(250);
+  const body = await res.json();
+  assert.equal(body.asked, 250);
+  assert.equal(body.capped, true);
+  assert.equal(body.requested, 200);
+  assert.equal(body.delivered, 200);
+  assert.match(body.message, /الحد الأقصى/);
+});
+
+test('a model that stops adding new questions is reported instead of hidden', async () => {
+  perCall = 1; repeatSame = true; calls = 0;
   const res = await draft(30);
   const body = await res.json();
   assert.equal(res.status, 201);
@@ -75,6 +106,7 @@ test('a model that keeps under-delivering is reported instead of hidden', async 
   assert.equal(body.delivered, body.questions_count);
   assert.equal(body.short, true);
   assert.match(body.message, /طلبت 30 سؤال/);
+  repeatSame = false;
 });
 
 test('the token budget grows with the requested count', async () => {

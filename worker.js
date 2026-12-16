@@ -6210,7 +6210,11 @@ if (method === "POST" && rejectPasswordMatch) {
       const b = await readBody(request);
       const subjectId = Number(b?.subject_id||0);
       const topic = clean(b?.topic,500);
-      const count = Math.max(1, Math.min(50, Number(b?.count)||5));
+      const askedFromText = examCountFromText(b?.topic);
+      const askedFromBox = Number(b?.count);
+      const rawCount = askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5);
+      const count = Math.max(1, Math.min(EXAM_COUNT_CAP, rawCount));
+      const countCapped = rawCount > EXAM_COUNT_CAP;
       if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
       const subject = Number.isInteger(subjectId)&&subjectId>0 ? await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first() : null;
       if (!subject) return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
@@ -6254,8 +6258,11 @@ if (method === "POST" && rejectPasswordMatch) {
       const shortMessage = gen.delivered < gen.requested
         ? 'طلبت '+gen.requested+' سؤال والمساعد رجّع '+gen.delivered+'، ومش هضيف أسئلة من عندي. جرّب تاني أو قسّم الطلب على موضوعين أصغر.'
         : '';
-      const note = [shortMessage, curriculumWarning].filter(Boolean).join(' ');
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      const capMessage = countCapped
+        ? 'الحد الأقصى للمسودة الواحدة '+EXAM_COUNT_CAP+' سؤال، فاتعمل '+count+' من '+rawCount+'. قسّم الباقي على مسودة تانية.'
+        : '';
+      const note = [capMessage, shortMessage, curriculumWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
@@ -8776,11 +8783,22 @@ function examKeywordHint(questions, units){
 // One model answer rarely honours a large count, and a fixed token cap truncates the JSON.
 // Questions are collected in chunks until the requested number arrives or the model stops
 // adding anything, and the caller is told exactly what was produced.
+// A teacher often writes the number in the topic line ("٣٠ سؤال على الوحدة الأولى") and leaves
+// the number box alone. The number in the text is the request, so it wins, and the box is told
+// what was used. Arabic-Indic digits are accepted.
+const EXAM_COUNT_CAP = 200;
+function examCountFromText(text){
+  const raw=String(text||'').replace(/[\u0660-\u0669]/g,(digit)=>String(digit.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,(digit)=>String(digit.charCodeAt(0)-0x06F0));
+  const match=raw.match(/(\d{1,3})\s*(?:سؤال|أسئلة|اسئله|اسئلة)/);
+  if(!match) return 0;
+  const value=Number(match[1]);
+  return Number.isFinite(value)&&value>0?Math.min(EXAM_COUNT_CAP,value):0;
+}
 async function generateExamQuestions(env, subjectName, grade, topic, count, parts){
-  const wanted=Math.max(1,Math.min(50,Number(count)||5));
+  const wanted=Math.max(1,Math.min(EXAM_COUNT_CAP,Number(count)||5));
   const collected=[];
   const seen=new Set();
-  for(let round=0; round<8 && collected.length<wanted; round+=1){
+  for(let round=0; round<40 && collected.length<wanted; round+=1){
     const need=wanted-collected.length;
     const ask=Math.min(12,need);
     const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, []);
