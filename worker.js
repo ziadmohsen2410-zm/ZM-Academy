@@ -8407,8 +8407,29 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, results});
     }
     if (method==='GET' && path==='/api/student/platform/exams') {
-      const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now')) ORDER BY e.id DESC LIMIT 100`).bind(session.student_id, session.student_id, session.student_id, session.student_id, session.student_id).all();
-      return reply(request, env, {success:true, exams: rows.results||[]});
+      const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now'))
+        AND (
+          -- A teacher's exam belongs to that teacher's own students: the creator must have an
+          -- approved link to this student. An exam the academy itself wrote stays academy-wide.
+          NOT EXISTS (SELECT 1 FROM admin_users au WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher')
+          OR EXISTS (
+            SELECT 1 FROM academy_teacher_profiles tp
+            JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+            JOIN admin_users au ON au.id=tp.teacher_admin_id
+            WHERE au.username=e.created_by AND COALESCE(tp.is_active,1)=1 AND tr.student_id=? AND tr.status='approved'
+          )
+        )
+        ORDER BY e.id DESC LIMIT 100`).bind(session.student_id, session.student_id, session.student_id, session.student_id, session.student_id, session.student_id).all();
+      // An empty list has two very different causes, and the page must say which one it is.
+      let teacherLinked=false;
+      try{
+        const link=await env.DB.prepare(`SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tr.student_id=? AND tr.status='approved' AND COALESCE(tp.is_active,1)=1 LIMIT 1`).bind(session.student_id).first();
+        teacherLinked=!!link;
+      }catch(error){ console.error('STUDENT_TEACHER_LINK_CHECK_FAILED',error?.message||error); }
+      const exams=rows.results||[];
+      return reply(request, env, {success:true, exams, teacher_linked:teacherLinked, empty_note: exams.length?null:(teacherLinked
+        ?'مفيش اختبارات منشورة من مدرسيك دلوقتي. أول ما المدرس ينشر اختبارًا هيظهر هنا.'
+        :'مفيش اختبارات ظاهرة لأن حسابك مش مرتبط بمدرس معتمد لسه. ابعت طلب انضمام لمدرسك من صفحة المدرسين، وأول ما يوافق هتلاقي اختباراته هنا.')});
     }
             if (method==='PUT' && /^\/api\/student\/platform\/exam-attempts\/\d+\/answers$/.test(path)) {
       const attemptId=Number(path.split('/')[5]);
@@ -8854,7 +8875,7 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
   const chain=alternate.key&&alternate.name!==requested.name?[requested,alternate]:[requested];
-  const style='أسلوب أسئلة الوزارة المصرية: كل سؤال يبدأ بمقولة أو مثال أو موقف قصير في سطر، وبعده المطلوب في سطر تحته، بتراكيب زي «تشير المقولة السابقة إلى…» و«تعكس المقولة السابقة…» و«يعكس المثال السابق…» و«يدل ما سبق على…». الاختيارات في سؤال الاختيار من متعدد أربعة، قصيرة ومتوازية في الطول، وواحد فقط صحيح. السؤال المقالي يطلب تحليلًا أو تفسيرًا أو مقارنة على المقولة نفسها، من غير ما يعيد صياغة المقولة. اللغة عربية امتحانية مصرية واضحة، بلا حشو وبلا صياغة كتابية عامة. مثال للشكل (سؤالان جوه questions، للشكل فقط وممنوع تكرارهما أو نسخ محتواهما): {"title":"اختبار قصير","questions":[{"type":"mcq","question_text":"«العلم نور والجهل ظلام». تشير المقولة السابقة إلى…","options":["قيمة العلم في بناء الفرد","رفض التعليم","تساوي العلم والجهل","ضعف أثر المعرفة"],"correct_answer":"قيمة العلم في بناء الفرد","points":1,"explanation":"..."},{"type":"essay","question_text":"«بالعلم تُبنى الأمم». حلل المقولة السابقة موضحًا أثر العلم في نهضة المجتمع.","points":2,"explanation":"..."}]}';
+  const style='أسلوب أسئلة الوزارة المصرية: كل سؤال يبدأ بمقولة أو مثال أو موقف قصير في سطر، وبعده المطلوب في سطر تحته، بتراكيب زي «تشير المقولة السابقة إلى…» و«تعكس المقولة السابقة…» و«يعكس المثال السابق…» و«يدل ما سبق على…». الاختيارات في سؤال الاختيار من متعدد أربعة، قصيرة ومتوازية في الطول، وواحد فقط صحيح. السؤال المقالي يطلب تحليلًا أو تفسيرًا أو مقارنة على المقولة نفسها، من غير ما يعيد صياغة المقولة. اللغة عربية امتحانية مصرية واضحة، بلا حشو وبلا صياغة كتابية عامة. جملة المطلوب تحت الشاهد لازم تطابق نوع الشاهد نفسه: لو الشاهد مقولة أو عبارة فاستخدم «تشير المقولة السابقة إلى…» أو «تعكس العبارة السابقة…»، ولو موقف فاستخدم «يعكس الموقف السابق…»، ولو مثال فاستخدم «يعكس المثال السابق…». ممنوع أي اسم تاني مكانهم زي «المورد» أو «النص» أو «العبارة» في غير موضعها. مثال للشكل (سؤالان جوه questions، للشكل فقط وممنوع تكرارهما أو نسخ محتواهما): {"title":"اختبار قصير","questions":[{"type":"mcq","question_text":"«العلم نور والجهل ظلام». تشير المقولة السابقة إلى…","options":["قيمة العلم في بناء الفرد","رفض التعليم","تساوي العلم والجهل","ضعف أثر المعرفة"],"correct_answer":"قيمة العلم في بناء الفرد","points":1,"explanation":"..."},{"type":"essay","question_text":"«بالعلم تُبنى الأمم». حلل المقولة السابقة موضحًا أثر العلم في نهضة المجتمع.","points":2,"explanation":"..."}]}';
   const sys='أنت تكتب أسئلة اختبار لمدرس. '+style+' ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة","unit":"عنوان الجزء من القايمة"}]}. الأنواع المسموحة: mcq وessay فقط. ممنوع تمامًا أي سؤال صح أو خطأ في أي مسودة ومهما كان عدد الأسئلة المطلوب. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
   const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
@@ -8904,7 +8925,10 @@ function parseExamJson(text, max){
   let obj; try{ obj=JSON.parse(s.slice(a,z+1)); }catch(e){ return null; }
   const out=[];
   for(const q of (Array.isArray(obj?.questions)?obj.questions:[]).slice(0,max)){
-    const type=q?.type, text=clean(q?.question_text,4000);
+    const type=q?.type;
+    // The model once wrote «المورد السابق» instead of «المقولة السابقة». The stem noun has
+    // to match the stimulus, so the known mismatch is repaired rather than shipped.
+    const text=clean(String(q?.question_text||'').replace(/المورد السابق/g,'المقولة السابقة').replace(/المورد/g,'المقولة'),4000);
     if(!text) continue;
     const points=Number(q?.points)>0&&Number(q.points)<=1000?Number(q.points):1;
     const explanation=clean(q?.explanation,2000);
