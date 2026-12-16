@@ -87,3 +87,9 @@ test('no student-facing list reads enrolments without the current grade', () => 
     assert.match(worker.slice(from, from + 1600), gradeCondition, label + ' is scoped to the current grade');
   }
 });
+
+test('the subjects card counts registered subjects, matching its own label', () => {
+  assert.match(student, /totalStudentSubjects=subjects\.length/);
+  assert.match(student, /set\('statSubjects', String\(totalStudentSubjects\|\|0\)\)/, 'the card counts subjects');
+  assert.doesNotMatch(student, /set\('statSubjects', String\(total\|\|0\)\)/, 'not uploaded materials');
+});
