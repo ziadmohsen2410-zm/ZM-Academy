@@ -8336,7 +8336,9 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       const endpoint = env.AI_API_URL || 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
       const model = env.AI_MODEL || 'gemini-flash-lite-latest';
-      const sys = mode==='content_studio' ? 'أنت مساعد محتوى تعليمي. أنشئ مسودات واضحة قابلة للمراجعة قبل النشر.' : mode==='builder' ? 'أنت مصمم واجهات لمنصة ZM Academy. أعد كائن JSON صالحًا فقط، دون Markdown أو HTML أو CSS أو JavaScript. استخدم المفاتيح الاختيارية: brandName, tagline, theme, hero, about, branding, announcement, sections. داخل theme استخدم mode dark/light/system وحقول الألوان بصيغة HEX من 6 خانات وtemplate future/glass/minimal/luxury/editorial وfont cairo/tajawal/system/georgia وbuttons gradient/solid/outline وcards solid/glass/outline وmotion on/off وcorners normal/round/sharp. داخل hero استخدم eyebrow,title,highlight,description,primaryText,primaryUrl,secondaryText,secondaryUrl. داخل about استخدم title,description. داخل branding استخدم logoUrl,heroImageUrl,whatsapp,facebook,youtube,telegram. داخل announcement استخدم enabled,text,buttonText,url. داخل sections استخدم قيمًا منطقية للحقول subjects,curriculum,library,about,join. لا تضف مفاتيح غير لازمة ولا تنشئ روابط وهمية.' : 'أنت مساعد إدارة لمنصة ZM Academy. اقترح خطوات واضحة ولا تنفذ عمليات مدمرة بدون تأكيد.';
+      let sys = mode==='content_studio' ? 'أنت مساعد محتوى تعليمي. أنشئ مسودات واضحة قابلة للمراجعة قبل النشر.' : mode==='builder' ? 'أنت مصمم واجهات لمنصة ZM Academy. أعد كائن JSON صالحًا فقط، دون Markdown أو HTML أو CSS أو JavaScript. استخدم المفاتيح الاختيارية: brandName, tagline, theme, hero, about, branding, announcement, sections. داخل theme استخدم mode dark/light/system وحقول الألوان بصيغة HEX من 6 خانات وtemplate future/glass/minimal/luxury/editorial وfont cairo/tajawal/system/georgia وbuttons gradient/solid/outline وcards solid/glass/outline وmotion on/off وcorners normal/round/sharp. داخل hero استخدم eyebrow,title,highlight,description,primaryText,primaryUrl,secondaryText,secondaryUrl. داخل about استخدم title,description. داخل branding استخدم logoUrl,heroImageUrl,whatsapp,facebook,youtube,telegram. داخل announcement استخدم enabled,text,buttonText,url. داخل sections استخدم قيمًا منطقية للحقول subjects,curriculum,library,about,join. لا تضف مفاتيح غير لازمة ولا تنشئ روابط وهمية.' : 'أنت مساعد إدارة لمنصة ZM Academy. اقترح خطوات واضحة ولا تنفذ عمليات مدمرة بدون تأكيد.';
+      // The admin assistant answers on the blueprint pairs, and names the ones with no paper yet.
+      if(mode==='admin_assistant') sys+=await adminBlueprintScopePrompt(env);
       const stream = b?.stream === true;
       try {
         const payload = {model,max_tokens:aiMaxTokens(env,mode==='builder'?1400:800),messages:[{role:'system',content:sys},{role:'user',content:prompt}], temperature:0.4};
@@ -9257,7 +9259,7 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         try {
           // نماذج نفيديا بتفكر قبل ما ترد، فالسقف بيتوسع لها عشان يفضل مكان للرد نفسه.
           const maxTokens = provider.name === 'nvidia' ? Math.max(2500, aiMaxTokens(env,500)) : aiMaxTokens(env,500);
-          const payload = {model,max_tokens:maxTokens,messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'},...history,{role:'user',content:prompt}],temperature:0.5};
+          const payload = {model,max_tokens:maxTokens,messages:[{role:'system',content:'أنت مساعد تعليمي لطلاب ZM Academy. اشرح بوضوح وبساطة، ولا تكشف بيانات طلاب آخرين أو أدوات الإدارة.'+await studentScopePrompt(env, session.student_id)},...history,{role:'user',content:prompt}],temperature:0.5};
           if (stream) payload.stream = true;
           // مهلة على استلام الهيدرز بس: مزود بيعلّق من غير ما يرد بيحوّل الطالب للمزود التاني بدل ما يستنى دقيقة كاملة.
           const upstreamCtl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -9392,6 +9394,47 @@ async function teacherAssignmentPrompt(env, teacherId){
   const list=rows.map(x=>[String(x.grade||'').trim(),String(x.subject||'').trim()].filter(Boolean).join(' — ')).filter(Boolean);
   if(!list.length) return '\n\nمفيش صفوف أو مواد مسندة لحسابك دلوقتي. لو سُئلت عن مادة أو صف معين، قول إن مفيش إسنادات على حسابك وأن الإدارة هي اللي بتربط المواد بالمدرسين.';
   return '\n\nالصفوف والمواد المسندة لحسابك فقط: '+list.join(' · ')+'. جاوب في نطاق دول بس. لو سُئلت عن صف أو مادة مش من دول، قول بوضوح إنها مش ضمن إسناداتك، واذكر إسناداتك، وما تحضّرش لها وما تكتبش أسئلة فيها. ما تكشفش بيانات أي طالب أو مدرس تاني، وما تتكلمش في أي أداة إدارة.';
+}
+// The student's assistant answers inside the grade on the student's own record and the subjects of
+// the teachers that student is actually linked to. Read from the database on every request, so the
+// page cannot widen it, and the refusal names the student's own grade and subjects.
+async function studentScopePrompt(env, studentId){
+  let grade='', subjects=[];
+  try{
+    const row=await env.DB.prepare('SELECT grade FROM students WHERE id=?').bind(studentId).first();
+    grade=String(row?.grade||'').trim();
+  }catch(error){ grade=''; }
+  try{
+    const rows=await env.DB.prepare(`SELECT DISTINCT tp.subject AS subject FROM student_teacher_requests r JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id WHERE r.student_id=? AND r.status='approved'`).bind(studentId).all();
+    subjects=[...new Set((rows.results||[]).map(r=>String(r?.subject||'').trim()).filter(Boolean))];
+  }catch(error){ subjects=[]; }
+  if(!grade&&!subjects.length) return '\n\nمفيش صف ولا مواد مسجلة على حسابك دلوقتي. لو اتسألت عن صف أو مادة معينة، قول إن الإدارة لسه ما ربطتش حسابك بصف ومواد.';
+  const scope=[grade?('صفك: '+grade):'', subjects.length?('موادك: '+subjects.join(' · ')):''].filter(Boolean).join(' · ');
+  return '\n\nنطاقك من سجلك إنت بس — '+scope+'. جاوب في النطاق ده فقط. لو السؤال عن صف تاني أو مادة مش من موادك، قول بوضوح إن ده خارج نطاقك، واذكر نطاقك: '+scope+'. وما تجاوبش على السؤال ده.';
+}
+// The admin's assistant works on the curriculum pairs the Ministry blueprints cover, read from the
+// blueprint table on every request. A pair with no paper is named as uncovered instead of answered.
+async function adminBlueprintScopePrompt(env){
+  let coveredRows=[], allRows=[];
+  try{
+    const rows=await env.DB.prepare(`SELECT subject_name AS subject, grade AS grade FROM exam_blueprints WHERE academic_year=? AND system='general' ORDER BY grade, subject_name`).bind(CURRENT_CURRICULUM_YEAR).all();
+    coveredRows=rows.results||[];
+  }catch(error){ coveredRows=[]; }
+  try{
+    const rows=await env.DB.prepare(`SELECT name AS subject, grade AS grade FROM subjects WHERE id NOT IN (SELECT subject_id FROM archived_subjects) ORDER BY grade, name`).all();
+    allRows=rows.results||[];
+  }catch(error){ allRows=[]; }
+  const label=(r)=>[String(r?.subject||'').trim(),String(r?.grade||'').trim()].filter(Boolean).join(' — ');
+  const covered=coveredRows.map(label).filter(Boolean);
+  const coveredKeys=new Set(coveredRows.map(r=>examNorm(String(r?.subject||'').trim())+'|'+examNorm(String(r?.grade||'').trim())));
+  const missing=allRows.map(r=>({label:label(r),key:examNorm(String(r?.subject||'').trim())+'|'+examNorm(String(r?.grade||'').trim())}))
+    .filter(x=>x.label&&!coveredKeys.has(x.key)).map(x=>x.label);
+  if(!covered.length&&!missing.length) return '\n\nمفيش أزواج مادة وصف محمّلة على المنصة لحد الآن، فلو اتسألت عن زوج معين قول إن مفيش بيانات مواصفات ليه لسه.';
+  const parts=['\n\nإنت مساعد إدارة ZM Academy، وشغلك في نطاق أزواج المادة والصف اللي عندها ورقة وزارية معتمدة في المنهج الحالي.'];
+  if(covered.length) parts.push('الأزواج المغطاة: '+covered.join(' · ')+'.');
+  if(missing.length) parts.push('أزواج من غير ورقة وزارية لحد الآن: '+missing.join(' · ')+'. لو اتسألت عن واحد منهم قول بوضوح إن مفيش مواصفة وزارية ليه لسه، وما تخترعش أرقام أو تفاصيل ورقة.');
+  else parts.push('كل الأزواج المحمّلة مغطاة بورقة وزارية.');
+  return parts.join(' ');
 }
 const TEACHER_AI_PROMPT='أنت مساعد للمدرسين في ZM Academy. ساعد المدرس في تحضير الشرح، وكتابة أسئلة واختبارات، وتبسيط الدروس، وأفكار للمتابعة مع الطلاب. اشرح بوضوح بالعربي. لا تكشف بيانات طلاب أو مدرسين آخرين، وللأمور الإدارية والمالية وجّهه للإدارة.';
 
