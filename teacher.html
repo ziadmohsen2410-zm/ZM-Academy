@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#071226"><title>بوابة المدرس | ZM Academy</title>
-<link rel="stylesheet" href="./teacher-theme.css?v=2026-12-16.0913"><style>@supports(padding:env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top,0px)}}</style></head><body>
+<link rel="stylesheet" href="./teacher-theme.css?v=2026-12-16.0914"><style>@supports(padding:env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top,0px)}}</style></head><body>
 <div id="loginView" class="login-wrap">
 <section class="card login" id="loginBox">
 <div class="brand" style="margin-bottom:14px"><img src="./assets/brand-logo.png" alt="ZM"><div><h1>ZM Academy</h1><p>بوابة المدرس</p></div></div><h2>تسجيل دخول المدرس</h2><form id="teacherLoginForm" autocomplete="on"><input id="username" name="username" type="text" placeholder="اسم المستخدم" autocomplete="username" autocapitalize="none" spellcheck="false"><input id="password" name="password" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button id="login" type="submit">دخول</button><p id="loginMsg"></p></form>
@@ -296,11 +296,11 @@ function fillExamSubjects(){
 }
 function addExamQuestion(){
  const row=document.createElement('div');row.className='student';row.dataset.q='1';
- row.innerHTML='<label>نوع السؤال</label><select data-f="type"><option value="mcq">اختيار من متعدد</option><option value="true_false">صح أو خطأ</option><option value="essay">مقالي</option></select>'+
+ row.innerHTML='<label>نوع السؤال</label><select data-f="type"><option value="mcq">اختيار من متعدد</option><option value="essay">مقالي</option></select>'+
   '<label>نص السؤال</label><input data-f="text" maxlength="500" placeholder="اكتب السؤال">'+
   '<div data-w="mcq"><label>الاختيارات (اختيار في كل سطر)</label><textarea data-f="options" rows="3" placeholder="اختيار 1&#10;اختيار 2"></textarea><label>الإجابة الصحيحة</label><select data-f="correct"></select></div>'+
   '<div data-w="tf" class="hidden"><label>الإجابة الصحيحة</label><select data-f="tf"><option value="true">صح</option><option value="false">خطأ</option></select></div>'+
-  '<div data-w="essay" class="hidden"><div class="muted" style="font-size:13px">سؤال مقالي مفتوح، من غير إجابة صح أو خطأ، وبيتصحح يدويًا من الإدارة.</div></div>'+
+  '<div data-w="essay" class="hidden"><div class="muted" style="font-size:13px">سؤال مقالي مفتوح، من غير إجابة صح أو خطأ، وبيتصحح يدويًا منك.</div></div>'+
   '<label>الدرجة</label><input data-f="points" type="number" min="1" max="1000" value="1" inputmode="numeric"><button type="button" class="ghost" data-f="remove">حذف السؤال</button>';
  const get=n=>row.querySelector('[data-f="'+n+'"]');
  const refresh=()=>{const lines=get('options').value.split('\n').map(x=>x.trim()).filter(Boolean);const cur=get('correct').value;get('correct').innerHTML=lines.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');if(lines.includes(cur))get('correct').value=cur;};
@@ -337,7 +337,46 @@ async function submitTeacherExam(){
 async function loadMyExams(){
  const d=await req('/api/admin/platform/teacher-portal/exams');
  const labels={pending_review:'بانتظار موافقة الأدمن',published:'تمت الموافقة والنشر',rejected:'مرفوض',draft:'مسودة',closed:'مغلق',archived:'مؤرشف'};
- $('myExams').innerHTML=(d.exams||[]).map(x=>'<div class="student"><b>'+esc(x.title)+'</b><div class="muted">'+esc(x.grade||'')+' · '+esc(x.subject_name||'')+' · '+Number(x.questions_count||0)+' سؤال</div><div>'+esc(labels[x.status]||x.status)+'</div>'+(x.status==='draft'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="ghost" data-act="view" data-id="'+Number(x.id)+'">مراجعة الأسئلة</button><button type="button" data-act="send" data-id="'+Number(x.id)+'">إرسال للمراجعة</button><button type="button" class="ghost" data-act="del" data-id="'+Number(x.id)+'">حذف المسودة</button></div><div data-view="'+Number(x.id)+'"></div>':'')+'</div>').join('')||'<p class="muted">لم ترسل أي اختبار بعد.</p>';
+ $('myExams').innerHTML=(d.exams||[]).map(x=>'<div class="student"><b>'+esc(x.title)+'</b><div class="muted">'+esc(x.grade||'')+' · '+esc(x.subject_name||'')+' · '+Number(x.questions_count||0)+' سؤال</div><div>'+esc(labels[x.status]||x.status)+'</div>'+(x.status==='draft'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="ghost" data-act="view" data-id="'+Number(x.id)+'">مراجعة الأسئلة</button><button type="button" data-act="send" data-id="'+Number(x.id)+'">إرسال للمراجعة</button><button type="button" class="ghost" data-act="del" data-id="'+Number(x.id)+'">حذف المسودة</button></div><div data-view="'+Number(x.id)+'"></div>':x.status==='published'?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="ghost" data-act="attempts" data-id="'+Number(x.id)+'">تسليمات الطلاب</button></div><div data-attempts="'+Number(x.id)+'"></div>':'')+'</div>').join('')||'<p class="muted">لم ترسل أي اختبار بعد.</p>';
+}
+const attemptLabels={submitted:'بانتظار تصحيح المقالي',graded:'مصحح',in_progress:'لم يسلّم بعد',expired:'انتهى وقته'};
+async function loadExamAttempts(examId){
+ const box=document.querySelector('[data-attempts="'+Number(examId)+'"]');
+ if(!box) return;
+ box.innerHTML='<div class="muted">جارٍ تحميل تسليمات الطلاب...</div>';
+ const d=await req('/api/admin/platform/exam-attempts?exam_id='+Number(examId));
+ const rows=d.attempts||[];
+ box.innerHTML=rows.length?rows.map(a=>'<div class="student" style="margin-top:6px"><b>'+esc(a.student_name||'طالب')+'</b><div class="muted">'+esc(attemptLabels[a.status]||a.status)+' · الدرجة: '+Number(a.score||0)+' من '+Number(a.max_score||0)+(a.submitted_at?' · تم التسليم: '+esc(a.submitted_at):'')+'</div>'+(a.status==='submitted'?'<button type="button" data-mark="'+Number(a.id)+'">تصحيح المقالي</button>':'')+'<div data-mark-box="'+Number(a.id)+'"></div></div>').join(''):'<div class="muted">مفيش تسليمات على الاختبار ده لسه.</div>';
+ box.querySelectorAll('[data-mark]').forEach(btn=>btn.onclick=()=>openAttemptMarking(btn.dataset.mark,examId).catch(e=>{const holder=box.querySelector('[data-mark-box="'+Number(btn.dataset.mark)+'"]');if(holder)holder.innerHTML='<div class="error">'+esc(e.message)+'</div>';}));
+}
+async function openAttemptMarking(attemptId,examId){
+ const box=document.querySelector('[data-mark-box="'+Number(attemptId)+'"]');
+ if(!box) return;
+ box.innerHTML='<div class="muted">جارٍ تحميل إجابات الطالب...</div>';
+ const d=await req('/api/admin/platform/exam-attempts/'+Number(attemptId));
+ const attempt=d.attempt||{},answers=attempt.answers||{},essays=d.essay_questions||[];
+ box.innerHTML='<div class="card" style="margin-top:8px"><b>تصحيح «'+esc(attempt.student_name||'')+'»</b>'+essays.map(q=>{const raw=answers[q.id];const shown=typeof raw==='string'?raw:(raw==null?'':JSON.stringify(raw));return '<div class="student" style="margin-top:8px"><div><strong>'+esc(q.question_text)+'</strong></div><div class="muted" style="white-space:pre-wrap">'+esc(shown||'الطالب ما سابش إجابة')+'</div><label>الدرجة من '+Number(q.points||1)+'</label><input type="number" min="0" max="'+Number(q.points||1)+'" step="0.5" inputmode="decimal" data-essay-score="'+Number(q.id)+'"><label>ملاحظة للطالب (اختياري)</label><input data-essay-note="'+Number(q.id)+'" maxlength="500" placeholder="ملاحظة تظهر للطالب مع الدرجة"></div>';}).join('')+'<button type="button" data-save-grades="'+Number(attemptId)+'">حفظ الدرجات وإعلان النتيجة</button><p class="muted" data-grade-msg></p></div>';
+ const save=box.querySelector('[data-save-grades]'),msg=box.querySelector('[data-grade-msg]');
+ save.onclick=async()=>{
+  const essay_scores={},feedback={};
+  for(const q of essays){
+   const field=box.querySelector('[data-essay-score="'+Number(q.id)+'"]');
+   const raw=String((field&&field.value)||'').trim();
+   if(raw===''){msg.textContent='اكتب درجة لكل سؤال مقالي.';msg.className='error';return;}
+   const value=Number(raw);
+   if(!Number.isFinite(value)||value<0||value>Number(q.points||1)){msg.textContent='الدرجة لازم تكون من صفر لـ '+Number(q.points||1)+'.';msg.className='error';return;}
+   essay_scores[q.id]=value;
+   const note=box.querySelector('[data-essay-note="'+Number(q.id)+'"]');
+   feedback[q.id]=note?note.value.trim():'';
+  }
+  save.disabled=true;
+  try{
+   const r=await req('/api/admin/platform/exam-attempts/'+Number(attemptId)+'/grade',{method:'PUT',body:JSON.stringify({essay_scores,feedback})});
+   $('examMsg').textContent='تم حفظ التصحيح، ودرجة الطالب بقت '+Number(r.score||0)+' من '+Number(attempt.max_score||0)+'.';
+   $('examMsg').className='ok';
+   await loadExamAttempts(examId);
+  }catch(e){ msg.textContent=e.message; msg.className='error'; save.disabled=false; }
+ };
 }
 $('examGrade').onchange=fillExamSubjects;$('examAddQ').onclick=addExamQuestion;$('examSubmit').onclick=submitTeacherExam;$('examReload').onclick=()=>loadMyExams().catch(e=>$('examMsg').textContent=e.message);
 
@@ -419,7 +458,7 @@ async function openTeacherExamView(examId){
   }catch(e){ msg.textContent=e.message; msg.className='error'; }
  };
 }
-$('myExams').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.dataset.id,msg=$('examMsg');try{if(b.dataset.act==='view'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id);const box=document.querySelector('[data-view="'+id+'"]');await openTeacherExamView(id)}else if(b.dataset.act==='send'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id+'/submit',{method:'POST',body:'{}'});msg.textContent=d.message;msg.className='ok';await loadMyExams()}else if(b.dataset.act==='del'){if(!confirm('حذف المسودة؟'))return;await req('/api/admin/platform/teacher-portal/exams/'+id,{method:'DELETE'});await loadMyExams()}}catch(e){msg.textContent=e.message;msg.className='error'}});
+$('myExams').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.dataset.id,msg=$('examMsg');try{if(b.dataset.act==='view'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id);const box=document.querySelector('[data-view="'+id+'"]');await openTeacherExamView(id)}else if(b.dataset.act==='send'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id+'/submit',{method:'POST',body:'{}'});msg.textContent=d.message;msg.className='ok';await loadMyExams()}else if(b.dataset.act==='attempts'){await loadExamAttempts(Number(id))}else if(b.dataset.act==='del'){if(!confirm('حذف المسودة؟'))return;await req('/api/admin/platform/teacher-portal/exams/'+id,{method:'DELETE'});await loadMyExams()}}catch(e){msg.textContent=e.message;msg.className='error'}});
 $('grade').onchange=fillSubjects;$('contentGrade').onchange=fillContentSubjects;$('contentType').onchange=setContentFields;$('submitContent').onclick=submitTeacherContent;$('reloadContent').onclick=()=>loadMySubmissions().catch(e=>$('contentMsg').textContent=e.message);setContentFields();
 $('loadRoster').onclick=async()=>{const rb=$('loadRoster');if(rb.disabled)return;rb.disabled=true;$('status').textContent='جارٍ تحميل كشف الطلاب...';try{const q='?grade='+encodeURIComponent($('grade').value)+'&subject='+encodeURIComponent($('subject').value);const d=await req('/api/admin/platform/teacher-portal/roster'+q);$('status').textContent='عدد الطلاب: '+d.students.length;$('status').className='ok';$('roster').innerHTML=d.students.map(x=>'<div class="student"><b>'+esc(x.name)+'</b><div class="muted">'+esc(x.grade)+(x.school?' · '+esc(x.school):'')+'</div></div>').join('')||'<p>لا يوجد طلاب في هذا الصف حاليًا.</p>'}catch(e){$('status').textContent=e.message;$('status').className='error';$('roster').innerHTML=''}finally{rb.disabled=false}};
 

@@ -8257,8 +8257,12 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
     if (/^\/api\/admin\/platform\/exam-attempts\/\d+\/grade$/.test(path)) {
-      if (!hasPerm(admin.role,'exams')) return reply(request, env,{success:false,error:'Forbidden'},403);
-      const attemptId = Number(path.split('/')[5]);
+      const gradeAttemptId = Number(path.split('/')[5]);
+      // Marking the essays of the exam a teacher wrote is their work, not the admin queue; another
+      // teacher's exam still answers 403, and admins keep the permission they already had.
+      const ownGradeExam = admin.role==='teacher' ? await env.DB.prepare('SELECT 1 FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.id=? AND e.created_by=?').bind(gradeAttemptId, admin.username).first() : null;
+      if (!hasPerm(admin.role,'exams') && !ownGradeExam) return reply(request, env,{success:false,error:'Forbidden'},403);
+      const attemptId = gradeAttemptId;
       if (method==='PUT') {
         const attempt = await env.DB.prepare(`SELECT id,exam_id,score,status FROM exam_attempts WHERE id=?`).bind(attemptId).first();
         if (!attempt) return reply(request, env,{success:false,error:'المحاولة غير موجودة'},404);
@@ -8274,7 +8278,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const max=Number(q.points||1);
           if (!Object.prototype.hasOwnProperty.call(scores,String(q.id)) || !Number.isFinite(value) || value<0 || value>max) return reply(request, env,{success:false,error:'تأكد من إدخال درجة صحيحة لكل سؤال مقالي'},400);
           essayScore+=value;
-          feedback[q.id]=clean(b?.feedback?.[q.id]||'',1000);
+          feedback[q.id]={score:value,comment:clean(b?.feedback?.[q.id]||'',1000)};
         }
         const total=Number(attempt.score||0)+essayScore;
         const gradeUpdate=await env.DB.prepare(`UPDATE exam_attempts SET score=?,status='graded',graded_by=?,graded_at=datetime('now'),feedback_json=? WHERE id=? AND status='submitted'`).bind(total,admin.username,JSON.stringify(feedback),attemptId).run();
@@ -8292,7 +8296,7 @@ if (method === "POST" && rejectPasswordMatch) {
             }, ctx);
           }
         }catch(error){ console.error('NOTIFY_EXAM_GRADE_FAILED',error?.message||error); }
-        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.attempt.grade',entity_type:'exam_attempt',entity_id:attemptId,details_json:{essay_score:essayScore},ip,user_agent:ua});
+        await logAudit(env,{actor_type:admin.role==='teacher'?'teacher':'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.attempt.grade',entity_type:'exam_attempt',entity_id:attemptId,details_json:{essay_score:essayScore},ip,user_agent:ua});
         return reply(request, env,{success:true,score:total});
       }
     }
@@ -9195,9 +9199,15 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       const showResults=Number(attempt.show_results)!==0;
       let feedback=[];
       if(showResults&&attempt.status==='graded') {
-        const questions=await env.DB.prepare(`SELECT id,question_text FROM exam_questions WHERE exam_id=? AND type='essay' ORDER BY order_index ASC,id ASC`).bind(attempt.exam_id).all();
+        const questions=await env.DB.prepare(`SELECT id,question_text,points FROM exam_questions WHERE exam_id=? AND type='essay' ORDER BY order_index ASC,id ASC`).bind(attempt.exam_id).all();
         const saved=safeJsonParse(attempt.feedback_json,{});
-        feedback=(questions.results||[]).map(q=>({question_id:q.id,question_text:q.question_text,comment:saved[q.id]||''}));
+        // Older attempts stored a bare comment per essay; newer ones store the mark with it. Both read.
+        feedback=(questions.results||[]).map(q=>{
+          const entry=saved[q.id];
+          const comment=typeof entry==='string'?entry:clean((entry&&entry.comment)||'',1000);
+          const mark=entry&&typeof entry==='object'&&entry.score!=null?Number(entry.score):null;
+          return {question_id:q.id,question_text:q.question_text,max_points:Number(q.points||1),score:mark,comment};
+        });
       }
       // A submitted attempt already has the objective marks. Hiding them behind "pending manual
       // marking" told the student nothing; the partial score is shown and named as partial.

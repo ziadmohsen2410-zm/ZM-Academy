@@ -386,9 +386,10 @@ test("students can resume an in-progress exam after reopening the page", () => {
 test("released exam results include teacher feedback for essay questions", () => {
   const worker = read("worker.js");
   const student = read("student.html");
-  assert.ok(worker.includes("question_text:q.question_text,comment:saved[q.id]||''"));
+  assert.ok(worker.includes('question_text:q.question_text,max_points:Number(q.points||1),score:mark,comment'));
   assert.ok(student.includes("result.feedback||[]"));
   assert.ok(student.includes("esc(x.comment)"));
+  assert.ok(student.includes("درجة السؤال: "), 'each essay mark reaches the student next to its note');
 });
 
 test("students can refresh final exam results after manual essay grading", () => {
