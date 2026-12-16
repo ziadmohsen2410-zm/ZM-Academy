@@ -949,7 +949,7 @@ jobs:
           echo "Teacher bell HTTP status: $BELL_STATUS"
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-bell.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'PREVIEW_STUDENTS_ONLY' not in titles, titles; assert 'PREVIEW_EVERYONE' in titles, titles; print('PREVIEW_BELL_SCOPE_PASS', len(titles))" "$BELL_STATUS"
 
-      - name: Exercise the admin exam assistant: an owner is required and nothing is left ownerless
+      - name: Exercise the admin exam assistant, an owner is required and nothing is left ownerless
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
