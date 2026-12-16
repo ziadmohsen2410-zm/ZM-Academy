@@ -6405,6 +6405,10 @@ if (method === "POST" && rejectPasswordMatch) {
     // Students only ever see 'published', so a draft stays private until the teacher sends it
     // for review and an admin approves it, exactly like a hand-written teacher exam.
     if (path === '/api/admin/platform/teacher-portal/exams/ai-draft' && method === 'POST') {
+      // A crash here used to answer with a bare English server error and nothing else: the teacher
+      // could not tell whether a draft was saved, and the reason was invisible. Stage is logged.
+      let aiStage='start';
+      try{
       if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
       if (!(await consumeApiRateLimit(env,request,'teacher-exam-ai-draft',admin.id,5,3600)))
         return reply(request,env,{success:false,error:'وصلت للحد المسموح لمسودات المساعد في الساعة. حاول لاحقًا.'},429);
@@ -6446,7 +6450,9 @@ if (method === "POST" && rejectPasswordMatch) {
         console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
         curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
+      aiStage='blueprint';
       const blueprint = await examBlueprintFor(env, subject.name, subject.grade);
+      aiStage='generate';
       const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
@@ -6456,6 +6462,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const allUncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
       const uncovered = gen.topicUnit ? allUncovered.filter(label=>examNorm(label)===examNorm(gen.topicUnit)) : allUncovered;
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
+      aiStage='save';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
         .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
       const examId = created.meta?.last_row_id;
@@ -6472,8 +6479,14 @@ if (method === "POST" && rejectPasswordMatch) {
       const editionWarning = staleReferences.length
         ? 'المرجع الرسمي للمادة مش طبعة '+CURRENT_CURRICULUM_YEAR+' ('+staleReferences.map(item=>item.title+(item.edition?' — '+item.edition:' — من غير سنة في الرابط')).join('، ')+')، فالمسودة ممكن تكون على منهج قديم. راجع المرجع قبل ما تبعتها.'
         : '';
+      aiStage='note';
       const note = [blueprintNote(subject.name,subject.grade,blueprint,count,topic), capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
       return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,blueprint:{has:!!blueprint.ok,label:blueprint.ok?(blueprint.source_label||''):'',academic_year:blueprint.ok?blueprint.academic_year:CURRENT_CURRICULUM_YEAR},message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      }catch(error){
+        console.error('AI_DRAFT_CRASH', aiStage, error?.message||error, error?.stack||'');
+        const saved = aiStage==='note' ? 'المسودة اتحفظت والمشكلة في نص الرسالة بس.' : 'ومفيش مسودة اتحفظت.';
+        return reply(request,env,{success:false,error:'حصل خطأ وأنا بجهز المسودة ('+aiStage+')، '+saved+' جرّب تاني بعد دقيقة.',stage:aiStage},500);
+      }
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);

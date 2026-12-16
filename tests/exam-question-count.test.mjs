@@ -186,3 +186,26 @@ test('the worked example is a whole draft, not a bare question', async () => {
   assert.match(prompt, /"questions":\[\{"type":"mcq"/, 'the example is a full envelope with a questions array');
   assert.ok(prompt.includes('ممنوع تكرارهما'), 'the model is told not to copy the example');
 });
+
+test('a conformant request for the paper\'s 21 items carries no deviation label', async () => {
+  perCall = 6; calls = 0;
+  const res = await draft(21);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(body.delivered, 21);
+  assert.equal(body.blueprint.has, true);
+  assert.match(body.message, /متبنية على نظام ورقة الوزارة/);
+  assert.ok(!/مخالف لمواصفة الوزارة/.test(body.message), '21 items is the paper itself, not a departure');
+  assert.equal(savedQuestions(body.id), 21);
+});
+
+test('a crash while drafting answers in Arabic and names the stage', () => {
+  const source = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+  const start = source.indexOf("teacher-portal/exams/ai-draft' && method === 'POST'");
+  const crashAt = source.indexOf('AI_DRAFT_CRASH', start);
+  const block = source.slice(start, source.indexOf('}', source.indexOf('stage:aiStage', crashAt)) + 1);
+  assert.match(block, /let aiStage='start'/);
+  assert.match(block, /AI_DRAFT_CRASH/);
+  assert.match(block, /حصل خطأ وأنا بجهز المسودة/);
+  assert.ok(!/Internal server error/.test(block), 'the generic English error is not what a teacher sees');
+});
