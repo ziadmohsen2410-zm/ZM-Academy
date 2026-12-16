@@ -1010,6 +1010,54 @@ jobs:
           timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-admin' AND owner_teacher_profile_id IS NULL)=0 THEN 'PREVIEW_ADMIN_AI_PASS' ELSE 'PREVIEW_ADMIN_AI_FAIL' END AS result;" | tee /tmp/zm-admin-ai-verify.txt
           grep -q "PREVIEW_ADMIN_AI_PASS" /tmp/zm-admin-ai-verify.txt
 
+      - name: Exercise signup and join-request notifications, admin and teacher, once each
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          D1="wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command"
+          # Preview fixtures only: one teacher profile tied to the synthetic teacher account from
+          # the exam step, so the join request has a teacher to reach.
+          timeout 60s $D1 "INSERT OR REPLACE INTO academy_teacher_profiles(id,display_name,subject,grade,is_active,teacher_admin_id) VALUES (990030,'Preview teacher','الفلسفة والمنطق','الصف الأول الثانوي',1,990010);"
+          # Sessions for the two synthetic accounts this step reads the bells with. Shell state
+          # does not cross steps, so each step mints its own.
+          mint() {
+            local raw="$1" hash
+            hash="$(python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$raw")"
+            printf '%s' "$hash"
+          }
+          ADMIN_TOKEN="preview-admin-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          TEACHER_TOKEN="preview-teacher-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "::add-mask::$TEACHER_TOKEN"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990020,'$(mint "$ADMIN_TOKEN")',datetime('now','+1 day'),'dev-preview-admin');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990010,'$(mint "$TEACHER_TOKEN")',datetime('now','+1 day'),'dev-preview');"
+
+          SIGNUP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/register" \
+            -H "Content-Type: application/json" \
+            --data '{"name":"Preview notify student","phone":"01199990001","parent_phone":"01199990002","grade":"الصف الأول الثانوي","school":"Preview school","governorate":"القاهرة","subjects":[990011],"teacher_ids":[990030],"username":"preview_notify_student","password":"Preview-notify-1"}' \
+            -o /tmp/zm-signup.json -w '%{http_code}')"
+          echo "Signup HTTP status: $SIGNUP"
+          cat /tmp/zm-signup.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-signup.json')); assert sys.argv[1]=='201', (sys.argv[1], d); print('SIGNUP_STUDENT_ID', d.get('student_id'))" "$SIGNUP"
+
+          # The admin bell must hold both events: the registration and the join request.
+          ADMIN_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-bell.json -w '%{http_code}')"
+          echo "Admin bell HTTP status: $ADMIN_INBOX"
+          cat /tmp/zm-admin-bell.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-bell.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'طلب تسجيل جديد بانتظار موافقتك' in titles, titles; assert 'طلب انضمام جديد لمدرس' in titles, titles; assert titles.count('طلب تسجيل جديد بانتظار موافقتك')==1, titles; assert titles.count('طلب انضمام جديد لمدرس')==1, titles; print('ADMIN_SIGNUP_AND_JOIN_PASS')" "$ADMIN_INBOX"
+
+          # The teacher must hear about the join request, and must never see the admin queue.
+          TEACHER_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-bell2.json -w '%{http_code}')"
+          echo "Teacher bell HTTP status: $TEACHER_INBOX"
+          cat /tmp/zm-teacher-bell2.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-bell2.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'طلب انضمام جديد من طالب' in titles, titles; assert titles.count('طلب انضمام جديد من طالب')==1, titles; assert 'طلب تسجيل جديد بانتظار موافقتك' not in titles, titles; assert 'طلب انضمام جديد لمدرس' not in titles, titles; print('TEACHER_JOIN_NOTICE_PASS')" "$TEACHER_INBOX"
+
       - name: Clean up isolated Preview fixtures
         if: always()
         run: |

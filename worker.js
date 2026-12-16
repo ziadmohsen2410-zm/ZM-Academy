@@ -417,8 +417,12 @@ async function notifyUsers(env, recipients, payload, ctx){
     }
     if(pushTargets.length){
       const pushPayload={title, body:bodyText, type, link:link||'', important:!!important, tag:dedupe||`${type}:${Date.now()}`};
-      await sendWebPushForRecipients(env, pushTargets, pushPayload, ctx);
-      await sendFcmForRecipients(env, pushTargets, pushPayload, ctx);
+      let webDelivered=0, appDelivered=0;
+      try{ webDelivered=await sendWebPushForRecipients(env, pushTargets, pushPayload, ctx); }catch(error){ console.error('PUSH_WEB_FAILED',error?.message||error); }
+      try{ appDelivered=await sendFcmForRecipients(env, pushTargets, pushPayload, ctx); }catch(error){ console.error('PUSH_FCM_FAILED',error?.message||error); }
+      // A bell row with no device behind it used to leave no trace anywhere, so "nothing reached
+      // the phone" could not be told apart from "the send failed". One line makes it decidable.
+      if(!webDelivered&&!appDelivered) console.error('PUSH_NO_DEVICE', pushTargets.length, type||'general');
     }
     return sent;
   }catch(error){ console.error('NOTIFY_FAILED',error?.message||error); return 0; }
@@ -448,6 +452,27 @@ async function notifyStudentAndParents(env, studentId, payload, ctx){
   }catch(error){ console.error('NOTIFY_LINKS_FAILED',error?.message||error); }
   return notifyUsers(env,recipients,payload,ctx);
 }
+// Every notice notifyAdmins writes is an admin-queue event: a device, a registration, an order,
+// an exam, content, a join request, a delete request. A teacher is an admin_users row but is never
+// a reviewer, so none of these may sit in a teacher's bell, including rows written before the role
+// rule existed. Keep this list in step with the notifyAdmins call sites: a test fails when a title
+// is missing from it.
+const ADMIN_QUEUE_TITLES = [
+  'جهاز جديد بانتظار موافقتك',
+  'تم اعتماد طلب جهاز',
+  'تم رفض طلب جهاز',
+  'طلب حذف إشعار',
+  'تم اعتماد طلب تسجيل',
+  'تم رفض طلب تسجيل',
+  'طلب تسجيل جديد بانتظار موافقتك',
+  'طلب شراء جديد بانتظار الاعتماد',
+  'اختبار جديد بانتظار المراجعة',
+  'محتوى جديد بانتظار المراجعة',
+  'طلب انضمام جديد لمدرس',
+  'تم اعتماد طلب انضمام',
+  'تم رفض طلب انضمام',
+  'طلب فتح مشاهدة إضافية'
+];
 async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
     const rows=await env.DB.prepare(`SELECT id,role FROM admin_users WHERE COALESCE(is_active,1)=1`).all();
@@ -526,6 +551,17 @@ async function notificationInbox(env, userType, userId, limit, role){
       items.push({id:Number(row.id),title:row.title,body:row.body,type:row.type,link_section:null,is_important:row.is_important,created_at:row.created_at,read_at:row.read_marker?'seen':null,source:'broadcast'});
     }
   }catch(error){ console.error('INBOX_BROADCAST_FAILED',error?.message||error); }
+  // Recipient resolution enforces the role rule on read as well as on send: a teacher never sees
+  // an admin-queue notice, not even one written before the rule existed.
+  let teacherHiddenUnread = 0;
+  if(userType==='admin'&&role==='teacher'){
+    const kept=[];
+    for(const item of items){
+      if(ADMIN_QUEUE_TITLES.includes(String(item.title||'').trim())){ if(!item.read_at) teacherHiddenUnread+=1; continue; }
+      kept.push(item);
+    }
+    items.length=0; items.push(...kept);
+  }
   items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||(Number(b.id)-Number(a.id)));
   try{
     await ensureNotificationDeleteRequests(env);
@@ -534,7 +570,7 @@ async function notificationInbox(env, userType, userId, limit, role){
     for(const row of requests.results||[]) state[row.notification_source+':'+row.notification_id]=row.status;
     for(const item of items) item.delete_request=state[item.source+':'+item.id]||null;
   }catch(error){ console.error('INBOX_REQUEST_STATE_FAILED',error?.message||error); }
-  return { notifications: items.slice(0,cap), unread: Number(unread?.c||0) };
+  return { notifications: items.slice(0,cap), unread: Math.max(0, Number(unread?.c||0)-teacherHiddenUnread) };
 }
 async function ensureNotificationDeleteRequests(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_delete_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,notification_source TEXT NOT NULL DEFAULT 'bell',user_type TEXT NOT NULL,user_id INTEGER NOT NULL,requester_name TEXT,notification_title TEXT,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(notification_id,notification_source,user_type,user_id))`).run();
@@ -8330,6 +8366,20 @@ if (method === "POST" && rejectPasswordMatch) {
               important:1,
               dedupe:`joinreq:${pendingIds.slice(0,5).join('-')}:pending`
             },'roles',ctx);
+            // The teacher is the one who has to accept the student, so the same request reaches
+            // that teacher's own bell: one row per request per teacher, never a copy for every
+            // admin, and it names the student who asked.
+            const teacherAccounts=await env.DB.prepare('SELECT id,teacher_admin_id FROM academy_teacher_profiles WHERE id IN ('+validIds.map(()=>'?').join(',')+') AND COALESCE(teacher_admin_id,0)>0').bind(...validIds).all();
+            for(const profile of teacherAccounts.results||[]){
+              await notifyUsers(env,[{type:'admin',id:Number(profile.teacher_admin_id)}],{
+                title:'طلب انضمام جديد من طالب',
+                body:`أرسل «${clean(studentRow?.name,80)||'طالب'}» طلب انضمام إليك. افتح «طلبات الانضمام» لمراجعته.`,
+                type:'account',
+                link:'teacher-join-requests',
+                important:1,
+                dedupe:`joinreq-teacher:${pendingIds.slice(0,5).join('-')}:${Number(profile.teacher_admin_id)}`
+              },ctx);
+            }
           }catch(error){ console.error('NOTIFY_JOIN_REQUEST_FAILED',error?.message||error); }
         }
         return reply(request,env,{success:true,message:'تم إرسال طلبات الانضمام للمدرسين المختارين، وهي الآن بانتظار مراجعة الإدارة.'},201);
