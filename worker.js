@@ -491,26 +491,33 @@ async function notifyExamPublished(env, examId, title, grade, ctx){
 async function ensureNotificationDismissals(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_dismissals(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,user_type TEXT NOT NULL,user_id INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(notification_id,user_type,user_id))`).run();
 }
-async function broadcastInboxRows(env, userType, userId, limit){
+async function broadcastInboxRows(env, userType, userId, limit, role){
   await ensureNotificationDismissals(env);
   let audience='1=1'; let params=[];
   if(userType==='student'){
-    audience=`(n.audience_type='all' OR (n.audience_type='student' AND n.audience_value=CAST(? AS TEXT)) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))`;
-    params=[Number(userId),Number(userId)];
+    // 'students' is the value the admin composer writes for "كل الطلاب"; it carries no
+    // audience_value, so it matches every student. The single-student value is compared as
+    // text on both sides: a number bound by the driver could otherwise read back as '7.0'.
+    audience=`(n.audience_type IN ('all','students') OR (n.audience_type='student' AND TRIM(COALESCE(n.audience_value,''))=?) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))`;
+    params=[String(Number(userId)),Number(userId)];
   }else if(userType==='parent'){
     audience=`n.audience_type IN ('parents','all')`;
+  }else if(role==='teacher'){
+    // A teacher reads academy-wide announcements and the ones written for teachers. Student,
+    // grade and parent announcements stay out of the teacher's bell.
+    audience=`n.audience_type IN ('all','teachers')`;
   }
   const rows=await env.DB.prepare(`SELECT n.id,n.title,n.body,n.type,n.is_important,n.created_at,(SELECT r.id FROM notification_reads r WHERE r.notification_id=n.id AND r.user_type=? AND r.user_id=? LIMIT 1) AS read_marker FROM notifications n WHERE ${audience} AND (n.scheduled_at IS NULL OR datetime(n.scheduled_at)<=datetime('now')) AND NOT EXISTS(SELECT 1 FROM notification_dismissals d WHERE d.notification_id=n.id AND d.user_type=? AND d.user_id=?) ORDER BY n.id DESC LIMIT ?`).bind(userType,Number(userId),...params,userType,Number(userId),Math.min(100,Math.max(1,Number(limit)||50))).all();
   return rows.results||[];
 }
-async function notificationInbox(env, userType, userId, limit){
+async function notificationInbox(env, userType, userId, limit, role){
   await ensureUserNotifications(env);
   const cap=Math.min(100,Math.max(1,Number(limit)||50));
   const rows=await env.DB.prepare(`SELECT id,title,body,type,link_section,is_important,created_at,read_at FROM user_notifications WHERE user_type=? AND user_id=? ORDER BY id DESC LIMIT ?`).bind(userType,Number(userId),cap).all();
   const unread=await env.DB.prepare(`SELECT COUNT(*) AS c FROM user_notifications WHERE user_type=? AND user_id=? AND read_at IS NULL`).bind(userType,Number(userId)).first();
   const items=(rows.results||[]).map(row=>({...row,source:'bell'}));
   try{
-    for(const row of await broadcastInboxRows(env,userType,userId,cap)){
+    for(const row of await broadcastInboxRows(env,userType,userId,cap,role)){
       items.push({id:Number(row.id),title:row.title,body:row.body,type:row.type,link_section:null,is_important:row.is_important,created_at:row.created_at,read_at:row.read_marker?'seen':null,source:'broadcast'});
     }
   }catch(error){ console.error('INBOX_BROADCAST_FAILED',error?.message||error); }
@@ -6137,6 +6144,62 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
+    // A teacher may correct the questions of their own draft before it goes for review and
+    // before any student attempts it. Nothing here widens the teacher's permissions: the exam
+    // must be theirs, still a draft, and untouched by students.
+    {
+      const teacherQuestion = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)\/questions(?:\/(\d+))?$/);
+      if (teacherQuestion) {
+        if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
+        const examId = Number(teacherQuestion[1]);
+        const questionId = teacherQuestion[2] ? Number(teacherQuestion[2]) : 0;
+        const ownExam = await env.DB.prepare('SELECT id,status FROM exams WHERE id=? AND created_by=?').bind(examId, admin.username).first();
+        if (!ownExam) return reply(request,env,{success:false,error:'الاختبار غير موجود.'},404);
+        if (String(ownExam.status) !== 'draft') return reply(request,env,{success:false,error:'تعديل الأسئلة متاح للمسودة قبل إرسالها للمراجعة فقط.'},409);
+        const attemptCount = await env.DB.prepare('SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?').bind(examId).first();
+        if (Number(attemptCount?.c||0) > 0) return reply(request,env,{success:false,error:'لا يمكن تعديل أسئلة اختبار بدأه الطلاب. أنشئ مسودة جديدة.'},409);
+        const shapeQuestion = (q) => {
+          const type = clean(q?.type,20);
+          let options = [], correct = null;
+          if (type === 'mcq') {
+            options = (Array.isArray(q?.options)?q.options:[]).map(o=>clean(String(o),500)).filter(Boolean);
+            correct = clean(String(q?.correct_answer ?? ''),500);
+          } else if (type === 'true_false') {
+            correct = q?.correct_answer === true || q?.correct_answer === 'true';
+          }
+          return {type,text:clean(q?.question_text,4000),options,correct,points:Number(q?.points||1),explanation:clean(q?.explanation,2000)};
+        };
+        if (method === 'POST' && !questionId) {
+          const b = await readBody(request);
+          const invalid = validateExamQuestion(b);
+          if (invalid) return reply(request,env,{success:false,error:invalid},400);
+          const q = shapeQuestion(b);
+          if (q.type === 'mcq' && (q.options.length < 2 || !q.options.includes(q.correct))) return reply(request,env,{success:false,error:'الإجابة الصحيحة يجب أن تكون ضمن الاختيارات.'},400);
+          const nextOrder = await env.DB.prepare('SELECT COALESCE(MAX(order_index),-1)+1 AS n FROM exam_questions WHERE exam_id=?').bind(examId).first();
+          await env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
+            .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,Number(nextOrder?.n||0),q.explanation).run();
+          return reply(request,env,{success:true});
+        }
+        if (questionId && (method === 'PUT' || method === 'DELETE')) {
+          const question = await env.DB.prepare('SELECT id FROM exam_questions WHERE id=? AND exam_id=?').bind(questionId,examId).first();
+          if (!question) return reply(request,env,{success:false,error:'السؤال غير موجود في هذا الاختبار.'},404);
+          if (method === 'DELETE') {
+            await env.DB.prepare('DELETE FROM exam_questions WHERE id=? AND exam_id=?').bind(questionId,examId).run();
+            return reply(request,env,{success:true});
+          }
+          const b = await readBody(request);
+          const invalid = validateExamQuestion(b);
+          if (invalid) return reply(request,env,{success:false,error:invalid},400);
+          const q = shapeQuestion(b);
+          if (q.type === 'mcq' && (q.options.length < 2 || !q.options.includes(q.correct))) return reply(request,env,{success:false,error:'الإجابة الصحيحة يجب أن تكون ضمن الاختيارات.'},400);
+          await env.DB.prepare(`UPDATE exam_questions SET type=?,question_text=?,options_json=?,correct_answer_json=?,points=?,explanation=? WHERE id=? AND exam_id=?`)
+            .bind(q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,q.explanation,questionId,examId).run();
+          return reply(request,env,{success:true});
+        }
+        return reply(request,env,{success:false,error:'Not found'},404);
+      }
+    }
+
     // AI exam drafts: the assistant writes into the same exams tables as status 'draft'.
     // Students only ever see 'published', so a draft stays private until the teacher sends it
     // for review and an admin approves it, exactly like a hand-written teacher exam.
@@ -7043,7 +7106,7 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, message:removed.message});
     }
     if (method==='GET' && path==='/api/admin/platform/notifications/inbox') {
-      const data=await notificationInbox(env,'admin',admin.id,50);
+      const data=await notificationInbox(env,'admin',admin.id,50,admin.role);
       return reply(request, env, {success:true, unread:data.unread, notifications:data.notifications});
     }
     if (method==='POST' && path==='/api/admin/platform/notifications/inbox/delete') {

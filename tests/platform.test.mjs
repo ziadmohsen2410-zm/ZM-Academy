@@ -1872,7 +1872,7 @@ test("student rows are compact cards and every field stays reachable", () => {
 
 test("every role has an in-app notification inbox that is scoped to that person", () => {
   const worker = read("worker.js");
-  assert.match(worker, /async function notificationInbox\(env, userType, userId, limit\)/);
+  assert.match(worker, /async function notificationInbox\(env, userType, userId, limit, role\)/);
   assert.match(worker, /async function markNotificationsRead\(env, userType, userId, notificationId\)/);
   assert.match(worker, /WHERE user_type=\? AND user_id=\?/);
   for (const route of [
@@ -1887,7 +1887,7 @@ test("every role has an in-app notification inbox that is scoped to that person"
   assert.match(worker, /path==='\/api\/admin\/platform\/notifications\/inbox\/read-all'/);
   assert.match(worker, /notificationInbox\(env,'student',session\.student_id,50\)/);
   assert.match(worker, /notificationInbox\(env,'parent',ps\.parent_id,50\)/);
-  assert.match(worker, /notificationInbox\(env,'admin',admin\.id,50\)/);
+  assert.match(worker, /notificationInbox\(env,'admin',admin\.id,50,admin\.role\)/);
 });
 
 test("notifications are deduplicated and admin fan-out follows role permissions", () => {
