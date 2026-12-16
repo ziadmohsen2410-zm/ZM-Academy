@@ -260,15 +260,16 @@ function fillExamSubjects(){
 }
 function addExamQuestion(){
  const row=document.createElement('div');row.className='student';row.dataset.q='1';
- row.innerHTML='<label>نوع السؤال</label><select data-f="type"><option value="mcq">اختيار من متعدد</option><option value="true_false">صح أو خطأ</option></select>'+
+ row.innerHTML='<label>نوع السؤال</label><select data-f="type"><option value="mcq">اختيار من متعدد</option><option value="true_false">صح أو خطأ</option><option value="essay">مقالي</option></select>'+
   '<label>نص السؤال</label><input data-f="text" maxlength="500" placeholder="اكتب السؤال">'+
   '<div data-w="mcq"><label>الاختيارات (اختيار في كل سطر)</label><textarea data-f="options" rows="3" placeholder="اختيار 1&#10;اختيار 2"></textarea><label>الإجابة الصحيحة</label><select data-f="correct"></select></div>'+
   '<div data-w="tf" class="hidden"><label>الإجابة الصحيحة</label><select data-f="tf"><option value="true">صح</option><option value="false">خطأ</option></select></div>'+
+  '<div data-w="essay" class="hidden"><div class="muted" style="font-size:13px">سؤال مقالي مفتوح، من غير إجابة صح أو خطأ، وبيتصحح يدويًا من الإدارة.</div></div>'+
   '<label>الدرجة</label><input data-f="points" type="number" min="1" max="1000" value="1" inputmode="numeric"><button type="button" class="ghost" data-f="remove">حذف السؤال</button>';
  const get=n=>row.querySelector('[data-f="'+n+'"]');
  const refresh=()=>{const lines=get('options').value.split('\n').map(x=>x.trim()).filter(Boolean);const cur=get('correct').value;get('correct').innerHTML=lines.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');if(lines.includes(cur))get('correct').value=cur;};
  get('options').addEventListener('input',refresh);
- get('type').addEventListener('change',()=>{const mcq=get('type').value==='mcq';row.querySelector('[data-w="mcq"]').classList.toggle('hidden',!mcq);row.querySelector('[data-w="tf"]').classList.toggle('hidden',mcq);});
+ get('type').addEventListener('change',()=>{const t=get('type').value;row.querySelector('[data-w="mcq"]').classList.toggle('hidden',t!=='mcq');row.querySelector('[data-w="tf"]').classList.toggle('hidden',t!=='true_false');row.querySelector('[data-w="essay"]').classList.toggle('hidden',t!=='essay');});
  get('remove').addEventListener('click',()=>{if($('examQuestions').children.length>1)row.remove();});
  $('examQuestions').appendChild(row);
 }
@@ -277,7 +278,8 @@ function collectExamQuestions(){
   const get=n=>row.querySelector('[data-f="'+n+'"]');const type=get('type').value;
   const q={type,question_text:get('text').value.trim(),points:Number(get('points').value||1)};
   if(type==='mcq'){q.options=get('options').value.split('\n').map(x=>x.trim()).filter(Boolean);q.correct_answer=get('correct').value;}
-  else q.correct_answer=get('tf').value==='true';
+  else if(type==='true_false') q.correct_answer=get('tf').value==='true';
+  else q.correct_answer=null;
   return q;
  });
 }
@@ -304,7 +306,47 @@ async function loadMyExams(){
 $('examGrade').onchange=fillExamSubjects;$('examAddQ').onclick=addExamQuestion;$('examSubmit').onclick=submitTeacherExam;$('examReload').onclick=()=>loadMyExams().catch(e=>$('examMsg').textContent=e.message);
 
 $('examAiBtn').onclick=async()=>{const msg=$('examMsg'),btn=$('examAiBtn');const topic=$('examAiTopic').value.trim();if(!topic){msg.textContent='اكتب موضوع الاختبار.';msg.className='error';return;}if(!$('examSubject').value){msg.textContent='اختر المادة المسندة.';msg.className='error';return;}btn.disabled=true;msg.textContent='المساعد بيجهز المسودة...';msg.className='';try{const d=await req('/api/admin/platform/teacher-portal/exams/ai-draft',{method:'POST',body:JSON.stringify({subject_id:Number($('examSubject').value),topic,count:Number($('examAiCount').value||5)})});msg.textContent=d.message;msg.className='ok';await loadMyExams()}catch(e){msg.textContent=e.message;msg.className='error'}finally{btn.disabled=false}};
-$('myExams').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.dataset.id,msg=$('examMsg');try{if(b.dataset.act==='view'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id);const box=document.querySelector('[data-view="'+id+'"]');box.innerHTML=(d.questions||[]).map((q,i)=>'<div class="muted" style="margin-top:6px"><b>'+(i+1)+'. '+esc(q.question_text)+'</b>'+(q.type==='mcq'?'<br>'+(q.options||[]).map(o=>(o===q.correct_answer?'✔ ':'• ')+esc(o)).join('<br>'):'<br>الإجابة: '+(q.correct_answer?'صح':'خطأ'))+'</div>').join('')}else if(b.dataset.act==='send'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id+'/submit',{method:'POST',body:'{}'});msg.textContent=d.message;msg.className='ok';await loadMyExams()}else if(b.dataset.act==='del'){if(!confirm('حذف المسودة؟'))return;await req('/api/admin/platform/teacher-portal/exams/'+id,{method:'DELETE'});await loadMyExams()}}catch(e){msg.textContent=e.message;msg.className='error'}});
+async function openTeacherExamView(examId){
+ const box=document.querySelector('[data-view="'+examId+'"]'); if(!box) return;
+ const d=await req('/api/admin/platform/teacher-portal/exams/'+examId);
+ const answerLabel=q=>q.type==='mcq'
+   ?'<br>'+(q.options||[]).map(o=>(o===q.correct_answer?'✔ ':'• ')+esc(o)).join('<br>')
+   :q.type==='essay'
+     ?'<br><span class="muted">مقالي — تصحيح يدوي</span>'
+     :'<br>الإجابة: '+(q.correct_answer?'صح':'خطأ');
+ box.dataset.questions=JSON.stringify(d.questions||[]);
+ box.innerHTML=(d.questions||[]).map((q,i)=>'<div class="muted" style="margin-top:6px" data-qrow="'+Number(q.id)+'"><b>'+(i+1)+'. '+esc(q.question_text)+'</b>'+answerLabel(q)
+   +'<div style="display:flex;gap:6px;margin-top:4px"><button type="button" class="ghost" data-qact="edit" data-qid="'+Number(q.id)+'">تعديل</button><button type="button" class="ghost" data-qact="del" data-qid="'+Number(q.id)+'">حذف</button></div></div>').join('');
+ box.onclick=async ev=>{
+  const b=ev.target.closest('button[data-qact]'); if(!b) return;
+  const msg=$('examMsg'), qid=Number(b.dataset.qid);
+  const q=(JSON.parse(box.dataset.questions||'[]')).find(x=>Number(x.id)===qid); if(!q) return;
+  try{
+   if(b.dataset.qact==='del'){
+    if(!confirm('حذف السؤال من المسودة؟')) return;
+    await req('/api/admin/platform/teacher-portal/exams/'+examId+'/questions/'+qid,{method:'DELETE'});
+    msg.textContent='تم حذف السؤال.'; msg.className='ok'; await openTeacherExamView(examId); return;
+   }
+   const row=box.querySelector('[data-qrow="'+qid+'"]');
+   const input=document.createElement('input'); input.value=q.question_text; input.style.width='100%';
+   row.querySelector('b').replaceWith(input);
+   const bar=document.createElement('div'); bar.style.cssText='display:flex;gap:6px;margin-top:4px';
+   const save=document.createElement('button'); save.type='button'; save.textContent='حفظ';
+   const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='إلغاء'; cancel.className='ghost';
+   bar.append(save,cancel); row.appendChild(bar);
+   cancel.onclick=()=>openTeacherExamView(examId);
+   save.onclick=async()=>{
+    const text=input.value.trim();
+    if(!text){ msg.textContent='نص السؤال مطلوب.'; msg.className='error'; return; }
+    try{
+     await req('/api/admin/platform/teacher-portal/exams/'+examId+'/questions/'+qid,{method:'PUT',body:JSON.stringify({type:q.type,question_text:text,options:q.options||[],correct_answer:q.correct_answer??null,points:q.points})});
+     msg.textContent='تم تعديل السؤال.'; msg.className='ok'; await openTeacherExamView(examId);
+    }catch(e){ msg.textContent=e.message; msg.className='error'; }
+   };
+  }catch(e){ msg.textContent=e.message; msg.className='error'; }
+ };
+}
+$('myExams').addEventListener('click',async ev=>{const b=ev.target.closest('button[data-act]');if(!b)return;const id=b.dataset.id,msg=$('examMsg');try{if(b.dataset.act==='view'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id);const box=document.querySelector('[data-view="'+id+'"]');await openTeacherExamView(id)}else if(b.dataset.act==='send'){const d=await req('/api/admin/platform/teacher-portal/exams/'+id+'/submit',{method:'POST',body:'{}'});msg.textContent=d.message;msg.className='ok';await loadMyExams()}else if(b.dataset.act==='del'){if(!confirm('حذف المسودة؟'))return;await req('/api/admin/platform/teacher-portal/exams/'+id,{method:'DELETE'});await loadMyExams()}}catch(e){msg.textContent=e.message;msg.className='error'}});
 $('grade').onchange=fillSubjects;$('contentGrade').onchange=fillContentSubjects;$('contentType').onchange=setContentFields;$('submitContent').onclick=submitTeacherContent;$('reloadContent').onclick=()=>loadMySubmissions().catch(e=>$('contentMsg').textContent=e.message);setContentFields();
 $('loadRoster').onclick=async()=>{const rb=$('loadRoster');if(rb.disabled)return;rb.disabled=true;$('status').textContent='جارٍ تحميل كشف الطلاب...';try{const q='?grade='+encodeURIComponent($('grade').value)+'&subject='+encodeURIComponent($('subject').value);const d=await req('/api/admin/platform/teacher-portal/roster'+q);$('status').textContent='عدد الطلاب: '+d.students.length;$('status').className='ok';$('roster').innerHTML=d.students.map(x=>'<div class="student"><b>'+esc(x.name)+'</b><div class="muted">'+esc(x.grade)+(x.school?' · '+esc(x.school):'')+'</div></div>').join('')||'<p>لا يوجد طلاب في هذا الصف حاليًا.</p>'}catch(e){$('status').textContent=e.message;$('status').className='error';$('roster').innerHTML=''}finally{rb.disabled=false}};
 
