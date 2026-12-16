@@ -1634,13 +1634,30 @@ async function loadExamAiChoices(){
   }
 }
 async function loadExamOwners(){
-  const sel=$('#examOwner'); if(!sel||sel.dataset.loaded==='1') return;
-  try{
-    const d=await api('/api/admin/platform/teacher-directory');
-    const rows=(d.teachers||[]).filter(t=>Number(t.teacher_admin_id||0)>0||true);
+  const sel=$('#examOwner'); if(!sel) return;
+  const say=(text)=>{ sel.innerHTML='<option value="">'+esc(text)+'</option>'; sel.dataset.loaded=''; };
+  const fill=(rows)=>{
     sel.innerHTML='<option value="">— اختار المدرس —</option>'+rows.map(t=>`<option value="${Number(t.id)}">${esc(t.display_name||('مدرس #'+t.id))}${t.subject?' · '+esc(t.subject):''}</option>`).join('');
     sel.dataset.loaded='1';
-  }catch(e){ /* the picker stays empty and the save is refused with a clear message */ }
+  };
+  try{
+    const d=await api('/api/admin/platform/teacher-directory');
+    let rows=Array.isArray(d.teachers)?d.teachers:[];
+    if(!rows.length){
+      // No profile row means no exam owner is possible, so the picker says so and links the
+      // teacher accounts to the directory instead of showing an empty list.
+      try{
+        const synced=await api('/api/admin/platform/teacher-directory/sync',{method:'POST'});
+        rows=Array.isArray(synced.teachers)?synced.teachers:[];
+      }catch(syncError){ say('مفيش صفوف في دليل المدرسين ومقدرتش أعملها: '+syncError.message); return; }
+      if(!rows.length){ say('مفيش مدرسين في الدليل. ضيف المدرس من قسم المدرسين الأول.'); return; }
+    }
+    fill(rows);
+  }catch(e){
+    // A silent empty select reads as "no teachers exist". Say what happened instead.
+    const why=e&&e.status===403?'حسابك مش مسموح له يقرأ دليل المدرسين. اطلب من المدير الأعلى صلاحية «الأدوار والمدرسين».':(e&&e.message?e.message:'تعذر تحميل قائمة المدرسين.');
+    say('تعذر تحميل قائمة المدرسين: '+why);
+  }
 }
 async function loadExams(){
   try{ const d=await api('/api/admin/platform/exams'); const rows=d.exams||[]; $('#examsTbody').innerHTML=rows.map(e=>`<tr><td>${e.id}</td><td>${esc(e.title)}</td><td><span class="badge ${e.status==='published'?'ok':'warn'}">${esc(({draft:'مسودة',pending_review:'بانتظار المراجعة',rejected:'مرفوض',published:'منشور',closed:'مغلق',archived:'مؤرشف'})[e.status]||e.status)}</span></td><td>${esc(e.questions_count||0)}</td><td>${esc(e.attempts_count||0)}</td><td>${e.status==='pending_review'?`<button onclick="window.__reviewExam(${e.id},'approve')">اعتماد ونشر</button> <button class="ghost" onclick="window.__reviewExam(${e.id},'reject')">رفض</button> `:''}<button class="ghost" onclick="window.__editExam(${e.id})">تعديل</button> <button class="ghost" onclick="window.__delExam(${e.id})">حذف</button></td></tr>`).join('')||'<tr><td colspan="6" class="muted">لا توجد اختبارات</td></tr>'; }catch(e){ $('#examsTbody').innerHTML=`<tr><td colspan="6">${esc(e.message)}</td></tr>`; }
@@ -1862,7 +1879,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0877';
+const ADMIN_BUILD_ID='2026-12-16.0879';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2488,7 +2505,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0877';
+window.ZM_WEB_BUILD='2026-12-16.0879';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

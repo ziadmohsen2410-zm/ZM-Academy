@@ -1010,6 +1010,50 @@ jobs:
           timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-admin' AND owner_teacher_profile_id IS NULL)=0 THEN 'PREVIEW_ADMIN_AI_PASS' ELSE 'PREVIEW_ADMIN_AI_FAIL' END AS result;" | tee /tmp/zm-admin-ai-verify.txt
           grep -q "PREVIEW_ADMIN_AI_PASS" /tmp/zm-admin-ai-verify.txt
 
+      - name: Exercise signup and join-request notifications, admin and teacher, once each
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          D1="wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command"
+          # The Preview database persists between runs, so every fixture this step writes is unique
+          # to the run and every assertion is scoped to that run's student.
+          SUFFIX="$(python3 -c 'import secrets; print(secrets.randbelow(900000)+100000)')"
+          STUDENT_NAME="Preview notify student $SUFFIX"
+          STUDENT_PHONE="0119$SUFFIX"
+          STUDENT_USER="preview_notify_$SUFFIX"
+          timeout 60s $D1 "INSERT OR REPLACE INTO academy_teacher_profiles(id,display_name,subject,grade,is_active,teacher_admin_id) VALUES (990030,'Preview teacher','الفلسفة والمنطق','الصف الأول الثانوي',1,990010);"
+          mint() {
+            python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$1"
+          }
+          ADMIN_TOKEN="preview-admin-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          TEACHER_TOKEN="preview-teacher-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          echo "::add-mask::$ADMIN_TOKEN"
+          echo "::add-mask::$TEACHER_TOKEN"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990020,'$(mint "$ADMIN_TOKEN")',datetime('now','+1 day'),'dev-preview-admin');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990010,'$(mint "$TEACHER_TOKEN")',datetime('now','+1 day'),'dev-preview');"
+
+          SIGNUP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/register" \
+            -H "Content-Type: application/json" \
+            --data "{\"name\":\"$STUDENT_NAME\",\"phone\":\"$STUDENT_PHONE\",\"parent_phone\":\"01188880001\",\"grade\":\"الصف الأول الثانوي\",\"school\":\"Preview school\",\"governorate\":\"القاهرة\",\"subjects\":[990011],\"teacher_ids\":[990030],\"username\":\"$STUDENT_USER\",\"password\":\"Preview-notify-1\"}" \
+            -o /tmp/zm-signup.json -w '%{http_code}')"
+          echo "Signup HTTP status: $SIGNUP"
+          cat /tmp/zm-signup.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-signup.json')); assert sys.argv[1]=='201', (sys.argv[1], d); print('SIGNUP_STUDENT_ID', d.get('student_id'))" "$SIGNUP"
+
+          ADMIN_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
+            -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-bell.json -w '%{http_code}')"
+          echo "Admin bell HTTP status: $ADMIN_INBOX"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-bell.json')); rows=[n for n in (d.get('notifications') or []) if sys.argv[2] in str(n.get('body') or '')]; titles=[n.get('title') for n in rows]; assert sys.argv[1]=='200', (sys.argv[1], d); assert titles.count('طلب تسجيل جديد بانتظار موافقتك')==1, titles; assert titles.count('طلب انضمام جديد لمدرس')==1, titles; print('ADMIN_SIGNUP_AND_JOIN_PASS', len(rows))" "$ADMIN_INBOX" "$STUDENT_NAME"
+
+          TEACHER_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-bell2.json -w '%{http_code}')"
+          echo "Teacher bell HTTP status: $TEACHER_INBOX"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-bell2.json')); rows=[n for n in (d.get('notifications') or []) if sys.argv[2] in str(n.get('body') or '')]; titles=[n.get('title') for n in rows]; all_titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert titles.count('طلب انضمام جديد من طالب')==1, titles; assert 'طلب تسجيل جديد بانتظار موافقتك' not in all_titles, all_titles; assert 'طلب انضمام جديد لمدرس' not in all_titles, all_titles; print('TEACHER_JOIN_NOTICE_PASS')" "$TEACHER_INBOX" "$STUDENT_NAME"
+
       - name: Clean up isolated Preview fixtures
         if: always()
         run: |

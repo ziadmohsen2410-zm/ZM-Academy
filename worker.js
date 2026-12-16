@@ -417,8 +417,12 @@ async function notifyUsers(env, recipients, payload, ctx){
     }
     if(pushTargets.length){
       const pushPayload={title, body:bodyText, type, link:link||'', important:!!important, tag:dedupe||`${type}:${Date.now()}`};
-      await sendWebPushForRecipients(env, pushTargets, pushPayload, ctx);
-      await sendFcmForRecipients(env, pushTargets, pushPayload, ctx);
+      let webDelivered=0, appDelivered=0;
+      try{ webDelivered=await sendWebPushForRecipients(env, pushTargets, pushPayload, ctx); }catch(error){ console.error('PUSH_WEB_FAILED',error?.message||error); }
+      try{ appDelivered=await sendFcmForRecipients(env, pushTargets, pushPayload, ctx); }catch(error){ console.error('PUSH_FCM_FAILED',error?.message||error); }
+      // A bell row with no device behind it used to leave no trace anywhere, so "nothing reached
+      // the phone" could not be told apart from "the send failed". One line makes it decidable.
+      if(!webDelivered&&!appDelivered) console.error('PUSH_NO_DEVICE', pushTargets.length, type||'general');
     }
     return sent;
   }catch(error){ console.error('NOTIFY_FAILED',error?.message||error); return 0; }
@@ -448,6 +452,27 @@ async function notifyStudentAndParents(env, studentId, payload, ctx){
   }catch(error){ console.error('NOTIFY_LINKS_FAILED',error?.message||error); }
   return notifyUsers(env,recipients,payload,ctx);
 }
+// Every notice notifyAdmins writes is an admin-queue event: a device, a registration, an order,
+// an exam, content, a join request, a delete request. A teacher is an admin_users row but is never
+// a reviewer, so none of these may sit in a teacher's bell, including rows written before the role
+// rule existed. Keep this list in step with the notifyAdmins call sites: a test fails when a title
+// is missing from it.
+const ADMIN_QUEUE_TITLES = [
+  'جهاز جديد بانتظار موافقتك',
+  'تم اعتماد طلب جهاز',
+  'تم رفض طلب جهاز',
+  'طلب حذف إشعار',
+  'تم اعتماد طلب تسجيل',
+  'تم رفض طلب تسجيل',
+  'طلب تسجيل جديد بانتظار موافقتك',
+  'طلب شراء جديد بانتظار الاعتماد',
+  'اختبار جديد بانتظار المراجعة',
+  'محتوى جديد بانتظار المراجعة',
+  'طلب انضمام جديد لمدرس',
+  'تم اعتماد طلب انضمام',
+  'تم رفض طلب انضمام',
+  'طلب فتح مشاهدة إضافية'
+];
 async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
     const rows=await env.DB.prepare(`SELECT id,role FROM admin_users WHERE COALESCE(is_active,1)=1`).all();
@@ -526,6 +551,17 @@ async function notificationInbox(env, userType, userId, limit, role){
       items.push({id:Number(row.id),title:row.title,body:row.body,type:row.type,link_section:null,is_important:row.is_important,created_at:row.created_at,read_at:row.read_marker?'seen':null,source:'broadcast'});
     }
   }catch(error){ console.error('INBOX_BROADCAST_FAILED',error?.message||error); }
+  // Recipient resolution enforces the role rule on read as well as on send: a teacher never sees
+  // an admin-queue notice, not even one written before the rule existed.
+  let teacherHiddenUnread = 0;
+  if(userType==='admin'&&role==='teacher'){
+    const kept=[];
+    for(const item of items){
+      if(ADMIN_QUEUE_TITLES.includes(String(item.title||'').trim())){ if(!item.read_at) teacherHiddenUnread+=1; continue; }
+      kept.push(item);
+    }
+    items.length=0; items.push(...kept);
+  }
   items.sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||''))||(Number(b.id)-Number(a.id)));
   try{
     await ensureNotificationDeleteRequests(env);
@@ -534,7 +570,7 @@ async function notificationInbox(env, userType, userId, limit, role){
     for(const row of requests.results||[]) state[row.notification_source+':'+row.notification_id]=row.status;
     for(const item of items) item.delete_request=state[item.source+':'+item.id]||null;
   }catch(error){ console.error('INBOX_REQUEST_STATE_FAILED',error?.message||error); }
-  return { notifications: items.slice(0,cap), unread: Number(unread?.c||0) };
+  return { notifications: items.slice(0,cap), unread: Math.max(0, Number(unread?.c||0)-teacherHiddenUnread) };
 }
 async function ensureNotificationDeleteRequests(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_delete_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,notification_source TEXT NOT NULL DEFAULT 'bell',user_type TEXT NOT NULL,user_id INTEGER NOT NULL,requester_name TEXT,notification_title TEXT,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(notification_id,notification_source,user_type,user_id))`).run();
@@ -3821,6 +3857,41 @@ if (method === "POST" && rejectPasswordMatch) {
         dedupe: `signup:${studentId}:pending`
       }, 'students', ctx);
 
+      // A registration can carry teacher choices, and each of those is a join request in its own
+      // right. It used to reach the admin only as a registration, and the chosen teacher not at
+      // all, because the join notice lived only on the endpoint a signed-in student calls.
+      if (teacherIds.length) {
+        try {
+          const chosen = await env.DB.prepare(
+            'SELECT id,display_name,teacher_admin_id FROM academy_teacher_profiles WHERE id IN (' + teacherIds.map(()=>'?').join(',') + ')'
+          ).bind(...teacherIds).all();
+          const profiles = chosen.results || [];
+          const names = profiles.map(row=>`«${clean(row.display_name,80)}»`).join(' و ');
+          await notifyAdmins(env, {
+            title: 'طلب انضمام جديد لمدرس',
+            body: `أرسل «${clean(name,80)}» طلب انضمام إلى ${names||'مدرس'} مع تسجيله. افتح «طلبات الانضمام» لاعتماده أو رفضه.`,
+            type: 'account',
+            link: 'teacher-join-requests',
+            important: 1,
+            dedupe: `joinreq-signup:${studentId}:pending`
+          }, 'roles', ctx);
+          for (const profile of profiles) {
+            const teacherAdminId = Number(profile.teacher_admin_id || 0);
+            if (!teacherAdminId) continue;
+            await notifyUsers(env, [{type:'admin', id:teacherAdminId}], {
+              title: 'طلب انضمام جديد من طالب',
+              body: `أرسل «${clean(name,80)}» طلب انضمام إليك مع تسجيله. افتح «طلبات الانضمام» لمراجعته.`,
+              type: 'account',
+              link: 'teacher-join-requests',
+              important: 1,
+              dedupe: `joinreq-signup-teacher:${studentId}:${teacherAdminId}`
+            }, ctx);
+          }
+        } catch (error) {
+          console.error('NOTIFY_SIGNUP_JOIN_FAILED', error?.message || error);
+        }
+      }
+
       return reply(
         request,
         env,
@@ -6766,6 +6837,30 @@ if (method === "POST" && rejectPasswordMatch) {
         }
       }
 
+      // A teacher account without a profile row is invisible to the exam owner picker, and an
+      // exam can only be owned by a profile. This links the two instead of leaving the picker
+      // empty with no explanation: one profile per teacher account, no duplicates.
+      if (path === '/api/admin/platform/teacher-directory/sync' && method === 'POST') {
+        await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+        const accounts = await env.DB.prepare("SELECT id,username,COALESCE(NULLIF(TRIM(display_name),''),username) AS label FROM admin_users WHERE COALESCE(role,'super_admin')='teacher' AND COALESCE(is_active,1)=1 ORDER BY id").all();
+        let linked = 0, created = 0;
+        for (const account of accounts.results || []) {
+          const already = await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(account.id).first();
+          if (already) continue;
+          const byName = await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE COALESCE(teacher_admin_id,0)=0 AND TRIM(display_name)=TRIM(?) LIMIT 1").bind(account.label).first();
+          if (byName) {
+            await env.DB.prepare('UPDATE academy_teacher_profiles SET teacher_admin_id=? WHERE id=?').bind(account.id, byName.id).run();
+            linked += 1;
+          } else {
+            await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,is_active,teacher_admin_id) VALUES(?,?,?,1,?)')
+              .bind(clean(account.label,120), '', '', account.id).run();
+            created += 1;
+          }
+        }
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.directory.sync',entity_type:'teacher_profile',entity_id:null,details_json:{linked,created},ip,user_agent:ua});
+        const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,is_active,teacher_admin_id FROM academy_teacher_profiles ORDER BY sort_order,id').all();
+        return reply(request,env,{success:true,linked,created,teachers:rows.results||[]});
+      }
       const galleryMatch = path.match(/^\/api\/admin\/platform\/teacher-directory\/(\d+)$/);
       if (galleryMatch) {
         const id = Number(galleryMatch[1]);
@@ -8330,6 +8425,20 @@ if (method === "POST" && rejectPasswordMatch) {
               important:1,
               dedupe:`joinreq:${pendingIds.slice(0,5).join('-')}:pending`
             },'roles',ctx);
+            // The teacher is the one who has to accept the student, so the same request reaches
+            // that teacher's own bell: one row per request per teacher, never a copy for every
+            // admin, and it names the student who asked.
+            const teacherAccounts=await env.DB.prepare('SELECT id,teacher_admin_id FROM academy_teacher_profiles WHERE id IN ('+validIds.map(()=>'?').join(',')+') AND COALESCE(teacher_admin_id,0)>0').bind(...validIds).all();
+            for(const profile of teacherAccounts.results||[]){
+              await notifyUsers(env,[{type:'admin',id:Number(profile.teacher_admin_id)}],{
+                title:'طلب انضمام جديد من طالب',
+                body:`أرسل «${clean(studentRow?.name,80)||'طالب'}» طلب انضمام إليك. افتح «طلبات الانضمام» لمراجعته.`,
+                type:'account',
+                link:'teacher-join-requests',
+                important:1,
+                dedupe:`joinreq-teacher:${pendingIds.slice(0,5).join('-')}:${Number(profile.teacher_admin_id)}`
+              },ctx);
+            }
           }catch(error){ console.error('NOTIFY_JOIN_REQUEST_FAILED',error?.message||error); }
         }
         return reply(request,env,{success:true,message:'تم إرسال طلبات الانضمام للمدرسين المختارين، وهي الآن بانتظار مراجعة الإدارة.'},201);
