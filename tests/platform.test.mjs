@@ -422,7 +422,7 @@ test("exam scoring configuration is locked after the first student attempt", () 
   const worker = read("worker.js");
   const admin = read("admin.html");
   assert.ok(worker.includes("settings_locked:true"));
-  assert.ok(worker.includes("UPDATE exams SET title=?,description=?,status=?,updated_at=datetime('now') WHERE id=?"));
+  assert.ok(worker.includes("UPDATE exams SET title=?,description=?,status=?,owner_teacher_profile_id=COALESCE(?,owner_teacher_profile_id),updated_at=datetime('now') WHERE id=?"));
   assert.ok(admin.includes("const settingsLocked=Number(e.attempts_count||0)>0"));
   assert.ok(admin.includes("$('#'+field).disabled=settingsLocked"));
 });

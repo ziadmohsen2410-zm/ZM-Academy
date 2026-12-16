@@ -5075,7 +5075,7 @@ if (method === "POST" && rejectPasswordMatch) {
   async function ensureColumn(env, table, column, ddl) {
     // Verify live D1 schema before altering it. Swallowing every ALTER error
     // allowed later SELECT statements to fail with an opaque internal 500.
-    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles']);
+    const allowedTables = new Set(['admin_users','students','parents','orders','materials','subjects','ads','exam_attempts','student_material_progress','teacher_applications','academy_teacher_profiles','exams']);
     if (!allowedTables.has(table) || !/^[a-z_]+$/.test(column)) throw new Error('Unsupported schema migration target.');
     const inspect = async () => (await tableColumns(env, table)).map((name) => ({ name }));
     let columns = await inspect();
@@ -7626,12 +7626,17 @@ if (method === "POST" && rejectPasswordMatch) {
     // Exams
     if (path==='/api/admin/platform/exams') {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureExamOwnerColumn(env);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT e.*, (SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id=e.id) as questions_count, (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id) as attempts_count FROM exams e ORDER BY e.id DESC LIMIT 200`).all(); return reply(request, env,{success:true, exams: rows.results||[]}); }
       if (method==='POST') {
         const b=await readBody(request); const title=clean(b?.title,160); if(!title) return reply(request, env,{success:false,error:'title required'},400);
         const validationError = validateExamInput(b); if (validationError) return reply(request, env,{success:false,error:validationError},400);
-        const res = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,starts_at,ends_at,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(title,clean(b?.description,2000),b?.subject_id?Number(b.subject_id):null,clean(b?.grade,40),clean(b?.status||'draft',20),b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,b?.starts_at||null,b?.ends_at||null,b?.shuffle_questions?1:0,b?.show_results===false?0:1,admin.username).run();
+        const ownerProfile=examOwnerProfileId(b);
+        const wantsPublished=clean(b?.status||'draft',20)==='published';
+        if (wantsPublished&&!ownerProfile) return reply(request,env,{success:false,error:'اختار المدرس اللي الاختبار بتاعه قبل النشر. مفيش اختبار بيتنشر من غير مدرس.'},400);
+        if (ownerProfile&&!await teacherProfileExists(env,ownerProfile)) return reply(request,env,{success:false,error:'المدرس المختار غير موجود أو غير مفعّل.'},400);
+        const res = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,starts_at,ends_at,shuffle_questions,show_results,created_by,owner_teacher_profile_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(title,clean(b?.description,2000),b?.subject_id?Number(b.subject_id):null,clean(b?.grade,40),clean(b?.status||'draft',20),b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,b?.starts_at||null,b?.ends_at||null,b?.shuffle_questions?1:0,b?.show_results===false?0:1,admin.username,ownerProfile||null).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.create',entity_type:'exam',entity_id:res.meta?.last_row_id,ip,user_agent:ua});
         if (clean(b?.status||'',20)==='published') await notifyExamPublished(env, res.meta?.last_row_id, title, b?.grade, ctx);
         return reply(request, env, {success:true, id: res.meta?.last_row_id});
@@ -7647,6 +7652,10 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!exam) return reply(request, env,{success:false,error:'الاختبار غير موجود.'},404);
       if (exam.status !== 'pending_review') return reply(request, env,{success:false,error:'هذا الاختبار ليس بانتظار المراجعة.'},409);
       const next = decision === 'approve' ? 'published' : 'rejected';
+      if (next === 'published') {
+        const owner=await env.DB.prepare(`SELECT e.owner_teacher_profile_id,e.created_by,(SELECT 1 FROM admin_users au WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher' LIMIT 1) AS authored_by_teacher FROM exams e WHERE e.id=?`).bind(id).first();
+        if(!Number(owner?.owner_teacher_profile_id||0)&&!owner?.authored_by_teacher) return reply(request,env,{success:false,error:'الاختبار مش مربوط بمدرس، فمينفعش ينشر. اربطه بمدرس الأول.'},409);
+      }
       await env.DB.prepare(`UPDATE exams SET status=?,updated_at=datetime('now') WHERE id=? AND status='pending_review'`).bind(next,id).run();
       await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.review.'+decision,entity_type:'exam',entity_id:id,ip,user_agent:ua});
       if (next === 'published') {
@@ -7667,13 +7676,22 @@ if (method === "POST" && rejectPasswordMatch) {
         const b=await readBody(request);
         if (!clean(b?.title,160)) return reply(request, env,{success:false,error:'عنوان الاختبار مطلوب'},400);
         const validationError = validateExamInput(b); if (validationError) return reply(request, env,{success:false,error:validationError},400);
+        const ownerProfile=examOwnerProfileId(b);
+        const wantsPublished=clean(b?.status||'draft',20)==='published';
+        if(wantsPublished&&!ownerProfile){
+          const current=await env.DB.prepare('SELECT owner_teacher_profile_id,created_by FROM exams WHERE id=?').bind(id).first();
+          const existingOwner=Number(current?.owner_teacher_profile_id||0);
+          const authoredByTeacher=await env.DB.prepare(`SELECT 1 FROM admin_users WHERE username=? AND COALESCE(role,'super_admin')='teacher' LIMIT 1`).bind(current?.created_by||'').first();
+          if(!existingOwner&&!authoredByTeacher) return reply(request,env,{success:false,error:'اختار المدرس اللي الاختبار بتاعه قبل النشر.'},400);
+        }
+        if(ownerProfile&&!await teacherProfileExists(env,ownerProfile)) return reply(request,env,{success:false,error:'المدرس المختار غير موجود أو غير مفعّل.'},400);
         const existingAttempts=await env.DB.prepare(`SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?`).bind(id).first();
         if(Number(existingAttempts?.c||0)>0) {
-          await env.DB.prepare(`UPDATE exams SET title=?,description=?,status=?,updated_at=datetime('now') WHERE id=?`).bind(clean(b?.title,160),clean(b?.description,2000),clean(b?.status||'draft',20),id).run();
+          await env.DB.prepare(`UPDATE exams SET title=?,description=?,status=?,owner_teacher_profile_id=COALESCE(?,owner_teacher_profile_id),updated_at=datetime('now') WHERE id=?`).bind(clean(b?.title,160),clean(b?.description,2000),clean(b?.status||'draft',20),ownerProfile||null,id).run();
           return reply(request,env,{success:true,settings_locked:true,message:'تم تحديث بيانات الاختبار. إعدادات التقييم والأسئلة ثابتة بعد بدء الطلاب.'});
         }
-        await env.DB.prepare(`UPDATE exams SET title=?,description=?,subject_id=?,grade=?,status=?,duration_minutes=?,attempts_allowed=?,starts_at=?,ends_at=?,shuffle_questions=?,show_results=?,updated_at=datetime('now') WHERE id=?`)
-          .bind(clean(b?.title,160),clean(b?.description,2000),b?.subject_id?Number(b.subject_id):null,clean(b?.grade,40),clean(b?.status||'draft',20),b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,b?.starts_at||null,b?.ends_at||null,b?.shuffle_questions?1:0,b?.show_results===false?0:1,id).run();
+        await env.DB.prepare(`UPDATE exams SET title=?,description=?,subject_id=?,grade=?,status=?,duration_minutes=?,attempts_allowed=?,starts_at=?,ends_at=?,shuffle_questions=?,show_results=?,owner_teacher_profile_id=COALESCE(?,owner_teacher_profile_id),updated_at=datetime('now') WHERE id=?`)
+          .bind(clean(b?.title,160),clean(b?.description,2000),b?.subject_id?Number(b.subject_id):null,clean(b?.grade,40),clean(b?.status||'draft',20),b?.duration_minutes?Number(b.duration_minutes):null,b?.attempts_allowed?Number(b.attempts_allowed):1,b?.starts_at||null,b?.ends_at||null,b?.shuffle_questions?1:0,b?.show_results===false?0:1,ownerProfile||null,id).run();
         return reply(request, env, {success:true});
       }
       if (method==='DELETE') {
@@ -8407,17 +8425,20 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, results});
     }
     if (method==='GET' && path==='/api/student/platform/exams') {
+      await ensureExamOwnerColumn(env);
       const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now'))
-        AND (
-          -- A teacher's exam belongs to that teacher's own students: the creator must have an
-          -- approved link to this student. An exam the academy itself wrote stays academy-wide.
-          NOT EXISTS (SELECT 1 FROM admin_users au WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher')
-          OR EXISTS (
-            SELECT 1 FROM academy_teacher_profiles tp
-            JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
-            JOIN admin_users au ON au.id=tp.teacher_admin_id
-            WHERE au.username=e.created_by AND COALESCE(tp.is_active,1)=1 AND tr.student_id=? AND tr.status='approved'
-          )
+        AND EXISTS (
+          -- Every exam belongs to exactly one teacher profile, whether a teacher wrote it or an
+          -- admin picked the profile when publishing. A student sees it only with an approved
+          -- link to that profile. There is no academy-wide path.
+          SELECT 1 FROM student_teacher_requests tr
+          WHERE tr.student_id=? AND tr.status='approved'
+            AND tr.teacher_profile_id = COALESCE(
+              e.owner_teacher_profile_id,
+              (SELECT tp.id FROM academy_teacher_profiles tp
+                 JOIN admin_users au ON au.id=tp.teacher_admin_id
+                WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher' LIMIT 1)
+            )
         )
         ORDER BY e.id DESC LIMIT 100`).bind(session.student_id, session.student_id, session.student_id, session.student_id, session.student_id, session.student_id).all();
       // An empty list has two very different causes, and the page must say which one it is.
@@ -8905,6 +8926,22 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
     }
   }
   return {ok:false,status:502,stage,error:examAiFailureMessage(stage)};
+}
+// An exam belongs to one teacher profile. Teacher-authored exams are matched through the
+// account that created them; an admin picks the profile explicitly, and an exam with no owner
+// is visible to nobody rather than to every student in the grade.
+async function ensureExamOwnerColumn(env){
+  try{ await ensureColumn(env,'exams','owner_teacher_profile_id','INTEGER'); }catch(error){ console.error('EXAM_OWNER_COLUMN_FAILED',error?.message||error); }
+}
+async function teacherProfileExists(env, profileId){
+  try{
+    const row=await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE id=? AND COALESCE(is_active,1)=1').bind(Number(profileId)).first();
+    return !!row;
+  }catch(error){ console.error('TEACHER_PROFILE_CHECK_FAILED',error?.message||error); return false; }
+}
+function examOwnerProfileId(body){
+  const raw=Number(body?.owner_teacher_profile_id||0);
+  return Number.isInteger(raw)&&raw>0?raw:0;
 }
 function topicNamesUnit(topic, labels){
   const t=examNorm(topic||'');
