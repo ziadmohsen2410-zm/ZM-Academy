@@ -9533,6 +9533,31 @@ async function examBlueprintFor(env, subjectName, grade, system){
 // The model writes usable questions but its own arithmetic is not the paper's: a 21-item draft came
 // back worth 36 marks, with no duration and no unit on any item. The admin route applies the same
 // rule the teacher route inlines: the paper's marks per slot, its duration, and each item's unit.
+// The paper fixes each section's type and item count. Reading that as a plan lets the draft be built
+// section by section, so the objective/essay split matches the paper instead of drifting.
+function examBlueprintTypeOf(sectionType){
+  const text=String(sectionType||'');
+  if(/مقال|تحليل|essay|short answer/i.test(text)) return 'essay';
+  if(/اختيار|موضوعي|mcq|objective/i.test(text)) return 'mcq';
+  return '';
+}
+function examBlueprintTypePlan(blueprint){
+  const spec=(blueprint&&blueprint.ok&&blueprint.spec)||{};
+  const paper=spec.paper||{};
+  const plan=[];
+  for(const section of (paper.sections||[])){
+    const type=examBlueprintTypeOf(section.type);
+    const items=Number(section.items)||0;
+    if(!type||!items) return [];
+    plan.push({type,items,unit:section.unit||''});
+  }
+  return plan;
+}
+function examQuestionType(question){
+  const declared=String((question&&question.type)||'');
+  if(declared==='mcq'||declared==='essay') return declared;
+  return Array.isArray(question&&question.options)&&question.options.length?'mcq':'essay';
+}
 function examBlueprintSlots(blueprint){
   const spec=(blueprint&&blueprint.ok&&blueprint.spec)||{};
   const paper=spec.paper||{};
@@ -9742,7 +9767,43 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   // worked. Two in flight keeps the provider load the same shape it answers reliably.
   const CONCURRENT_BATCHES=2;
   let firstFailure=null;
-  while(collected.length<wanted && Date.now()-startedAt<budgetMs){
+  const plan=examBlueprintTypePlan(blueprint);
+  const planTotal=plan.reduce((sum,section)=>sum+section.items,0);
+  const usePlan=plan.length>1&&planTotal===wanted;
+  if(usePlan){
+    // Build the paper section by section: each section's type and count are fixed by the paper, so a
+    // model that mixes types freely can no longer change the split. Two sections in flight, the same
+    // provider load the small batches are known to answer.
+    const done=new Map();
+    let cursor=0;
+    const buildSection=async()=>{
+      while(cursor<plan.length&&Date.now()-startedAt<budgetMs){
+        const section=plan[cursor]; cursor+=1;
+        const got=[];
+        let stalls=0;
+        for(let attempt=0;attempt<8&&got.length<section.items&&Date.now()-startedAt<budgetMs;attempt+=1){
+          const ask=Math.min(6,section.items-got.length);
+          const before=got.length;
+          const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint, section.type);
+          if(!gen.ok){ firstFailure=firstFailure||gen; continue; }
+          for(const question of (gen.questions||[])){
+            if(examQuestionType(question)!==section.type) continue;
+            const key=examNorm(question.text);
+            if(seen.has(key)) continue;
+            seen.add(key); got.push(question);
+            if(got.length>=section.items) break;
+          }
+          // A model that keeps returning the other type makes no progress; stop instead of burning calls.
+          if(got.length===before){ stalls+=1; if(stalls>=2) break; } else stalls=0;
+        }
+        done.set(section,got);
+      }
+    };
+    await Promise.all([buildSection(),buildSection()]);
+    for(const section of plan) collected.push(...(done.get(section)||[]));
+  }
+  // Without a sectioned paper the draft is filled in chunks of six.
+  while(!usePlan && collected.length<wanted && Date.now()-startedAt<budgetMs){
     const need=wanted-collected.length;
     const asks=[];
     for(let slot=0; slot<Math.min(CONCURRENT_BATCHES,Math.ceil(need/6)); slot+=1){
@@ -9776,7 +9837,7 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   }
   return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted),topicUnit};
 }
-async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint){
+async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint, forcedType){
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
@@ -9786,12 +9847,19 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
   const blueprintBlock=examBlueprintPrompt(blueprint, count, topic);
+  // A section of the paper has one type. Asking for it explicitly is what makes the draft match the
+  // paper's 15 objective / 6 essay split instead of drifting to 14/7.
+  const forcedLine=forcedType==='mcq'
+    ? '\nنوع كل الأسئلة في الرد: اختيار من متعدد فقط، كل سؤال بأربعة اختيارات وواحد صحيح، وبلا أي سؤال مقالي.'
+    : forcedType==='essay'
+      ? '\nنوع كل الأسئلة في الرد: مقال قصير فقط، بلا اختيارات وبلا إجابة صح أو خطأ.'
+      : '';
   const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
     (curriculum?`\nأجزاء المنهج الرسمي، وكل سؤال لازم يحدد الجزء اللي بيغطيه في الحقل unit بنص العنوان بالظبط من القايمة دي:\n${curriculum}`:'')+
-    `\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`+
+    (forcedType?'':`\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`)+
     (blueprintBlock?`\n${blueprintBlock}`:'')+
     (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+
-    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover;
+    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover+forcedLine;
   // A single failed model call used to lose the whole draft, so each provider gets one retry
   // inside the same request, and the failure names the stage that actually broke.
   let stage='';

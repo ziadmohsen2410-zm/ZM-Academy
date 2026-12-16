@@ -44,9 +44,14 @@ let calls = 0;
 globalThis.fetch = async (url, init = {}) => {
   if (!String(url).includes('ai.example')) return realFetch(url, init);
   calls += 1;
+  const prompt = String(JSON.parse(init.body || '{}')?.messages?.map((m) => m.content).join(' ') || '');
+  const forced = /مقال قصير فقط/.test(prompt) ? 'essay' : /اختيار من متعدد فقط/.test(prompt) ? 'mcq' : '';
+  const asked = Number((prompt.match(/عدد الأسئلة: (\d+)/) || [])[1]) || perCall;
   const questions = [];
-  for (let i = 0; i < perCall; i += 1) {
-    questions.push({ type: i % 4 === 0 ? 'essay' : 'mcq', question_text: repeatSame ? 'سؤال واحد متكرر في الفلسفة والمنطق؟' : 'سؤال رقم ' + calls + '-' + i + ' في الفلسفة والمنطق؟', options: i % 4 === 0 ? undefined : ['أ', 'ب'], correct_answer: i % 4 === 0 ? undefined : 'أ', points: 1, unit: 'الوحدة الأولى: الفلسفة' });
+  const total = forced ? asked : perCall;
+  for (let i = 0; i < total; i += 1) {
+    const essay = forced ? forced === 'essay' : i % 4 === 0;
+    questions.push({ type: essay ? 'essay' : 'mcq', question_text: repeatSame ? 'سؤال واحد متكرر في الفلسفة والمنطق؟' : 'سؤال رقم ' + calls + '-' + i + ' في الفلسفة والمنطق؟', options: essay ? undefined : ['أ', 'ب'], correct_answer: essay ? undefined : 'أ', points: 1, unit: 'الوحدة الأولى: الفلسفة' });
   }
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };

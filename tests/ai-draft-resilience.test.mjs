@@ -15,7 +15,8 @@ test('a draft asks the model in small batches, two at a time', () => {
   assert.doesNotMatch(loop, /Math\.min\(12,/);
   assert.match(loop, /const CONCURRENT_BATCHES=2;/, 'a full paper needs more than one batch, so two run together');
   assert.match(loop, /const budgetMs=90000;/, 'a wall-clock budget keeps a long draft from being cut off');
-  assert.match(loop, /while\(collected\.length<wanted && Date\.now\(\)-startedAt<budgetMs\)/);
+  assert.match(loop, /while\(!usePlan && collected\.length<wanted && Date\.now\(\)-startedAt<budgetMs\)/);
+  assert.match(loop, /if\(got\.length===before\)\{ stalls\+=1; if\(stalls>=2\) break; \} else stalls=0;/, 'a model that keeps returning the other type stops the section instead of burning calls');
   assert.match(loop, /if\(!collected\.length && firstFailure\) return firstFailure;/, 'a draft with nothing collected reports the provider failure');
 });
 
