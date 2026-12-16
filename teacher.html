@@ -330,8 +330,28 @@ async function openTeacherExamView(examId){
     msg.textContent='تم حذف السؤال.'; msg.className='ok'; await openTeacherExamView(examId); return;
    }
    const row=box.querySelector('[data-qrow="'+qid+'"]');
+   row.innerHTML='';
    const input=document.createElement('input'); input.value=q.question_text; input.style.width='100%';
-   row.querySelector('b').replaceWith(input);
+   row.appendChild(input);
+   // The options are part of the question, so they are editable too: one field per option with a
+   // radio marking the correct one for an MCQ, and one tick box for a true/false answer.
+   const optionInputs=[];
+   const optList=document.createElement('div'); optList.style.cssText='display:flex;flex-direction:column;gap:4px;margin-top:6px';
+   if(q.type==='mcq'){
+    (q.options||[]).forEach((option,idx)=>{
+     const line=document.createElement('label'); line.style.cssText='display:flex;gap:6px;align-items:center';
+     const pick=document.createElement('input'); pick.type='radio'; pick.name='ans_'+qid; pick.checked=option===q.correct_answer; pick.dataset.opt=String(idx);
+     const field=document.createElement('input'); field.value=option; field.style.width='100%'; field.dataset.opt=String(idx);
+     optionInputs.push(field);
+     line.append(pick,field); optList.appendChild(line);
+    });
+   } else if(q.type==='true_false'){
+    const line=document.createElement('label'); line.style.cssText='display:flex;gap:6px;align-items:center';
+    const pick=document.createElement('input'); pick.type='checkbox'; pick.checked=q.correct_answer===true;
+    const hint=document.createElement('span'); hint.textContent='الإجابة الصحيحة صح (لو مش متحددة تبقى خطأ)';
+    line.append(pick,hint); optList.appendChild(line);
+   }
+   if(optList.children.length) row.appendChild(optList);
    const bar=document.createElement('div'); bar.style.cssText='display:flex;gap:6px;margin-top:4px';
    const save=document.createElement('button'); save.type='button'; save.textContent='حفظ';
    const cancel=document.createElement('button'); cancel.type='button'; cancel.textContent='إلغاء'; cancel.className='ghost';
@@ -340,8 +360,18 @@ async function openTeacherExamView(examId){
    save.onclick=async()=>{
     const text=input.value.trim();
     if(!text){ msg.textContent='نص السؤال مطلوب.'; msg.className='error'; return; }
+    let options=(q.options||[]).slice(), correct=q.correct_answer??null;
+    if(q.type==='mcq'){
+     options=optionInputs.map(field=>field.value.trim());
+     if(options.some(option=>!option)){ msg.textContent='كل اختيار لازم يكون فيه نص.'; msg.className='error'; return; }
+     const picked=row.querySelector('input[type=radio]:checked');
+     if(!picked){ msg.textContent='اختار الإجابة الصحيحة من الاختيارات.'; msg.className='error'; return; }
+     correct=optionInputs[Number(picked.dataset.opt)].value.trim();
+    } else if(q.type==='true_false'){
+     const tick=row.querySelector('input[type=checkbox]'); correct=!!(tick&&tick.checked);
+    }
     try{
-     await req('/api/admin/platform/teacher-portal/exams/'+examId+'/questions/'+qid,{method:'PUT',body:JSON.stringify({type:q.type,question_text:text,options:q.options||[],correct_answer:q.correct_answer??null,points:q.points})});
+     await req('/api/admin/platform/teacher-portal/exams/'+examId+'/questions/'+qid,{method:'PUT',body:JSON.stringify({type:q.type,question_text:text,options,correct_answer:correct,points:q.points})});
      msg.textContent='تم تعديل السؤال.'; msg.className='ok'; await openTeacherExamView(examId);
     }catch(e){ msg.textContent=e.message; msg.className='error'; }
    };
