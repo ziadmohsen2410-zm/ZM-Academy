@@ -554,6 +554,9 @@ async function notifyExamPublished(env, examId, title, grade, ctx){
 // A bell holds two kinds of message: rows written for this account alone, and broadcasts
 // addressed to it. The bell used to read only the first, so an announcement a student had
 // just been pushed never appeared in their bell.
+async function ensureExamRetakeRequests(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS exam_retake_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,exam_id INTEGER NOT NULL,student_id INTEGER NOT NULL,reason TEXT,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_role TEXT,reviewed_at TEXT,review_note TEXT,used_attempt_id INTEGER,used_at TEXT)`).run();
+}
 async function ensureNotificationDismissals(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS notification_dismissals(id INTEGER PRIMARY KEY AUTOINCREMENT,notification_id INTEGER NOT NULL,user_type TEXT NOT NULL,user_id INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(notification_id,user_type,user_id))`).run();
 }
@@ -8178,7 +8181,46 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Exam attempt review and manual essay grading
-    if (method==='GET' && path==='/api/admin/platform/exam-attempts') {
+    // Retake requests: the owning teacher or an admin answers, and the answer is audited.
+    if (path==='/api/admin/platform/exam-retake-requests') {
+      await ensureExamRetakeRequests(env);
+      const isTeacher=admin.role==='teacher';
+      if(!hasPerm(admin.role,'exams') && !isTeacher) return reply(request,env,{success:false,error:'Forbidden'},403);
+      const status=clean(url.searchParams.get('status')||'pending',20);
+      const where=[];
+      const binds=[];
+      if(isTeacher){ where.push('e.created_by=?'); binds.push(admin.username); }
+      if(status!=='all'){ where.push('r.status=?'); binds.push(status); }
+      const rows=await env.DB.prepare(`SELECT r.id,r.exam_id,r.student_id,r.reason,r.status,r.requested_at,r.reviewed_at,r.review_note,r.reviewed_role,e.title AS exam_title,e.grade,s.name AS student_name FROM exam_retake_requests r JOIN exams e ON e.id=r.exam_id JOIN students s ON s.id=r.student_id `+(where.length?'WHERE '+where.join(' AND ')+' ':'')+`ORDER BY r.id DESC LIMIT 200`).bind(...binds).all();
+      return reply(request,env,{success:true,requests:rows.results||[]});
+    }
+    const retakeReview=path.match(/^\/api\/admin\/platform\/exam-retake-requests\/(\d+)\/review$/);
+    if(retakeReview && method==='POST'){
+      await ensureExamRetakeRequests(env);
+      const id=Number(retakeReview[1]);
+      const b=await readBody(request);
+      const decision=clean(b?.decision,20);
+      const note=clean(b?.note,500);
+      if(!['approved','declined'].includes(decision)) return reply(request,env,{success:false,error:'قرار غير صالح.'},400);
+      const row=await env.DB.prepare(`SELECT r.*,e.created_by,e.title AS exam_title FROM exam_retake_requests r JOIN exams e ON e.id=r.exam_id WHERE r.id=?`).bind(id).first();
+      if(!row) return reply(request,env,{success:false,error:'الطلب غير موجود.'},404);
+      const isOwner=admin.role==='teacher' && String(row.created_by||'')===String(admin.username||'');
+      if(!hasPerm(admin.role,'exams') && !isOwner) return reply(request,env,{success:false,error:'Forbidden'},403);
+      if(row.status!=='pending') return reply(request,env,{success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
+      const saved=await env.DB.prepare(`UPDATE exam_retake_requests SET status=?,reviewed_by=?,reviewed_role=?,reviewed_at=datetime('now'),review_note=? WHERE id=? AND status='pending'`).bind(decision,admin.id,admin.role,note||null,id).run();
+      if(!(saved.meta?.changes||0)) return reply(request,env,{success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
+      try{
+        const approved=decision==='approved';
+        await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
+          title:approved?'تمت الموافقة على إعادة الامتحان':'تم رفض طلب إعادة الامتحان',
+          body:approved?('اتوافق على إعادة امتحان «'+clean(row.exam_title,120)+'»، وتقدر تبدأ محاولة واحدة جديدة.'):('اترفض طلب إعادة امتحان «'+clean(row.exam_title,120)+'»'+(note?' — '+note:'')+'.'),
+          type:'exam',link:'exams',important:1,dedupe:'retake-review:'+id
+        },ctx);
+      }catch(error){ console.error('RETAKE_DECISION_NOTIFY_FAILED',error?.message||error); }
+      await logAudit(env,{actor_type:admin.role==='teacher'?'teacher':'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.retake.'+decision,entity_type:'exam_retake_request',entity_id:id,details_json:{exam_id:Number(row.exam_id),student_id:Number(row.student_id),note:note||null},ip,user_agent:ua});
+      return reply(request,env,{success:true,status:decision,message:decision==='approved'?'اتوافق على إعادة الامتحان.':'اترفض طلب الإعادة.'});
+    }
+        if (method==='GET' && path==='/api/admin/platform/exam-attempts') {
       const examId = asInt(url.searchParams.get('exam_id'),0);
       if (!examId) return reply(request, env,{success:false,error:'exam_id required'},400);
       // A teacher must see the submissions of the exam they wrote; that is their marking work, not
@@ -8930,7 +8972,7 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     if (method==='GET' && path==='/api/student/platform/exams') {
       await ensureExamOwnerColumn(env);
-      const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now'))
+      const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.subject_id,e.grade,e.duration_minutes,e.attempts_allowed,e.starts_at,e.ends_at,e.show_results,tp.display_name AS teacher_name,(SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=?) as my_attempts,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? AND a.status='in_progress' ORDER BY a.id DESC LIMIT 1) as active_attempt_id,(SELECT a.id FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_id,(SELECT a.status FROM exam_attempts a WHERE a.exam_id=e.id AND a.student_id=? ORDER BY a.id DESC LIMIT 1) as last_attempt_status FROM exams e LEFT JOIN academy_teacher_profiles tp ON tp.id = COALESCE(e.owner_teacher_profile_id, (SELECT tp2.id FROM academy_teacher_profiles tp2 JOIN admin_users au ON au.id=tp2.teacher_admin_id WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher' LIMIT 1)) WHERE e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now'))
         AND EXISTS (
           -- Every exam belongs to exactly one teacher profile, whether a teacher wrote it or an
           -- admin picked the profile when publishing. A student sees it only with an approved
@@ -8951,7 +8993,25 @@ if (method === "POST" && rejectPasswordMatch) {
         const link=await env.DB.prepare(`SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id WHERE tr.student_id=? AND tr.status='approved' AND COALESCE(tp.is_active,1)=1 LIMIT 1`).bind(session.student_id).first();
         teacherLinked=!!link;
       }catch(error){ console.error('STUDENT_TEACHER_LINK_CHECK_FAILED',error?.message||error); }
-      const exams=rows.results||[];
+      // The assistant writes an internal note into description; a student must never read
+      // «مسودة أنشأها مساعد ZM Academy». And the card has to name the teacher it belongs to.
+      const INTERNAL_DRAFT_NOTE='مسودة أنشأها مساعد';
+      const retakeByExam=new Map();
+      try{
+        await ensureExamRetakeRequests(env);
+        const retakes=await env.DB.prepare(`SELECT exam_id,status,review_note,requested_at FROM exam_retake_requests WHERE student_id=? ORDER BY id DESC`).bind(session.student_id).all();
+        for(const row of (retakes.results||[])){
+          const key=Number(row.exam_id);
+          if(retakeByExam.has(key)) continue;
+          if(row.status==='used') continue;
+          retakeByExam.set(key,{status:row.status,note:row.review_note||'',requested_at:row.requested_at});
+        }
+      }catch(error){ console.error('RETAKE_LIST_FAILED',error?.message||error); }
+      const exams=(rows.results||[]).map(exam=>{
+        const description=String(exam.description||'');
+        const handedIn = ['submitted','graded'].includes(String(exam.last_attempt_status||''));
+        return {...exam, description: description.startsWith(INTERNAL_DRAFT_NOTE)?null:description, teacher_name: exam.teacher_name||'', locked: handedIn, retake_request: retakeByExam.get(Number(exam.id)) || null, can_request_retake: handedIn && !retakeByExam.get(Number(exam.id))};
+      });
       return reply(request, env, {success:true, exams, teacher_linked:teacherLinked, empty_note: exams.length?null:(teacherLinked
         ?'مفيش اختبارات منشورة من مدرسيك دلوقتي. أول ما المدرس ينشر اختبارًا هيظهر هنا.'
         :'مفيش اختبارات ظاهرة لأن حسابك مش مرتبط بمدرس معتمد لسه. ابعت طلب انضمام لمدرسك من صفحة المدرسين، وأول ما يوافق هتلاقي اختباراته هنا.')});
@@ -8980,7 +9040,37 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`UPDATE exam_attempts SET answers_json=? WHERE id=? AND student_id=? AND status='in_progress'`).bind(JSON.stringify(answers),attemptId,session.student_id).run();
       return reply(request,env,{success:true,saved:true});
     }
-if (method==='GET' && /^\/api\/student\/platform\/exam-attempts\/\d+$/.test(path)) {
+// A retake is a controlled exception: the student asks, the exam's owning teacher or an admin
+    // answers, and only an approved request opens exactly one more attempt.
+    if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/retake-request$/.test(path)) {
+      const examId=Number(path.split('/')[5]);
+      const b=await readBody(request);
+      const reason=clean(b?.reason,500);
+      await ensureExamRetakeRequests(env);
+      const exam=await env.DB.prepare(`SELECT e.id,e.title,e.status,e.owner_teacher_profile_id,e.created_by FROM exams e WHERE e.id=?`).bind(examId).first();
+      if(!exam||exam.status!=='published') return reply(request,env,{success:false,error:'الامتحان غير متاح.'},404);
+      const handedIn=await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status IN ('submitted','graded') ORDER BY id DESC LIMIT 1`).bind(examId,session.student_id).first();
+      if(!handedIn) return reply(request,env,{success:false,error:'ما ينفعش تطلب إعادة قبل ما تسلّم الامتحان.'},400);
+      const pending=await env.DB.prepare(`SELECT id FROM exam_retake_requests WHERE exam_id=? AND student_id=? AND status='pending' LIMIT 1`).bind(examId,session.student_id).first();
+      if(pending) return reply(request,env,{success:true,id:pending.id,status:'pending',message:'طلبك مستني موافقة.'});
+      const grant=await env.DB.prepare(`SELECT id FROM exam_retake_requests WHERE exam_id=? AND student_id=? AND status='approved' AND used_attempt_id IS NULL LIMIT 1`).bind(examId,session.student_id).first();
+      if(grant) return reply(request,env,{success:true,id:grant.id,status:'approved',message:'عندك موافقة على إعادة الامتحان بالفعل.'});
+      if(!(await consumeApiRateLimit(env,request,'exam-retake-request',session.student_id,5,3600))) return reply(request,env,{success:false,error:'طلبات إعادة كثيرة في الساعة. جرّب بعد شوية.'},429);
+      const created=await env.DB.prepare(`INSERT INTO exam_retake_requests(exam_id,student_id,reason,status) VALUES(?,?,?,'pending')`).bind(examId,session.student_id,reason||null).run();
+      const requestId=Number(created.meta?.last_row_id||0);
+      try{
+        const studentRow=await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(session.student_id).first();
+        const ownerProfile=Number(exam.owner_teacher_profile_id||0);
+        const teacherRow=ownerProfile?await env.DB.prepare('SELECT teacher_admin_id FROM academy_teacher_profiles WHERE id=?').bind(ownerProfile).first():null;
+        const payload={title:'طلب إعادة امتحان',body:'«'+(clean(studentRow?.name,80)||'طالب')+'» طلب إعادة امتحان «'+clean(exam.title,120)+'»'+(reason?' — السبب: '+reason:'')+'.',type:'exam',link:'exam-retake-requests',important:1,dedupe:'retake:'+requestId};
+        const teacherAdminId=Number(teacherRow?.teacher_admin_id||0);
+        if(teacherAdminId) await notifyUsers(env,[{type:'admin',id:teacherAdminId}],payload,ctx);
+        await notifyAdmins(env,payload,'exams',ctx,session.student_id);
+      }catch(error){ console.error('RETAKE_NOTIFY_FAILED',error?.message||error); }
+      await logAudit(env,{actor_type:'student',actor_id:session.student_id,actor_label:'student',action:'exam.retake.request',entity_type:'exam',entity_id:examId,details_json:{request_id:requestId,reason:reason||null},ip:request.headers.get('CF-Connecting-IP')||'',user_agent:clean(request.headers.get('User-Agent')||'',200)});
+      return reply(request,env,{success:true,id:requestId,status:'pending',message:'طلبك مستني موافقة.'},201);
+    }
+    if (method==='GET' && /^\/api\/student\/platform\/exam-attempts\/\d+$/.test(path)) {
       const attemptId=Number(path.split('/').pop());
       const attempt=await env.DB.prepare(`SELECT a.id AS attempt_id,a.exam_id,a.started_at,a.status,a.answers_json,a.question_order_json,e.title,e.description,e.duration_minutes,e.attempts_allowed,e.shuffle_questions,e.show_results,CASE WHEN e.duration_minutes>0 AND datetime(a.started_at,'+' || e.duration_minutes || ' minutes')<=datetime('now') THEN 1 ELSE 0 END AS is_expired FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.id=? AND a.student_id=? AND a.status='in_progress'`).bind(attemptId,session.student_id).first();
       if(!attempt) return reply(request,env,{success:false,error:'المحاولة المفتوحة غير موجودة'},404);
@@ -9003,10 +9093,16 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       if (!exam) return reply(request, env, {success:false,error:'الاختبار غير متاح لهذا الطالب أو خارج موعده'},404);
       // Close expired attempts before checking whether the student already has an open attempt.
       await env.DB.prepare(`UPDATE exam_attempts SET status='expired', submitted_at=datetime('now') WHERE exam_id=? AND student_id=? AND status='in_progress' AND EXISTS (SELECT 1 FROM exams e WHERE e.id=exam_attempts.exam_id AND e.duration_minutes>0 AND datetime(exam_attempts.started_at, '+' || e.duration_minutes || ' minutes')<=datetime('now'))`).bind(examId, session.student_id).run();
+      // Ziad's rule: once a student has handed the paper in, they never sit that exam again, whatever
+      // the attempt limit says and whichever route asks. Enforced here, not only in the screen.
+      await ensureExamRetakeRequests(env);
+      const retakeGrant = await env.DB.prepare(`SELECT id FROM exam_retake_requests WHERE exam_id=? AND student_id=? AND status='approved' AND used_attempt_id IS NULL ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
+      const handedIn = await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status IN ('submitted','graded') ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
+      if (handedIn && !retakeGrant) return reply(request, env, {success:false,error:'ما ينفعش تعيد الامتحان بعد ما سلّمته. لو محتاج تعيده ابعت طلب إعادة من صفحة الاختبار.'},409);
       const activeAttempt = await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status='in_progress' ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
       if (activeAttempt) return reply(request, env, {success:false,error:'لديك محاولة مفتوحة بالفعل. أكملها قبل بدء محاولة أخرى.'},409);
       const attempts = await env.DB.prepare(`SELECT COUNT(*) c FROM exam_attempts WHERE exam_id=? AND student_id=?`).bind(examId, session.student_id).first();
-      if ((attempts?.c||0) >= Number(exam.attempts_allowed||1)) return reply(request, env, {success:false,error:'لا توجد محاولات متبقية'},400);
+      if (!retakeGrant && (attempts?.c||0) >= Number(exam.attempts_allowed||1)) return reply(request, env, {success:false,error:'لا توجد محاولات متبقية'},400);
       const qs = await env.DB.prepare(`SELECT id,type,question_text,options_json,points,order_index FROM exam_questions WHERE exam_id=? ORDER BY order_index ASC, id ASC`).bind(examId).all();
       const questions = [...(qs.results||[])];
       if (!questions.length) return reply(request, env, {success:false,error:'الاختبار لا يحتوي على أسئلة بعد'},400);
@@ -9019,13 +9115,24 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         }
       }
       const res = await env.DB.prepare(`INSERT INTO exam_attempts(exam_id,student_id,status,answers_json,max_score,question_order_json) VALUES(?, ?, 'in_progress','{}',?,?)`).bind(examId, session.student_id, maxScore, JSON.stringify(questions.map(q=>q.id))).run();
+      if (retakeGrant) {
+        // One approval buys exactly one attempt: the claim is what makes that true under two tabs.
+        const claimed=await env.DB.prepare(`UPDATE exam_retake_requests SET status='used',used_attempt_id=?,used_at=datetime('now') WHERE id=? AND used_attempt_id IS NULL`).bind(res.meta?.last_row_id,retakeGrant.id).run();
+        if(!(claimed.meta?.changes||0)){
+          await env.DB.prepare('DELETE FROM exam_attempts WHERE id=? AND student_id=?').bind(res.meta?.last_row_id,session.student_id).run();
+          return reply(request,env,{success:false,error:'الموافقة على الإعادة استُخدمت بالفعل.'},409);
+        }
+      }
       const started=await env.DB.prepare(`SELECT started_at FROM exam_attempts WHERE id=? AND student_id=?`).bind(res.meta?.last_row_id,session.student_id).first();
       return reply(request, env, {success:true, attempt_id: res.meta?.last_row_id, started_at:started?.started_at||null, exam, questions:questions.map(q=>({...q, options:safeJsonParse(q.options_json,[])}))});
     }
     if (method==='POST' && /^\/api\/student\/platform\/exam-attempts\/\d+\/submit$/.test(path)) {
       const attemptId = Number(path.split('/')[5]);
       const attempt = await env.DB.prepare(`SELECT a.*, e.show_results, e.duration_minutes, CASE WHEN e.duration_minutes>0 AND datetime(a.started_at, '+' || e.duration_minutes || ' minutes')<=datetime('now') THEN 1 ELSE 0 END AS is_expired FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.id=? AND a.student_id=?`).bind(attemptId, session.student_id).first();
-      if (!attempt || attempt.status!=='in_progress') return reply(request, env, {success:false,error:'Attempt not available'},400);
+      if (!attempt || attempt.status!=='in_progress') return reply(request, env, {success:false,error:'ما ينفعش تسلّم الامتحان تاني، المحاولة دي اتسلّمت بالفعل.'},400);
+      // Two tabs, or a refresh after the first submit, must not produce a second submission.
+      const alreadyHandedIn = await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status IN ('submitted','graded') AND id<>? LIMIT 1`).bind(attempt.exam_id, session.student_id, attemptId).first();
+      if (alreadyHandedIn) return reply(request, env, {success:false,error:'ما ينفعش تسلّم الامتحان تاني بعد ما سلّمته.'},409);
       if (Number(attempt.is_expired)===1) {
         await env.DB.prepare(`UPDATE exam_attempts SET status='expired', submitted_at=datetime('now') WHERE id=? AND student_id=? AND status='in_progress'`).bind(attemptId, session.student_id).run();
         return reply(request, env, {success:false,error:'انتهى الوقت المحدد للاختبار. تم إغلاق المحاولة.'}, 400);
@@ -9076,7 +9183,10 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
         const saved=safeJsonParse(attempt.feedback_json,{});
         feedback=(questions.results||[]).map(q=>({question_id:q.id,question_text:q.question_text,comment:saved[q.id]||''}));
       }
-      return reply(request,env,{success:true,status:attempt.status,score:showResults&&attempt.status==='graded'?attempt.score:null,max_score:showResults&&attempt.status==='graded'?attempt.max_score:null,feedback,results_hidden:!showResults,results_pending_manual:attempt.status==='submitted'});
+      // A submitted attempt already has the objective marks. Hiding them behind "pending manual
+      // marking" told the student nothing; the partial score is shown and named as partial.
+      const partial=attempt.status==='submitted';
+      return reply(request,env,{success:true,status:attempt.status,score:showResults?attempt.score:null,max_score:showResults?attempt.max_score:null,partial:showResults&&partial,feedback,results_hidden:!showResults,results_pending_manual:partial});
     }
     if (method==='POST' && path==='/api/student/platform/ai') {
       const b = await readBody(request); const prompt = clean(b?.prompt,4000);
