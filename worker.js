@@ -9417,6 +9417,15 @@ function examBlueprintPrompt(blueprint, askedCount, topic){
     return parts.filter(Boolean).join(' — ');
   });
   if(sections.length) lines.push('- الأقسام الرسمية: '+sections.join(' | '));
+  // The paper fixes how many items are objective and how many are essay. Without this the model
+  // drifted to 13 mcq / 8 essay for a paper that is 15 / 6, and the draft still called itself
+  // conformant.
+  const typeCounts={};
+  for(const sec of (paper.sections||[])){
+    const type=String(sec.type||'').trim(); if(!type) continue;
+    typeCounts[type]=(typeCounts[type]||0)+Number(sec.items||0);
+  }
+  if(Object.keys(typeCounts).length) lines.push('- عدد الجزئيات بكل نوع كما في الورقة: '+Object.entries(typeCounts).map(([type,n])=>type+' '+n).join(' · ')+' — التزم بالعدد ده بالحرف.');
   const byType=paper.split_by_marks||{}, byLevel=paper.cognitive_split_by_marks||{};
   if(Object.keys(byType).length) lines.push('- توزيع الدرجات على الأنواع: '+Object.entries(byType).map(([k,v])=>`${k} ${v.marks} (${v.percent}%)`).join(' · '));
   if(Object.keys(byLevel).length) lines.push('- توزيع المستويات: '+Object.entries(byLevel).map(([k,v])=>`${k} ${v.marks} (${v.percent}%)`).join(' · '));

@@ -119,6 +119,22 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('the prompt carries the paper per-type item counts', async () => {
+  perCall = 6; calls = 0;
+  const seen = [];
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('ai.example')) seen.push(JSON.parse(init.body).messages.map((m) => m.content).join('\n'));
+    return wrapped(url, init);
+  };
+  await draft(21);
+  globalThis.fetch = wrapped;
+  const prompt = seen.join('\n');
+  assert.match(prompt, /عدد الجزئيات بكل نوع كما في الورقة/, 'the split is stated');
+  assert.match(prompt, /اختيار من متعدد 15/, 'fifteen objective items');
+  assert.match(prompt, /مقال قصير 6/, 'six essay items');
+});
+
 test('the prompt asks for the ministry question pattern', async () => {
   perCall = 2; calls = 0;
   const seen = [];
