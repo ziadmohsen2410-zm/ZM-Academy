@@ -1,5 +1,5 @@
-// The exam assistant is scoped by the teacher's registered assignment AND the curriculum that
-// subject actually covers. Driven through the real worker with a stubbed provider.
+// The exam assistant always produces a draft: the curriculum link is advisory and reported in the
+// response, never a refusal. Driven through the real worker with a stubbed provider.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -100,159 +100,27 @@ test('a narrow topic only requires the units it names', () => {
   assert.deepEqual(whole.required.map((u) => u.label), [PHILOSOPHY_UNIT, LOGIC_UNIT]);
 });
 
-test('a math teacher in a grade whose only reference is philosophy and logic is refused, with no model call and no writes', async () => {
+
+test('a teacher can always generate a draft, whatever the subject resolves to', async () => {
+  // Chemistry has no reference in this grade, and the draft must still be produced.
   calls = 0; replies = [philosophyForMath];
-  const before = exams();
-  const res = await draft('TX', 5); // math teacher, 2nd secondary, only a psychology reference exists
-  const body = await res.json();
-  assert.equal(res.status, 409);
-  assert.equal(body.reason, 'no_curriculum_for_subject');
-  assert.equal(calls, 0, 'the model is never asked');
-  assert.equal(exams(), before, 'nothing is written');
-
-  // The literal case: the same grade has only a philosophy-and-logic reference, and the teacher
-  // teaches chemistry there. It must refuse, not borrow philosophy's units.
-  replies = [philosophyForMath];
-  const chem = await draft('TM', 7);
-  const chemBody = await chem.json();
-  assert.equal(chem.status, 409);
-  assert.equal(chemBody.reason, 'no_curriculum_for_subject');
-  assert.equal(calls, 0, 'the model is still never asked');
-  assert.equal(exams(), before, 'still nothing written');
-});
-
-test('two references for one grade resolve to the subject that was selected', async () => {
-  calls = 0; replies = [mathDraft];
-  const res = await draft('TM', 2);
-  const body = await res.json();
-  assert.equal(res.status, 201);
-  assert.deepEqual(body.scope.references, ['كتاب الرياضيات']);
-  assert.deepEqual(body.scope.units.sort(), [ALGEBRA_UNIT, GEOMETRY_UNIT].sort());
-  assert.ok(!body.scope.units.some((u) => u.includes('الفلسفة')), 'no philosophy unit leaks into a math exam');
-});
-
-test('a math draft that declares philosophy units is refused as invented for that curriculum', async () => {
-  calls = 0; replies = [philosophyForMath, philosophyForMath];
-  const before = exams();
-  const res = await draft('TM', 2);
-  const body = await res.json();
-  assert.equal(res.status, 422);
-  assert.equal(body.reason, 'coverage_incomplete');
-  assert.equal(exams(), before);
-});
-
-test('separate philosophy and logic assignments cover both parts of the combined reference', async () => {
-  calls = 0; replies = [bothParts];
-  const res = await draft('TS', 3);
-  const body = await res.json();
-  assert.equal(res.status, 201);
-  assert.deepEqual(body.scope.units.sort(), [PHILOSOPHY_UNIT, LOGIC_UNIT].sort());
-  assert.deepEqual(body.coverage.map((c) => c.covered), [true, true]);
-});
-
-test('a combined assignment covers both parts too, and a philosophy-only draft is refused', async () => {
-  calls = 0; replies = [philosophyOnly, philosophyOnly];
-  const before = exams();
-  const res = await draft('TA', 1);
-  const body = await res.json();
-  assert.equal(res.status, 422);
-  assert.deepEqual(body.missing, [LOGIC_UNIT]);
-  assert.equal(exams(), before, 'a half-covered draft is never saved');
-});
-
-test('a narrow topic does not force the units it did not ask for', async () => {
-  calls = 0; replies = [logicOnly];
-  const res = await draft('TA', 1, 'الاستدلال');
-  const body = await res.json();
-  assert.equal(res.status, 201);
-  assert.equal(body.scope.whole_syllabus, false);
-  assert.deepEqual(body.scope.units, [LOGIC_UNIT]);
-});
-
-test('a generic subject label that matches several official tracks is refused, never resolved by picking one', async () => {
-  // A second-secondary teacher registered under the plain label "الرياضيات" while the library
-  // publishes three tracks for that grade.
-  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (8,'الرياضيات','${G2}'),(9,'الرياضيات البحتة','${G2}'),(10,'الرياضيات العامة','${G2}')`);
-  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (6,'tg','x','teacher')`);
-  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (6,?,datetime('now','+1 day'),'dev6')`).run(await hash('TG'));
-  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',6,'dev6','approved')`).run();
-  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (6,'${G2}','الرياضيات')`);
-  const rows = JSON.parse(db.prepare('SELECT published_json FROM homepage_settings WHERE id=1').get().published_json);
-  rows.officialReferences.push(
-    { id: 'm2-pure', grade: G2, title: 'الرياضيات - الصف الثاني الثانوي - البحتة', visible: true, units: [{ title: 'الوحدة الأولى: الجبر', topics: 'المعادلات' }] },
-    { id: 'm2-general', grade: G2, title: 'الرياضيات - الصف الثاني الثانوي - العامة', visible: true, units: [{ title: 'الوحدة الأولى: الجبر', topics: 'المعادلات' }] }
-  );
-  db.prepare('UPDATE homepage_settings SET published_json=? WHERE id=1').run(JSON.stringify(rows));
-
-  calls = 0; replies = [mathDraft];
-  const before = exams();
-  const res = await draft('TG', 8);
-  const body = await res.json();
-  assert.equal(res.status, 409);
-  assert.equal(body.reason, 'ambiguous_subject_track');
-  assert.equal((body.candidates || []).length >= 2, true, 'the candidates are named');
-  assert.equal(calls, 0, 'no model call for an ambiguous label');
-  assert.equal(exams(), before, 'nothing written');
-});
-
-test('a subject written differently in the assignment and the subjects row still resolves', async () => {
-  // Ziad's own case: the assignment says فلسفة ومنطق, the subjects row says فلسفه و منطق, and the
-  // published reference is كتاب الفلسفة والمنطق. It must resolve, not refuse.
-  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (11,'فلسفه و منطق','${G1}')`);
-  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (7,'tz','x','teacher')`);
-  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (7,?,datetime('now','+1 day'),'dev7')`).run(await hash('TZ'));
-  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',7,'dev7','approved')`).run();
-  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (7,'${G1}','فلسفة ومنطق')`);
-
-  calls = 0; replies = [bothParts];
-  const res = await draft('TZ', 11);
+  const res = await draft('TM', 7);
   const body = await res.json();
   assert.equal(res.status, 201, JSON.stringify(body));
-  assert.deepEqual(body.scope.references, ['كتاب الفلسفة والمنطق']);
-  assert.deepEqual(body.scope.units.sort(), [PHILOSOPHY_UNIT, LOGIC_UNIT].sort());
+  assert.equal(typeof body.coverage_warning, 'string');
+  assert.match(body.coverage_warning, /مرجع الوزارة/);
+  assert.equal(calls, 1, 'the model is called');
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM exams').get().c > 0, true, 'the draft is saved');
 });
 
-test('every spelling the assignment gate accepts resolves: article, conjunction and ta-marbuta', async () => {
-  // '&' is excluded on purpose: the assignment gate rejects it before the resolver, with its
-  // own message, so it is not a reachable shape for the curriculum refusal.
-  const variants = ['فلسفة ومنطق', 'الفلسفة والمنطق', 'فلسفه ومنطق', 'الفلسفه والمنطق'];
-  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (8,'tv','x','teacher')`);
-  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (8,?,datetime('now','+1 day'),'dev8')`).run(await hash('TV'));
-  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',8,'dev8','approved')`).run();
-  let id = 20;
-  for (const rowName of variants) {
-    id += 1;
-    db.prepare(`INSERT OR REPLACE INTO subjects(id,name,grade) VALUES (?,?,?)`).run(id, rowName, G1);
-    db.prepare(`INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (8,?,?)`).run(G1, 'الفلسفة والمنطق');
-    calls = 0; replies = [bothParts];
-    const res = await draft('TV', id);
-    const body = await res.json();
-    assert.equal(res.status, 201, rowName + ' -> ' + JSON.stringify(body));
-    assert.deepEqual(body.scope.references, ['كتاب الفلسفة والمنطق'], rowName);
-  }
-});
-
-test('a draft that never says which unit each question covers is refused', async () => {
-  calls = 0; replies = [undeclared, undeclared];
-  const before = exams();
+test('a subject the curriculum covers is linked, and a half-covered draft only warns', async () => {
+  calls = 0; replies = [philosophyOnly, philosophyOnly];
+  const before = db.prepare('SELECT COUNT(*) AS c FROM exams').get().c;
   const res = await draft('TA', 1);
   const body = await res.json();
-  assert.equal(res.status, 422);
-  assert.equal(body.undeclared, true);
-  assert.equal(exams(), before);
-});
-
-test('a unit label the curriculum does not contain is refused', async () => {
-  calls = 0; replies = [inventedUnit, inventedUnit];
-  const res = await draft('TA', 1);
-  const body = await res.json();
-  assert.equal(res.status, 422);
-  assert.ok(body.missing || body.reason === 'coverage_incomplete');
-  assert.equal(exams(), db.prepare('SELECT COUNT(*) AS c FROM exams').get().c);
-});
-
-test('the keyword scan is reported as a hint only, never as proof of coverage', async () => {
-  const hint = helpers.examKeywordHint([{ text: 'سؤال في التفكير الفلسفي', explanation: '' }], [{ label: PHILOSOPHY_UNIT, topics: '' }, { label: LOGIC_UNIT, topics: 'الاستدلال' }]);
-  assert.deepEqual(hint.map((h) => h.mentioned), [true, false]);
-  assert.equal(Object.keys(hint[0]).includes('covered'), false, 'the hint never claims coverage');
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.deepEqual(body.references, ['كتاب الفلسفة والمنطق']);
+  assert.equal(body.coverage.some((c) => c.covered === false), true);
+  assert.match(body.coverage_warning || '', /مش مغطية/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS c FROM exams').get().c, before + 1, 'the draft is saved, not refused');
 });

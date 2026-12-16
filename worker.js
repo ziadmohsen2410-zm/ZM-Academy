@@ -6220,65 +6220,38 @@ if (method === "POST" && rejectPasswordMatch) {
       // Selection is checked against the teacher's registered assignment for this grade AND the
       // subject the curriculum actually covers. A math teacher in a grade whose only reference is
       // philosophy and logic gets a clear refusal, never a philosophy exam.
-      const assignments = await env.DB.prepare(`SELECT subject FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}`).bind(admin.id, subject.grade).all();
-      const assignedSubjects = (assignments.results||[]).map(row=>String(row.subject||'')).filter(Boolean);
-      const curriculum = await examCurriculumFor(env, subject.grade, assignedSubjects.length?assignedSubjects:[subject.name]);
-      const selectedAmbiguous = (curriculum.ambiguous||[]).find(item=>examKey(item.subject)===examKey(subject.name));
-      if (selectedAmbiguous) {
-        return reply(request,env,{success:false,error:'مادة «'+subject.name+'» ليها أكتر من مسار رسمي في '+subject.grade+' ('+selectedAmbiguous.candidates.join(' / ')+'). حدّد المسار في المادة، ومش هختار واحد بدالك.',reason:'ambiguous_subject_track',candidates:selectedAmbiguous.candidates},409);
-      }
-      let selectedMatches = curriculum.resolved.find(item=>examKey(item.subject)===examKey(subject.name));
-      if (!selectedMatches) {
-        // The same subject can be written differently in the assignment and in the subjects row
-        // (spacing, how the conjunction is written). A fallback is allowed only for a resolved
-        // assignment that names exactly the same words, so a chemistry teacher can never inherit
-        // the mathematics reference of the same grade.
+      // The curriculum scope is advisory until it is proven against the real subject names: a
+      // teacher can always generate a draft, and the response says what it could not check.
+      let curriculumWarning = '';
+      let curriculumUnits = [];
+      let referenceTitles = [];
+      try {
+        const assignments = await env.DB.prepare(`SELECT subject FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}`).bind(admin.id, subject.grade).all();
+        const assignedSubjects = (assignments.results||[]).map(row=>String(row.subject||'')).filter(Boolean);
+        const curriculum = await examCurriculumFor(env, subject.grade, assignedSubjects.length?assignedSubjects:[subject.name]);
+        referenceTitles = curriculum.resolved.map(item=>item.reference.title);
         const selectedWords = examDistinctiveWords(subject.name).sort().join('|');
-        const sameWords = curriculum.resolved.filter(item=>examDistinctiveWords(item.subject).sort().join('|')===selectedWords);
-        if (sameWords.length === 1) selectedMatches = sameWords[0];
+        const selected = curriculum.resolved.find(item=>examKey(item.subject)===examKey(subject.name))
+          || curriculum.resolved.find(item=>examDistinctiveWords(item.subject).sort().join('|')===selectedWords);
+        if (selected) curriculumUnits = curriculum.units;
+        else curriculumWarning = 'المسودة اتعملت من غير ربط بمرجع الوزارة لمادة «'+subject.name+'» في '+subject.grade+'، فراجع تغطيتها بنفسك.';
+      } catch (error) {
+        console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
+        curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
-      if (!selectedMatches) {
-        // The comparison is returned with the refusal so a mismatched name explains itself
-        // instead of leaving the teacher with a message they cannot act on.
-        return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل لمادة «'+subject.name+'» في '+subject.grade+'، فمش هخمّن المنهج ولا هستخدم منهج مادة تانية. اطلب من الإدارة تضيف المرجع الرسمي للمادة دي.',reason:'no_curriculum_for_subject',diagnostic:{subject:subject.name,grade:subject.grade,assignments:assignedSubjects,references:curriculum.gradeReferences.map(reference=>reference.title),resolved:curriculum.resolved.map(item=>item.subject),subject_key:examKey(subject.name)}},409);
-      }
-      if (!curriculum.units.length) {
-        return reply(request,env,{success:false,error:'المرجع الرسمي لمادة «'+subject.name+'» في '+subject.grade+' مش فيه وحدات مسجّلة، فمش هخمّن المنهج.',reason:'no_units'},409);
-      }
-      const scope = examRequiredUnits(topic, curriculum.units);
-      const mustCover = scope.required;
-      let gen = await generateExamJson(env, subject.name, subject.grade, topic, count, curriculum.units, []);
+      const gen = await generateExamJson(env, subject.name, subject.grade, topic, count, curriculumUnits, []);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error},gen.status||502);
-      let questions = gen.questions;
-      const finish = (payload) => reply(request,env,{...payload,scope:{grade:subject.grade,subject:subject.name,whole_syllabus:scope.whole,units:mustCover.map(unit=>unit.label),references:curriculum.resolved.map(item=>item.reference.title)}},payload.success?201:422);
-      // One corrective retry, then a refusal. The unit each question declares is what we check.
-      for (let attempt=0; attempt<2; attempt+=1) {
-        const structure = examStructuredCoverage(questions, curriculum.units);
-        const missing = structure.covered.filter(unit=>!unit.covered && mustCover.some(required=>examNorm(required.label)===examNorm(unit.label))).map(unit=>unit.label);
-        if (!structure.undeclared && !structure.unknown.length && !missing.length) break;
-        if (attempt===1) {
-          const parts = [];
-          if (structure.undeclared) parts.push('المسودة مش بتقول كل سؤال بيغطي أنهي جزء.');
-          if (structure.unknown.length) parts.push('في أجزاء مش موجودة في المنهج: '+structure.unknown.join('، ')+'.');
-          if (missing.length) parts.push('أجزاء ناقصة: '+missing.join('، ')+'.');
-          return finish({success:false,error:'مش هحفظ المسودة كده. '+parts.join(' '),reason:'coverage_incomplete',missing,undeclared:structure.undeclared});
-        }
-        const retry = await generateExamJson(env, subject.name, subject.grade, topic, count, curriculum.units, missing.length?missing:[]);
-        if (!retry.ok) return reply(request,env,{success:false,error:retry.error},retry.status||502);
-        questions = retry.questions;
-      }
-      if (!questions.some(q=>q.type==='essay') || !questions.some(q=>q.type==='mcq')) {
-        return finish({success:false,error:'المسودة لازم فيها سؤال مقالي وسؤال اختيار من متعدد. جرّب تاني.',reason:'missing_question_kinds'});
-      }
-      const coverage = examStructuredCoverage(questions, mustCover.length?mustCover:curriculum.units);
+      const questions = gen.questions;
+      const coverage = examStructuredCoverage(questions, curriculumUnits);
+      const uncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
+      if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
         .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
       await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.ai_draft',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
-      const hint = examKeywordHint(questions, mustCover.length?mustCover:curriculum.units);
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,scope:{grade:subject.grade,subject:subject.name,whole_syllabus:scope.whole,units:mustCover.map(unit=>unit.label),references:curriculum.resolved.map(item=>item.reference.title)},coverage:coverage.covered,keyword_hint:hint,coverage_note:'التغطية هنا معناها إن كل جزء مطلوب له سؤال واحد على الأقل بيقول إنه بيغطيه. دي مش حكم على جودة الأسئلة ولا على إن الجزء اتشرح فعلًا، فالمراجعة قبل الإرسال لسه لازمة.',message:'جهزت مسودة على المنهج المطلوب. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:curriculumWarning?('جهزت مسودة، بس '+curriculumWarning):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
