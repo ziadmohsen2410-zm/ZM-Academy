@@ -8316,7 +8316,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // AI proxy (admin)
     if (method==='POST' && path==='/api/admin/platform/teacher-ai') {
       if(admin.role!=='teacher') return reply(request, env, {success:false,error:'Forbidden'},403);
-      return roleAssistantReply(request, env, 'teacher_ai', admin.id, 'teacher', TEACHER_AI_PROMPT);
+      return roleAssistantReply(request, env, 'teacher_ai', admin.id, 'teacher', TEACHER_AI_PROMPT+await teacherAssignmentPrompt(env, admin.id));
     }
     if (method==='POST' && path==='/api/admin/platform/ai') {
       if (!hasPerm(admin.role,'ai')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -9370,6 +9370,19 @@ async function roleAssistantReply(request, env, scope, identity, who, systemProm
   return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.'},502);
 }
 const PARENT_AI_PROMPT='أنت مساعد لأولياء أمور ZM Academy. ساعد ولي الأمر في فهم متابعة ابنه، وطريقة المذاكرة، وإزاي يستفيد من المنصة. اشرح بوضوح وبساطة بالعربي. لا تكشف بيانات أي طالب آخر، ولا تعطي إجابات اختبارات، وللأمور الخاصة بالحساب أو الدفع وجّهه للإدارة.';
+// The teacher's assistant answers inside the teacher's own assignments: the grades and
+// subjects on that account, read from the teacher's own record on every request, so it can
+// never speak for another teacher's subjects and never reaches anything admin-only.
+async function teacherAssignmentPrompt(env, teacherId){
+  let rows=[];
+  try{
+    const result=await env.DB.prepare('SELECT grade, subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade, subject').bind(teacherId).all();
+    rows=(result.results||[]).filter(x=>String(x?.grade||'').trim()||String(x?.subject||'').trim());
+  }catch(error){ rows=[]; }
+  const list=rows.map(x=>[String(x.grade||'').trim(),String(x.subject||'').trim()].filter(Boolean).join(' — ')).filter(Boolean);
+  if(!list.length) return '\n\nمفيش صفوف أو مواد مسندة لحسابك دلوقتي. لو سُئلت عن مادة أو صف معين، قول إن مفيش إسنادات على حسابك وأن الإدارة هي اللي بتربط المواد بالمدرسين.';
+  return '\n\nالصفوف والمواد المسندة لحسابك فقط: '+list.join(' · ')+'. جاوب في نطاق دول بس. لو سُئلت عن صف أو مادة مش من دول، قول بوضوح إنها مش ضمن إسناداتك، واذكر إسناداتك، وما تحضّرش لها وما تكتبش أسئلة فيها. ما تكشفش بيانات أي طالب أو مدرس تاني، وما تتكلمش في أي أداة إدارة.';
+}
 const TEACHER_AI_PROMPT='أنت مساعد للمدرسين في ZM Academy. ساعد المدرس في تحضير الشرح، وكتابة أسئلة واختبارات، وتبسيط الدروس، وأفكار للمتابعة مع الطلاب. اشرح بوضوح بالعربي. لا تكشف بيانات طلاب أو مدرسين آخرين، وللأمور الإدارية والمالية وجّهه للإدارة.';
 
 // Ask the model for exam questions as JSON and validate every one before anything is stored.
