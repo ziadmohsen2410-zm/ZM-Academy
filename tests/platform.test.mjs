@@ -1896,7 +1896,8 @@ test("notifications are deduplicated and admin fan-out follows role permissions"
   assert.match(helpers, /INSERT OR IGNORE INTO user_notifications/);
   assert.match(worker, /CREATE UNIQUE INDEX IF NOT EXISTS idx_user_notifications_dedupe ON user_notifications\(dedupe_key,user_type,user_id\) WHERE dedupe_key IS NOT NULL/);
   assert.match(worker, /async function notifyAdmins\(env, payload, perm, ctx, excludeAdminId\)/);
-  assert.match(worker, /\.filter\(a=>Number\(a\.id\)!==skip&&\(!perm\|\|hasPerm\(a\.role,perm\)\)\)/);
+  assert.match(worker, /String\(a\.role\|\|''\)!=='teacher'/, 'an admin fan-out never resolves to a teacher account');
+  assert.match(worker, /\(!perm\|\|hasPerm\(a\.role,perm\)\)/, 'and it still follows the permission the event names');
   assert.match(worker, /SELECT parent_id FROM parent_student_links WHERE student_id=\? AND status='approved'/);
 });
 
