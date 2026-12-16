@@ -197,6 +197,11 @@ test('a conformant request for the paper\'s 21 items carries no deviation label'
   assert.match(body.message, /متبنية على نظام ورقة الوزارة/);
   assert.ok(!/مخالف لمواصفة الوزارة/.test(body.message), '21 items is the paper itself, not a departure');
   assert.equal(savedQuestions(body.id), 21);
+  const marks = db.prepare('SELECT SUM(points) AS m FROM exam_questions WHERE exam_id=?').get(body.id).m;
+  assert.equal(Number(marks), 30, 'the paper is worth 30 marks, not whatever the model added up');
+  const duration = db.prepare('SELECT duration_minutes AS d FROM exams WHERE id=?').get(body.id).d;
+  assert.equal(Number(duration), 90, 'the paper is 90 minutes');
+  assert.equal(body.coverage_warning, null, 'both units are covered once each item takes its slot unit');
 });
 
 test('a crash while drafting answers in Arabic and names the stage', () => {

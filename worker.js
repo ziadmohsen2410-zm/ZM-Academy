@@ -6456,6 +6456,42 @@ if (method === "POST" && rejectPasswordMatch) {
       const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
+      // The model writes usable questions but its own arithmetic is not the paper's: a 21-item draft
+      // came back worth 36 marks, with no duration and no unit on any item (so the coverage check
+      // warned about a draft that did cover both units). A conformant draft now carries the paper's
+      // own marks per slot and the paper's duration, and each item takes its unit from its slot.
+      const paperSpec = (blueprint && blueprint.ok && blueprint.spec && blueprint.spec.paper) || {};
+      // The seeded copy of the paper carries its sections, not a per-item slot table, so the slots are
+      // expanded from the sections: each section fixes its item count, marks per item and unit.
+      // A section fixes its item count and the marks for the whole section, not always a per-item
+      // value: 7 marks over 3 items is 3+2+2, and the remainder goes to the first items so the paper
+      // adds up to exactly its total.
+      const sectionSlots = [];
+      for(const section of (paperSpec.sections || [])){
+        const items = Number(section.items) || 0;
+        const sectionMarks = Number(section.marks) || 0;
+        const per = Number(section.marks_per_item) || (items ? Math.floor(sectionMarks / items) : 0) || 1;
+        let remainder = items ? Math.max(0, sectionMarks - per * items) : 0;
+        for(let k = 0; k < items; k += 1){
+          const marks = per + (remainder > 0 ? 1 : 0);
+          if(remainder > 0) remainder -= 1;
+          sectionSlots.push({ marks, unit: section.unit || '' });
+        }
+      }
+      const itemSlots = (blueprint && blueprint.ok && blueprint.spec && Array.isArray(blueprint.spec.item_blueprint) && blueprint.spec.item_blueprint.length)
+        ? blueprint.spec.item_blueprint
+        : sectionSlots;
+      if(itemSlots.length){
+        questions.forEach((question, idx) => {
+          const slot = itemSlots[Math.min(idx, itemSlots.length - 1)] || null;
+          if(!slot) return;
+          if(questions.length === itemSlots.length && Number(slot.marks) > 0) question.points = Number(slot.marks);
+          // The slot fixes the unit for that item; a model label that disagrees with the paper's own
+          // structure is what made a draft covering both units look like it covered neither.
+          if(slot.unit && (questions.length === itemSlots.length || !question.unit)) question.unit = slot.unit;
+        });
+      }
+      const blueprintDuration = Number(paperSpec.duration_minutes) > 0 ? Number(paperSpec.duration_minutes) : null;
       const coverage = examStructuredCoverage(questions, curriculumUnits);
       // A draft asked for one unit is not expected to cover the others, so the warning is scoped
       // to the unit the topic names. Otherwise a correct draft warns about units nobody asked for.
@@ -6464,7 +6500,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       aiStage='save';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
-        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
+        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
@@ -9456,8 +9492,11 @@ function examRequiredUnits(topic, units){
 function examStructuredCoverage(questions, units){
   const labels=new Set((units||[]).map(unit=>examNorm(unit.label)));
   const declared=(questions||[]).map(question=>examNorm(question.unit||''));
-  const unknown=[...new Set(declared.filter(Boolean).filter(label=>!labels.has(label)))];
-  const covered=(units||[]).map(unit=>({label:unit.label,covered:declared.includes(examNorm(unit.label))}));
+  // The paper names a unit «المنطق» where the curriculum index calls it «الوحدة الثانية: المنطق».
+  // Exact equality reported a draft that covered both units as covering neither.
+  const names=(declaredLabel,unitLabel)=>!!declaredLabel&&!!unitLabel&&(declaredLabel===unitLabel||unitLabel.includes(declaredLabel)||declaredLabel.includes(unitLabel));
+  const unknown=[...new Set(declared.filter(Boolean).filter(label=>![...labels].some(unitLabel=>names(label,unitLabel))))];
+  const covered=(units||[]).map(unit=>({label:unit.label,covered:declared.some(label=>names(label,examNorm(unit.label)))}));
   const undeclared=(questions||[]).length>0&&declared.every(label=>!label);
   return {covered,unknown,undeclared};
 }
