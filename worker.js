@@ -381,7 +381,7 @@ async function requestAccountDevice(env, accountType, accountId, tokenHash, devi
       link:'devices',
       important:1,
       dedupe:`device:${Number(pendingRow?.id||0)}:pending`
-    },null,ctx);
+    },'devices',ctx);
   }catch(error){ console.error('NOTIFY_DEVICE_REQUEST_FAILED',error?.message||error); }
   return "pending";
 }
@@ -452,7 +452,12 @@ async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
     const rows=await env.DB.prepare(`SELECT id,role FROM admin_users WHERE COALESCE(is_active,1)=1`).all();
     const skip=Number(excludeAdminId)||0;
-    const recipients=(rows.results||[]).filter(a=>Number(a.id)!==skip&&(!perm||hasPerm(a.role,perm))).map(a=>({type:'admin',id:Number(a.id)}));
+    // A teacher is an admin_users row but is never a reviewer. Teacher accounts are only ever
+    // notified about their own account (approved, device decisions), never about admin queues,
+    // so every admin broadcast excludes the teacher role no matter which permission is asked for.
+    const recipients=(rows.results||[])
+      .filter(a=>Number(a.id)!==skip&&String(a.role||'')!=='teacher'&&(!perm||hasPerm(a.role,perm)))
+      .map(a=>({type:'admin',id:Number(a.id)}));
     return notifyUsers(env,recipients,payload,ctx);
   }catch(error){ console.error('NOTIFY_ADMINS_FAILED',error?.message||error); return 0; }
 }
@@ -2474,7 +2479,7 @@ if (method === "POST" && rejectPasswordMatch) {
             type:'account',
             link:'devices',
             dedupe:`device:${deviceId}:approved:admin`
-          },null,ctx,session.admin_id);
+          },'devices',ctx,session.admin_id);
         }catch(error){ console.error('NOTIFY_DEVICE_APPROVED_FAILED',error?.message||error); }
         return reply(request, env, {success:true,message:"تم اعتماد الجهاز الجديد وإلغاء اعتماد الجهاز السابق."});
       }
@@ -2497,7 +2502,7 @@ if (method === "POST" && rejectPasswordMatch) {
           type:'account',
           link:'devices',
           dedupe:`device:${deviceId}:rejected:admin`
-        },null,ctx,session.admin_id);
+        },'devices',ctx,session.admin_id);
       }catch(error){ console.error('NOTIFY_DEVICE_REJECTED_FAILED',error?.message||error); }
       return reply(request, env, {success:true,message:"تم رفض الجهاز الجديد وإعادة تفعيل الجهاز السابق."});
     }
