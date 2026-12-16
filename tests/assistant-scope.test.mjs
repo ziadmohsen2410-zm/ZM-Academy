@@ -61,6 +61,17 @@ db.exec(`CREATE TABLE IF NOT EXISTS student_teacher_requests(id INTEGER PRIMARY 
 db.exec(`INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES (1,9,'approved')`);
 db.exec(`CREATE TABLE IF NOT EXISTS ai_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,actor_type TEXT,actor_id INTEGER,tool TEXT,prompt_preview TEXT,response_status TEXT,created_at TEXT DEFAULT (datetime('now')))`);
 
+test('the same subject spelled two ways appears once in the student scope', async () => {
+  db.exec(`INSERT INTO academy_teacher_profiles(id,display_name,subject,grade) VALUES (10,'مدرس تاني','فلسفه و منطق','الصف الأول الثانوي')`);
+  db.exec(`INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES (1,10,'approved')`);
+  lastSystem = '';
+  const res = await call('S1', 'POST', '/api/student/platform/ai', { prompt: 'ملخص سريع' });
+  assert.equal(res.status, 200);
+  const spelled = (lastSystem.match(/الفلسفة والمنطق/g) || []).length;
+  const other = (lastSystem.match(/فلسفه و منطق/g) || []).length;
+  assert.ok((spelled > 0) !== (other > 0), 'only one spelling of the subject reaches the prompt: ' + lastSystem.slice(-260));
+});
+
 test('the student assistant is scoped to that student own grade and subjects', async () => {
   lastSystem = '';
   const res = await call('S1', 'POST', '/api/student/platform/ai', { prompt: 'اشرح لي درس في تانية ثانوي' });

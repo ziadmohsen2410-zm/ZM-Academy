@@ -9406,7 +9406,16 @@ async function studentScopePrompt(env, studentId){
   }catch(error){ grade=''; }
   try{
     const rows=await env.DB.prepare(`SELECT DISTINCT tp.subject AS subject FROM student_teacher_requests r JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id WHERE r.student_id=? AND r.status='approved'`).bind(studentId).all();
-    subjects=[...new Set((rows.results||[]).map(r=>String(r?.subject||'').trim()).filter(Boolean))];
+    // Two teacher profiles can spell the same subject differently; the student sees one entry.
+    const seenSubjects=new Map();
+    for(const row of (rows.results||[])){
+      const name=String(row?.subject||'').trim();
+      if(!name) continue;
+      // Fold the article and the conjunction so «فلسفه و منطق» and «الفلسفة والمنطق» share one key.
+      const key=examNorm(name).split(' ').map(part=>part.replace(/^و/,'').replace(/^ال/,'')).filter(Boolean).join('');
+      if(!seenSubjects.has(key)) seenSubjects.set(key,name);
+    }
+    subjects=[...seenSubjects.values()];
   }catch(error){ subjects=[]; }
   if(!grade&&!subjects.length) return '\n\nمفيش صف ولا مواد مسجلة على حسابك دلوقتي. لو اتسألت عن صف أو مادة معينة، قول إن الإدارة لسه ما ربطتش حسابك بصف ومواد.';
   const scope=[grade?('صفك: '+grade):'', subjects.length?('موادك: '+subjects.join(' · ')):''].filter(Boolean).join(' · ');
