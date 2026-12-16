@@ -6252,10 +6252,13 @@ if (method === "POST" && rejectPasswordMatch) {
         curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
       const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits);
-      if (!gen.ok) return reply(request,env,{success:false,error:gen.error},gen.status||502);
+      if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
       const coverage = examStructuredCoverage(questions, curriculumUnits);
-      const uncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
+      // A draft asked for one unit is not expected to cover the others, so the warning is scoped
+      // to the unit the topic names. Otherwise a correct draft warns about units nobody asked for.
+      const allUncovered = curriculumUnits.length?coverage.covered.filter(unit=>!unit.covered).map(unit=>unit.label):[];
+      const uncovered = gen.topicUnit ? allUncovered.filter(label=>examNorm(label)===examNorm(gen.topicUnit)) : allUncovered;
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
         .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',null,1,0,1,admin.username).run();
@@ -8828,7 +8831,18 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
     }
     if(!added) break;
   }
-  return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted)};
+  // The model often leaves unit empty even when the topic names the unit. Filling it from the
+  // topic keeps the coverage check honest instead of warning about a draft that is on target.
+  const unitLabels=(parts||[]).map(part=>String(part.label||'')).filter(Boolean);
+  const topicNorm=examNorm(topic);
+  const topicUnit=topicNorm.length>=5?unitLabels.find(label=>{const n=examNorm(label);return n&&(topicNorm===n||topicNorm.includes(n)||n.includes(topicNorm));}):'';
+  if(topicUnit){
+    for(const question of collected){
+      const own=examNorm(question.unit||'');
+      if(!own||!unitLabels.some(label=>examNorm(label)===own)) question.unit=topicUnit;
+    }
+  }
+  return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted),topicUnit};
 }
 async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels){
   const requested=aiProvider(env,undefined);
@@ -8842,20 +8856,36 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
     (curriculum?`\nأجزاء المنهج الرسمي، وكل سؤال لازم يحدد الجزء اللي بيغطيه في الحقل unit بنص العنوان بالظبط من القايمة دي:\n${curriculum}`:'')+
     `\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`+
-    (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+mustCover;
+    (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover;
+  // A single failed model call used to lose the whole draft, so each provider gets one retry
+  // inside the same request, and the failure names the stage that actually broke.
+  let stage='';
   for(const provider of chain){
-    try{
+    for(let attempt=1; attempt<=2; attempt+=1){
       const ctl=typeof AbortController==='function'?new AbortController():null;
       const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },40000):null;
-      let resp;
-      try{ resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:Math.min(16000,800+Number(count||5)*420),messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})}); }
-      finally{ if(timer) clearTimeout(timer); }
-      const data=resp.ok?await resp.json().catch(()=>null):null;
-      const parsed=parseExamJson(data?.choices?.[0]?.message?.content||'',count);
-      if(parsed) return {ok:true,...parsed};
-    }catch(error){ console.error('EXAM_AI_FAILED',String(error?.message||error).slice(0,200)); }
+      try{
+        const resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:Math.min(16000,800+Number(count||5)*420),messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})});
+        if(!resp.ok){ stage='provider_http_'+Number(resp.status||0); continue; }
+        const data=await resp.json().catch(()=>null);
+        const parsed=parseExamJson(data?.choices?.[0]?.message?.content||'',count);
+        if(parsed) return {ok:true,...parsed};
+        stage='invalid_reply';
+      }catch(error){
+        stage=(error&&error.name==='AbortError')?'timeout':'network';
+        console.error('EXAM_AI_FAILED',String(error?.message||error).slice(0,200));
+      }finally{ if(timer) clearTimeout(timer); }
+    }
   }
-  return {ok:false,status:502,error:'تعذر تجهيز المسودة الآن. جرّب تاني بعد شوية.'};
+  return {ok:false,status:502,stage,error:examAiFailureMessage(stage)};
+}
+function examAiFailureMessage(stage){
+  if(stage==='timeout') return 'المساعد ما ردّش في الوقت المسموح بعد محاولتين. جرّب تاني بعد شوية أو قلّل عدد الأسئلة.';
+  if(stage==='invalid_reply') return 'رد المساعد مكانش بصيغة صالحة بعد محاولتين. جرّب تاني.';
+  if(stage==='network') return 'تعذر الوصول لخدمة المساعد بعد محاولتين. جرّب تاني بعد شوية.';
+  const code=String(stage||'').replace('provider_http_','');
+  if(code&&code!=='0') return 'خدمة المساعد ردّت بخطأ '+code+' بعد محاولتين. جرّب تاني بعد شوية.';
+  return 'تعذر تجهيز المسودة الآن. جرّب تاني بعد شوية.';
 }
 function parseExamJson(text, max){
   const s=String(text||''); const a=s.indexOf('{'), z=s.lastIndexOf('}');
