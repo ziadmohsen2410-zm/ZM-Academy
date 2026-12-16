@@ -111,3 +111,19 @@ test('a marks conflict inside the specification gets its own sentence', async ()
   assert.match(body.message, /المواصفة نفسها فيها تعارض: الجدول بيقول ٤٠ درجة والنص بيقول ٢٠\. راجعها قبل النشر\./);
   assert.match(body.message, /المسودة بتحسب على ٤٠ زي الجدول/);
 });
+
+test('an open field written as an object never prints as [object Object]', async () => {
+  const spec = { blueprint_type: 'aggregate', paper: { total_marks: 30, items: 10 }, open_fields: [{ question: 'عدد الأسئلة الكلي بالضبط' }, { text: 'هل الدرجة تدخل المجموع' }] };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('التربية الفنية','الصف الثاني الإعدادي','aggregate',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (10,'التربية الفنية','الصف الثاني الإعدادي')`);
+  // A fresh teacher: the draft route allows five an hour per account, and the cases above spent them.
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (3,'tb','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (3,?,datetime('now','+1 day'),'dev3')`).run(await hash('TB'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',3,'dev3','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (3,'الصف الثاني الإعدادي','التربية الفنية')`);
+  const res = await call('TB', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 10, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.doesNotMatch(body.message, /\[object Object\]/);
+  assert.match(body.message, /عدد الأسئلة الكلي بالضبط/);
+});

@@ -9806,7 +9806,12 @@ function blueprintNote(subjectName, grade, blueprint, askedCount, topic){
   // The document itself leaves some fields open, and one paper prints 40 marks in its table then 20
   // in its text. The draft names those instead of picking a number the Ministry did not settle.
   const openFields=Array.isArray((blueprint.spec||{}).open_fields)?blueprint.spec.open_fields.filter(Boolean):[];
-  const openNote=openFields.length?(' حقول لسه مفتوحة في المواصفة نفسها ومش هخترعها: '+openFields.slice(0,4).map(x=>String(x)).join(' · ')+'.'):'';
+  // open_fields entries are objects in some specs; printing them raw put «[object Object]» in a
+  // sentence a teacher reads.
+  const fieldText=(entry)=>typeof entry==='string'?entry:(entry&&typeof entry==='object'
+    ?(entry.question||entry.text||entry.note||Object.values(entry).filter(v=>typeof v==='string').join(' — ')||'حقل مفتوح')
+    :String(entry));
+  const openNote=openFields.length?(' حقول لسه مفتوحة في المواصفة نفسها ومش هخترعها: '+openFields.slice(0,4).map(fieldText).filter(Boolean).join(' · ')+'.'):'';
   return (marksConflict?(marksConflict+' '):'')+(dev?base+' ومخالف لمواصفة الوزارة: '+dev+'.':base)+openNote;
 }
 async function examCurriculumFor(env, grade, subjectNames){
