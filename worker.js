@@ -8855,13 +8855,14 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
   const chain=alternate.key&&alternate.name!==requested.name?[requested,alternate]:[requested];
   const style='أسلوب أسئلة الوزارة المصرية: كل سؤال يبدأ بمقولة أو مثال أو موقف قصير في سطر، وبعده المطلوب في سطر تحته، بتراكيب زي «تشير المقولة السابقة إلى…» و«تعكس المقولة السابقة…» و«يعكس المثال السابق…» و«يدل ما سبق على…». الاختيارات في سؤال الاختيار من متعدد أربعة، قصيرة ومتوازية في الطول، وواحد فقط صحيح. السؤال المقالي يطلب تحليلًا أو تفسيرًا أو مقارنة على المقولة نفسها، من غير ما يعيد صياغة المقولة. اللغة عربية امتحانية مصرية واضحة، بلا حشو وبلا صياغة كتابية عامة. مثال للشكل (سؤالان جوه questions، للشكل فقط وممنوع تكرارهما أو نسخ محتواهما): {"title":"اختبار قصير","questions":[{"type":"mcq","question_text":"«العلم نور والجهل ظلام». تشير المقولة السابقة إلى…","options":["قيمة العلم في بناء الفرد","رفض التعليم","تساوي العلم والجهل","ضعف أثر المعرفة"],"correct_answer":"قيمة العلم في بناء الفرد","points":1,"explanation":"..."},{"type":"essay","question_text":"«بالعلم تُبنى الأمم». حلل المقولة السابقة موضحًا أثر العلم في نهضة المجتمع.","points":2,"explanation":"..."}]}';
-  const sys='أنت تكتب أسئلة اختبار لمدرس. '+style+' ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"true_false","question_text":"...","correct_answer":true,"points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة","unit":"عنوان الجزء من القايمة"}]}. الأنواع المسموحة: mcq وtrue_false وessay. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
+  const sys='أنت تكتب أسئلة اختبار لمدرس. '+style+' ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة","unit":"عنوان الجزء من القايمة"}]}. الأنواع المسموحة: mcq وessay فقط. ممنوع تمامًا أي سؤال صح أو خطأ في أي مسودة ومهما كان عدد الأسئلة المطلوب. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
   const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
   const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
     (curriculum?`\nأجزاء المنهج الرسمي، وكل سؤال لازم يحدد الجزء اللي بيغطيه في الحقل unit بنص العنوان بالظبط من القايمة دي:\n${curriculum}`:'')+
     `\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`+
-    (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover;
+    (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+
+    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover;
   // A single failed model call used to lose the whole draft, so each provider gets one retry
   // inside the same request, and the failure names the stage that actually broke.
   let stage='';
@@ -8883,6 +8884,11 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
     }
   }
   return {ok:false,status:502,stage,error:examAiFailureMessage(stage)};
+}
+function topicNamesUnit(topic, labels){
+  const t=examNorm(topic||'');
+  if(!t) return false;
+  return (labels||[]).some(label=>{const n=examNorm(label);return n&&(t===n||t.includes(n)||n.includes(t));});
 }
 function examAiFailureMessage(stage){
   if(stage==='timeout') return 'المساعد ما ردّش في الوقت المسموح بعد محاولتين. جرّب تاني بعد شوية أو قلّل عدد الأسئلة.';
@@ -8908,6 +8914,9 @@ function parseExamJson(text, max){
       if(options.length<2||!options.includes(correct)) continue;
       out.push({type,text,options,correct,points,explanation,unit:clean(q?.unit,200)});
     } else if(type==='true_false'){
+      // Ministry papers for this academy are MCQ and essay only, so a true/false question is
+      // dropped here as well as being forbidden in the prompt.
+      continue;
       if(q.correct_answer!==true&&q.correct_answer!==false) continue;
       out.push({type,text,options:[],correct:q.correct_answer,points,explanation,unit:clean(q?.unit,200)});
     } else if(type==='essay'){

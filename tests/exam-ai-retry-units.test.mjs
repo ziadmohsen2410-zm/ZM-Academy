@@ -89,3 +89,47 @@ test('a draft on a unit topic is tagged to that unit, so the coverage warning st
   assert.ok(first, JSON.stringify(body.coverage));
   assert.equal(first.covered, true);
 });
+
+test('the assistant never writes a true/false question', async () => {
+  calls = 0; plan = []; withUnit = true;
+  const seen = [];
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('ai.example')) seen.push(JSON.parse(init.body).messages.map((m) => m.content).join('\n'));
+    return wrapped(url, init);
+  };
+  await draft('المنهج كله');
+  globalThis.fetch = wrapped;
+  const prompt = seen.join('\n');
+  assert.match(prompt, /ممنوع تمامًا أي سؤال صح أو خطأ/, 'the prompt forbids true/false');
+  assert.equal(/الأنواع المسموحة: mcq وtrue_false/.test(prompt), false, 'true/false is no longer an allowed type');
+});
+
+test('a true/false question coming back from a model is dropped, not stored', async () => {
+  calls = 0; plan = []; withUnit = true;
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (!String(url).includes('ai.example')) return wrapped(url, init);
+    calls += 1;
+    const questions = [
+      { type: 'mcq', question_text: '«العلم نور». تشير المقولة السابقة إلى… ' + calls, options: ['أ', 'ب', 'ج', 'د'], correct_answer: 'أ', points: 1 },
+      { type: 'true_false', question_text: 'سؤال صح أو خطأ ' + calls, correct_answer: true, points: 1 },
+      { type: 'essay', question_text: 'حلل المقولة السابقة ' + calls, points: 2 },
+    ];
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  const res = await draft('المنهج كله', 3);
+  globalThis.fetch = wrapped;
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  const stored = db.prepare('SELECT type FROM exam_questions WHERE exam_id=?').all(body.id).map((r) => r.type);
+  assert.equal(stored.includes('true_false'), false, 'no true/false row is stored: ' + JSON.stringify(stored));
+});
+
+test('a topic that names no unit asks for every unit of the subject', () => {
+  // The clause is guarded on the topic not naming a unit, so it is asserted on the prompt source
+  // rather than on a generated draft: this harness has no curriculum reference rows to list.
+  assert.match(source, /topicNamesUnit\(topic,\(parts\|\|\[\]\)\.map\(part=>part\.label\)\)/);
+  assert.match(source, /لازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء/);
+  assert.match(source, /function topicNamesUnit\(topic, labels\)\{/);
+});
