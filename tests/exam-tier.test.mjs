@@ -196,3 +196,19 @@ test('an unreadable duration is named, never assumed', async () => {
   assert.match(body.message, /مجموع الدرجات مش مقروء/);
   assert.match(body.message, /مدة الورقة كمان مش مقروءة/);
 });
+
+test('book chapters the paper does not cover are excluded and named as unconfirmed', async () => {
+  const spec = { blueprint_type: 'per_item', paper: { total_marks: 30, duration_minutes: 90, questions: 2, items: 11, sections: [{ question: 1, type: 'اختيار من متعدد', items: 4, marks: 12 }, { question: 2, type: 'مقال قصير', items: 2, marks: 18 }] }, scope: { units: [{ unit: 'الفصل الأول', marks: 12 }, { unit: 'الفصل الثاني', marks: 18 }] }, textbook_structure: { units: [{ unit: 'الفصل الأول: المواطنة' }, { unit: 'الفصل الثاني: حقوق الإنسان' }, { unit: 'الفصل الثالث: المرأة المصرية' }, { unit: 'الفصل الرابع: العمل التطوعي' }] } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('المواطنة','الصف الثاني الثانوي','per_item',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (15,'المواطنة','الصف الثاني الثانوي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (8,'tg','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (8,?,datetime('now','+1 day'),'dev8')`).run(await hash('TG'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',8,'dev8','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (8,'الصف الثاني الثانوي','المواطنة')`);
+  const res = await call('TG', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 15, topic: 'المنهج كله', count: 6 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /باب برّه نطاق الورقة/);
+  assert.match(body.message, /الفصل الثالث: المرأة المصرية/);
+  assert.match(body.message, /لحد ما يتأكد النطاق/);
+});
