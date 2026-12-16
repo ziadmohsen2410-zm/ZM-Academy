@@ -80,6 +80,18 @@ function arabicNormSql(expression) {
   return `REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(${expression})), 'أ','ا'), 'إ','ا'), 'آ','ا'), 'ٱ','ا'), 'ة','ه'), 'ى','ي'), 'ال',''), ' ','')`;
 }
 
+// A grade is written in more than one spelling across the academy: the subject list says
+// "الصف الأول الثانوي" while a teacher card says "الصف الاول الثانوي". Every grade
+// comparison goes through the same Arabic normalisation, never a raw string compare.
+function sameGrade(left, right) {
+  const a = normalizeArabicText(left), b = normalizeArabicText(right);
+  return !!a && a === b;
+}
+function gradeListedIn(text, grade) {
+  const key = normalizeArabicText(grade);
+  return !!key && normalizeArabicText(text).includes(key);
+}
+
 const isAdminRole = (role) => ['super_admin','admin','content_manager','teacher','support'].includes(role);
 const ADMIN_PERMS = {
   super_admin: ['*'],
@@ -472,7 +484,8 @@ const ADMIN_QUEUE_TITLES = [
   'تم اعتماد طلب انضمام',
   'تم رفض طلب انضمام',
   'طلب فتح مشاهدة إضافية',
-  'رد المدرس على تكملة الكارت'
+  'رد المدرس على تكملة الكارت',
+  'طلب نقل صف بانتظار موافقتك'
 ];
 async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
@@ -3641,8 +3654,10 @@ if (method === "POST" && rejectPasswordMatch) {
           `SELECT m.id, m.subject_id, m.title, m.type, m.price, m.is_free, m.external_url
            FROM materials m
            JOIN student_subjects ss ON ss.subject_id = m.subject_id
+           JOIN subjects subj ON subj.id = m.subject_id
            WHERE ss.student_id = ?
              AND m.subject_id = ?
+             AND ${arabicNormSql('subj.grade')} = ${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}
              AND m.subject_id NOT IN (
                SELECT subject_id FROM archived_subjects
              )
@@ -3655,13 +3670,15 @@ if (method === "POST" && rejectPasswordMatch) {
              ))
            ORDER BY m.id DESC`
         )
-          .bind(session.student_id, subjectId)
+          .bind(session.student_id, subjectId, session.student_id)
           .all()
       : await env.DB.prepare(
           `SELECT m.id, m.subject_id, m.title, m.type, m.price, m.is_free, m.external_url
            FROM materials m
            JOIN student_subjects ss ON ss.subject_id = m.subject_id
+           JOIN subjects subj ON subj.id = m.subject_id
            WHERE ss.student_id = ?
+             AND ${arabicNormSql('subj.grade')} = ${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}
              AND m.subject_id NOT IN (
                SELECT subject_id FROM archived_subjects
              )
@@ -3674,7 +3691,7 @@ if (method === "POST" && rejectPasswordMatch) {
              ))
            ORDER BY m.id DESC`
         )
-          .bind(session.student_id)
+          .bind(session.student_id, session.student_id)
           .all();
 
     return reply(request, env, {
@@ -4805,6 +4822,8 @@ if (method === "POST" && rejectPasswordMatch) {
         .bind(session.student_id)
         .first();
 
+      // What the student sees follows the grade they are in now. Older enrolments are kept,
+      // so a past purchase and a past attempt still resolve; they just stop being this year's list.
       const subjects = await env.DB.prepare(
         `SELECT sub.id, sub.name, sub.grade
          FROM student_subjects ss
@@ -4813,9 +4832,10 @@ if (method === "POST" && rejectPasswordMatch) {
            AND sub.id NOT IN (
              SELECT subject_id FROM archived_subjects
            )
+           AND ${arabicNormSql('sub.grade')} = ${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}
          ORDER BY sub.name`
       )
-        .bind(session.student_id)
+        .bind(session.student_id, session.student_id)
         .all();
 
       return reply(request, env, {
@@ -5341,6 +5361,79 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`INSERT INTO audit_logs (actor_type,actor_id,actor_label,action,entity_type,entity_id,details_json,ip,user_agent,created_at) VALUES (?,?,?,?,?,?,?,?,?,datetime('now'))`)
         .bind(entry.actor_type||'system', entry.actor_id||null, entry.actor_label||null, entry.action||'unknown', entry.entity_type||null, entry.entity_id!=null?String(entry.entity_id):null, entry.details_json?JSON.stringify(entry.details_json):null, entry.ip||null, entry.user_agent||null).run();
     } catch(e) { console.error('audit', e.message); }
+  }
+  // ---- moving between grades is a request the academy answers ----
+  // The student asks and waits; the row here is the request. Nothing on the student's record
+  // moves until an admin approves, and the approval is the only place students.grade is written
+  // by a move, so a pending request can never half-apply.
+  async function ensureGradeRequests(env) {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS student_grade_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,from_grade TEXT NOT NULL DEFAULT '',to_grade TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','declined')),requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_at TEXT,review_note TEXT)`).run();
+    await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_student_grade_requests_status ON student_grade_requests(status,id DESC)`).run();
+  }
+  // Which grades the academy actually offers: the ones that have subjects. Everything else is
+  // a grade a student cannot ask for, and every option carries its own honest count.
+  async function gradeOptionsForStudent(env, studentId) {
+    await ensureArchivedSubjectsTable(env);
+    await ensureGradeRequests(env);
+    const studentRow = await env.DB.prepare('SELECT id,name,grade FROM students WHERE id=?').bind(studentId).first();
+    const currentGrade = clean(studentRow?.grade, 80);
+    const subjectRows = await env.DB.prepare(`SELECT id,name,grade FROM subjects WHERE TRIM(COALESCE(grade,''))<>'' AND id NOT IN (SELECT subject_id FROM archived_subjects) ORDER BY grade,name`).all();
+    const teacherRows = await env.DB.prepare(`SELECT id,display_name,grade FROM academy_teacher_profiles WHERE is_active=1 LIMIT 200`).all();
+    const examRows = await env.DB.prepare(`SELECT grade,COUNT(*) AS n FROM exams WHERE status='published' GROUP BY grade`).all();
+    const grades = [];
+    for (const row of subjectRows.results || []) {
+      const grade = clean(row.grade, 80);
+      let bucket = grades.find(x => sameGrade(x.grade, grade));
+      if (!bucket) { bucket = { grade, subjects: [] }; grades.push(bucket); }
+      const subjectName = clean(row.name, 120);
+      if (subjectName && !bucket.subjects.includes(subjectName)) bucket.subjects.push(subjectName);
+    }
+    for (const bucket of grades) {
+      const teachers = (teacherRows.results || []).filter(t => !clean(t.grade, 120) || gradeListedIn(t.grade, bucket.grade));
+      bucket.subjects_count = bucket.subjects.length;
+      bucket.teachers_count = teachers.length;
+      bucket.exams_count = (examRows.results || []).filter(e => sameGrade(e.grade, bucket.grade)).reduce((sum, e) => sum + Number(e.n || 0), 0);
+      bucket.current = sameGrade(bucket.grade, currentGrade);
+      bucket.has_teachers = teachers.length > 0;
+      bucket.empty_note = teachers.length ? null : 'الصف ده فيه مواد، بس مفيش مدرس معتمد عليه لسه.';
+    }
+    const requestRow = await env.DB.prepare(`SELECT id,from_grade,to_grade,status,requested_at,reviewed_at,review_note FROM student_grade_requests WHERE student_id=? ORDER BY id DESC LIMIT 1`).bind(studentId).first();
+    const pending = requestRow && requestRow.status === 'pending' ? requestRow : null;
+    return {
+      current_grade: currentGrade,
+      grades,
+      request: requestRow ? { id: Number(requestRow.id), from_grade: clean(requestRow.from_grade, 80), to_grade: clean(requestRow.to_grade, 80), status: requestRow.status, requested_at: requestRow.requested_at, reviewed_at: requestRow.reviewed_at, review_note: clean(requestRow.review_note, 240) } : null,
+      can_request: !pending,
+      pending_request_id: pending ? Number(pending.id) : null
+    };
+  }
+  async function approveGradeRequest(env, request, admin, requestId, ctx) {
+    await ensureGradeRequests(env);
+    const row = await env.DB.prepare('SELECT id,student_id,from_grade,to_grade,status FROM student_grade_requests WHERE id=?').bind(requestId).first();
+    if (!row) return { status: 404, body: { success:false, error:'طلب نقل الصف غير موجود.' } };
+    if (row.status !== 'pending') return { status: 409, body: { success:false, error:'الطلب ده تم الرد عليه قبل كده.' } };
+    const student = await env.DB.prepare('SELECT id,name,grade FROM students WHERE id=?').bind(row.student_id).first();
+    if (!student) return { status: 404, body: { success:false, error:'حساب الطالب غير موجود.' } };
+    const target = clean(row.to_grade, 80);
+    await ensureArchivedSubjectsTable(env);
+    const offered = await env.DB.prepare(`SELECT id FROM subjects WHERE ${arabicNormSql('grade')}=${arabicNormSql('?')} AND id NOT IN (SELECT subject_id FROM archived_subjects) LIMIT 1`).bind(target).first();
+    if (!offered) return { status: 409, body: { success:false, error:'الصف المطلوب مش متاح في الأكاديمية دلوقتي.' } };
+    const previousGrade = clean(student.grade, 80);
+    await env.DB.prepare('UPDATE students SET grade=? WHERE id=?').bind(target, student.id).run();
+    // The new grade's subjects are added so its materials and exams show up. The old enrolments
+    // stay exactly where they are: every past attempt keeps the exam, grade and teacher it was
+    // made under, and a purchase keeps its access.
+    await env.DB.prepare(`INSERT INTO student_subjects(student_id,subject_id) SELECT ?, s.id FROM subjects s WHERE ${arabicNormSql('s.grade')}=${arabicNormSql('?')} AND s.id NOT IN (SELECT subject_id FROM archived_subjects) AND NOT EXISTS (SELECT 1 FROM student_subjects ss WHERE ss.student_id=? AND ss.subject_id=s.id)`).bind(student.id, target, student.id).run();
+    await env.DB.prepare("UPDATE student_grade_requests SET status='approved',reviewed_by=?,reviewed_at=datetime('now') WHERE id=?").bind(admin.id, row.id).run();
+    await logAudit(env, { actor_type:'admin', actor_id:admin.id, actor_label:admin.display_name||admin.username, action:'student.grade.change', entity_type:'student', entity_id:student.id, details_json:{ from: previousGrade, to: target, request_id: Number(row.id), approved_by: admin.username||'' }, ip: request.headers.get('cf-connecting-ip')||null });
+    try {
+      await notifyUsers(env, [{ type:'student', id:Number(student.id) }], {
+        title:'تمت الموافقة على نقل صفك',
+        body:`وافقت الإدارة على نقل صفك من ${previousGrade||'صفك الحالي'} إلى ${target}. هتلاقي مواد واختبارات الصف الجديد في لوحتك، ونتائجك القديمة زي ما هي.`,
+        type:'account', link:'dashboard', dedupe:`grade-move-approved:${Number(row.id)}`
+      }, ctx);
+    } catch (error) { console.error('GRADE_MOVE_NOTIFY_FAILED', error?.message || error); }
+    return { status: 200, body: { success:true, request_id:Number(row.id), student_id:Number(student.id), grade:target, previous_grade:previousGrade } };
   }
   async function requireAdminRole(request, env, perm=null) {
     const session = await adminSession(request, env);
@@ -7194,6 +7287,48 @@ if (method === "POST" && rejectPasswordMatch) {
       return reply(request, env, {success:true, logs: rows.results||[]});
     }
 
+    // Grade move requests: what the student asked for, next to the grade they are on now.
+    if (method==='GET' && path==='/api/admin/platform/grade-requests') {
+      if (!hasPerm(admin.role,'students')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureGradeRequests(env);
+      const status = clean(url.searchParams.get('status')||'pending', 20);
+      const limit = Math.min(200, Math.max(1, asInt(url.searchParams.get('limit'), 50)));
+      const filtered = ['pending','approved','declined'].includes(status);
+      const sql = `SELECT r.id,r.student_id,r.from_grade,r.to_grade,r.status,r.requested_at,r.reviewed_at,r.review_note,s.name AS student_name,s.grade AS current_grade FROM student_grade_requests r LEFT JOIN students s ON s.id=r.student_id ${filtered?'WHERE r.status=?':''} ORDER BY r.id DESC LIMIT ?`;
+      const rows = filtered
+        ? await env.DB.prepare(sql).bind(status, limit).all()
+        : await env.DB.prepare(sql).bind(limit).all();
+      const requests = (rows.results||[]).map(r=>({...r,id:Number(r.id),student_id:Number(r.student_id),from_grade:clean(r.from_grade,80),to_grade:clean(r.to_grade,80),student_name:clean(r.student_name,120),current_grade:clean(r.current_grade,80),review_note:clean(r.review_note,240)}));
+      const pendingCount = requests.filter(r=>r.status==='pending').length;
+      return reply(request, env, {success:true, requests, pending_count: pendingCount});
+    }
+    const gradeRequestReview = path.match(/^\/api\/admin\/platform\/grade-requests\/(\d+)\/(approve|decline)$/);
+    if (method==='POST' && gradeRequestReview) {
+      if (!hasPerm(admin.role,'students')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      const requestId = Number(gradeRequestReview[1]);
+      const decision = gradeRequestReview[2];
+      const body = await readBody(request);
+      if (decision==='approve') {
+        const done = await approveGradeRequest(env, request, admin, requestId, ctx);
+        return reply(request, env, done.body, done.status);
+      }
+      await ensureGradeRequests(env);
+      const row = await env.DB.prepare('SELECT id,student_id,from_grade,to_grade,status FROM student_grade_requests WHERE id=?').bind(requestId).first();
+      if (!row) return reply(request, env, {success:false,error:'طلب نقل الصف غير موجود.'},404);
+      if (row.status!=='pending') return reply(request, env, {success:false,error:'الطلب ده تم الرد عليه قبل كده.'},409);
+      const note = clean(body?.note, 240);
+      await env.DB.prepare("UPDATE student_grade_requests SET status='declined',reviewed_by=?,reviewed_at=datetime('now'),review_note=? WHERE id=?").bind(admin.id, note||null, row.id).run();
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.display_name||admin.username,action:'student.grade.declined',entity_type:'student',entity_id:row.student_id,details_json:{from:clean(row.from_grade,80),to:clean(row.to_grade,80),request_id:Number(row.id),note}});
+      try {
+        await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
+          title:'طلب نقل الصف لم تتم الموافقة عليه',
+          body:`الإدارة رفضت طلب نقل صفك إلى ${clean(row.to_grade,80)}${note?` — السبب: ${note}`:''}. حسابك فضل على ${clean(row.from_grade,80)||'صفك الحالي'}، ولو محتاج تنقل تاني ابعت طلب جديد.`,
+          type:'account', link:'dashboard', dedupe:`grade-move-declined:${Number(row.id)}`
+        },ctx);
+      } catch(error){ console.error('GRADE_MOVE_NOTIFY_FAILED',error?.message||error); }
+      return reply(request,env,{success:true,request_id:Number(row.id),status:'declined'});
+    }
+
     // Page builder
     if (path==='/api/admin/platform/pages') {
       if (!hasPerm(admin.role,'page_builder')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -8355,6 +8490,41 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.prepare(`INSERT INTO student_public_profiles(student_id,display_name,bio,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(student_id) DO UPDATE SET display_name=excluded.display_name,bio=excluded.bio,updated_at=datetime('now')`).bind(session.student_id,displayName,bio).run();
       return reply(request,env,{success:true,profile:{display_name:displayName,bio}});
     }
+    // ---- asking to move to another grade ----
+    // Ziad's rule: the student asks, the academy answers. The request is visible to the student
+    // while it waits, and their record does not move until it is approved.
+    if (method==='GET' && path==='/api/student/platform/grade-request') {
+      const data = await gradeOptionsForStudent(env, session.student_id);
+      return reply(request, env, { success:true, ...data });
+    }
+    if (method==='POST' && path==='/api/student/platform/grade-request') {
+      const body = await readBody(request);
+      const requested = clean(body?.grade, 80);
+      if (!requested) return reply(request, env, { success:false, error:'اختار الصف اللي عايز تنقل له الأول.' }, 400);
+      const data = await gradeOptionsForStudent(env, session.student_id);
+      const target = data.grades.find(g => sameGrade(g.grade, requested));
+      if (!target) return reply(request, env, { success:false, error:'الصف ده مش متاح في الأكاديمية. اختار صف من القايمة.' }, 400);
+      if (sameGrade(target.grade, data.current_grade)) return reply(request, env, { success:false, error:'انت في الصف ده بالفعل.' }, 400);
+      if (!data.can_request) return reply(request, env, { success:false, error:'عندك طلب نقل بانتظار موافقة الإدارة. استنى الرد قبل ما تبعت طلب تاني.' }, 409);
+      if (!(await consumeApiRateLimit(env, request, 'student-grade-request', session.student_id, 6, 3600))) return reply(request, env, { success:false, error:'بعتّ طلبات نقل كثيرة في وقت قصير. حاول بعد ساعة.' }, 429);
+      const student = await env.DB.prepare('SELECT id,name,grade FROM students WHERE id=?').bind(session.student_id).first();
+      const currentGrade = clean(student?.grade, 80);
+      const inserted = await env.DB.prepare(`INSERT INTO student_grade_requests(student_id,from_grade,to_grade,status) VALUES(?,?,?,'pending')`).bind(session.student_id, currentGrade, target.grade).run();
+      const requestId = Number(inserted.meta?.last_row_id || 0);
+      await logAudit(env, { actor_type:'student', actor_id:session.student_id, actor_label:clean(student?.name,80), action:'student.grade.request', entity_type:'student', entity_id:session.student_id, details_json:{ from: currentGrade, to: target.grade, request_id: requestId } });
+      try {
+        await notifyAdmins(env, {
+          title:'طلب نقل صف بانتظار موافقتك',
+          body:`طلب «${clean(student?.name,80)||'طالب'}» ينقل من ${currentGrade||'صفه الحالي'} إلى ${target.grade}. افتح «طلبات نقل الصف» للموافقة أو الرفض.`,
+          type:'account', link:'grade-requests', important:1, dedupe:`grade-move:${requestId}:pending`
+        }, 'students', ctx);
+      } catch (error) { console.error('GRADE_MOVE_ADMIN_NOTIFY_FAILED', error?.message || error); }
+      return reply(request, env, {
+        success:true,
+        request:{ id:requestId, from_grade:currentGrade, to_grade:target.grade, status:'pending' },
+        message:`تم إرسال طلبك للانتقال إلى ${target.grade}. الطلب بانتظار موافقة الأكاديمية، وحسابك هيفضل على ${currentGrade||'صفك الحالي'} لحد ما يتم الرد.`
+      }, 201);
+    }
     if (method==='GET' && path==='/api/student/platform/subjects/order') {
       const row=await env.DB.prepare('SELECT subject_ids_json FROM student_subject_orders WHERE student_id=?').bind(session.student_id).first();
       let subjectIds=[];try{subjectIds=JSON.parse(row?.subject_ids_json||'[]')}catch{}
@@ -8431,8 +8601,17 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     if (method==='GET' && path==='/api/student/platform/teachers') {
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
+      const studentRow=await env.DB.prepare('SELECT grade FROM students WHERE id=?').bind(session.student_id).first();
+      const studentGrade=clean(studentRow?.grade,80);
       const rows=await env.DB.prepare(`SELECT id,display_name,subject,grade,bio,photo_url,contact_url FROM academy_teacher_profiles WHERE is_active=1 ORDER BY sort_order ASC,id ASC LIMIT 100`).all();
-      return reply(request,env,{success:true,teachers:rows.results||[]});
+      const allTeachers=rows.results||[];
+      // The list follows the student's own grade. A teacher card that names no grade is kept:
+      // an unset field is unknown, not a mismatch, and hiding it would empty the page for everyone.
+      const teachers=studentGrade?allTeachers.filter(t=>!clean(t.grade,120)||gradeListedIn(t.grade,studentGrade)):allTeachers;
+      const gradeNote=teachers.length?null:(studentGrade
+        ?`مفيش مدرس معتمد على ${studentGrade} لسه. أول ما الإدارة تعتمد مدرسًا للصف ده هيظهر هنا، وطلبك للانضمام بيوصلها برضه.`
+        :'صفك الدراسي مش محدد في حسابك لسه، فبنعرض كل المدرسين. حدّد صفك من لوحتك عشان تشوف مدرسين صفك بس.');
+      return reply(request,env,{success:true,teachers,grade:studentGrade,grade_note:gradeNote});
     }
     if (path==='/api/student/platform/teacher-requests') {
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();

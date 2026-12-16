@@ -829,6 +829,16 @@ body.light .card :is(p,li,small,em,.muted,.zm-stat-head span,.zm-dash-tile span)
 html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{color:#B0791B!important}
 .card b,.card strong,.zm-stat>b{color:inherit}
 </style>
+<style id="zm-grade-request">
+#gradeRequestBox{margin-top:14px;padding-top:12px;border-top:1px solid rgba(178,125,31,.28);display:flex;flex-direction:column;gap:8px}
+#gradeRequestBox>strong{display:block;font-size:15px}
+#gradeRequestBox .grade-request-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#gradeRequestBox select{max-width:100%;min-width:min(280px,100%)}
+#gradeRequestBox .grade-request-state{font-size:13px;line-height:1.7}
+#gradeRequestBox .grade-request-state[data-tone="wait"]{color:#D9A441}
+#gradeRequestBox .grade-request-state[data-tone="ok"]{color:#8ff0cc}
+#gradeRequestBox .grade-request-state[data-tone="no"]{color:#ffb1c5}
+</style>
 </head>
 
 <body class="zm-student-dashboard">
@@ -930,6 +940,15 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
         <div class="card" id="accountSection">
           <h2>ملخص الحساب</h2>
           <div id="accountSummary" class="muted">بيانات حسابك التعليمية</div>
+          <div id="gradeRequestBox" hidden>
+            <strong>نقل الصف الدراسي</strong>
+            <div class="muted" id="gradeRequestCurrent"></div>
+            <div class="grade-request-row">
+              <select id="gradeRequestSelect" aria-label="الصف اللي عايز تنقل له"></select>
+              <button type="button" id="gradeRequestSend" class="secondary">ابعت طلب نقل</button>
+            </div>
+            <div class="grade-request-state muted" id="gradeRequestState" aria-live="polite"></div>
+          </div>
         </div>
       </div>
 
@@ -2221,6 +2240,77 @@ $("completePdfBtn").addEventListener("click",async()=>{
  }finally{ btn.disabled=false; }
 });
 
+// A grade move is a request the academy answers: the panel shows the current grade, the grades
+// the academy actually offers, and the state of the last request in plain Arabic. Nothing on
+// the account changes here; the server only records the ask.
+let gradeRequestData=null;
+async function loadGradeRequest(){
+ const box=document.getElementById('gradeRequestBox');
+ const select=document.getElementById('gradeRequestSelect');
+ const sendBtn=document.getElementById('gradeRequestSend');
+ const stateLine=document.getElementById('gradeRequestState');
+ const currentLine=document.getElementById('gradeRequestCurrent');
+ if(!box||!select||!sendBtn||!stateLine||!currentLine) return;
+ const setState=(text,tone)=>{ stateLine.textContent=text||''; stateLine.dataset.tone=tone||''; };
+ try{
+  const d=await api('/api/student/platform/grade-request');
+  gradeRequestData=d;
+  box.hidden=false;
+  const current=d.current_grade||'غير محدد';
+  currentLine.textContent='صفك الحالي: '+current;
+  const grades=(d.grades||[]);
+  select.innerHTML='';
+  const placeholder=document.createElement('option');
+  placeholder.value='';
+  placeholder.textContent=grades.length?'— اختار الصف اللي عايز تنقل له —':'مفيش صفوف متاحة دلوقتي';
+  select.appendChild(placeholder);
+  grades.filter(g=>!g.current).forEach(g=>{
+   const option=document.createElement('option');
+   option.value=g.grade;
+   const bits=[g.grade, (Number(g.subjects_count)||0)+' مادة'];
+   bits.push(g.has_teachers?((Number(g.teachers_count)||0)+' مدرس'):'مفيش مدرس معتمد لسه');
+   option.textContent=bits.join(' · ');
+   select.appendChild(option);
+  });
+  const request=d.request;
+  if(request&&request.status==='pending'){
+   setState('طلبك للانتقال إلى '+request.to_grade+' بانتظار موافقة الأكاديمية (اتسجل '+request.requested_at+'). حسابك لسه على '+current+' لحد ما يتم الرد.','wait');
+   select.disabled=true; sendBtn.disabled=true;
+  }else if(request&&request.status==='declined'){
+   setState('الإدارة رفضت طلبك السابق للانتقال إلى '+request.to_grade+(request.reviewed_at?' ('+request.reviewed_at+')':'')+(request.review_note?' — السبب: '+request.review_note:'')+'. حسابك فضل على '+current+'، ولو محتاج تنقل تاني اختار الصف وابعت طلب جديد.','no');
+   select.disabled=false; sendBtn.disabled=false;
+  }else if(request&&request.status==='approved'){
+   setState('آخر طلب نقل تمت الموافقة عليه: من '+request.from_grade+' إلى '+request.to_grade+(request.reviewed_at?' ('+request.reviewed_at+')':'')+'.','ok');
+   select.disabled=false; sendBtn.disabled=false;
+  }else{
+   setState('لو صفك اتغير في المدرسة، اختار الصف الجديد وابعت طلب. الأكاديمية هي اللي توافق عليه، ونتايجك القديمة بتفضل زي ما هي.','');
+   select.disabled=false; sendBtn.disabled=false;
+  }
+  const currentOption=grades.find(g=>g.current);
+  if(currentOption&&currentOption.empty_note){
+   setState(stateLine.textContent+' '+currentOption.empty_note+' الاختبارات هتظهر أول ما مدرس يعتمد على الصف ده.', stateLine.dataset.tone||'');
+  }
+  sendBtn.onclick=async()=>{
+   const grade=select.value;
+   if(!grade){ setState('اختار الصف اللي عايز تنقل له الأول.'); return; }
+   const okay=confirm('هيبعت طلب للأكاديمية إنك تنقل إلى '+grade+'. حسابك هيفضل على '+current+' لحد ما يتم الرد. تحب تكمل؟');
+   if(!okay) return;
+   sendBtn.disabled=true;
+   try{
+    const result=await api('/api/student/platform/grade-request',{method:'POST',body:JSON.stringify({grade})});
+    setState(result.message||'تم إرسال الطلب، وهو بانتظار موافقة الأكاديمية.','wait');
+    await loadGradeRequest();
+   }catch(error){
+    setState(error.message||'تعذر إرسال الطلب. حاول تاني.','no');
+    sendBtn.disabled=false;
+   }
+  };
+ }catch(error){
+  box.hidden=false;
+  setState('تعذر تحميل حالة نقل الصف: '+(error.message||'حدّث الصفحة وحاول تاني.'),'no');
+ }
+}
+
 async function loadDashboard(){
  if(!token||dashboardLoading)return dashboardLoading;
 
@@ -2290,6 +2380,8 @@ async function loadDashboard(){
     " | دروس بدأت متابعتها: "+progressCount+
     " | مكتملة: "+completedCount+
     " | نسبة الإكمال: "+overallPct+"%";
+
+   loadGradeRequest().catch(()=>{});
 
    showList("subjects",subjects,"لا توجد مواد مسجلة.",(div,s)=>{
     const sid=Number(s.id);
@@ -3276,7 +3368,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0884';
+window.ZM_WEB_BUILD='2026-12-16.0885';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
