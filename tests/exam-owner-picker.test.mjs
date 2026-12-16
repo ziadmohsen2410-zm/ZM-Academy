@@ -17,12 +17,15 @@ test('the picker states a failure instead of rendering an empty list', () => {
 });
 
 test('a teacher account with no profile row is linked, not ignored', () => {
-  const route = worker.slice(worker.indexOf("path === '/api/admin/platform/teacher-directory/sync'"), worker.indexOf("path === '/api/admin/platform/teacher-directory/sync'") + 2200);
+  // The linking lives in a helper now, because the admin list runs it on every read.
+  const route = worker.slice(worker.indexOf('async function syncTeacherDirectoryProfiles(env)'), worker.indexOf('async function syncTeacherDirectoryProfiles(env)') + 1800);
   assert.match(route, /FROM admin_users WHERE COALESCE\(role,'super_admin'\)='teacher'/);
   assert.match(route, /SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=\?/, 'an existing link is respected');
   assert.match(route, /TRIM\(display_name\)=TRIM\(\?\)/, 'an existing profile with the same name is linked rather than duplicated');
   assert.match(route, /INSERT INTO academy_teacher_profiles\(display_name,subject,grade,is_active,teacher_admin_id\)/);
-  assert.match(route, /teachers:rows\.results\|\|\[\]/);
+  assert.match(route, /return \{linked, created\};/);
+  // The admin list runs it on every read, so nobody has to remember a sync step.
+  assert.match(worker, /await syncTeacherDirectoryProfiles\(env\)\.catch\(/);
 });
 
 test('the picker calls the sync when the directory comes back empty', () => {

@@ -893,12 +893,15 @@ function arabicApiError(error, fallback){
   const status=Number((error&&error.status)||0);
   const raw=String((error&&error.message)||'').trim();
   const hasArabic=/[\u0600-\u06FF]/.test(raw);
+  // The server already explains most failures in Arabic, and that sentence is the useful one:
+  // replacing it with a generic line hid the real reason (a busy AI provider looked like a
+  // broken server). Only an English or empty message gets mapped here.
+  if(raw&&hasArabic&&status!==401&&status!==403) return raw;
   if(status===401) return 'انتهت جلسة الدخول. حدّث الصفحة أو سجّل الدخول من جديد.';
   if(status===403) return 'الحساب مش مسموح له بالخطوة دي.';
   if(status===404) return 'العنصر المطلوب مش موجود. حدّث الصفحة وجرّب تاني.';
   if(status===429) return 'محاولات كتير في وقت قصير. جرّب بعد شوية.';
   if(status>=500) return 'الخادم مش متاح دلوقتي. جرّب تاني بعد لحظات.';
-  if(raw&&hasArabic) return raw;
   return fallback||'حصل خطأ غير متوقع. جرّب تاني.';
 }
 // The page paints before the saved session is restored, so anything that loads at parse time
@@ -1913,7 +1916,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0881';
+const ADMIN_BUILD_ID='2026-12-16.0882';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2562,7 +2565,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0881';
+window.ZM_WEB_BUILD='2026-12-16.0882';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

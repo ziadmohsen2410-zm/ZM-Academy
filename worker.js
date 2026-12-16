@@ -6846,6 +6846,7 @@ if (method === "POST" && rejectPasswordMatch) {
 
       if (path === '/api/admin/platform/teacher-directory') {
         if (method === 'GET') {
+          await syncTeacherDirectoryProfiles(env).catch(error=>console.error('TEACHER_DIRECTORY_AUTO_SYNC_FAILED',error?.message||error));
           const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,bio,photo_url,contact_url,is_active,sort_order,created_at,teacher_admin_id,card_request_status,card_request_sent_at,card_request_answered_at FROM academy_teacher_profiles ORDER BY sort_order,id').all();
           return reply(request,env,{success:true,teachers:rows.results||[]});
         }
@@ -6866,22 +6867,7 @@ if (method === "POST" && rejectPasswordMatch) {
       // exam can only be owned by a profile. This links the two instead of leaving the picker
       // empty with no explanation: one profile per teacher account, no duplicates.
       if (path === '/api/admin/platform/teacher-directory/sync' && method === 'POST') {
-        await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
-        const accounts = await env.DB.prepare("SELECT id,username,COALESCE(NULLIF(TRIM(display_name),''),username) AS label FROM admin_users WHERE COALESCE(role,'super_admin')='teacher' AND COALESCE(is_active,1)=1 ORDER BY id").all();
-        let linked = 0, created = 0;
-        for (const account of accounts.results || []) {
-          const already = await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(account.id).first();
-          if (already) continue;
-          const byName = await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE COALESCE(teacher_admin_id,0)=0 AND TRIM(display_name)=TRIM(?) LIMIT 1").bind(account.label).first();
-          if (byName) {
-            await env.DB.prepare('UPDATE academy_teacher_profiles SET teacher_admin_id=? WHERE id=?').bind(account.id, byName.id).run();
-            linked += 1;
-          } else {
-            await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,is_active,teacher_admin_id) VALUES(?,?,?,1,?)')
-              .bind(clean(account.label,120), '', '', account.id).run();
-            created += 1;
-          }
-        }
+        const { linked, created } = await syncTeacherDirectoryProfiles(env);
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'teacher.directory.sync',entity_type:'teacher_profile',entity_id:null,details_json:{linked,created},ip,user_agent:ua});
         const rows = await env.DB.prepare('SELECT id,display_name,subject,grade,is_active,teacher_admin_id FROM academy_teacher_profiles ORDER BY sort_order,id').all();
         return reply(request,env,{success:true,linked,created,teachers:rows.results||[]});
@@ -9103,9 +9089,15 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   const wanted=Math.max(1,Math.min(EXAM_COUNT_CAP,Number(count)||5));
   const collected=[];
   const seen=new Set();
+  // The provider answers small batches much faster than one big one: asking for twelve questions
+  // in a single call pushed the model past the per-call timeout. Six per call, and a wall-clock
+  // budget so a long draft still returns instead of being cut off with nothing.
+  const startedAt=Date.now();
+  const budgetMs=75000;
   for(let round=0; round<40 && collected.length<wanted; round+=1){
+    if(round>0 && Date.now()-startedAt>budgetMs) break;
     const need=wanted-collected.length;
-    const ask=Math.min(12,need);
+    const ask=Math.min(6,need);
     const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, []);
     if(!gen.ok) return collected.length?{ok:true,questions:collected,requested:wanted,delivered:collected.length}:gen;
     let added=0;
@@ -9150,10 +9142,17 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   for(const provider of chain){
     for(let attempt=1; attempt<=2; attempt+=1){
       const ctl=typeof AbortController==='function'?new AbortController():null;
-      const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },40000):null;
+      const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },22000):null;
       try{
-        const resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:Math.min(16000,800+Number(count||5)*420),messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})});
-        if(!resp.ok){ stage='provider_http_'+Number(resp.status||0); continue; }
+        // A big max_tokens made this endpoint answer a four-character reply in 32 seconds, so the
+        // output budget stays close to what the batch actually needs.
+        const resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:Math.min(2200,500+Number(count||5)*220),messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})});
+        if(!resp.ok){
+          stage='provider_http_'+Number(resp.status||0);
+          // The free tier answers 503 "high demand" in bursts; a short pause beats hammering it.
+          if([429,500,502,503,504].includes(Number(resp.status||0))) await new Promise(done=>setTimeout(done,1200));
+          continue;
+        }
         const data=await resp.json().catch(()=>null);
         const parsed=parseExamJson(data?.choices?.[0]?.message?.content||'',count);
         if(parsed) return {ok:true,...parsed};
@@ -9212,6 +9211,7 @@ function examAiFailureMessage(stage){
   if(stage==='invalid_reply') return 'رد المساعد مكانش بصيغة صالحة بعد محاولتين. جرّب تاني.';
   if(stage==='network') return 'تعذر الوصول لخدمة المساعد بعد محاولتين. جرّب تاني بعد شوية.';
   const code=String(stage||'').replace('provider_http_','');
+  if(code==='503'||code==='429') return 'خدمة المساعد مشغولة دلوقتي (خطأ '+code+') بعد محاولتين. جرّب تاني بعد دقيقة، أو قلّل عدد الأسئلة.';
   if(code&&code!=='0') return 'خدمة المساعد ردّت بخطأ '+code+' بعد محاولتين. جرّب تاني بعد شوية.';
   return 'تعذر تجهيز المسودة الآن. جرّب تاني بعد شوية.';
 }
@@ -9269,6 +9269,28 @@ function aiProvider(env, wanted) {
   return primary.key ? primary : build(first === 'nvidia' ? 'gemini' : 'nvidia');
 }
 
+// Every teacher account belongs in the directory: a teacher with no profile row is invisible to
+// the exam owner picker and to the gallery. This links or creates the row for each account, and
+// runs on every read so the list is complete without anyone pressing a sync button.
+async function syncTeacherDirectoryProfiles(env){
+  await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+  const accounts = await env.DB.prepare("SELECT id,username,COALESCE(NULLIF(TRIM(display_name),''),username) AS label FROM admin_users WHERE COALESCE(role,'super_admin')='teacher' AND COALESCE(is_active,1)=1 ORDER BY id").all();
+  let linked = 0, created = 0;
+  for (const account of accounts.results || []) {
+    const already = await env.DB.prepare('SELECT id FROM academy_teacher_profiles WHERE teacher_admin_id=?').bind(account.id).first();
+    if (already) continue;
+    const byName = await env.DB.prepare("SELECT id FROM academy_teacher_profiles WHERE COALESCE(teacher_admin_id,0)=0 AND TRIM(display_name)=TRIM(?) LIMIT 1").bind(account.label).first();
+    if (byName) {
+      await env.DB.prepare('UPDATE academy_teacher_profiles SET teacher_admin_id=? WHERE id=?').bind(account.id, byName.id).run();
+      linked += 1;
+    } else {
+      await env.DB.prepare('INSERT INTO academy_teacher_profiles(display_name,subject,grade,is_active,teacher_admin_id) VALUES(?,?,?,1,?)')
+        .bind(clean(account.label,120), '', '', account.id).run();
+      created += 1;
+    }
+  }
+  return {linked, created};
+}
 // ===== محادثات المساعد المحفوظة =====
 // الجداول بتاعت المحادثات مش بتتعمل من الكود؛ لازم الميجريشن تتطبق أولاً.
 // لغاية ما تتطبق، المساعد بيفضل يشتغل زي اليوم من غير حفظ، ومفيش أي تغيير في الداتابيز.

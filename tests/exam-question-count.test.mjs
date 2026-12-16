@@ -136,7 +136,10 @@ test('the token budget grows with the requested count', async () => {
   };
   await draft(30);
   globalThis.fetch = wrapped;
-  assert.ok(Math.max(...seen) > 4000, 'the old fixed 4000 cap is gone: ' + JSON.stringify(seen));
+  // A big output budget made the provider answer slowly (32s for a four-character reply), so the
+  // budget scales with the batch and stops at a ceiling the model answers quickly.
+  assert.ok(Math.max(...seen) >= 1500, 'the budget scales with the batch: ' + JSON.stringify(seen));
+  assert.ok(Math.max(...seen) <= 2200, 'and stays under the slow-request ceiling: ' + JSON.stringify(seen));
   assert.equal(seen.length >= 3, true, 'a 30-question request is filled in several chunks: ' + seen.length);
 });
 
