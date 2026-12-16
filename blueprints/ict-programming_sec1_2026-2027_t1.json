@@ -1,0 +1,252 @@
+{
+  "schema": "zm-academy/exam-spec@1",
+  "pair": {
+    "subject": "البرمجة والذكاء الاصطناعي",
+    "subject_key": "ict-programming",
+    "grade": "الصف الأول الثانوي",
+    "grade_key": "sec1",
+    "term": "الفصل الدراسي الأول",
+    "year": "2026-2027"
+  },
+  "assessment_kind": "pass_fail",
+  "added_to_total": false,
+  "kind_note": "مادة نجاح ورسوب ولا تُضاف إلى المجموع؛ لا تُبنى على شكل 30 درجة ولا تُوزَّع على مستويات مثل مواد المجموع",
+  "paper": {
+    "status": "غير منشور",
+    "evidence": "لا توجد مواصفة ورقة امتحان لمادة البرمجة والذكاء الاصطناعي في مكتبة الوزارة (books.json)، ولا توجد مواصفة من نوع «مواصفات» لهذه المادة",
+    "index_url": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/"
+  },
+  "textbook": {
+    "title_ar": "البرمجة والذكاء الاصطناعي - الصف الأول الثانوي (نسخة عربية)",
+    "title_en": "ICT - Grade 1 Secondary (English version)",
+    "url_ar": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/ICT_AR__Sec1_Tr1.pdf",
+    "url_en": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/ICT_EN__Sec1_Tr1.pdf",
+    "total_pages": 218,
+    "read_from": "فهرس الكتاب (طبقة نص مقروءة)"
+  },
+  "textbook_structure": {
+    "units": [
+      {
+        "no": 1,
+        "unit": "الوحدة الأولى",
+        "starts_page": 7,
+        "topic": "المعلومات",
+        "lessons": [
+          {
+            "lesson": "ما هي المعلومات؟",
+            "page": 7
+          },
+          {
+            "lesson": "المعلومات والوسائط",
+            "page": 8
+          },
+          {
+            "lesson": "أخلاقيات المعلومات",
+            "page": 12
+          }
+        ]
+      },
+      {
+        "no": 2,
+        "unit": "الوحدة الثانية",
+        "starts_page": 16,
+        "topic": "القوانين والحقوق في مجتمع المعلومات",
+        "lessons": [
+          {
+            "lesson": "البيانات الشخصية وحماية الخصوصية وحق الصورة",
+            "page": 17
+          },
+          {
+            "lesson": "حقوق الملكية الفكرية (الملكية الصناعية وحقوق المؤلف)",
+            "page": 21
+          },
+          {
+            "lesson": "استخدام المعلومات والكشف عنها",
+            "page": 25
+          }
+        ]
+      },
+      {
+        "no": 3,
+        "unit": "الوحدة الثالثة",
+        "starts_page": 29,
+        "topic": "أمن المعلومات",
+        "lessons": [
+          {
+            "lesson": "أمن المعلومات والتهديدات المتنوعة",
+            "page": 30
+          },
+          {
+            "lesson": "التهديدات والتدابير المضادة (كلمات المرور والمصادقة)",
+            "page": 34
+          },
+          {
+            "lesson": "الاحتيال بالفواتير والحصول غير المصرح به وسياسة أمن المعلومات",
+            "page": 38
+          },
+          {
+            "lesson": "تقنيات المعلومات للسلامة: التشفير وأنواعه",
+            "page": 41
+          },
+          {
+            "lesson": "التوقيع الرقمي و SSL/TLS",
+            "page": 44
+          }
+        ]
+      },
+      {
+        "no": 4,
+        "unit": "الوحدة الرابعة",
+        "starts_page": 48,
+        "topic": "تكنولوجيا المعلومات والمجتمع",
+        "lessons": [
+          {
+            "lesson": "تطور تكنولوجيا المعلومات والمجتمع المستقبلي",
+            "page": 49
+          },
+          {
+            "lesson": "التغيرات في الحياة التي تسببها تكنولوجيا المعلومات",
+            "page": 50
+          }
+        ]
+      },
+      {
+        "no": 5,
+        "unit": "الوحدة الخامسة",
+        "starts_page": 53,
+        "topic": "الاتصالات",
+        "lessons": [
+          {
+            "lesson": "تطوير وسائل الاتصال",
+            "page": 54
+          },
+          {
+            "lesson": "الاتصال وأشكاله",
+            "page": 56
+          },
+          {
+            "lesson": "الإنترنت والاتصالات وخصائص التواصل عليه",
+            "page": 58
+          }
+        ]
+      },
+      {
+        "no": 6,
+        "unit": "الوحدة السادسة",
+        "starts_page": 61,
+        "topic": "تصميم المعلومات",
+        "lessons": [
+          {
+            "lesson": "التناظري والرقمي",
+            "page": 62
+          },
+          {
+            "lesson": "النظام الثنائي وكمية البيانات (bits & Bytes)",
+            "page": 64
+          },
+          {
+            "lesson": "نظام العد العشري والثنائي والنظام السادس عشر",
+            "page": 68
+          },
+          {
+            "lesson": "التمثيل الرقمي للأحرف",
+            "page": 70
+          },
+          {
+            "lesson": "العمليات الحسابية على الأرقام الثنائية والمتممات",
+            "page": 74
+          }
+        ]
+      },
+      {
+        "no": 7,
+        "unit": "الوحدة السابعة",
+        "starts_page": 96,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 8,
+        "unit": "الوحدة الثامنة",
+        "starts_page": 107,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 9,
+        "unit": "الوحدة التاسعة",
+        "starts_page": 124,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 10,
+        "unit": "الوحدة العاشرة",
+        "starts_page": 135,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 11,
+        "unit": "الوحدة الحادية عشرة",
+        "starts_page": 153,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 12,
+        "unit": "الوحدة الثانية عشرة",
+        "starts_page": 167,
+        "topic": "غير مقروء",
+        "lessons": []
+      },
+      {
+        "no": 13,
+        "unit": "الوحدة الثالثة عشرة",
+        "starts_page": 190,
+        "topic": "غير مقروء",
+        "lessons": []
+      }
+    ],
+    "totals": {
+      "units": 13,
+      "units_with_readable_titles": 6
+    },
+    "note": "عناوين الوحدات 7-13 تقع في صفحة الفهرس الثانية ولم تُقرأ بعد؛ أرقام بداياتها مؤكدة من الفهرس"
+  },
+  "what_a_paper_should_look_like": {
+    "status": "اقتراح غير رسمي",
+    "model": "ورقة تقييم نجاح/رسوب لا تدخل المجموع",
+    "shape": {
+      "total_marks": 50,
+      "pass_mark": 25,
+      "pass_percent": 50,
+      "duration_minutes": 90,
+      "question_count": 25,
+      "marks_per_question": 2
+    },
+    "allowed_types": [
+      "اختيار من متعدد",
+      "إكمال الفراغ",
+      "مزاوجة",
+      "ترتيب خطوات",
+      "أسئلة عملية قصيرة (تحويل بين الأنظمة، قراءة كود)"
+    ],
+    "forbidden_types": [
+      "صح وخطأ (قرار المستخدم: لا أسئلة صح وخطأ إطلاقًا)"
+    ],
+    "coverage_rule": "سؤال واحد على الأقل من كل وحدة من الوحدات الثلاث عشرة، بشرط أن تكون الوحدة قد دُرست في الترم",
+    "note": "المادة مهارية في معظمها (تحويل بين الأنظمة، أمن معلومات، اتصالات)، فالورقة الأنسب عملية قصيرة لا حفظ"
+  },
+  "open_fields": [
+    "هل للمادة ورقة رسمية في 2026-2027",
+    "الدرجة الكلية الرسمية ودرجة النجاح",
+    "زمن الامتحان الرسمي",
+    "هل تُقيَّم عمليًا على الحاسب أم ورقيًا",
+    "عناوين الوحدات 7-13"
+  ],
+  "sources": {
+    "library": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/books.json",
+    "book_index": "https://ellibrary.moe.gov.eg/Books/Books-sec/books.json"
+  }
+}

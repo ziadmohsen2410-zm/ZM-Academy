@@ -1,0 +1,101 @@
+// Three tiers, in order: the Ministry paper, then the book's units and chapters, then the plain
+// unverified label. A pass/fail subject keeps its own shape, a book whose map could not be read says
+// so, and a pair the subject is not taught in does not generate at all.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+
+const source = fs.readFileSync(new URL('../worker.js', import.meta.url), 'utf8');
+const worker = (await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)).default;
+
+function d1(db) {
+  const norm = (a) => a.map((v) => (v === undefined ? null : typeof v === 'boolean' ? Number(v) : v));
+  const prepare = (sql) => {
+    const st = { sql, args: [], bind(...a) { st.args = norm(a); return st; },
+      async first() { return db.prepare(sql).get(...st.args) ?? null; },
+      async all() { return { results: db.prepare(sql).all(...st.args) }; },
+      async run() { const r = db.prepare(sql).run(...st.args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } }; } };
+    return st;
+  };
+  return { prepare, batch: async (list) => { const out = []; for (const s of list) out.push(await s.run()); return out; }, exec: async (s) => db.exec(s) };
+}
+const hash = async (t) => Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))).toString('base64url');
+
+const G1 = 'الصف الأول الثانوي';
+const db = new DatabaseSync(':memory:');
+db.exec(fs.readFileSync(new URL('../migrations/003_preview_legacy_core.sql', import.meta.url), 'utf8'));
+db.exec(fs.readFileSync(new URL('../migrations/004_teacher_assignments.sql', import.meta.url), 'utf8'));
+const env = { DB: d1(db), AI_API_KEY: 'k', AI_API_URL: 'https://ai.example/v1/chat/completions' };
+const ctx = { waitUntil() {} };
+const call = (token, method, path, body) => worker.fetch(new Request('https://academy.example' + path, {
+  method,
+  headers: { Authorization: 'Bearer ' + token, Origin: 'https://academy.example', 'Content-Type': 'application/json' },
+  body: body ? JSON.stringify(body) : undefined,
+}), env, ctx);
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  if (!String(url).includes('ai.example')) return realFetch(url, init);
+  const questions = [];
+  for (let i = 0; i < 6; i += 1) {
+    const essay = i === 0;
+    questions.push({ type: essay ? 'essay' : 'mcq', question_text: 'سؤال ' + i, options: essay ? undefined : ['أ', 'ب', 'ج', 'د'], correct_answer: essay ? undefined : 'أ', points: 1, unit: 'وحدة' });
+  }
+  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+};
+
+await call('bogus', 'GET', '/api/admin/platform/me');
+try { db.exec('ALTER TABLE admin_sessions ADD COLUMN device_token_hash TEXT'); } catch {}
+db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (2,'ta','x','teacher')`).run();
+db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (2,?,datetime('now','+1 day'),'dev2')`).run(await hash('TA'));
+db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',2,'dev2','approved')`).run();
+db.exec(`INSERT INTO subjects(id,name,grade) VALUES (1,'اللغة الألمانية','${G1}'),(2,'المهارات المهنية','${G1}'),(3,'التربية الفنية','${G1}')`);
+db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (2,'${G1}','اللغة الألمانية'),(2,'${G1}','المهارات المهنية'),(2,'${G1}','التربية الفنية')`);
+db.exec(`CREATE TABLE IF NOT EXISTS exam_blueprints(id INTEGER PRIMARY KEY AUTOINCREMENT,subject_name TEXT NOT NULL,grade TEXT NOT NULL,system TEXT NOT NULL DEFAULT 'general',blueprint_type TEXT NOT NULL DEFAULT 'per_item',academic_year TEXT NOT NULL DEFAULT '2026-2027',spec_json TEXT,source_label TEXT,source_url TEXT,updated_at TEXT DEFAULT (datetime('now')),UNIQUE(subject_name,grade,academic_year,system))`);
+db.exec(`CREATE TABLE IF NOT EXISTS exam_pair_status(id INTEGER PRIMARY KEY AUTOINCREMENT,subject_name TEXT NOT NULL,grade TEXT NOT NULL,academic_year TEXT NOT NULL DEFAULT '2026-2027',status TEXT NOT NULL DEFAULT 'not_published',reason TEXT NOT NULL DEFAULT '',evidence_count INTEGER NOT NULL DEFAULT 0,source_id TEXT,updated_at TEXT NOT NULL DEFAULT (datetime('now')),UNIQUE(subject_name,grade,academic_year))`);
+
+const draft = (subjectId, count) => call('TA', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: subjectId, topic: 'المنهج كله', count });
+
+test('a pair with a book and no paper builds from the book and names it', async () => {
+  const spec = { blueprint_type: 'book_structure', textbook: { title: 'علم النفس والاجتماع - الصف الثالث الثانوي', edition_note: 'كتاب قديم معاد استخدامه' }, textbook_structure: { units: [{ name: 'أ' }, { name: 'ب' }], totals: { units: 2, chapters: 21 } } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('اللغة الألمانية','${G1}','book_structure',?)`).run(JSON.stringify(spec));
+  const res = await draft(1, 5);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /مفيش ورقة وزارية منشورة/);
+  assert.match(body.message, /كتاب «علم النفس والاجتماع - الصف الثالث الثانوي»/);
+  assert.match(body.message, /2 وحدة و21 باب/);
+  assert.match(body.message, /كتاب قديم معاد استخدامه/);
+});
+
+test('a pass/fail subject is never shaped as a 30-mark paper', async () => {
+  const spec = { blueprint_type: 'pass_fail', what_a_paper_should_look_like: { shape: { total_marks: 50, pass_mark: 25, duration_minutes: 90, question_count: 25 } } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('المهارات المهنية','${G1}','pass_fail',?)`).run(JSON.stringify(spec));
+  const res = await draft(2, 5);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /نجاح ورسوب/);
+  assert.match(body.message, /مش بتضاف للمجموع/);
+  assert.match(body.message, /50 درجة/);
+});
+
+test('a book whose map could not be read says so instead of inventing a chapter order', async () => {
+  const spec = { blueprint_type: 'book_structure', textbook: { title: 'الجغرافيا' }, textbook_structure: { status: 'غير مقروء آليًا (كتاب مسح ضوئي)', units: [{ name: 'أ' }] } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('التربية الفنية','${G1}','book_structure',?)`).run(JSON.stringify(spec));
+  const res = await draft(3, 5);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /مش مقروء آليًا/);
+  assert.match(body.message, /ترتيب الأبواب مش مضمون/);
+});
+
+test('a pair the subject is not taught in refuses instead of drafting', async () => {
+  db.exec(`INSERT INTO exam_pair_status(subject_name,grade,status,reason) VALUES ('الفيزياء','${G1}','not_taught','المادة مش مقررة على الصف ده')`);
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (4,'الفيزياء','${G1}')`);
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (2,'${G1}','الفيزياء')`);
+  const res = await draft(4, 5);
+  const body = await res.json();
+  assert.equal(res.status, 400, JSON.stringify(body));
+  assert.match(body.error, /مش مقررة/);
+});

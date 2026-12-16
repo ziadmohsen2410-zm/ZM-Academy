@@ -1,0 +1,204 @@
+{
+  "schema": "zm-academy/exam-spec@1",
+  "pair": {
+    "subject": "علم النفس والاجتماع",
+    "subject_key": "psychology-sociology",
+    "grade": "الصف الثالث الثانوي",
+    "grade_key": "sec3",
+    "term": "الفصل الدراسي الأول",
+    "year": "2026-2027"
+  },
+  "blueprint_type": "book_structure",
+  "paper": {
+    "status": "غير منشور",
+    "evidence": "لا توجد مواصفة ورقة امتحان لعلم النفس والاجتماع للصف الثالث الثانوي في مكتبة الوزارة الإلكترونية (books.json: 597 مدخلًا، ولا مدخل لهذا الزوج)، ولا توجد أي مواصفة لأي مادة في الصف الثالث الثانوي",
+    "index_url": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/"
+  },
+  "textbook": {
+    "title": "علم النفس والاجتماع - الصف الثالث الثانوي",
+    "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry3/Term1/StudentBook/Psychology_Sociology_Sec3.pdf",
+    "total_pages": 121,
+    "edition_note": "غلاف الكتاب يحمل تاريخ 2020-2021 ولجنة تعديل 2016-2017: كتاب قديم معاد استخدامه في 2026-2027 بلا مواصفة جديدة",
+    "read_from": "صفحة المحتويات داخل الكتاب (طبقة نص مقروءة)"
+  },
+  "textbook_structure": {
+    "source": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry3/Term1/StudentBook/Psychology_Sociology_Sec3.pdf",
+    "sections": [
+      {
+        "section": "علم النفس",
+        "units": [
+          {
+            "unit": "الوحدة الأولى: الذكاء والتعلم",
+            "starts_page": 2,
+            "chapters": [
+              {
+                "chapter": "الذكاء الواحد والذكاءات المتعددة",
+                "page": 5
+              },
+              {
+                "chapter": "نظريات التعلم وتطبيقاتها التربوية",
+                "page": 10
+              },
+              {
+                "chapter": "مبادئ التعلم الجيد وأسس الاستذكار الفعال",
+                "page": 19
+              }
+            ]
+          },
+          {
+            "unit": "الوحدة الثانية: النمو الإنساني",
+            "starts_page": 26,
+            "chapters": [
+              {
+                "chapter": "النمو: تعريفه ومبادئه والعوامل المؤثرة فيه",
+                "page": 28
+              },
+              {
+                "chapter": "النمو في مرحلة الطفولة (الرضاعة - المبكرة - الوسطى - المتأخرة)",
+                "page": 33
+              },
+              {
+                "chapter": "النمو في مرحلة المراهقة",
+                "page": 41
+              }
+            ]
+          },
+          {
+            "unit": "الوحدة الثالثة: الشخصية وأساليب التوافق النفسي والاجتماعي",
+            "starts_page": 49,
+            "chapters": [
+              {
+                "chapter": "الشخصية",
+                "page": 51
+              },
+              {
+                "chapter": "الاتجاهات والقيم",
+                "page": 56
+              },
+              {
+                "chapter": "أساليب التوافق",
+                "page": 62
+              },
+              {
+                "chapter": "أساليب حل الصراعات ومواجهة الإحباطات",
+                "page": 67
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "section": "علم الاجتماع",
+        "units": [
+          {
+            "unit": "الوحدة الأولى: نظرية علم الاجتماع والعمليات الاجتماعية",
+            "starts_page": 74,
+            "chapters": [
+              {
+                "chapter": "النظرية الاجتماعية: بناؤها ووظائفها",
+                "page": 75
+              },
+              {
+                "chapter": "التفاعل الاجتماعي والعلاقات الاجتماعية",
+                "page": 78
+              },
+              {
+                "chapter": "العمليات الاجتماعية",
+                "page": 81
+              },
+              {
+                "chapter": "الظاهرة الاجتماعية",
+                "page": 85
+              }
+            ]
+          },
+          {
+            "unit": "الوحدة الثانية: علم الاجتماع وقضايا التنمية",
+            "starts_page": 88,
+            "chapters": [
+              {
+                "chapter": "علاقة علم الاجتماع بالعلوم الأخرى",
+                "page": 89
+              },
+              {
+                "chapter": "الثقافة من منظور علم الاجتماع",
+                "page": 93
+              },
+              {
+                "chapter": "ثقافة العمل التطوعي",
+                "page": 95
+              },
+              {
+                "chapter": "ثقافة العمل الحر",
+                "page": 98
+              }
+            ]
+          },
+          {
+            "unit": "الوحدة الثالثة: علم الاجتماع وبعض القضايا المجتمعية",
+            "starts_page": 102,
+            "chapters": [
+              {
+                "chapter": "توظيف البحوث الاجتماعية في خدمة قضايا التنمية",
+                "page": 103
+              },
+              {
+                "chapter": "العولمة",
+                "page": 105
+              },
+              {
+                "chapter": "التطرف",
+                "page": 108
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "totals": {
+      "units": 6,
+      "chapters": 21,
+      "psychology_chapters": 10,
+      "sociology_chapters": 11
+    }
+  },
+  "suggested_paper": {
+    "status": "اقتراح غير رسمي - ليس منشورًا من الوزارة",
+    "basis": "مقترح مبني على شكل ورقة الصف الثاني الثانوي لنفس المادة في 2026-2027 (30 درجة، 23 جزئية، blueprint_type=per_item) + توزيع أبواب الكتاب",
+    "total_marks": 30,
+    "duration_minutes": 120,
+    "question_count": 23,
+    "split": [
+      {
+        "section": "علم النفس",
+        "marks": 15,
+        "items": 12
+      },
+      {
+        "section": "علم الاجتماع",
+        "marks": 15,
+        "items": 11
+      }
+    ],
+    "allowed_types": [
+      "اختيار من متعدد",
+      "إكمال",
+      "مزاوجة",
+      "صح وخطأ (مستبعد بقرار المستخدم)",
+      "أسئلة مقالية قصيرة"
+    ],
+    "user_rule": "لا أسئلة صح وخطأ إطلاقًا",
+    "note": "الأرقام هنا اجتهاد للتخطيط فقط، وليست مواصفة وزارية؛ لا تُقدَّم للطلاب كأنها رسمية"
+  },
+  "open_fields": [
+    "الدرجة الكلية الرسمية",
+    "زمن الامتحان الرسمي",
+    "عدد الأسئلة الرسمي",
+    "توزيع الدرجات على الأبواب",
+    "هل المادة داخل المجموع أم لا في نظام 2026-2027 للصف الثالث"
+  ],
+  "sources": {
+    "library": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/books.json",
+    "book_index": "https://ellibrary.moe.gov.eg/Books/Books-sec/books.json"
+  }
+}
