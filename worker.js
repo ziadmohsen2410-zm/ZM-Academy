@@ -554,6 +554,15 @@ async function notifyExamPublished(env, examId, title, grade, ctx){
 // A bell holds two kinds of message: rows written for this account alone, and broadcasts
 // addressed to it. The bell used to read only the first, so an announcement a student had
 // just been pushed never appeared in their bell.
+// A schema ensure that fails must never take down the route in front of it. The route degrades, the
+// failure is logged with its label (never swallowed silently), and the caller decides what to say.
+async function ensureOrDegrade(env, label, fn){
+  try{ await fn(); return {ok:true,label}; }
+  catch(error){
+    console.error('ENSURE_FAILED', label, error?.message||error);
+    return {ok:false,label};
+  }
+}
 async function ensureExamRetakeRequests(env){
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS exam_retake_requests(id INTEGER PRIMARY KEY AUTOINCREMENT,exam_id INTEGER NOT NULL,student_id INTEGER NOT NULL,reason TEXT,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_by INTEGER,reviewed_role TEXT,reviewed_at TEXT,review_note TEXT,used_attempt_id INTEGER,used_at TEXT)`).run();
 }
@@ -6236,7 +6245,7 @@ if (method === "POST" && rejectPasswordMatch) {
             if(!type)return reply(request,env,{success:false,error:'الصورة يجب أن تكون JPG أو PNG أو WEBP صحيحة.'},415);
             const key=await uploadToGitHub(env,bytes,file.name||'teacher-profile-photo',type);
             const photoUrl=new URL(request.url).origin+'/api/media/'+encodeURIComponent(key);
-            await ensureTeacherDirectoryProfiles(env);
+            await ensureOrDegrade(env,'academy_teacher_profiles',()=>ensureTeacherDirectoryProfiles(env));
             const saved=await env.DB.prepare('UPDATE academy_teacher_profiles SET photo_url=? WHERE teacher_admin_id=?').bind(photoUrl,admin.id).run();
             if(!(saved.meta?.changes||0))return reply(request,env,{success:false,error:'ملف المدرس غير موجود. راجع إسنادات حسابك.'},404);
             await env.DB.prepare("UPDATE academy_teacher_profiles SET card_request_status='done',card_request_answered_at=datetime('now') WHERE teacher_admin_id=?").bind(admin.id).run();
@@ -6251,7 +6260,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const b=await readBody(request).catch(()=>null);
           const decision=clean(b?.decision,20);
           if(decision!=='no_photo')return reply(request,env,{success:false,error:'اختر «مش عايز صورة» أو أضف صورتك من ملفك الشخصي.'},400);
-          await ensureTeacherDirectoryProfiles(env);
+          await ensureOrDegrade(env,'academy_teacher_profiles',()=>ensureTeacherDirectoryProfiles(env));
           const profile=await env.DB.prepare('SELECT id,display_name FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
           if(!profile)return reply(request,env,{success:false,error:'مفيش كارت ليك في دليل المدرسين لسه. راجع الإدارة.'},404);
           await env.DB.prepare("UPDATE academy_teacher_profiles SET card_request_status='declined_photo',card_request_answered_at=datetime('now') WHERE id=?").bind(profile.id).run();
@@ -6268,7 +6277,7 @@ if (method === "POST" && rejectPasswordMatch) {
           const b=await readBody(request),name=clean(b?.display_name,120),bio=clean(b?.bio,1000),contact=clean(b?.contact_url,1000);
           if(name.length<2)return reply(request,env,{success:false,error:'اكتب اسمًا ظاهرًا صحيحًا.'},400);
           if(contact&&!/^https:\/\//i.test(contact))return reply(request,env,{success:false,error:'رابط التواصل يجب أن يبدأ بـ https://'},400);
-          await ensureTeacherDirectoryProfiles(env);
+          await ensureOrDegrade(env,'academy_teacher_profiles',()=>ensureTeacherDirectoryProfiles(env));
           await env.DB.batch([
             env.DB.prepare("UPDATE admin_users SET display_name=? WHERE id=? AND role='teacher'").bind(name,admin.id),
             env.DB.prepare("UPDATE academy_teacher_profiles SET display_name=?,bio=?,contact_url=?,card_request_status=CASE WHEN card_request_status='done' OR TRIM(?)<>'' THEN 'done' ELSE card_request_status END WHERE teacher_admin_id=?").bind(name,bio,contact||null,bio,admin.id)
@@ -6278,7 +6287,7 @@ if (method === "POST" && rejectPasswordMatch) {
         }
         if(path.endsWith('/me')){
           const rows=await env.DB.prepare('SELECT id,grade,subject FROM teacher_assignments WHERE teacher_admin_id=? ORDER BY grade,subject').bind(admin.id).all();
-          await ensureTeacherDirectoryProfiles(env);
+          await ensureOrDegrade(env,'academy_teacher_profiles',()=>ensureTeacherDirectoryProfiles(env));
           const profile=await env.DB.prepare('SELECT display_name,bio,photo_url,contact_url,card_request_status,card_request_sent_at,card_request_answered_at FROM academy_teacher_profiles WHERE teacher_admin_id=? ORDER BY id LIMIT 1').bind(admin.id).first();
           return reply(request,env,{success:true,teacher:{id:admin.id,name:admin.display_name||admin.username},profile:profile||null,assignments:rows.results||[]});
         }
@@ -8187,7 +8196,8 @@ if (method === "POST" && rejectPasswordMatch) {
     // Exam attempt review and manual essay grading
     // Retake requests: the owning teacher or an admin answers, and the answer is audited.
     if (path==='/api/admin/platform/exam-retake-requests') {
-      await ensureExamRetakeRequests(env);
+      const retakeSchema=await ensureOrDegrade(env,'exam_retake_requests',()=>ensureExamRetakeRequests(env));
+      if(!retakeSchema.ok) return reply(request,env,{success:true,requests:[],degraded:true,message:'مقدرتش أجيب طلبات الإعادة دلوقتي. جرّب تحديث الصفحة بعد شوية.'});
       const isTeacher=admin.role==='teacher';
       if(!hasPerm(admin.role,'exams') && !isTeacher) return reply(request,env,{success:false,error:'Forbidden'},403);
       const status=clean(url.searchParams.get('status')||'pending',20);
@@ -8200,7 +8210,8 @@ if (method === "POST" && rejectPasswordMatch) {
     }
     const retakeReview=path.match(/^\/api\/admin\/platform\/exam-retake-requests\/(\d+)\/review$/);
     if(retakeReview && method==='POST'){
-      await ensureExamRetakeRequests(env);
+      const reviewSchema=await ensureOrDegrade(env,'exam_retake_requests',()=>ensureExamRetakeRequests(env));
+      if(!reviewSchema.ok) return reply(request,env,{success:false,error:'مقدرتش أفتح طلبات الإعادة دلوقتي. جرّب تاني بعد شوية.'},503);
       const id=Number(retakeReview[1]);
       const b=await readBody(request);
       const decision=clean(b?.decision,20);
@@ -9001,6 +9012,7 @@ if (method === "POST" && rejectPasswordMatch) {
       // «مسودة أنشأها مساعد ZM Academy». And the card has to name the teacher it belongs to.
       const INTERNAL_DRAFT_NOTE='مسودة أنشأها مساعد';
       const retakeByExam=new Map();
+      let retakeNote=null;
       try{
         await ensureExamRetakeRequests(env);
         const retakes=await env.DB.prepare(`SELECT exam_id,status,review_note,requested_at FROM exam_retake_requests WHERE student_id=? ORDER BY id DESC`).bind(session.student_id).all();
@@ -9010,13 +9022,13 @@ if (method === "POST" && rejectPasswordMatch) {
           if(row.status==='used') continue;
           retakeByExam.set(key,{status:row.status,note:row.review_note||'',requested_at:row.requested_at});
         }
-      }catch(error){ console.error('RETAKE_LIST_FAILED',error?.message||error); }
+      }catch(error){ console.error('RETAKE_LIST_FAILED',error?.message||error); retakeNote='مقدرتش أقرأ طلبات الإعادة دلوقتي. جرّب تحديث الصفحة بعد شوية.'; }
       const exams=(rows.results||[]).map(exam=>{
         const description=String(exam.description||'');
         const handedIn = ['submitted','graded'].includes(String(exam.last_attempt_status||''));
         return {...exam, description: description.startsWith(INTERNAL_DRAFT_NOTE)?null:description, teacher_name: exam.teacher_name||'', locked: handedIn, retake_request: retakeByExam.get(Number(exam.id)) || null, can_request_retake: handedIn && !retakeByExam.get(Number(exam.id))};
       });
-      return reply(request, env, {success:true, exams, teacher_linked:teacherLinked, empty_note: exams.length?null:(teacherLinked
+      return reply(request, env, {success:true, exams, retake_note:retakeNote, teacher_linked:teacherLinked, empty_note: exams.length?null:(teacherLinked
         ?'مفيش اختبارات منشورة من مدرسيك دلوقتي. أول ما المدرس ينشر اختبارًا هيظهر هنا.'
         :'مفيش اختبارات ظاهرة لأن حسابك مش مرتبط بمدرس معتمد لسه. ابعت طلب انضمام لمدرسك من صفحة المدرسين، وأول ما يوافق هتلاقي اختباراته هنا.')});
     }
@@ -9099,8 +9111,8 @@ if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path
       await env.DB.prepare(`UPDATE exam_attempts SET status='expired', submitted_at=datetime('now') WHERE exam_id=? AND student_id=? AND status='in_progress' AND EXISTS (SELECT 1 FROM exams e WHERE e.id=exam_attempts.exam_id AND e.duration_minutes>0 AND datetime(exam_attempts.started_at, '+' || e.duration_minutes || ' minutes')<=datetime('now'))`).bind(examId, session.student_id).run();
       // Ziad's rule: once a student has handed the paper in, they never sit that exam again, whatever
       // the attempt limit says and whichever route asks. Enforced here, not only in the screen.
-      await ensureExamRetakeRequests(env);
-      const retakeGrant = await env.DB.prepare(`SELECT id FROM exam_retake_requests WHERE exam_id=? AND student_id=? AND status='approved' AND used_attempt_id IS NULL ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
+      const retakeSchemaReady = (await ensureOrDegrade(env,'exam_retake_requests',()=>ensureExamRetakeRequests(env))).ok;
+      const retakeGrant = retakeSchemaReady ? await env.DB.prepare(`SELECT id FROM exam_retake_requests WHERE exam_id=? AND student_id=? AND status='approved' AND used_attempt_id IS NULL ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first() : null;
       const handedIn = await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status IN ('submitted','graded') ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
       if (handedIn && !retakeGrant) return reply(request, env, {success:false,error:'ما ينفعش تعيد الامتحان بعد ما سلّمته. لو محتاج تعيده ابعت طلب إعادة من صفحة الاختبار.'},409);
       const activeAttempt = await env.DB.prepare(`SELECT id FROM exam_attempts WHERE exam_id=? AND student_id=? AND status='in_progress' ORDER BY id DESC LIMIT 1`).bind(examId, session.student_id).first();
@@ -10057,23 +10069,26 @@ function logAiUpstreamError(scope, resp, data) {
   } catch {}
 }
 async function ensureTeacherDirectoryProfiles(env) {
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
+  // Each step stands alone. A CREATE that loses a lock race must not skip the column adds behind it,
+  // which is how a teacher portal route ended up asking for a column that was never added.
+  const step=async(label,fn)=>{ try{ return await fn(); }catch(error){ console.error('TEACHER_DIRECTORY_ENSURE_STEP_FAILED',label,error?.message||error); return null; } };
+  await step('create',()=>env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (
     id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
     grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  )`).run();
-  const columns=await env.DB.prepare('PRAGMA table_info(academy_teacher_profiles)').all();
-  if(!(columns.results||[]).some(x=>x.name==='teacher_admin_id')) {
-    await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
+  )`).run());
+  const columns=await step('columns',()=>env.DB.prepare('PRAGMA table_info(academy_teacher_profiles)').all());
+  const columnNames=new Set(((columns&&columns.results)||[]).map(x=>x.name));
+  if(!columnNames.has('teacher_admin_id')) {
+    await step('add_teacher_admin_id',()=>env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run());
   }
   // The card itself always stays in the directory: a student signing up picks a teacher from it.
   // What is optional is its content, so the panel asks the teacher to complete it and remembers
   // an answer of "no photo" instead of asking the same person twice.
-  const cardNames=new Set((columns.results||[]).map(x=>x.name));
-  if(!cardNames.has('card_request_status')) await env.DB.prepare("ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_status TEXT NOT NULL DEFAULT ''").run();
-  if(!cardNames.has('card_request_sent_at')) await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_sent_at TEXT').run();
-  if(!cardNames.has('card_request_answered_at')) await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_answered_at TEXT').run();
+  if(!columnNames.has('card_request_status')) await step('add_card_request_status',()=>env.DB.prepare("ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_status TEXT NOT NULL DEFAULT ''").run());
+  if(!columnNames.has('card_request_sent_at')) await step('add_card_request_sent_at',()=>env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_sent_at TEXT').run());
+  if(!columnNames.has('card_request_answered_at')) await step('add_card_request_answered_at',()=>env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN card_request_answered_at TEXT').run());
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS teacher_assignments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,teacher_admin_id INTEGER NOT NULL,
     grade TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',
