@@ -6792,7 +6792,10 @@ if (method === "POST" && rejectPasswordMatch) {
     // academy_teacher_profiles rows the public teacher directory reads, so a change shows on
     // the site immediately. Hiding keeps the row (is_active=0) instead of deleting it.
     if (path.startsWith('/api/admin/platform/teacher-directory')) {
-      if (!hasPerm(admin.role,'roles') && !hasPerm(admin.role,'content')) return reply(request,env,{success:false,error:'Forbidden'},403);
+      // The exam editor's owner picker reads this directory, so a role allowed to manage exams
+      // may read it too; adding and editing teacher profiles stays with roles/content.
+      const directoryRead = method === 'GET';
+      if (!hasPerm(admin.role,'roles') && !hasPerm(admin.role,'content') && !(directoryRead && hasPerm(admin.role,'exams'))) return reply(request,env,{success:false,error:'Forbidden'},403);
       await env.DB.prepare(`CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
       await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
 

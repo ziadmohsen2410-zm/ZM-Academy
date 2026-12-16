@@ -883,10 +883,40 @@ function showMsg(text, ok=false){const el=$('#appMsg');el.textContent=text;el.cl
 function loginErrorMessage(e){
   const raw=String((e&&e.data&&e.data.error)||'').split(' — مرجع الخطأ:')[0].trim();
   if(/^Invalid username or password\.?$/i.test(raw)) return 'اسم المستخدم أو كلمة المرور غير صحيحة.';
-  if(raw && !/^HTTP \d+/.test(raw)) return raw;
+  if(raw && !/^HTTP \d+/.test(raw)) return /[\u0600-\u06FF]/.test(raw)?raw:'تعذر تسجيل الدخول. تحقق من الاتصال وحاول مرة أخرى.';
   return 'تعذر تسجيل الدخول. تحقق من الاتصال وحاول مرة أخرى.';
 }
 function showLoginMsg(text){const el=$('#loginMsg');el.textContent=text;el.style.display=text?'block':'none';}
+// One place decides what a failed request says on screen: a short Arabic sentence, never the
+// provider's English word. The status still travels on the error for code that needs it.
+function arabicApiError(error, fallback){
+  const status=Number((error&&error.status)||0);
+  const raw=String((error&&error.message)||'').trim();
+  const hasArabic=/[\u0600-\u06FF]/.test(raw);
+  if(status===401) return 'انتهت جلسة الدخول. حدّث الصفحة أو سجّل الدخول من جديد.';
+  if(status===403) return 'الحساب مش مسموح له بالخطوة دي.';
+  if(status===404) return 'العنصر المطلوب مش موجود. حدّث الصفحة وجرّب تاني.';
+  if(status===429) return 'محاولات كتير في وقت قصير. جرّب بعد شوية.';
+  if(status>=500) return 'الخادم مش متاح دلوقتي. جرّب تاني بعد لحظات.';
+  if(raw&&hasArabic) return raw;
+  return fallback||'حصل خطأ غير متوقع. جرّب تاني.';
+}
+// The page paints before the saved session is restored, so anything that loads at parse time
+// used to call the API with no token and then print the raw "Unauthorized" it got back.
+let adminSessionIsReady=false;
+let adminSessionMarkReady=null;
+const adminSessionReady=new Promise(resolve=>{ adminSessionMarkReady=resolve; });
+const markAdminSessionReady=()=>{ if(adminSessionIsReady) return; adminSessionIsReady=true; try{ adminSessionMarkReady(); }catch(error){} };
+const whenAdminSessionReady=(task)=>{ adminSessionReady.then(()=>{ try{ task(); }catch(error){ console.error('ADMIN_SESSION_TASK_FAILED:', (error&&error.message)||error); } }); };
+const adminSessionWait=(ms)=>Promise.race([adminSessionReady,new Promise(resolve=>setTimeout(resolve,ms||8000))]);
+// Reads that feed a picker can run before the session is restored; wait for it once, then ask again.
+async function apiAfterSessionReady(path, opts){
+  try{ return await api(path, opts); }
+  catch(error){
+    if(error&&error.status===401&&!adminSessionIsReady){ await adminSessionWait(8000); if(adminSessionIsReady) return await api(path, opts); }
+    throw error;
+  }
+}
 async function api(path, opts={}){
   const {timeout, ...init} = opts;
   const headers = Object.assign({'Content-Type':'application/json'}, opts.headers||{});
@@ -901,7 +931,7 @@ async function api(path, opts={}){
   }
   finally{ if(timer) clearTimeout(timer); }
   const data = await res.json().catch(()=>({success:false,error:'Invalid JSON'}));
-  if(!res.ok || data.success===false){ const err = new Error((data.error||('HTTP '+res.status))+(data.request_id?' — مرجع الخطأ: '+data.request_id:'')); err.data=data; err.status=res.status; err.requestId=data.request_id||null; throw err; }
+  if(!res.ok || data.success===false){ const rawError=(data.error||('HTTP '+res.status)); const message=arabicApiError({status:res.status,message:rawError},'حصل خطأ غير متوقع. جرّب تاني.'); const err = new Error(message+(data.request_id?' — مرجع الخطأ: '+data.request_id:'')); err.data=data; err.status=res.status; err.rawError=rawError; err.requestId=data.request_id||null; throw err; }
   return data;
 }
 function closeSidebar(){ $('#sidebar')?.classList.remove('open'); $('#sidebarOverlay')?.classList.remove('open'); }
@@ -982,6 +1012,7 @@ async function boot(){
       state.admin=me.admin||me;
       await saveAdminToken(candidate);
       saveCachedAdminProfile(state.admin);
+      markAdminSessionReady();
       $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
       $('#loginView').classList.add('hidden');
       $('#appView').classList.remove('hidden');
@@ -1620,17 +1651,20 @@ window.__linkAction=async(id,status)=>{ try{ await api('/api/admin/platform/pare
 const examCountFromText=(text)=>{const raw=String(text||'').replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0));const m=raw.match(/(\d{1,3})\s*(?:سؤال|أسئلة|اسئله|اسئلة)/);return m?Number(m[1]):0;};
 async function loadExamAiChoices(){
   const sub=$('#examAiSubject'); const own=$('#examAiOwner');
+  const note=(text)=>{ const msg=$('#examAiMsg'); if(msg){ msg.textContent=text; msg.className='error'; } };
   if(sub&&sub.dataset.loaded!=='1'){
-    try{ const d=await api('/api/admin/subjects'); const rows=(d.subjects||d.data||[]).filter(x=>Number(x.is_archived)!==1);
+    try{ const d=await apiAfterSessionReady('/api/admin/subjects'); const rows=(d.subjects||d.data||[]).filter(x=>Number(x.is_archived)!==1);
       sub.innerHTML='<option value="">— اختار المادة —</option>'+rows.map(x=>`<option value="${Number(x.id)}">${esc(x.name)} — ${esc(x.grade||'')}</option>`).join('');
       sub.dataset.loaded='1';
-    }catch(e){ /* the picker stays empty and the draft is refused with a clear message */ }
+      if(!rows.length) note('مفيش مواد مضافة على المنصة. ضيف المادة من قسم المواد الأول.');
+    }catch(e){ note('تعذر تحميل قائمة المواد: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
   }
   if(own&&own.dataset.loaded!=='1'){
-    try{ const d=await api('/api/admin/platform/teacher-directory'); const rows=d.teachers||[];
+    try{ const d=await apiAfterSessionReady('/api/admin/platform/teacher-directory'); const rows=d.teachers||[];
       own.innerHTML='<option value="">— اختار المدرس —</option>'+rows.map(t=>`<option value="${Number(t.id)}">${esc(t.display_name||('مدرس #'+t.id))}${t.subject?' · '+esc(t.subject):''}</option>`).join('');
       own.dataset.loaded='1';
-    }catch(e){ }
+      if(!rows.length) note('مفيش مدرسين في دليل المدرسين. ضيف المدرس من قسم المدرسين الأول.');
+    }catch(e){ note('تعذر تحميل قائمة المدرسين: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
   }
 }
 async function loadExamOwners(){
@@ -1641,21 +1675,21 @@ async function loadExamOwners(){
     sel.dataset.loaded='1';
   };
   try{
-    const d=await api('/api/admin/platform/teacher-directory');
+    const d=await apiAfterSessionReady('/api/admin/platform/teacher-directory');
     let rows=Array.isArray(d.teachers)?d.teachers:[];
     if(!rows.length){
       // No profile row means no exam owner is possible, so the picker says so and links the
       // teacher accounts to the directory instead of showing an empty list.
       try{
-        const synced=await api('/api/admin/platform/teacher-directory/sync',{method:'POST'});
+        const synced=await apiAfterSessionReady('/api/admin/platform/teacher-directory/sync',{method:'POST'});
         rows=Array.isArray(synced.teachers)?synced.teachers:[];
-      }catch(syncError){ say('مفيش صفوف في دليل المدرسين ومقدرتش أعملها: '+syncError.message); return; }
+      }catch(syncError){ say('مفيش صفوف في دليل المدرسين ومقدرتش أعملها: '+arabicApiError(syncError,'جرّب تحديث الصفحة.')); return; }
       if(!rows.length){ say('مفيش مدرسين في الدليل. ضيف المدرس من قسم المدرسين الأول.'); return; }
     }
     fill(rows);
   }catch(e){
-    // A silent empty select reads as "no teachers exist". Say what happened instead.
-    const why=e&&e.status===403?'حسابك مش مسموح له يقرأ دليل المدرسين. اطلب من المدير الأعلى صلاحية «الأدوار والمدرسين».':(e&&e.message?e.message:'تعذر تحميل قائمة المدرسين.');
+    // A silent empty select reads as "no teachers exist". Say what happened, in Arabic only.
+    const why=e&&e.status===403?'حسابك مش مسموح له يقرأ دليل المدرسين. اطلب من المدير الأعلى صلاحية «الأدوار والمدرسين».':arabicApiError(e,'جرّب تحديث الصفحة.');
     say('تعذر تحميل قائمة المدرسين: '+why);
   }
 }
@@ -1879,7 +1913,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0879';
+const ADMIN_BUILD_ID='2026-12-16.0880';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2350,8 +2384,7 @@ $('#reloadTeacherDeletionRequests')?.addEventListener('click',loadTeacherDeletio
 $('#teacherDeletionStatus')?.addEventListener('change',loadTeacherDeletionRequests);
 $('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
-loadExamOwners();
-loadExamAiChoices();
+whenAdminSessionReady(()=>{ loadExamOwners(); loadExamAiChoices(); });
 const resetExamForm=()=>{ ['examEditId','examTitle','examGrade','examSubject','examDuration','examStartsAt','examEndsAt','examOwner'].forEach(id=>$('#'+id).value=''); ['examGrade','examSubject','examDuration','examAttempts','examShuffle','examShowResults','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).disabled=false); $('#examStatus').disabled=false; $('#examStatus').value='draft'; $('#examAttempts').value='1'; $('#examShuffle').checked=false; $('#examShowResults').checked=true; $('#addExamBtn').textContent='إنشاء اختبار'; };
 $('#examAiTopic').addEventListener('input',()=>{const n=examCountFromText($('#examAiTopic').value);if(n>0&&n<=200)$('#examAiCount').value=String(n);});
 $('#examAiBtn').onclick=async()=>{
@@ -2505,7 +2538,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0879';
+window.ZM_WEB_BUILD='2026-12-16.0880';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
