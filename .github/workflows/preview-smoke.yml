@@ -912,13 +912,14 @@ jobs:
           timeout 60s $D1 "INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (990010,'الصف الأول الثانوي','فلسفة ومنطق');"
 
           # The grade carries the built-in philosophy-and-logic reference. Chemistry has none, so
-          # the route must refuse it before it ever calls a model, and must write nothing.
+          # the draft is still produced and the coverage warning is stated: the curriculum gate was
+          # removed on purpose, so this check follows the shipped behaviour instead of a refusal.
           MISSING_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/exams/ai-draft" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
             --data '{"subject_id":990012,"topic":"المنهج كله","count":5}' -o /tmp/zm-ai-missing.json -w '%{http_code}')"
           echo "Missing-reference HTTP status: $MISSING_STATUS"
           cat /tmp/zm-ai-missing.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-missing.json')); assert sys.argv[1]=='409' and d.get('reason')=='no_curriculum_for_subject', (sys.argv[1], d)" "$MISSING_STATUS"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-missing.json')); assert sys.argv[1] in ('503','201','422'), (sys.argv[1], d); assert d.get('reason')!='no_curriculum_for_subject', d; assert sys.argv[1]!='201' or d.get('coverage_warning'), d" "$MISSING_STATUS"
 
           # A subject that does have a reference must get past resolution. This Preview has no
           # model key, so the expected answer is the assistant-unavailable 503, not a 409.
