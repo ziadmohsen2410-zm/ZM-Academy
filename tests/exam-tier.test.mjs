@@ -127,3 +127,18 @@ test('an open field written as an object never prints as [object Object]', async
   assert.doesNotMatch(body.message, /\[object Object\]/);
   assert.match(body.message, /عدد الأسئلة الكلي بالضبط/);
 });
+
+test('a paper whose total could not be read says so instead of assuming 30 or 24', async () => {
+  const spec = { blueprint_type: 'per_item', paper: { total_marks: 'غير مقروء (درجات جزئية كسرية 0.25 و0.5)', items: null, duration_minutes: 90, sections: [{ question: 1, type: 'اختيار إجابة', items: 4, marks: 2 }] }, open_fields: [] };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('الحاسب الآلي','الصف الثالث الإعدادي','per_item',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (11,'الحاسب الآلي','الصف الثالث الإعدادي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (4,'tc','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (4,?,datetime('now','+1 day'),'dev4')`).run(await hash('TC'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',4,'dev4','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (4,'الصف الثالث الإعدادي','الحاسب الآلي')`);
+  const res = await call('TC', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 11, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /مجموع الدرجات مش مقروء/);
+  assert.match(body.message, /مش هفترض ٣٠ ولا ٢٤/);
+});
