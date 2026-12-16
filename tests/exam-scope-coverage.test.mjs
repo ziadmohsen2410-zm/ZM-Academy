@@ -109,7 +109,7 @@ test('a teacher can always generate a draft, whatever the subject resolves to', 
   assert.equal(res.status, 201, JSON.stringify(body));
   assert.equal(typeof body.coverage_warning, 'string');
   assert.match(body.coverage_warning, /مرجع الوزارة/);
-  assert.equal(calls, 1, 'the model is called');
+  assert.ok(calls >= 1, 'the model is called');
   assert.equal(db.prepare('SELECT COUNT(*) AS c FROM exams').get().c > 0, true, 'the draft is saved');
 });
 

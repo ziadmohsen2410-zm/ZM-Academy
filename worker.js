@@ -6210,7 +6210,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const b = await readBody(request);
       const subjectId = Number(b?.subject_id||0);
       const topic = clean(b?.topic,500);
-      const count = Math.max(1, Math.min(20, Number(b?.count)||5));
+      const count = Math.max(1, Math.min(50, Number(b?.count)||5));
       if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
       const subject = Number.isInteger(subjectId)&&subjectId>0 ? await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first() : null;
       if (!subject) return reply(request,env,{success:false,error:'اختر المادة المسندة إليك.'},400);
@@ -6239,7 +6239,7 @@ if (method === "POST" && rejectPasswordMatch) {
         console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
         curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
-      const gen = await generateExamJson(env, subject.name, subject.grade, topic, count, curriculumUnits, []);
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error},gen.status||502);
       const questions = gen.questions;
       const coverage = examStructuredCoverage(questions, curriculumUnits);
@@ -6251,7 +6251,11 @@ if (method === "POST" && rejectPasswordMatch) {
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
       await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.ai_draft',entity_type:'exam',entity_id:examId,ip,user_agent:ua});
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:curriculumWarning?('جهزت مسودة، بس '+curriculumWarning):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      const shortMessage = gen.delivered < gen.requested
+        ? 'طلبت '+gen.requested+' سؤال والمساعد رجّع '+gen.delivered+'، ومش هضيف أسئلة من عندي. جرّب تاني أو قسّم الطلب على موضوعين أصغر.'
+        : '';
+      const note = [shortMessage, curriculumWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
@@ -8769,6 +8773,29 @@ function examKeywordHint(questions, units){
   });
 }
 
+// One model answer rarely honours a large count, and a fixed token cap truncates the JSON.
+// Questions are collected in chunks until the requested number arrives or the model stops
+// adding anything, and the caller is told exactly what was produced.
+async function generateExamQuestions(env, subjectName, grade, topic, count, parts){
+  const wanted=Math.max(1,Math.min(50,Number(count)||5));
+  const collected=[];
+  const seen=new Set();
+  for(let round=0; round<8 && collected.length<wanted; round+=1){
+    const need=wanted-collected.length;
+    const ask=Math.min(12,need);
+    const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, []);
+    if(!gen.ok) return collected.length?{ok:true,questions:collected,requested:wanted,delivered:collected.length}:gen;
+    let added=0;
+    for(const question of gen.questions){
+      const key=examNorm(question.text);
+      if(seen.has(key)) continue;
+      seen.add(key); collected.push(question); added+=1;
+      if(collected.length>=wanted) break;
+    }
+    if(!added) break;
+  }
+  return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted)};
+}
 async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels){
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
@@ -8786,7 +8813,7 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
       const ctl=typeof AbortController==='function'?new AbortController():null;
       const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },40000):null;
       let resp;
-      try{ resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:4000,messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})}); }
+      try{ resp=await fetch(provider.endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${provider.key}`},body:JSON.stringify({model:provider.model,max_tokens:Math.min(16000,800+Number(count||5)*420),messages:[{role:'system',content:sys},{role:'user',content:prompt}]}),...(ctl?{signal:ctl.signal}:{})}); }
       finally{ if(timer) clearTimeout(timer); }
       const data=resp.ok?await resp.json().catch(()=>null):null;
       const parsed=parseExamJson(data?.choices?.[0]?.message?.content||'',count);
