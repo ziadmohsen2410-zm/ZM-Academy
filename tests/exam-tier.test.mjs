@@ -142,3 +142,20 @@ test('a paper whose total could not be read says so instead of assuming 30 or 24
   assert.match(body.message, /مجموع الدرجات مش مقروء/);
   assert.match(body.message, /مش هفترض ٣٠ ولا ٢٤/);
 });
+
+test('a book-tier draft claims no cognitive levels, and a one-chapter book reads fine', async () => {
+  const spec = { blueprint_type: 'book_structure', textbook: { title: 'الكمبيوتر - أولى إعدادي' }, textbook_structure: { total_pages: 109, units: [{ unit: 'الفصل الأول: البرامج والتطبيقات الرقمية', starts_page: 5, lessons: [{ lesson: 'التكنولوجيا الخضراء', page: 5 }, { lesson: 'التحول الرقمي', page: 11 }] }] } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('مهارات رقمية','الصف الأول الإعدادي','book_structure',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (12,'مهارات رقمية','الصف الأول الإعدادي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (5,'td','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (5,?,datetime('now','+1 day'),'dev5')`).run(await hash('TD'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',5,'dev5','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (5,'الصف الأول الإعدادي','مهارات رقمية')`);
+  const res = await call('TD', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 12, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /الكتاب ترتيب محتوى بس/);
+  assert.match(body.message, /مش بتدّعي توزيع مستويات/);
+  assert.match(body.message, /الكتاب فصل واحد/);
+  assert.doesNotMatch(body.message, /مستويات عليا|تذكر \d/);
+});
