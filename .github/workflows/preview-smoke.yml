@@ -887,6 +887,48 @@ jobs:
             | tee /tmp/zm-delete-verify.txt
           grep -q "PREVIEW_DELETE_SMOKE_PASS" /tmp/zm-delete-verify.txt
 
+      - name: Exercise the exam assistant's curriculum scope on the isolated Preview
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
+          D1="wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command"
+          # Preview fixtures only: a synthetic teacher, an approved device and a session we mint
+          # here. No real account, no secret from the product.
+          TEACHER_TOKEN="preview-teacher-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
+          echo "::add-mask::$TEACHER_TOKEN"
+          TOKEN_HASH="$(python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$TEACHER_TOKEN")"
+
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_users(id,username,password_hash,role,is_active) VALUES (990010,'preview-teacher','x','teacher',1);"
+          timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990010,'$TOKEN_HASH',datetime('now','+1 day'),'dev-preview');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',990010,'dev-preview','approved');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (990010,'الصف الأول الثانوي','الفلسفة والمنطق'),(990010,'الصف الأول الثانوي','الكيمياء');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO subjects(id,name,grade) VALUES (990011,'الفلسفة والمنطق','الصف الأول الثانوي'),(990012,'الكيمياء','الصف الأول الثانوي');"
+
+          # The grade carries the built-in philosophy-and-logic reference. Chemistry has none, so
+          # the route must refuse it before it ever calls a model, and must write nothing.
+          MISSING_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/exams/ai-draft" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990012,"topic":"المنهج كله","count":5}' -o /tmp/zm-ai-missing.json -w '%{http_code}')"
+          echo "Missing-reference HTTP status: $MISSING_STATUS"
+          cat /tmp/zm-ai-missing.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-missing.json')); assert sys.argv[1]=='409' and d.get('reason')=='no_curriculum_for_subject', (sys.argv[1], d)" "$MISSING_STATUS"
+
+          # A subject that does have a reference must get past resolution. This Preview has no
+          # model key, so the expected answer is the assistant-unavailable 503, not a 409.
+          PRESENT_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/exams/ai-draft" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990011,"topic":"المنهج كله","count":5}' -o /tmp/zm-ai-present.json -w '%{http_code}')"
+          echo "Available-reference HTTP status: $PRESENT_STATUS"
+          cat /tmp/zm-ai-present.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-present.json')); assert sys.argv[1] in ('503','201','422'), (sys.argv[1], d); assert d.get('reason')!='no_curriculum_for_subject', d" "$PRESENT_STATUS"
+
+          timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-teacher')=0 THEN 'PREVIEW_AI_SCOPE_PASS' ELSE 'PREVIEW_AI_SCOPE_FAIL' END AS result;" | tee /tmp/zm-ai-verify.txt
+          grep -q "PREVIEW_AI_SCOPE_PASS" /tmp/zm-ai-verify.txt
+
       - name: Clean up isolated Preview fixtures
         if: always()
         run: |
