@@ -109,6 +109,23 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('the prompt asks for the ministry question pattern', async () => {
+  perCall = 2; calls = 0;
+  const seen = [];
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('ai.example')) seen.push(JSON.parse(init.body).messages.map((m) => m.content).join('\n'));
+    return wrapped(url, init);
+  };
+  await draft(2);
+  globalThis.fetch = wrapped;
+  const prompt = seen.join('\n');
+  for (const phrase of ['تشير المقولة السابقة', 'تعكس المقولة السابقة', 'يعكس المثال السابق']) {
+    assert.ok(prompt.includes(phrase), 'the prompt carries the ministry stem: ' + phrase);
+  }
+  assert.match(prompt, /أربعة/, 'options are four');
+});
+
 test('the token budget grows with the requested count', async () => {
   perCall = 5; calls = 0;
   const seen = [];
