@@ -5187,7 +5187,10 @@ if (method === "POST" && rejectPasswordMatch) {
     const type = clean(b?.type, 20);
     const question = clean(b?.question_text, 4000);
     const points = b?.points == null || b?.points === '' ? 1 : Number(b.points);
-    if (!['mcq','true_false','essay'].includes(type)) return 'نوع السؤال غير صالح';
+    // Ziad's rule: no true/false questions anywhere. The editor no longer offers them and the server
+    // refuses them by hand too, so the rule cannot be broken through the API.
+    if (type === 'true_false') return 'أسئلة صح/خطأ ممنوعة. النوعان المسموحان: اختيار من متعدد ومقالي.';
+    if (!['mcq','essay'].includes(type)) return 'نوع السؤال غير صالح';
     if (!question) return 'نص السؤال مطلوب';
     if (!Number.isFinite(points) || points <= 0 || points > 1000) return 'درجة السؤال يجب أن تكون أكبر من صفر وحتى 1000';
     if (type === 'mcq' && (!Array.isArray(b?.options) || b.options.length < 2)) return 'سؤال الاختيار من متعدد يحتاج إلى اختيارين على الأقل';

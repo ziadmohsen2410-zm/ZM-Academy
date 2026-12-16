@@ -115,3 +115,12 @@ test('a teacher reads the submissions of their own exam, and only their own', as
   const otherAttempt = await call('TA', 'GET', '/api/admin/platform/exam-attempts/22');
   assert.equal(otherAttempt.status, 403, 'and so does a single attempt of that exam');
 });
+
+test('a true/false question is refused by hand, not only by the editor', async () => {
+  db.exec(`INSERT OR REPLACE INTO exams(id,title,grade,status,created_by) VALUES (13,'امتحان ج','g','draft','ta')`);
+  const bad = await call('TA', 'POST', '/api/admin/platform/teacher-portal/exams/13/questions', { type: 'true_false', question_text: 'الشمس تشرق من الغرب', points: 1 });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /صح\/خطأ ممنوعة/);
+  const good = await call('TA', 'POST', '/api/admin/platform/teacher-portal/exams/13/questions', { type: 'mcq', question_text: 'اختر الإجابة', options: ['أ', 'ب'], correct_answer: 'أ', points: 1 });
+  assert.ok([200, 201].includes(good.status), 'the two allowed types still go in: ' + good.status);
+});
