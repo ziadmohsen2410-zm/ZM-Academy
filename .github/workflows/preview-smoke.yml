@@ -61,7 +61,7 @@ jobs:
       - name: Apply migrations to isolated Preview D1 only
         run: |
           set +e
-          out=$(npx --yes wrangler@4.169.1 d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml 2>&1)
+          out=$(wrangler d1 migrations apply zm-academy-preview-db --remote --config wrangler.preview.toml 2>&1)
           rc=$?
           set -e
           printf '%s\n' "$out"
@@ -71,7 +71,7 @@ jobs:
             printf '%s' "$out" | grep -qi 'duplicate column' || exit $rc
             for name in $(printf '%s' "$out" | grep -oE '[0-9]{3}_[A-Za-z0-9_]+\.sql' | sort -u); do
               echo "SKIP $name: a column the Worker already added at request time"
-              npx --yes wrangler@4.169.1 d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL); INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('$name', datetime('now'));"
+              wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL); INSERT OR IGNORE INTO d1_migrations (name, applied_at) VALUES ('$name', datetime('now'));"
             done
           fi
 
