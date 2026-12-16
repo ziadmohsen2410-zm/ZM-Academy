@@ -23,6 +23,11 @@ test('numbers come only from the Ministry seed, never from the module logic', ()
   assert.match(worker, /ON CONFLICT\(subject_name,grade,academic_year\) DO UPDATE SET spec_json=excluded\.spec_json/);
 });
 
+test('both published papers are seeded, and an out-of-scope unit is labelled', () => {
+  assert.match(worker, /"subject_name":"علم النفس والاجتماع","grade":"الصف الثاني الثانوي"/);
+  assert.match(worker, /المطلوب من الوحدة \$\{asked\} وهي خارج نطاق جدول المواصفة/);
+});
+
 test('a request that departs from the official paper is named as a departure', () => {
   assert.match(worker, /function blueprintDeviation\(blueprint, askedCount, topic\)/);
   assert.match(worker, /مخالف لمواصفة الوزارة/);
