@@ -3857,6 +3857,41 @@ if (method === "POST" && rejectPasswordMatch) {
         dedupe: `signup:${studentId}:pending`
       }, 'students', ctx);
 
+      // A registration can carry teacher choices, and each of those is a join request in its own
+      // right. It used to reach the admin only as a registration, and the chosen teacher not at
+      // all, because the join notice lived only on the endpoint a signed-in student calls.
+      if (teacherIds.length) {
+        try {
+          const chosen = await env.DB.prepare(
+            'SELECT id,display_name,teacher_admin_id FROM academy_teacher_profiles WHERE id IN (' + teacherIds.map(()=>'?').join(',') + ')'
+          ).bind(...teacherIds).all();
+          const profiles = chosen.results || [];
+          const names = profiles.map(row=>`«${clean(row.display_name,80)}»`).join(' و ');
+          await notifyAdmins(env, {
+            title: 'طلب انضمام جديد لمدرس',
+            body: `أرسل «${clean(name,80)}» طلب انضمام إلى ${names||'مدرس'} مع تسجيله. افتح «طلبات الانضمام» لاعتماده أو رفضه.`,
+            type: 'account',
+            link: 'teacher-join-requests',
+            important: 1,
+            dedupe: `joinreq-signup:${studentId}:pending`
+          }, 'roles', ctx);
+          for (const profile of profiles) {
+            const teacherAdminId = Number(profile.teacher_admin_id || 0);
+            if (!teacherAdminId) continue;
+            await notifyUsers(env, [{type:'admin', id:teacherAdminId}], {
+              title: 'طلب انضمام جديد من طالب',
+              body: `أرسل «${clean(name,80)}» طلب انضمام إليك مع تسجيله. افتح «طلبات الانضمام» لمراجعته.`,
+              type: 'account',
+              link: 'teacher-join-requests',
+              important: 1,
+              dedupe: `joinreq-signup-teacher:${studentId}:${teacherAdminId}`
+            }, ctx);
+          }
+        } catch (error) {
+          console.error('NOTIFY_SIGNUP_JOIN_FAILED', error?.message || error);
+        }
+      }
+
       return reply(
         request,
         env,
