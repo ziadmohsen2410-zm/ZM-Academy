@@ -496,6 +496,8 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
             <div class="row"><select id="examAiSubject" title="المادة"><option value="">— اختار المادة —</option></select><select id="examAiOwner" title="الاختبار بتاع أنهي مدرس"><option value="">— اختار المدرس —</option></select></div>
             <div class="row"><input id="examAiTopic" maxlength="500" placeholder="موضوع الاختبار، مثال: الوحدة الأولى في الفلسفة"><input id="examAiCount" type="number" min="1" max="200" value="5" inputmode="numeric" style="width:90px" title="عدد الأسئلة"><button id="examAiBtn" type="button" class="ghost">جهّز مسودة بالمساعد</button></div>
             <div class="muted small" id="examAiMsg"></div>
+            <div class="muted small" id="examBlueprintCoverage" aria-live="polite"></div>
+            <button id="examBlueprintReload" type="button" class="ghost small">تحديث قايمة المواد اللي لسه من غير نظام وزارة</button>
           </div>
           <div class="table-wrap" style="margin-top:12px"><table><thead><tr><th>ID</th><th>العنوان</th><th>الحالة</th><th>أسئلة</th><th>محاولات</th><th>إجراءات</th></tr></thead><tbody id="examsTbody"></tbody></table></div>
         </div>
@@ -1670,6 +1672,19 @@ async function loadExamAiChoices(){
     }catch(e){ note('تعذر تحميل قائمة المدرسين: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
   }
 }
+async function loadExamBlueprintCoverage(){
+  const out=$('#examBlueprintCoverage'); if(!out) return;
+  try{
+    const d=await apiAfterSessionReady('/api/admin/platform/exam-blueprints');
+    const missing=d.missing||[];
+    const year=d.academic_year||'';
+    out.textContent = !d.total
+      ? 'مفيش مواد مضافة على المنصة، فمفيش أنظمة امتحان مطلوبة.'
+      : missing.length
+        ? 'المواد اللي لسه من غير نظام امتحان وزارة لسنة '+year+' ('+missing.length+' من '+d.total+'): '+missing.map(p=>p.subject+' — '+p.grade).join(' · ')+'. المسودات بتاعتهم بتتعلّم إنها مش مبنية على نظام الوزارة.'
+        : 'كل المواد ليها نظام امتحان وزارة مسجّل لسنة '+year+'.';
+  }catch(e){ out.textContent=arabicApiError(e,'تعذر تحميل قايمة أنظمة الامتحان.'); }
+}
 async function loadExamOwners(){
   const sel=$('#examOwner'); if(!sel) return;
   const say=(text)=>{ sel.innerHTML='<option value="">'+esc(text)+'</option>'; sel.dataset.loaded=''; };
@@ -1916,7 +1931,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0882';
+const ADMIN_BUILD_ID='2026-12-16.0883';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2411,7 +2426,8 @@ $('#reloadTeacherDeletionRequests')?.addEventListener('click',loadTeacherDeletio
 $('#teacherDeletionStatus')?.addEventListener('change',loadTeacherDeletionRequests);
 $('#teacherContentStatus').onchange=loadTeacherSubmissions; $('#orderFilter')?.addEventListener('change',loadOrders);
 $('#reloadDevices').onclick=loadDevices;
-whenAdminSessionReady(()=>{ loadExamOwners(); loadExamAiChoices(); });
+whenAdminSessionReady(()=>{ loadExamOwners(); loadExamAiChoices(); loadExamBlueprintCoverage(); });
+$('#examBlueprintReload') && ($('#examBlueprintReload').onclick=loadExamBlueprintCoverage);
 const resetExamForm=()=>{ ['examEditId','examTitle','examGrade','examSubject','examDuration','examStartsAt','examEndsAt','examOwner'].forEach(id=>$('#'+id).value=''); ['examGrade','examSubject','examDuration','examAttempts','examShuffle','examShowResults','examStartsAt','examEndsAt'].forEach(id=>$('#'+id).disabled=false); $('#examStatus').disabled=false; $('#examStatus').value='draft'; $('#examAttempts').value='1'; $('#examShuffle').checked=false; $('#examShowResults').checked=true; $('#addExamBtn').textContent='إنشاء اختبار'; };
 $('#examAiTopic').addEventListener('input',()=>{const n=examCountFromText($('#examAiTopic').value);if(n>0&&n<=200)$('#examAiCount').value=String(n);});
 $('#examAiBtn').onclick=async()=>{
@@ -2565,7 +2581,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0882';
+window.ZM_WEB_BUILD='2026-12-16.0883';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

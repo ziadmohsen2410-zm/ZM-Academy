@@ -18,7 +18,7 @@ const arabicApiError = new Function(`${mapperSource}; return arabicApiError;`)()
 test('no picker fires before the session is restored', () => {
   assert.doesNotMatch(admin, /\nloadExamOwners\(\);\n/, 'the bare parse-time call is gone');
   assert.doesNotMatch(admin, /\nloadExamAiChoices\(\);\n/, 'the AI pickers wait too');
-  assert.match(admin, /whenAdminSessionReady\(\(\)=>\{ loadExamOwners\(\); loadExamAiChoices\(\); \}\);/);
+  assert.match(admin, /whenAdminSessionReady\(\(\)=>\{ loadExamOwners\(\); loadExamAiChoices\(\); loadExamBlueprintCoverage\(\); \}\);/);
 });
 
 test('boot() releases the pickers only after the session is validated', () => {

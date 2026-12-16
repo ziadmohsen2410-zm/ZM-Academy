@@ -14,7 +14,7 @@ const route = (() => {
 })();
 
 test('the admin draft reuses the one assistant, not a second prompt', () => {
-  assert.match(route, /generateExamQuestions\(env, subject\.name, subject\.grade, topic, count, curriculumUnits\)/);
+  assert.match(route, /generateExamQuestions\(env, subject\.name, subject\.grade, topic, count, curriculumUnits, blueprint\)/);
   assert.doesNotMatch(route, /systemPrompt|messages:\s*\[/, 'no prompt is written inline in the route');
 });
 

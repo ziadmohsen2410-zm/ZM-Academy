@@ -6348,7 +6348,8 @@ if (method === "POST" && rejectPasswordMatch) {
         console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
         curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
-      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits);
+      const blueprint = await examBlueprintFor(env, subject.name, subject.grade);
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
       const coverage = examStructuredCoverage(questions, curriculumUnits);
@@ -6373,8 +6374,8 @@ if (method === "POST" && rejectPasswordMatch) {
       const editionWarning = staleReferences.length
         ? 'المرجع الرسمي للمادة مش طبعة '+CURRENT_CURRICULUM_YEAR+' ('+staleReferences.map(item=>item.title+(item.edition?' — '+item.edition:' — من غير سنة في الرابط')).join('، ')+')، فالمسودة ممكن تكون على منهج قديم. راجع المرجع قبل ما تبعتها.'
         : '';
-      const note = [capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
-      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
+      const note = [blueprintNote(subject.name,subject.grade,blueprint), capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,blueprint:{has:!!blueprint.ok,label:blueprint.ok?(blueprint.source_label||''):'',academic_year:blueprint.ok?blueprint.academic_year:CURRENT_CURRICULUM_YEAR},message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة. راجع الأسئلة قبل ما تبعتها للإدارة.'},201);
     }
     {
       const m = path.match(/^\/api\/admin\/platform\/teacher-portal\/exams\/(\d+)(?:\/(submit))?$/);
@@ -7780,6 +7781,21 @@ if (method === "POST" && rejectPasswordMatch) {
     // The admin drafts an exam with the same assistant the teacher uses: one prompt, one
     // curriculum scope, the same caps. It is created as a draft owned by one teacher, because an
     // exam with no owner reaches nobody and must never become a grade-wide default.
+    // Which (مادة، صف) pairs still have no Ministry paper on file. The panel shows the list so a
+    // missing blueprint is a known gap instead of a surprise per exam.
+    if (path==='/api/admin/platform/exam-blueprints' && method==='GET') {
+      if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensureExamBlueprints(env);
+      await ensureArchivedSubjectsTable(env);
+      const rows = await env.DB.prepare(`SELECT s.name AS subject, s.grade AS grade,
+          (SELECT COUNT(*) FROM exam_blueprints b WHERE ${arabicNormSql('b.subject_name')}=${arabicNormSql('s.name')} AND ${arabicNormSql('b.grade')}=${arabicNormSql('s.grade')} AND b.academic_year=?) AS has_blueprint
+        FROM subjects s
+        WHERE s.id NOT IN (SELECT subject_id FROM archived_subjects)
+        ORDER BY s.grade, s.name`).bind(CURRENT_CURRICULUM_YEAR).all();
+      const pairs=(rows.results||[]).map(r=>({subject:String(r.subject||''),grade:String(r.grade||''),has_blueprint:Number(r.has_blueprint||0)>0}));
+      const missing=pairs.filter(p=>!p.has_blueprint);
+      return reply(request, env, {success:true, academic_year:CURRENT_CURRICULUM_YEAR, total:pairs.length, covered:pairs.length-missing.length, missing, pairs});
+    }
     if (path==='/api/admin/platform/exams/ai-draft' && method==='POST') {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (!await ensureExamOwnerColumn(env)) return reply(request,env,{success:false,error:'مش قادر أجهز قاعدة البيانات لربط الاختبار بمدرس دلوقتي. جرّب تاني بعد شوية.'},503);
@@ -7816,7 +7832,8 @@ if (method === "POST" && rejectPasswordMatch) {
         console.error('EXAM_CURRICULUM_LOOKUP_FAILED', error?.message || error);
         curriculumWarning = 'مقدرتش أقرأ مرجع الوزارة دلوقتي، فالمسودة من غير ربط بالمرجع. راجع تغطيتها بنفسك.';
       }
-      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits);
+      const blueprint = await examBlueprintFor(env, subject.name, subject.grade);
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
       const coverage = examStructuredCoverage(questions, curriculumUnits);
@@ -7839,8 +7856,8 @@ if (method === "POST" && rejectPasswordMatch) {
       const editionWarning = staleReferences.length
         ? 'المرجع الرسمي للمادة مش طبعة '+CURRENT_CURRICULUM_YEAR+' ('+staleReferences.map(item=>item.title+(item.edition?' — '+item.edition:' — من غير سنة في الرابط')).join('، ')+')، فالمسودة ممكن تكون على منهج قديم. راجع المرجع قبل ما تبعتها.'
         : '';
-      const note = [capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
-      return reply(request,env,{success:true,id:examId,status:'draft',owner_teacher_profile_id:ownerProfile,questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة، ومربوطة بالمدرس المختار. راجع الأسئلة قبل ما تبعتها.'},201);
+      const note = [blueprintNote(subject.name,subject.grade,blueprint), capMessage, shortMessage, curriculumWarning, editionWarning].filter(Boolean).join(' ');
+      return reply(request,env,{success:true,id:examId,status:'draft',owner_teacher_profile_id:ownerProfile,questions_count:questions.length,requested:gen.requested,delivered:gen.delivered,short:gen.delivered<gen.requested,asked:rawCount,cap:EXAM_COUNT_CAP,capped:countCapped,references:referenceTitles,coverage:coverage.covered,coverage_warning:curriculumWarning||null,reference_editions:referenceEditions,edition_warning:editionWarning||null,blueprint:{has:!!blueprint.ok,label:blueprint.ok?(blueprint.source_label||''):'',academic_year:blueprint.ok?blueprint.academic_year:CURRENT_CURRICULUM_YEAR},message:note?('جهزت مسودة، بس '+note):'جهزت مسودة على منهج المادة، ومربوطة بالمدرس المختار. راجع الأسئلة قبل ما تبعتها.'},201);
     }
     if (/^\/api\/admin\/platform\/exams\/\d+\/review$/.test(path) && method==='POST') {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
@@ -9004,6 +9021,71 @@ function referenceEdition(reference){
 function referenceIsCurrent(reference){
   return referenceEdition(reference)===CURRENT_CURRICULUM_YEAR;
 }
+// ===== نظام امتحان الوزارة لكل (مادة، صف) =====
+// The shape of an official paper is a fact about a subject and grade, not something the model
+// invents. It lives in one row per pair and the generator reads it; nothing here carries numbers
+// of its own, so a missing row means "we do not know the official paper for this pair yet" and the
+// draft is labelled as such instead of pretending to be a Ministry paper.
+const EXAM_BLUEPRINT_FIELDS = ['academic_year','subject','grade','total_questions','duration_minutes','allowed_types','sections','scope','marks','instructions','source_label','source_url'];
+async function ensureExamBlueprints(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS exam_blueprints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_name TEXT NOT NULL,
+    grade TEXT NOT NULL,
+    academic_year TEXT NOT NULL DEFAULT '${CURRENT_CURRICULUM_YEAR}',
+    spec_json TEXT NOT NULL,
+    source_label TEXT,
+    source_url TEXT,
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    UNIQUE(subject_name,grade,academic_year)
+  )`).run();
+}
+function cleanExamBlueprint(raw){
+  const spec = raw && typeof raw === 'object' ? raw : {};
+  const out = {};
+  for (const key of EXAM_BLUEPRINT_FIELDS) {
+    const value = spec[key];
+    if (value === undefined || value === null || value === '') continue;
+    out[key] = value;
+  }
+  if (!Array.isArray(out.allowed_types) || !out.allowed_types.length) delete out.allowed_types;
+  if (!Array.isArray(out.sections)) delete out.sections;
+  if (!Array.isArray(out.scope)) delete out.scope;
+  if (!Array.isArray(out.instructions)) delete out.instructions;
+  return out;
+}
+async function examBlueprintFor(env, subjectName, grade){
+  try{
+    await ensureExamBlueprints(env);
+    const row = await env.DB.prepare(`SELECT spec_json,source_label,source_url,academic_year FROM exam_blueprints
+      WHERE ${arabicNormSql('subject_name')}=${arabicNormSql('?')} AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND academic_year=?
+      ORDER BY updated_at DESC LIMIT 1`).bind(subjectName, grade, CURRENT_CURRICULUM_YEAR).first();
+    if(!row) return {ok:false, reason:'missing'};
+    const spec = cleanExamBlueprint(safeJsonParse(row.spec_json,{}));
+    if(!Object.keys(spec).length) return {ok:false, reason:'empty'};
+    return {ok:true, spec, academic_year:row.academic_year, source_label:row.source_label||'', source_url:row.source_url||''};
+  }catch(error){
+    console.error('EXAM_BLUEPRINT_LOOKUP_FAILED', error?.message||error);
+    return {ok:false, reason:'error'};
+  }
+}
+function blueprintNote(subjectName, grade, blueprint){
+  if(blueprint&&blueprint.ok) return 'المسودة متبنية على نظام ورقة الوزارة لـ«'+subjectName+'» — '+grade+(blueprint.source_label?' ('+blueprint.source_label+')':'')+'.';
+  return 'المسودة مش مبنية على نظام الوزارة لسه لـ«'+subjectName+'» — '+grade+'، فشكلها عام. نظام الورقة الرسمي لسه مش مسجّل.';
+}
+function examBlueprintPrompt(blueprint){
+  if(!blueprint||!blueprint.ok) return '';
+  const b=blueprint.spec;
+  const lines=['نظام الورقة الرسمي من الوزارة لهذه المادة والصف — التزم بيه حرفيًا في الأنواع وتوزيع الدرجات وتعليمات الورقة:'];
+  if(b.total_questions) lines.push(`- إجمالي أسئلة الورقة الرسمية: ${b.total_questions}${b.duration_minutes?` · زمن الورقة: ${b.duration_minutes} دقيقة`:''}`);
+  if(b.allowed_types) lines.push(`- الأنواع المسموحة: ${b.allowed_types.join('، ')}`);
+  if(b.sections) lines.push('- أقسام الورقة: '+b.sections.map(x=>[x.name||x.type,x.questions?`${x.questions} سؤال`:'',x.marks?`${x.marks} درجة`:''].filter(Boolean).join(' — ')).join(' | '));
+  if(b.marks) lines.push(`- الدرجات: ${Object.entries(b.marks).map(([k,v])=>`${k}=${v}`).join(' · ')}`);
+  if(b.scope) lines.push('- نطاق المنهج المقرر: '+b.scope.map(x=>`${x.unit||x.label||''}${x.weight?` (وزن ${x.weight})`:''}`).filter(Boolean).join(' · '));
+  if(b.instructions) lines.push('- تعليمات الورقة الرسمية: '+b.instructions.join(' | '));
+  lines.push('- عدد الأسئلة المطلوب في هذه المسودة يحدده الطلب، لكن شكل كل سؤال ودرجته ونوعه يتبع الورقة الرسمية فوق.');
+  return lines.join('\n');
+}
 async function examCurriculumFor(env, grade, subjectNames){
   let row=null;
   try{ row=await env.DB.prepare('SELECT published_json FROM homepage_settings WHERE id=1').first(); }catch(error){ row=null; }
@@ -9085,7 +9167,7 @@ function examCountFromText(text){
   const value=Number(match[1]);
   return Number.isFinite(value)&&value>0?Math.min(EXAM_COUNT_CAP,value):0;
 }
-async function generateExamQuestions(env, subjectName, grade, topic, count, parts){
+async function generateExamQuestions(env, subjectName, grade, topic, count, parts, blueprint){
   const wanted=Math.max(1,Math.min(EXAM_COUNT_CAP,Number(count)||5));
   const collected=[];
   const seen=new Set();
@@ -9098,7 +9180,7 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
     if(round>0 && Date.now()-startedAt>budgetMs) break;
     const need=wanted-collected.length;
     const ask=Math.min(6,need);
-    const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, []);
+    const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint);
     if(!gen.ok) return collected.length?{ok:true,questions:collected,requested:wanted,delivered:collected.length}:gen;
     let added=0;
     for(const question of gen.questions){
@@ -9122,7 +9204,7 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   }
   return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted),topicUnit};
 }
-async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels){
+async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint){
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
@@ -9131,9 +9213,11 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const sys='أنت تكتب أسئلة اختبار لمدرس. '+style+' ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة","unit":"عنوان الجزء من القايمة"}]}. الأنواع المسموحة: mcq وessay فقط. ممنوع تمامًا أي سؤال صح أو خطأ في أي مسودة ومهما كان عدد الأسئلة المطلوب. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
   const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
+  const blueprintBlock=examBlueprintPrompt(blueprint);
   const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
     (curriculum?`\nأجزاء المنهج الرسمي، وكل سؤال لازم يحدد الجزء اللي بيغطيه في الحقل unit بنص العنوان بالظبط من القايمة دي:\n${curriculum}`:'')+
     `\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`+
+    (blueprintBlock?`\n${blueprintBlock}`:'')+
     (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+
     (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover;
   // A single failed model call used to lose the whole draft, so each provider gets one retry
