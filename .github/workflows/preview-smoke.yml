@@ -1019,15 +1019,15 @@ jobs:
           set -euo pipefail
           API="https://zm-academy-api-preview.ziadmohsen4567.workers.dev"
           D1="wrangler d1 execute zm-academy-preview-db --remote --config wrangler.preview.toml --command"
-          # Preview fixtures only: one teacher profile tied to the synthetic teacher account from
-          # the exam step, so the join request has a teacher to reach.
+          # The Preview database persists between runs, so every fixture this step writes is unique
+          # to the run and every assertion is scoped to that run's student.
+          SUFFIX="$(python3 -c 'import secrets; print(secrets.randbelow(900000)+100000)')"
+          STUDENT_NAME="Preview notify student $SUFFIX"
+          STUDENT_PHONE="0119$SUFFIX"
+          STUDENT_USER="preview_notify_$SUFFIX"
           timeout 60s $D1 "INSERT OR REPLACE INTO academy_teacher_profiles(id,display_name,subject,grade,is_active,teacher_admin_id) VALUES (990030,'Preview teacher','الفلسفة والمنطق','الصف الأول الثانوي',1,990010);"
-          # Sessions for the two synthetic accounts this step reads the bells with. Shell state
-          # does not cross steps, so each step mints its own.
           mint() {
-            local raw="$1" hash
-            hash="$(python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$raw")"
-            printf '%s' "$hash"
+            python3 -c "import hashlib,base64,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).decode().rstrip('='))" "$1"
           }
           ADMIN_TOKEN="preview-admin-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
           TEACHER_TOKEN="preview-teacher-notify-$(python3 -c 'import secrets; print(secrets.token_urlsafe(18))')"
@@ -1038,25 +1038,21 @@ jobs:
 
           SIGNUP="$(curl --max-time 30 --silent --show-error -X POST "$API/api/students/register" \
             -H "Content-Type: application/json" \
-            --data '{"name":"Preview notify student","phone":"01199990001","parent_phone":"01199990002","grade":"الصف الأول الثانوي","school":"Preview school","governorate":"القاهرة","subjects":[990011],"teacher_ids":[990030],"username":"preview_notify_student","password":"Preview-notify-1"}' \
+            --data "{\"name\":\"$STUDENT_NAME\",\"phone\":\"$STUDENT_PHONE\",\"parent_phone\":\"01188880001\",\"grade\":\"الصف الأول الثانوي\",\"school\":\"Preview school\",\"governorate\":\"القاهرة\",\"subjects\":[990011],\"teacher_ids\":[990030],\"username\":\"$STUDENT_USER\",\"password\":\"Preview-notify-1\"}" \
             -o /tmp/zm-signup.json -w '%{http_code}')"
           echo "Signup HTTP status: $SIGNUP"
           cat /tmp/zm-signup.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-signup.json')); assert sys.argv[1]=='201', (sys.argv[1], d); print('SIGNUP_STUDENT_ID', d.get('student_id'))" "$SIGNUP"
 
-          # The admin bell must hold both events: the registration and the join request.
           ADMIN_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
             -H "Authorization: Bearer $ADMIN_TOKEN" -o /tmp/zm-admin-bell.json -w '%{http_code}')"
           echo "Admin bell HTTP status: $ADMIN_INBOX"
-          cat /tmp/zm-admin-bell.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-bell.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'طلب تسجيل جديد بانتظار موافقتك' in titles, titles; assert 'طلب انضمام جديد لمدرس' in titles, titles; assert titles.count('طلب تسجيل جديد بانتظار موافقتك')==1, titles; assert titles.count('طلب انضمام جديد لمدرس')==1, titles; print('ADMIN_SIGNUP_AND_JOIN_PASS')" "$ADMIN_INBOX"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-admin-bell.json')); rows=[n for n in (d.get('notifications') or []) if sys.argv[2] in str(n.get('body') or '')]; titles=[n.get('title') for n in rows]; assert sys.argv[1]=='200', (sys.argv[1], d); assert titles.count('طلب تسجيل جديد بانتظار موافقتك')==1, titles; assert titles.count('طلب انضمام جديد لمدرس')==1, titles; print('ADMIN_SIGNUP_AND_JOIN_PASS', len(rows))" "$ADMIN_INBOX" "$STUDENT_NAME"
 
-          # The teacher must hear about the join request, and must never see the admin queue.
           TEACHER_INBOX="$(curl --max-time 30 --silent --show-error "$API/api/admin/platform/notifications/inbox" \
             -H "Authorization: Bearer $TEACHER_TOKEN" -o /tmp/zm-teacher-bell2.json -w '%{http_code}')"
           echo "Teacher bell HTTP status: $TEACHER_INBOX"
-          cat /tmp/zm-teacher-bell2.json
-          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-bell2.json')); titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert 'طلب انضمام جديد من طالب' in titles, titles; assert titles.count('طلب انضمام جديد من طالب')==1, titles; assert 'طلب تسجيل جديد بانتظار موافقتك' not in titles, titles; assert 'طلب انضمام جديد لمدرس' not in titles, titles; print('TEACHER_JOIN_NOTICE_PASS')" "$TEACHER_INBOX"
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-teacher-bell2.json')); rows=[n for n in (d.get('notifications') or []) if sys.argv[2] in str(n.get('body') or '')]; titles=[n.get('title') for n in rows]; all_titles=[n.get('title') for n in (d.get('notifications') or [])]; assert sys.argv[1]=='200', (sys.argv[1], d); assert titles.count('طلب انضمام جديد من طالب')==1, titles; assert 'طلب تسجيل جديد بانتظار موافقتك' not in all_titles, all_titles; assert 'طلب انضمام جديد لمدرس' not in all_titles, all_titles; print('TEACHER_JOIN_NOTICE_PASS')" "$TEACHER_INBOX" "$STUDENT_NAME"
 
       - name: Clean up isolated Preview fixtures
         if: always()
