@@ -72,3 +72,18 @@ test('the admin panel lists the asks and answers them', () => {
   assert.match(admin, /grade-requests\/'\+Number\(id\)\+'\/'\+decision/);
   assert.match(worker, /gradeRequestReview = path\.match\(\/\^\\\/api\\\/admin\\\/platform\\\/grade-requests/);
 });
+
+test('no student-facing list reads enrolments without the current grade', () => {
+  const gradeCondition = /arabicNormSql\('(sub|subj)\.grade'\)\}\s*=\s*\$\{arabicNormSql\('\(SELECT grade FROM students WHERE id = \?\)'\)\}/;
+  const anchors = {
+    'the progress list': 'if (method === "GET" && path === "/api/student/progress") {',
+    'the favorites list': 'if (method === "GET" && path === "/api/student/favorites") {',
+    'the subject order check': "path==='/api/student/platform/subjects/order'",
+    "the parent's view of the child's subjects": 'parent\\/children\\/\\d+\\/overview'
+  };
+  for (const [label, anchor] of Object.entries(anchors)) {
+    const from = worker.indexOf(anchor);
+    assert.ok(from > 0, label + ' was found');
+    assert.match(worker.slice(from, from + 1600), gradeCondition, label + ' is scoped to the current grade');
+  }
+});

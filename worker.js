@@ -4180,9 +4180,10 @@ if (method === "POST" && rejectPasswordMatch) {
               SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
               WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=p.student_id AND tr.status='approved'
             ))
+            AND ${arabicNormSql('sub.grade')} = ${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}
           ORDER BY p.updated_at DESC
           LIMIT 100
-        `).bind(session.student_id).all();
+        `).bind(session.student_id, session.student_id).all();
 
         return reply(request, env, {
           success: true,
@@ -4212,6 +4213,7 @@ if (method === "POST" && rejectPasswordMatch) {
               SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
               WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=f.student_id AND tr.status='approved'
             ))
+            AND ${arabicNormSql('sub.grade')} = ${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}
           ORDER BY f.rowid DESC
           LIMIT 200
         `).bind(session.student_id).all();
@@ -5948,7 +5950,8 @@ if (method === "POST" && rejectPasswordMatch) {
         env.DB.prepare(`SELECT s.id,s.name,s.phone,s.parent_phone,s.grade,s.school,s.governorate,s.created_at,sa.username
           FROM students s LEFT JOIN student_accounts sa ON sa.student_id=s.id WHERE s.id=?`).bind(studentId).first(),
         env.DB.prepare(`SELECT sub.id,sub.name,sub.grade FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id
-          WHERE ss.student_id=? AND sub.id NOT IN (SELECT subject_id FROM archived_subjects) ORDER BY sub.name`).bind(studentId).all(),
+          WHERE ss.student_id=? AND sub.id NOT IN (SELECT subject_id FROM archived_subjects)
+            AND ${arabicNormSql('sub.grade')}=${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')} ORDER BY sub.name`).bind(studentId,studentId).all(),
         env.DB.prepare(`SELECT o.id AS order_id,o.status,o.created_at,m.id AS material_id,m.title,m.type,m.price,
           sub.name AS subject_name,CASE WHEN o.status IN ('approved','completed') THEN 1 ELSE 0 END AS has_access
           FROM orders o LEFT JOIN materials m ON m.id=o.material_id LEFT JOIN subjects sub ON sub.id=m.subject_id
@@ -8538,7 +8541,7 @@ if (method === "POST" && rejectPasswordMatch) {
     if (method==='PUT' && path==='/api/student/platform/subjects/order') {
       const body=await readBody(request), ids=Array.isArray(body?.subject_ids)?body.subject_ids.map(Number).filter(n=>Number.isInteger(n)&&n>0).slice(0,100):[];
       const unique=[...new Set(ids)];
-      const enrolled=await env.DB.prepare('SELECT subject_id FROM student_subjects WHERE student_id=?').bind(session.student_id).all();
+      const enrolled=await env.DB.prepare(`SELECT ss.subject_id FROM student_subjects ss JOIN subjects sub ON sub.id=ss.subject_id WHERE ss.student_id=? AND ${arabicNormSql('sub.grade')}=${arabicNormSql('(SELECT grade FROM students WHERE id = ?)')}`).bind(session.student_id,session.student_id).all();
       const allowed=new Set((enrolled.results||[]).map(x=>Number(x.subject_id)));
       if(unique.some(id=>!allowed.has(id)))return reply(request,env,{success:false,error:'لا يمكن ترتيب مادة غير مسجل بها حسابك.'},400);
       await env.DB.prepare(`INSERT INTO student_subject_orders(student_id,subject_ids_json,updated_at) VALUES(?,?,datetime('now')) ON CONFLICT(student_id) DO UPDATE SET subject_ids_json=excluded.subject_ids_json,updated_at=datetime('now')`).bind(session.student_id,JSON.stringify(unique)).run();
