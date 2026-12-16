@@ -3378,7 +3378,7 @@ body.zm-notif-open #zmPlatBtn{display:none!important}
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0911';
+window.ZM_WEB_BUILD='2026-12-16.0912';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
@@ -3439,14 +3439,17 @@ window.ZM_WEB_BUILD='2026-12-16.0911';
     probe.remove();
     return height;
   };
-  const GAP=12;      // the launcher's own breathing room above the bar
-  const FLOOR=16;    // never closer to the bottom edge than this, inset included
+  const GAP=12;        // the launcher's own breathing room above a bar
+  const FLOOR=16;      // never closer to the bottom edge than this, inset included
+  const PHONE_FLOOR=96; // on a phone the launcher keeps this much clearance, so it reads
+                        // as raised and never lands on the content or the home indicator
   function paint(){
     const nav=bar();
     const navShown=!!nav&&getComputedStyle(nav).display!=='none'&&nav.getBoundingClientRect().height>0;
+    const phone=window.matchMedia('(max-width: 980px)').matches;
     const lift=navShown
-      ? Math.round(nav.getBoundingClientRect().height)+GAP
-      : Math.max(20, safeBottom()+FLOOR);
+      ? Math.max(Math.round(nav.getBoundingClientRect().height)+GAP, phone?PHONE_FLOOR:0)
+      : (phone?PHONE_FLOOR:Math.max(20, safeBottom()+FLOOR));
     root.style.setProperty('--zm-plat-lift', lift+'px');
   }
   paint();
