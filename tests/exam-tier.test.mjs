@@ -227,3 +227,18 @@ test('a book index that covers one term says so', async () => {
   assert.match(body.message, /بيغطي الترم الأول بس/);
   assert.match(body.message, /الكتاب فيه الترمين/);
 });
+
+test('a primary paper printed on 30 and scaled to 60 is described, not called a conflict', async () => {
+  const spec = { blueprint_type: 'aggregate', paper: { total_marks: 60, marks_printed: 30, total_marks_note: 'تصحح الورقة من (30) ثم تضرب في (2)', duration_minutes: 90, cognitive_percent: { 'تذكر': 50, 'فهم': 30 } } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('التربية الدينية','الصف الثالث الابتدائي','aggregate',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (17,'التربية الدينية','الصف الثالث الابتدائي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (10,'ti','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (10,?,datetime('now','+1 day'),'dev10')`).run(await hash('TI'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',10,'dev10','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (10,'الصف الثالث الابتدائي','التربية الدينية')`);
+  const res = await call('TI', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 17, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /مطبوعة على ٣٠ درجة وبتتضاعف للنهائي ٦٠/);
+  assert.doesNotMatch(body.message, /تعارض/);
+});
