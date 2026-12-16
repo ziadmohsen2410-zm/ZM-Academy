@@ -64,7 +64,7 @@ async function freshTeacher() {
 const draft = async (count) => call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count });
 const savedQuestions = (id) => db.prepare('SELECT COUNT(*) AS c FROM exam_questions WHERE exam_id=?').get(id).c;
 
-for (const wanted of [5, 30, 140]) {
+for (const wanted of [5, 30, 100, 140]) {
   test('a request for ' + wanted + ' questions delivers ' + wanted, async () => {
     perCall = 5; calls = 0;
     const res = await draft(wanted);
@@ -109,6 +109,23 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('the prompt asks for the ministry question pattern', async () => {
+  perCall = 2; calls = 0;
+  const seen = [];
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('ai.example')) seen.push(JSON.parse(init.body).messages.map((m) => m.content).join('\n'));
+    return wrapped(url, init);
+  };
+  await draft(2);
+  globalThis.fetch = wrapped;
+  const prompt = seen.join('\n');
+  for (const phrase of ['تشير المقولة السابقة', 'تعكس المقولة السابقة', 'يعكس المثال السابق']) {
+    assert.ok(prompt.includes(phrase), 'the prompt carries the ministry stem: ' + phrase);
+  }
+  assert.match(prompt, /أربعة/, 'options are four');
+});
+
 test('the token budget grows with the requested count', async () => {
   perCall = 5; calls = 0;
   const seen = [];
@@ -121,4 +138,38 @@ test('the token budget grows with the requested count', async () => {
   globalThis.fetch = wrapped;
   assert.ok(Math.max(...seen) > 4000, 'the old fixed 4000 cap is gone: ' + JSON.stringify(seen));
   assert.equal(seen.length >= 3, true, 'a 30-question request is filled in several chunks: ' + seen.length);
+});
+
+test('a 100-question draft is filled end to end and costs one rate-limit unit', async () => {
+  perCall = 12; calls = 0;
+  const token = await freshTeacher();
+  const post = (count) => call(token, 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count });
+  const first = await post(100);
+  const body = await first.json();
+  assert.equal(first.status, 201, JSON.stringify(body));
+  assert.equal(body.delivered, 100);
+  assert.ok(calls >= 9, 'a 100-question draft takes several model calls, not one: ' + calls);
+  for (let i = 2; i <= 5; i += 1) {
+    const again = await post(5);
+    assert.equal(again.status, 201, 'draft ' + i + ' in the same hour is still allowed: one draft is one unit, not one unit per chunk');
+  }
+  const sixth = await post(5);
+  assert.equal(sixth.status, 429, 'the hourly limit counts drafts, so the sixth draft in the hour is refused');
+  perCall = 5;
+});
+
+test('the worked example is a whole draft, not a bare question', async () => {
+  perCall = 2; calls = 0;
+  const seen = [];
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('ai.example')) seen.push(JSON.parse(init.body).messages.map((m) => m.content).join('\n'));
+    return wrapped(url, init);
+  };
+  await draft(2);
+  globalThis.fetch = wrapped;
+  const prompt = seen.join('\n');
+  assert.ok(prompt.includes('مثال للشكل'), 'the prompt carries a worked example');
+  assert.match(prompt, /"questions":\[\{"type":"mcq"/, 'the example is a full envelope with a questions array');
+  assert.ok(prompt.includes('ممنوع تكرارهما'), 'the model is told not to copy the example');
 });
