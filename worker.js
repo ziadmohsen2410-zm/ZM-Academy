@@ -8179,15 +8179,19 @@ if (method === "POST" && rejectPasswordMatch) {
 
     // Exam attempt review and manual essay grading
     if (method==='GET' && path==='/api/admin/platform/exam-attempts') {
-      if (!hasPerm(admin.role,'exams')) return reply(request, env,{success:false,error:'Forbidden'},403);
       const examId = asInt(url.searchParams.get('exam_id'),0);
       if (!examId) return reply(request, env,{success:false,error:'exam_id required'},400);
+      // A teacher must see the submissions of the exam they wrote; that is their marking work, not
+      // the admin queue. Anyone else still needs the exams permission.
+      const ownExam = admin.role==='teacher' ? await env.DB.prepare('SELECT 1 FROM exams WHERE id=? AND created_by=?').bind(examId, admin.username).first() : null;
+      if (!hasPerm(admin.role,'exams') && !ownExam) return reply(request, env,{success:false,error:'Forbidden'},403);
       const rows = await env.DB.prepare(`SELECT a.id,a.exam_id,a.student_id,a.status,a.score,a.max_score,a.started_at,a.submitted_at,s.name AS student_name FROM exam_attempts a JOIN students s ON s.id=a.student_id WHERE a.exam_id=? ORDER BY a.id DESC LIMIT 300`).bind(examId).all();
       return reply(request, env,{success:true,attempts:rows.results||[]});
     }
     if (/^\/api\/admin\/platform\/exam-attempts\/\d+$/.test(path)) {
-      if (!hasPerm(admin.role,'exams')) return reply(request, env,{success:false,error:'Forbidden'},403);
       const attemptId = Number(path.split('/').pop());
+      const ownAttempt = admin.role==='teacher' ? await env.DB.prepare('SELECT 1 FROM exam_attempts a JOIN exams e ON e.id=a.exam_id WHERE a.id=? AND e.created_by=?').bind(attemptId, admin.username).first() : null;
+      if (!hasPerm(admin.role,'exams') && !ownAttempt) return reply(request, env,{success:false,error:'Forbidden'},403);
       if (method==='GET') {
         const attempt = await env.DB.prepare(`SELECT a.*,s.name AS student_name,e.title AS exam_title FROM exam_attempts a JOIN students s ON s.id=a.student_id JOIN exams e ON e.id=a.exam_id WHERE a.id=?`).bind(attemptId).first();
         if (!attempt) return reply(request, env,{success:false,error:'المحاولة غير موجودة'},404);
@@ -8992,7 +8996,10 @@ if (method==='GET' && /^\/api\/student\/platform\/exam-attempts\/\d+$/.test(path
     }
 if (method==='POST' && /^\/api\/student\/platform\/exams\/\d+\/start$/.test(path)) {
       const examId = Number(path.split('/')[5]);
-      const exam = await env.DB.prepare(`SELECT * FROM exams WHERE id=? AND status='published' AND (COALESCE(TRIM(grade),'')='' OR grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (starts_at IS NULL OR datetime(starts_at)<=datetime('now')) AND (ends_at IS NULL OR datetime(ends_at)>=datetime('now'))`).bind(examId, session.student_id).first();
+      // The list and the start route must agree on who may see an exam: a student opens only an exam
+      // of a teacher they are approved with, never one they merely know the id of.
+      const exam = await env.DB.prepare(`SELECT * FROM exams e WHERE e.id=? AND e.status='published' AND (COALESCE(TRIM(e.grade),'')='' OR e.grade=(SELECT s.grade FROM students s WHERE s.id=?)) AND (e.starts_at IS NULL OR datetime(e.starts_at)<=datetime('now')) AND (e.ends_at IS NULL OR datetime(e.ends_at)>=datetime('now'))
+        AND EXISTS (SELECT 1 FROM student_teacher_requests tr WHERE tr.student_id=? AND tr.status='approved' AND tr.teacher_profile_id = COALESCE(e.owner_teacher_profile_id, (SELECT tp.id FROM academy_teacher_profiles tp JOIN admin_users au ON au.id=tp.teacher_admin_id WHERE au.username=e.created_by AND COALESCE(au.role,'super_admin')='teacher' LIMIT 1)))`).bind(examId, session.student_id, session.student_id).first();
       if (!exam) return reply(request, env, {success:false,error:'الاختبار غير متاح لهذا الطالب أو خارج موعده'},404);
       // Close expired attempts before checking whether the student already has an open attempt.
       await env.DB.prepare(`UPDATE exam_attempts SET status='expired', submitted_at=datetime('now') WHERE exam_id=? AND student_id=? AND status='in_progress' AND EXISTS (SELECT 1 FROM exams e WHERE e.id=exam_attempts.exam_id AND e.duration_minutes>0 AND datetime(exam_attempts.started_at, '+' || e.duration_minutes || ' minutes')<=datetime('now'))`).bind(examId, session.student_id).run();

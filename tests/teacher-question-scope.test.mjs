@@ -100,3 +100,18 @@ test('an essay question carries no correct answer and is created from the teache
   assert.equal(row.type, 'essay');
   assert.equal(row.correct_answer_json, 'null', 'an essay is stored with no correct answer');
 });
+
+test('a teacher reads the submissions of their own exam, and only their own', async () => {
+  db.exec(`INSERT OR REPLACE INTO students(id,name,grade) VALUES (7,'طالب','g')`);
+  db.exec(`INSERT OR REPLACE INTO exams(id,title,grade,status,created_by) VALUES (11,'امتحان أ','g','published','ta'),(12,'امتحان ب','g','published','tb')`);
+  db.exec(`INSERT OR REPLACE INTO exam_attempts(id,exam_id,student_id,status,score,max_score) VALUES (21,11,7,'submitted',3,10),(22,12,7,'submitted',4,10)`);
+  const own = await call('TA', 'GET', '/api/admin/platform/exam-attempts?exam_id=11');
+  assert.equal(own.status, 200, 'the teacher who wrote the exam sees its submissions');
+  const body = await own.json();
+  assert.equal((body.attempts || []).length, 1);
+  assert.equal((body.attempts || [])[0].student_id, 7, 'with the student attached');
+  const other = await call('TA', 'GET', '/api/admin/platform/exam-attempts?exam_id=12');
+  assert.equal(other.status, 403, 'another teacher exam stays closed');
+  const otherAttempt = await call('TA', 'GET', '/api/admin/platform/exam-attempts/22');
+  assert.equal(otherAttempt.status, 403, 'and so does a single attempt of that exam');
+});
