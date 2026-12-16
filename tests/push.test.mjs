@@ -269,12 +269,12 @@ test("a device waiting for approval tells the admin, and the decision tells its 
   assert.match(request, /title:'جهاز جديد بانتظار موافقتك'/);
   assert.match(request, /link:'devices'/);
   assert.match(request, /dedupe:`device:\$\{Number\(pendingRow\?\.id\|\|0\)\}:pending`/, "one alert per device request");
-  assert.match(request, /\},null,ctx\)/, "device requests are not limited to one admin role");
+  assert.match(request, /\},'devices',ctx\)/, "device requests go only to admins who hold the devices permission");
   const decision = worker.slice(worker.indexOf("const deviceDecision = path.match("), worker.indexOf('if (method === "GET" && path === "/api/admin/me")'));
   assert.match(decision, /title:'تم اعتماد جهازك'/);
   assert.match(decision, /title:'تم رفض الجهاز الجديد'/);
   assert.match(decision, /dedupe:`device:\$\{deviceId\}:approved`/);
-  assert.match(decision, /\},null,ctx,session\.admin_id\)/, "the admin who decided is not told about his own tap");
+  assert.match(decision, /\},'devices',ctx,session\.admin_id\)/, "the admin who decided is not told about his own tap");
 });
 
 test("a join request reaches the admin, and its decision reaches the student", () => {
