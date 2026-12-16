@@ -195,6 +195,23 @@ test('a generic subject label that matches several official tracks is refused, n
   assert.equal(exams(), before, 'nothing written');
 });
 
+test('a subject written differently in the assignment and the subjects row still resolves', async () => {
+  // Ziad's own case: the assignment says فلسفة ومنطق, the subjects row says فلسفه و منطق, and the
+  // published reference is كتاب الفلسفة والمنطق. It must resolve, not refuse.
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (11,'فلسفه و منطق','${G1}')`);
+  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (7,'tz','x','teacher')`);
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (7,?,datetime('now','+1 day'),'dev7')`).run(await hash('TZ'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',7,'dev7','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (7,'${G1}','فلسفة ومنطق')`);
+
+  calls = 0; replies = [bothParts];
+  const res = await draft('TZ', 11);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.deepEqual(body.scope.references, ['كتاب الفلسفة والمنطق']);
+  assert.deepEqual(body.scope.units.sort(), [PHILOSOPHY_UNIT, LOGIC_UNIT].sort());
+});
+
 test('a draft that never says which unit each question covers is refused', async () => {
   calls = 0; replies = [undeclared, undeclared];
   const before = exams();

@@ -6223,11 +6223,20 @@ if (method === "POST" && rejectPasswordMatch) {
       const assignments = await env.DB.prepare(`SELECT subject FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}`).bind(admin.id, subject.grade).all();
       const assignedSubjects = (assignments.results||[]).map(row=>String(row.subject||'')).filter(Boolean);
       const curriculum = await examCurriculumFor(env, subject.grade, assignedSubjects.length?assignedSubjects:[subject.name]);
-      const selectedAmbiguous = (curriculum.ambiguous||[]).find(item=>examNorm(item.subject)===examNorm(subject.name));
+      const selectedAmbiguous = (curriculum.ambiguous||[]).find(item=>examKey(item.subject)===examKey(subject.name));
       if (selectedAmbiguous) {
         return reply(request,env,{success:false,error:'مادة «'+subject.name+'» ليها أكتر من مسار رسمي في '+subject.grade+' ('+selectedAmbiguous.candidates.join(' / ')+'). حدّد المسار في المادة، ومش هختار واحد بدالك.',reason:'ambiguous_subject_track',candidates:selectedAmbiguous.candidates},409);
       }
-      const selectedMatches = curriculum.resolved.find(item=>examNorm(item.subject)===examNorm(subject.name));
+      let selectedMatches = curriculum.resolved.find(item=>examKey(item.subject)===examKey(subject.name));
+      if (!selectedMatches) {
+        // The same subject can be written differently in the assignment and in the subjects row
+        // (spacing, how the conjunction is written). A fallback is allowed only for a resolved
+        // assignment that names exactly the same words, so a chemistry teacher can never inherit
+        // the mathematics reference of the same grade.
+        const selectedWords = examDistinctiveWords(subject.name).sort().join('|');
+        const sameWords = curriculum.resolved.filter(item=>examDistinctiveWords(item.subject).sort().join('|')===selectedWords);
+        if (sameWords.length === 1) selectedMatches = sameWords[0];
+      }
       if (!selectedMatches) {
         return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل لمادة «'+subject.name+'» في '+subject.grade+'، فمش هخمّن المنهج ولا هستخدم منهج مادة تانية. اطلب من الإدارة تضيف المرجع الرسمي للمادة دي.',reason:'no_curriculum_for_subject'},409);
       }
@@ -8689,6 +8698,10 @@ function examNorm(value){
     .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
     .replace(/^\u0627\u0644/,'').replace(/\s+/g,' ').trim().toLowerCase();
 }
+// The assignment text and the subjects row name can differ only in spacing or in how the
+// conjunction is written, while both mean the same subject. Identity comparisons use a key
+// with the spaces removed; text matching keeps the words.
+function examKey(value){ return examNorm(value).replace(/\s+/g,''); }
 function examDistinctiveWords(value){
   return examNorm(value).replace(/[^\p{L}\p{N} ]/gu,' ').split(' ')
     .map(w=>w.length>3&&w.startsWith('ال')?w.slice(2):w)
