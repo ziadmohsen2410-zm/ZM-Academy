@@ -169,6 +169,32 @@ test('a narrow topic does not force the units it did not ask for', async () => {
   assert.deepEqual(body.scope.units, [LOGIC_UNIT]);
 });
 
+test('a generic subject label that matches several official tracks is refused, never resolved by picking one', async () => {
+  // A second-secondary teacher registered under the plain label "الرياضيات" while the library
+  // publishes three tracks for that grade.
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (8,'الرياضيات','${G2}'),(9,'الرياضيات البحتة','${G2}'),(10,'الرياضيات العامة','${G2}')`);
+  db.exec(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (6,'tg','x','teacher')`);
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (6,?,datetime('now','+1 day'),'dev6')`).run(await hash('TG'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',6,'dev6','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (6,'${G2}','الرياضيات')`);
+  const rows = JSON.parse(db.prepare('SELECT published_json FROM homepage_settings WHERE id=1').get().published_json);
+  rows.officialReferences.push(
+    { id: 'm2-pure', grade: G2, title: 'الرياضيات - الصف الثاني الثانوي - البحتة', visible: true, units: [{ title: 'الوحدة الأولى: الجبر', topics: 'المعادلات' }] },
+    { id: 'm2-general', grade: G2, title: 'الرياضيات - الصف الثاني الثانوي - العامة', visible: true, units: [{ title: 'الوحدة الأولى: الجبر', topics: 'المعادلات' }] }
+  );
+  db.prepare('UPDATE homepage_settings SET published_json=? WHERE id=1').run(JSON.stringify(rows));
+
+  calls = 0; replies = [mathDraft];
+  const before = exams();
+  const res = await draft('TG', 8);
+  const body = await res.json();
+  assert.equal(res.status, 409);
+  assert.equal(body.reason, 'ambiguous_subject_track');
+  assert.equal((body.candidates || []).length >= 2, true, 'the candidates are named');
+  assert.equal(calls, 0, 'no model call for an ambiguous label');
+  assert.equal(exams(), before, 'nothing written');
+});
+
 test('a draft that never says which unit each question covers is refused', async () => {
   calls = 0; replies = [undeclared, undeclared];
   const before = exams();

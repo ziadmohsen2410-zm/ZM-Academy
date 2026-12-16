@@ -6223,6 +6223,10 @@ if (method === "POST" && rejectPasswordMatch) {
       const assignments = await env.DB.prepare(`SELECT subject FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')}`).bind(admin.id, subject.grade).all();
       const assignedSubjects = (assignments.results||[]).map(row=>String(row.subject||'')).filter(Boolean);
       const curriculum = await examCurriculumFor(env, subject.grade, assignedSubjects.length?assignedSubjects:[subject.name]);
+      const selectedAmbiguous = (curriculum.ambiguous||[]).find(item=>examNorm(item.subject)===examNorm(subject.name));
+      if (selectedAmbiguous) {
+        return reply(request,env,{success:false,error:'مادة «'+subject.name+'» ليها أكتر من مسار رسمي في '+subject.grade+' ('+selectedAmbiguous.candidates.join(' / ')+'). حدّد المسار في المادة، ومش هختار واحد بدالك.',reason:'ambiguous_subject_track',candidates:selectedAmbiguous.candidates},409);
+      }
       const selectedMatches = curriculum.resolved.find(item=>examNorm(item.subject)===examNorm(subject.name));
       if (!selectedMatches) {
         return reply(request,env,{success:false,error:'مفيش منهج رسمي مسجّل لمادة «'+subject.name+'» في '+subject.grade+'، فمش هخمّن المنهج ولا هستخدم منهج مادة تانية. اطلب من الإدارة تضيف المرجع الرسمي للمادة دي.',reason:'no_curriculum_for_subject'},409);
@@ -8708,15 +8712,20 @@ async function examCurriculumFor(env, grade, subjectNames){
   const gradeReferences=(settings.officialReferences||[]).filter(r=>r.visible!==false&&examNorm(r.grade)===wanted);
   const referenceHay=(reference)=>examNorm([reference.title,...(reference.units||[]).map(u=>(u.title||'')+' '+(u.topics||''))].join(' '));
   const resolved=[];
+  const ambiguous=[];
   for(const name of (subjectNames||[])){
     const words=examDistinctiveWords(name);
-    let best=null,bestScore=0;
+    let best=null,bestScore=0,tied=[];
     for(const reference of gradeReferences){
       const hay=referenceHay(reference);
       const score=words.filter(word=>examWordHit(hay,word)).length;
-      if(score>bestScore){ best=reference; bestScore=score; }
+      if(score>bestScore){ best=reference; bestScore=score; tied=[reference]; }
+      else if(score===bestScore&&score>0) tied.push(reference);
     }
-    if(best) resolved.push({subject:name,reference:best,score:bestScore});
+    // A generic label such as "الرياضيات" can match several official tracks in one grade.
+    // Picking the first would silently choose a curriculum, so a tie is reported instead.
+    if(best&&tied.length>1) ambiguous.push({subject:name,candidates:tied.map(reference=>reference.title)});
+    else if(best) resolved.push({subject:name,reference:best,score:bestScore});
   }
   const units=[];
   const seen=new Set();
@@ -8730,7 +8739,7 @@ async function examCurriculumFor(env, grade, subjectNames){
       units.push({label,topics:unit.topics||''});
     }
   }
-  return {gradeReferences,resolved,units};
+  return {gradeReferences,resolved,ambiguous,units};
 }
 // Which units this request must cover: all of them for a whole-syllabus request, and otherwise
 // only the units the topic actually names. A topic outside the unit list forces no unit.
