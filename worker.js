@@ -7653,7 +7653,7 @@ if (method === "POST" && rejectPasswordMatch) {
     // exam with no owner reaches nobody and must never become a grade-wide default.
     if (path==='/api/admin/platform/exams/ai-draft' && method==='POST') {
       if (!hasPerm(admin.role,'exams')) return reply(request, env, {success:false,error:'Forbidden'},403);
-      await ensureExamOwnerColumn(env);
+      if (!await ensureExamOwnerColumn(env)) return reply(request,env,{success:false,error:'مش قادر أجهز قاعدة البيانات لربط الاختبار بمدرس دلوقتي. جرّب تاني بعد شوية.'},503);
       if (!(await consumeApiRateLimit(env,request,'admin-exam-ai-draft',admin.id,5,3600)))
         return reply(request,env,{success:false,error:'وصلت للحد المسموح لمسودات المساعد في الساعة. حاول لاحقًا.'},429);
       const b = await readBody(request);
@@ -9012,8 +9012,28 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
 // An exam belongs to one teacher profile. Teacher-authored exams are matched through the
 // account that created them; an admin picks the profile explicitly, and an exam with no owner
 // is visible to nobody rather than to every student in the grade.
+// This runs outside the request handler, where the handler's own ensureColumn helper is not in
+// scope: calling it there threw a ReferenceError that was swallowed, so the column was never
+// added and every query that reads it failed. It checks and alters on its own, and remembers the
+// answer for the isolate so a hot route pays for it once.
+let examOwnerColumnReady=false;
 async function ensureExamOwnerColumn(env){
-  try{ await ensureColumn(env,'exams','owner_teacher_profile_id','INTEGER'); }catch(error){ console.error('EXAM_OWNER_COLUMN_FAILED',error?.message||error); }
+  if(examOwnerColumnReady) return true;
+  const columnsOf=async()=>{
+    const info=await env.DB.prepare("SELECT name FROM pragma_table_info('exams')").all();
+    return (info.results||[]).map(row=>String(row.name));
+  };
+  try{
+    let names=await columnsOf();
+    if(!names.includes('owner_teacher_profile_id')){
+      try{ await env.DB.prepare('ALTER TABLE exams ADD COLUMN owner_teacher_profile_id INTEGER').run(); }
+      catch(error){ if(!/duplicate column/i.test(String(error?.message||error))) throw error; }
+      names=await columnsOf();
+    }
+    examOwnerColumnReady=names.includes('owner_teacher_profile_id');
+    if(!examOwnerColumnReady) console.error('EXAM_OWNER_COLUMN_FAILED','column still missing after alter');
+    return examOwnerColumnReady;
+  }catch(error){ console.error('EXAM_OWNER_COLUMN_FAILED',error?.message||error); return false; }
 }
 async function teacherProfileExists(env, profileId){
   try{
