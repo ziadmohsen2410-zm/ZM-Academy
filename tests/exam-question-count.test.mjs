@@ -64,6 +64,16 @@ async function freshTeacher() {
 const draft = async (count) => call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count });
 const savedQuestions = (id) => db.prepare('SELECT COUNT(*) AS c FROM exam_questions WHERE exam_id=?').get(id).c;
 
+test('the draft follows the seeded Ministry paper for the pair', async () => {
+  perCall = 5; calls = 0;
+  const res = await draft(5);
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(body.blueprint && body.blueprint.has, true, 'the seeded paper is found for الفلسفة والمنطق — أولى ثانوي');
+  assert.match(body.message, /متبنية على نظام ورقة الوزارة/);
+  assert.match(body.message, /مخالف لمواصفة الوزارة/, 'a five-item request is named as a departure from the 21-item paper');
+});
+
 for (const wanted of [5, 30, 100, 140]) {
   test('a request for ' + wanted + ' questions delivers ' + wanted, async () => {
     perCall = 5; calls = 0;

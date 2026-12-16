@@ -9279,18 +9279,11 @@ function blueprintTypeOf(spec){
   return sections.some(sec=>Array.isArray(sec.items_detail)&&sec.items_detail.length)?'per_item':'aggregate';
 }
 function cleanExamBlueprint(raw){
-  const spec = raw && typeof raw === 'object' ? raw : {};
-  const out = {};
-  for (const key of EXAM_BLUEPRINT_FIELDS) {
-    const value = spec[key];
-    if (value === undefined || value === null || value === '') continue;
-    out[key] = value;
-  }
-  if (!Array.isArray(out.allowed_types) || !out.allowed_types.length) delete out.allowed_types;
-  if (!Array.isArray(out.sections)) delete out.sections;
-  if (!Array.isArray(out.scope)) delete out.scope;
-  if (!Array.isArray(out.instructions)) delete out.instructions;
-  return out;
+  // The Ministry document is the contract, so the whole object is kept: dropping fields it does not
+  // know about (paper, official_wording, deviations) silently removed the numbers the generator
+  // and the labels depend on.
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)) return {};
+  return raw;
 }
 async function examBlueprintFor(env, subjectName, grade, system){
   const key=clean(system,20)||'general';
@@ -9300,7 +9293,11 @@ async function examBlueprintFor(env, subjectName, grade, system){
       WHERE ${arabicNormSql('subject_name')}=${arabicNormSql('?')} AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND system=? AND academic_year=?
       ORDER BY updated_at DESC LIMIT 1`).bind(subjectName, grade, key, CURRENT_CURRICULUM_YEAR).first();
     if(row){
-      const spec = cleanExamBlueprint(safeJsonParse(row.spec_json,{}));
+      // safeJsonParse lives inside the request handler, not at module scope: calling it here threw
+      // a ReferenceError that the catch below swallowed, so every pair looked unpublished.
+      let parsed=null;
+      try{ parsed=JSON.parse(String(row.spec_json||'{}')); }catch(error){ parsed=null; }
+      const spec = cleanExamBlueprint(parsed);
       if(Object.keys(spec).length) return {ok:true, spec, blueprint_type:row.blueprint_type||blueprintTypeOf(spec), system:key, academic_year:row.academic_year, source_label:row.source_label||'', source_url:row.source_url||''};
     }
     // No paper: say why. A subject not taught in this grade is a different fact from a paper the
