@@ -35,12 +35,16 @@ const call = (token, method, path, body) => worker.fetch(new Request('https://ac
 }), env, ctx);
 
 const realFetch = globalThis.fetch;
+let aiCalls = 0;
 globalThis.fetch = async (url, init = {}) => {
   if (!String(url).includes('ai.example')) return realFetch(url, init);
+  aiCalls += 1;
+  const prompt = String(JSON.parse(init.body || '{}')?.messages?.map((m) => m.content).join(' ') || '');
+  const forced = /مقال قصير فقط/.test(prompt) ? 'essay' : /اختيار من متعدد فقط/.test(prompt) ? 'mcq' : '';
   const questions = [];
   for (let i = 0; i < 6; i += 1) {
-    const essay = i === 0;
-    questions.push({ type: essay ? 'essay' : 'mcq', question_text: 'سؤال ' + i, options: essay ? undefined : ['أ', 'ب', 'ج', 'د'], correct_answer: essay ? undefined : 'أ', points: 1, unit: 'وحدة' });
+    const essay = forced ? forced === 'essay' : i === 0;
+    questions.push({ type: essay ? 'essay' : 'mcq', question_text: 'سؤال ' + aiCalls + '-' + i, options: essay ? undefined : ['أ', 'ب', 'ج', 'د'], correct_answer: essay ? undefined : 'أ', points: 1, unit: 'وحدة' });
   }
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 };
@@ -158,4 +162,37 @@ test('a book-tier draft claims no cognitive levels, and a one-chapter book reads
   assert.match(body.message, /مش بتدّعي توزيع مستويات/);
   assert.match(body.message, /الكتاب فصل واحد/);
   assert.doesNotMatch(body.message, /مستويات عليا|تذكر \d/);
+});
+
+test('a paper whose questions have two parts builds four objective and four essay items', async () => {
+  const spec = { blueprint_type: 'aggregate', paper: { total_marks: 30, duration_minutes: 90, questions: 4, structure: { questions: 4, pattern: 'كل سؤال من شقين: (أ) موضوعي و(ب) مقال' }, cognitive_split_by_marks: 'مطبوع لكل وحدة (الأعمدة غير مقروءة بالكامل)' } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('الدراسات الاجتماعية','الصف الرابع الابتدائي','aggregate',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (13,'الدراسات الاجتماعية','الصف الرابع الابتدائي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (6,'te','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (6,?,datetime('now','+1 day'),'dev6')`).run(await hash('TE'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',6,'dev6','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (6,'الصف الرابع الابتدائي','الدراسات الاجتماعية')`);
+  const res = await call('TE', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 13, topic: 'المنهج كله', count: 8 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  const rows = db.prepare('SELECT type, COUNT(*) AS c FROM exam_questions WHERE exam_id=? GROUP BY type').all(body.id);
+  const byType = Object.fromEntries(rows.map(r => [r.type, r.c]));
+  assert.equal(byType.mcq, 4, 'four objective parts: ' + JSON.stringify(byType));
+  assert.equal(byType.essay, 4, 'four essay parts: ' + JSON.stringify(byType));
+  assert.match(body.message, /التوزيع المعرفي في الوثيقة مش مقروء بالكامل/);
+});
+
+test('an unreadable duration is named, never assumed', async () => {
+  const spec = { blueprint_type: 'aggregate', paper: { total_marks: 'غير مقروء', duration_minutes: 'غير مقروء', structure: { note: 'وحدتان لكل صف' } } };
+  db.prepare(`INSERT INTO exam_blueprints(subject_name,grade,blueprint_type,spec_json) VALUES ('تكنولوجيا المعلومات','الصف الرابع الابتدائي','aggregate',?)`).run(JSON.stringify(spec));
+  db.exec(`INSERT INTO subjects(id,name,grade) VALUES (14,'تكنولوجيا المعلومات','الصف الرابع الابتدائي')`);
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role) VALUES (7,'tf','x','teacher')`).run();
+  db.prepare(`INSERT INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (7,?,datetime('now','+1 day'),'dev7')`).run(await hash('TF'));
+  db.prepare(`INSERT INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',7,'dev7','approved')`).run();
+  db.exec(`INSERT INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (7,'الصف الرابع الابتدائي','تكنولوجيا المعلومات')`);
+  const res = await call('TF', 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 14, topic: 'المنهج كله', count: 5 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.match(body.message, /مجموع الدرجات مش مقروء/);
+  assert.match(body.message, /مدة الورقة كمان مش مقروءة/);
 });
