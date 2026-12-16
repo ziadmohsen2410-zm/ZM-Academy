@@ -906,7 +906,10 @@ jobs:
           timeout 60s $D1 "INSERT OR REPLACE INTO admin_sessions(admin_id,token_hash,expires_at,device_token_hash) VALUES (990010,'$TOKEN_HASH',datetime('now','+1 day'),'dev-preview');"
           timeout 60s $D1 "INSERT OR REPLACE INTO account_devices(account_type,account_id,device_token_hash,status) VALUES ('teacher',990010,'dev-preview','approved');"
           timeout 60s $D1 "INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (990010,'الصف الأول الثانوي','الفلسفة والمنطق'),(990010,'الصف الأول الثانوي','الكيمياء');"
-          timeout 60s $D1 "INSERT OR REPLACE INTO subjects(id,name,grade) VALUES (990011,'الفلسفة والمنطق','الصف الأول الثانوي'),(990012,'الكيمياء','الصف الأول الثانوي');"
+          timeout 60s $D1 "INSERT OR REPLACE INTO subjects(id,name,grade) VALUES (990011,'الفلسفة والمنطق','الصف الأول الثانوي'),(990012,'الكيمياء','الصف الأول الثانوي'),(990013,'فلسفه و منطق','الصف الأول الثانوي');"
+          # The same subject written differently in the assignment and the subjects row: this is
+          # the shape that used to be refused as "no curriculum for this subject".
+          timeout 60s $D1 "INSERT OR REPLACE INTO teacher_assignments(teacher_admin_id,grade,subject) VALUES (990010,'الصف الأول الثانوي','فلسفة ومنطق');"
 
           # The grade carries the built-in philosophy-and-logic reference. Chemistry has none, so
           # the route must refuse it before it ever calls a model, and must write nothing.
@@ -925,6 +928,14 @@ jobs:
           echo "Available-reference HTTP status: $PRESENT_STATUS"
           cat /tmp/zm-ai-present.json
           python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-present.json')); assert sys.argv[1] in ('503','201','422'), (sys.argv[1], d); assert d.get('reason')!='no_curriculum_for_subject', d" "$PRESENT_STATUS"
+
+          # Same grade, subject spelled differently in the two tables: must resolve, not refuse.
+          SPELLED_STATUS="$(curl --max-time 30 --silent --show-error -X POST "$API/api/admin/platform/teacher-portal/exams/ai-draft" \
+            -H "Authorization: Bearer $TEACHER_TOKEN" -H "Content-Type: application/json" \
+            --data '{"subject_id":990013,"topic":"المنهج كله","count":5}' -o /tmp/zm-ai-spelled.json -w '%{http_code}')"
+          echo "Spelling-variant HTTP status: $SPELLED_STATUS"
+          cat /tmp/zm-ai-spelled.json
+          python3 -c "import json,sys; d=json.load(open('/tmp/zm-ai-spelled.json')); assert sys.argv[1] in ('503','201','422'), (sys.argv[1], d); assert d.get('reason')!='no_curriculum_for_subject', d" "$SPELLED_STATUS"
 
           timeout 60s $D1 "SELECT CASE WHEN (SELECT COUNT(*) FROM exams WHERE created_by='preview-teacher')=0 THEN 'PREVIEW_AI_SCOPE_PASS' ELSE 'PREVIEW_AI_SCOPE_FAIL' END AS result;" | tee /tmp/zm-ai-verify.txt
           grep -q "PREVIEW_AI_SCOPE_PASS" /tmp/zm-ai-verify.txt
