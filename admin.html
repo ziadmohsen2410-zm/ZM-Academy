@@ -742,6 +742,15 @@ const $$ = (s)=>Array.from(document.querySelectorAll(s));
 const esc = (s='')=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
 const fmtDate = (v)=>v?(window.ZMDate?window.ZMDate.fmt(v):new Date(v).toLocaleString('ar-EG')):'-';
 const tokenKey='zm_admin_token';
+// The app runs the panel in a webview, and a webview can lose its own storage between launches.
+// So the session token is also written to the native Preferences store and read back on launch.
+// In a plain browser there is no Capacitor bridge and every call here is a no-op.
+const zmPreferences=()=>{try{const c=window.Capacitor;if(!c)return null;return (c.Plugins&&c.Plugins.Preferences)||(typeof c.registerPlugin==='function'?c.registerPlugin('Preferences'):null);}catch{return null;}};
+const zmNativeAdminToken={
+  async save(value){const p=zmPreferences();if(!p||!value)return;try{await p.set({key:tokenKey,value:String(value)});}catch{}},
+  async load(){const p=zmPreferences();if(!p)return '';try{const r=await p.get({key:tokenKey});return (r&&r.value)||'';}catch{return '';}},
+  async clear(){const p=zmPreferences();if(!p)return;try{await p.remove({key:tokenKey});}catch{}}
+};
 const readAdminToken=()=>{try{return localStorage.getItem(tokenKey)||sessionStorage.getItem(tokenKey)||'';}catch{return '';}};
 const readAdminCookie=()=>{try{const item=document.cookie.split('; ').find(x=>x.startsWith(tokenKey+'='));return item?decodeURIComponent(item.slice(tokenKey.length+1)):'';}catch{return '';}};
 const saveAdminCookie=(token)=>{try{document.cookie=tokenKey+'='+encodeURIComponent(token)+'; Max-Age=604800; Path=/ZM-Academy/; SameSite=Lax; Secure';return readAdminCookie()===token;}catch{return false;}};
@@ -783,6 +792,9 @@ const readSavedAdminTokens=async()=>{
   }catch{
     try{db?.close();}catch{}
   }
+  // The native copy is the last resort: if the webview's own storage was wiped between
+  // launches, this is what still opens the panel signed in.
+  try{const nativeToken=await zmNativeAdminToken.load();if(nativeToken)candidates.push(nativeToken);}catch{}
   return [...new Set(candidates.filter(Boolean))];
 };
 const saveAdminToken=async(token)=>{
@@ -792,6 +804,7 @@ const saveAdminToken=async(token)=>{
   try{localStorage.setItem(tokenKey,token);persisted=localStorage.getItem(tokenKey)===token;}catch{}
   try{sessionStorage.setItem(tokenKey,token);persisted=persisted||sessionStorage.getItem(tokenKey)===token;}catch{}
   saveAdminCookie(token);
+  try{await zmNativeAdminToken.save(token);}catch{}
   // IndexedDB is a secondary recovery copy and must never block a successful sign-in.
   try{
     const db=await Promise.race([openAdminTokenDB(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('IndexedDB timeout')),1800))]);
@@ -812,6 +825,7 @@ const adminProfileCacheKey='zm_admin_profile_cache';
 const readCachedAdminProfile=()=>{try{const value=JSON.parse(localStorage.getItem(adminProfileCacheKey)||'null');return value&&Number(value.id)>0&&typeof value.role==='string'&&Array.isArray(value.permissions)?value:null;}catch{return null;}};
 const saveCachedAdminProfile=(profile)=>{try{localStorage.setItem(adminProfileCacheKey,JSON.stringify({id:profile.id,username:profile.username||'',display_name:profile.display_name||'',role:profile.role,permissions:Array.isArray(profile.permissions)?profile.permissions:[]}));}catch{}};
 const clearAdminToken=()=>{
+  try{zmNativeAdminToken.clear();}catch{}
   clearAdminCookie();
   try{localStorage.removeItem(tokenKey);localStorage.removeItem(adminProfileCacheKey);}catch{}
   try{sessionStorage.removeItem(tokenKey);}catch{}
@@ -1816,7 +1830,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-16.0868';
+const ADMIN_BUILD_ID='2026-12-16.0869';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2422,7 +2436,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-16.0868';
+window.ZM_WEB_BUILD='2026-12-16.0869';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
