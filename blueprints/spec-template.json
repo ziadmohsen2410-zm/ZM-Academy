@@ -1,0 +1,96 @@
+{
+  "schema": "zm-academy/exam-spec-template@1",
+  "purpose": "بناء مواصفة ورقة امتحانية لأي (مادة، صف) من مادة الوزارة المنشورة، بنفس حقول مواصفة الفلسفة والمنطق 2026-2027.",
+  "language": "ar-EG",
+  "inputs": {
+    "required": ["stage", "grade", "term", "subject"],
+    "optional": ["audience (general | home_hospital_prison)"],
+    "known_values": {
+      "stage": ["الابتدائية", "الإعدادية", "الثانوي العام", "الثانوي الفني"],
+      "grade_examples": ["الصف الأول الثانوي", "الصف الثاني الثانوي", "الصف الثالث الثانوي"],
+      "term": ["الفصل الدراسى الأول", "الفصل الدراسى الثاني"],
+      "audience": ["general (جدول أ)", "home_hospital_prison (جدول ب)"]
+    }
+  },
+
+  "step_1_locate": {
+    "index_url": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/",
+    "data_file": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/books.json",
+    "entry_shape": {"stage": "string", "grade": "string", "term": "string", "subject": "string", "type": "string", "link": "absolute PDF URL"},
+    "filter_chain_in_ui": ["اختر المرحلة", "اختر الصف", "اختر الفصل الدراسي", "اختر المادة", "اختر نوع الكتاب"],
+    "match_rule": "طابق stage و grade و term بالحرف، ثم subject باحتواء نصي (اسم المادة قد يزود «-لغة أجنبية أولى» أو «مستوى رفيع»)، ثم type = «مواصفات الورقة الامتحانية» (وأيضًا نسخة «(دمج)» لو مطلوبة).",
+    "if_no_match": {
+      "action": "سجّل الحقل status = «غير منشور» مع تاريخ الفحص، ولا تملأ أي رقم من المعرفة العامة.",
+      "do_not": "لا تستخدم صفحة moe.gov.eg القديمة (exampaperspecs/*.pdf) لأنها لسنوات سابقة (مثال: 126.pdf للفلسفة = 2023/2024)."
+    }
+  },
+
+  "step_2_read_pdf": {
+    "pages_to_read": [
+      {"page": "1", "what": "غلاف اللجنة: كود المستند، المرحلة، الصف، المادة، الفئة المستهدفة، أسماء لجنة الإعداد. احفظها كدليل هوية الوثيقة."},
+      {"page": "2", "what": "الأهداف العامة + الضوابط العامة للورقة الامتحانية"},
+      {"page": "3", "what": "جدول (أ) للتعليم العام: الوحدة الأولى، الأسئلة، عدد الجزئيات، الدرجات، المستويات، الفصول"},
+      {"page": "4", "what": "تكملة جدول (أ) للوحدة الثانية + المعايير الخاصة"},
+      {"page": "5-6", "what": "جدول (ب) للمنازل والمستشفيات والسجون + معاييرها الخاصة"}
+    ],
+    "extraction_rule": "النص المستخرج من PDF يعكس ترتيب حروف اللام ألف (مثال: «األول» بدل «الأول»). صحّح الترتيب ثم تحقق بصريًا من الصفحات التي ستُنقل حرفيًا (الغلاف، الضوابط، المعايير)."
+  },
+
+  "step_3_scope_from_textbook": {
+    "textbook_url_pattern": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/{YEAR}/Secondry/{SecondryN}/{TermN}/StudentBook/{Subject}_Tr{TermN}_{grade}_sec.pdf",
+    "known_example": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf",
+    "read_from_book": ["صفحة المحتويات (الوحدات والفصول وأرقام الصفحات)", "«موضوعات الوحدة» و«القضايا المتضمنة بالفصل» و«المهارات المتضمنة بالفصل» لكل فصل"],
+    "weights_rule": "درجات الفصل تُحسب من جدول المواصفات (عدد جزئيات × درجة كل جزئية، مجمّعة على الفصل). درجات الدرس غير منشورة، لا تُخترع."
+  },
+
+  "step_4_derive": {
+    "item_blueprint": "لكل سؤال في الجدول: النوع، عدد الجزئيات، درجة الجزئية، المستوى المعرفي، الفصل. أنتج قائمة مسطّحة slot/1..N.",
+    "totals": ["total_marks", "total_items", "objective_marks", "essay_marks", "level_marks", "unit_marks", "chapter_marks"],
+    "checks": [
+      "sum(item.marks) == total_marks المعلن في الجدول",
+      "essay_marks / total_marks == النسبة المعلنة في المعايير الخاصة",
+      "level_marks / total_marks == النسب المعلنة (مثال 50/40/10)",
+      "unit_marks == مجموع درجات أسئلة الوحدة",
+      "لا يوجد نوع سؤال غير المذكورين في الجدول"
+    ],
+    "fail_rule": "لو أي فحص فشل، المخرجات تبقى status = «غير مؤكدة» مع بيان الفحص الفاشل، لا تُنشر للمساعد كمواصفة معتمدة."
+  },
+
+  "unpublished_policy": {
+    "marker": "غير منشور",
+    "rules": [
+      "أي حقل غير موجود في وثيقة الوزارة أو الكتاب المدرسي يُكتب «غير منشور» مع تاريخ الفحص.",
+      "ممنوع استنتاج أرقام (عدد بدائل، درجات درس، زمن) من كتب أو سنوات سابقة.",
+      "يمكن إضافة اشتقاقات حسابية فقط لو معادلتها منشورة في الوثيقة (مثل 30×100÷30)."
+    ]
+  },
+
+  "recheck_procedure": {
+    "fingerprint": "sha256 لملف PDF + حجمه + عدد صفحاته، مخزّنة في spec.sources[].sha256",
+    "cadence": [
+      {"window": "15 أغسطس - 30 نوفمبر", "frequency": "أسبوعيًا", "why": "مواصفات الترم الأول تُنشر قبل بداية العام (نسخة الفلسفة 2026-2027 نُشرت 21 نوفمبر 2026)"},
+      {"window": "1 فبراير - 15 أبريل", "frequency": "أسبوعيًا", "why": "مواصفات الترم الثاني"},
+      {"window": "بقية العام", "frequency": "شهريًا", "why": "تصحيحات أو تحديثات مفاجئة"}
+    ],
+    "steps": [
+      "أعد قراءة books.json وحدّد إدخال (stage, grade, term, subject, type).",
+      "لو الرابط اتغير: نزّل الملف الجديد واحسب sha256.",
+      "لو الـ sha مختلف: أعد الاستخراج وقارن الحقول في diff_fields.",
+      "لو ظهر إدخال جديد لمادة كانت «غير منشورة»: أنشئ مواصفة جديدة وأبلغ المدرس.",
+      "لو اختفى الإدخال: اترك آخر نسخة مع علم stale = true وتاريخ آخر تحقق."
+    ],
+    "diff_fields": ["paper.total_marks", "paper.items", "paper.questions", "paper.sections", "paper.split_by_marks", "paper.cognitive_split_by_marks", "paper.allowed_item_types", "scope.units[].chapters[].marks", "official_wording"],
+    "on_change": [
+      "أصدر إصدارًا جديدًا من المواصفة مع effective_from وتاريخ المصدر.",
+      "علّم أي مسودة امتحان اتعملت على الإصدار القديم إن الحقول المتغيرة تخصها.",
+      "احتفظ بالإصدار القديم للامتحانات اللي اتصححت قبله."
+    ],
+    "fallback_when_index_missing": "لو الفهرس لسه ما نشرش المادة لكن الوثيقة الرسمية متاحة (غلاف لجنة + كود مستند)، سجّلها بمصدرها وبعلامة «مصدر غير مفهرس» ولا تساوِها بمصدر مفهرس."
+  },
+
+  "output_contract": {
+    "required_top_level": ["schema", "id", "subject", "grade", "academic_year", "term", "sources", "paper", "scope", "assessment", "official_wording", "generator_rules", "deviations_from_ministry", "open_fields", "checks"],
+    "id_pattern": "{subject_slug}_{grade_slug}_{year}_t{term}",
+    "example": "philosophy-logic_sec1_2026-2027_t1"
+  }
+}
