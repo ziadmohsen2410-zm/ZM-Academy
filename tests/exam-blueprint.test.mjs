@@ -38,7 +38,7 @@ test('a request that departs from the official paper is named as a departure', (
 test('the generator follows the blueprint when one exists', () => {
   assert.match(worker, /const blueprintBlock=examBlueprintPrompt\(blueprint, count, topic\);/);
   assert.match(worker, /\(blueprintBlock\?`\\n\$\{blueprintBlock\}`:''\)/);
-  assert.match(worker, /async function generateExamQuestions\(env, subjectName, grade, topic, count, parts, blueprint\)/);
+  assert.match(worker, /async function generateExamQuestions\(env, subjectName, grade, topic, count, parts, blueprint, typePlan\)/);
   assert.match(worker, /await examBlueprintFor\(env, subject\.name, subject\.grade\)/);
 });
 

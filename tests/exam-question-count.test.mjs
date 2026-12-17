@@ -124,6 +124,32 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('the name the teacher states is the draft name, and his own split is obeyed', async () => {
+  // Ziad's own sentence: the name after «واسم الاختبار» is the paper's name, and 25 + 5 is the split
+  // he asked for, not the Ministry paper's ratio.
+  perCall = 6; calls = 0;
+  const topic = 'اعمل اختبار فلسفه ومنطق للصف الاول الثانوي من 30 سوال 25 اختيار متعدد و5 اسئله مقالي واسم الاختبار امتحان تجريبي للصف الاول الثانوي';
+  const res = await call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic, count: 30 });
+  const body = await res.json();
+  assert.equal(res.status, 201, JSON.stringify(body));
+  assert.equal(body.delivered, 30);
+  const exam = db.prepare('SELECT title FROM exams WHERE id=?').get(body.id);
+  assert.equal(exam.title, 'امتحان تجريبي للصف الاول الثانوي', 'the stated name is the title, not the sentence');
+  const counts = db.prepare('SELECT type, COUNT(*) AS c FROM exam_questions WHERE exam_id=? GROUP BY type').all(body.id);
+  const byType = Object.fromEntries(counts.map((row) => [row.type, Number(row.c)]));
+  assert.equal(byType.mcq, 25, 'twenty-five objective questions');
+  assert.equal(byType.essay, 5, 'five essays');
+});
+
+test('with no name stated the title is short, never the instruction', async () => {
+  perCall = 5; calls = 0;
+  const res = await draft(5);
+  const body = await res.json();
+  const exam = db.prepare('SELECT title FROM exams WHERE id=?').get(body.id);
+  assert.ok(!/اعمل|\d+\s*(?:سؤال|سوال)/.test(exam.title), 'the instruction is not the title: ' + exam.title);
+  assert.ok(exam.title.length <= 80, 'the title stays short: ' + exam.title);
+});
+
 test('a model that keeps repeating itself is shown what it already wrote, and the count still lands', async () => {
   // Live, the model pinned itself to the paper's own item count and returned the same five questions
   // in every batch: the loop saw no progress and the draft stopped at five. A stalled round now

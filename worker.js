@@ -6504,7 +6504,7 @@ if (method === "POST" && rejectPasswordMatch) {
       // all rather than producing a draft nobody can defend.
       if(blueprint&&!blueprint.ok&&blueprint.status==='not_taught') return reply(request,env,{success:false,error:'المادة «'+subject.name+'» مش مقررة على '+subject.grade+' في '+CURRENT_CURRICULUM_YEAR+'، فمفيش ورقة تتولد منها.'},400);
       aiStage='generate';
-      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint, examTypePlanFromText(topic));
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
       // The model writes usable questions but its own arithmetic is not the paper's: a 21-item draft
@@ -6551,7 +6551,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       aiStage='save';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`)
-        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username).run();
+        .bind(examDraftTitle(topic,gen.title,subject.name,subject.grade),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
@@ -8083,7 +8083,7 @@ if (method === "POST" && rejectPasswordMatch) {
       // A pair the subject is not taught in has no paper to build from, so it does not generate at
       // all rather than producing a draft nobody can defend.
       if(blueprint&&!blueprint.ok&&blueprint.status==='not_taught') return reply(request,env,{success:false,error:'المادة «'+subject.name+'» مش مقررة على '+subject.grade+' في '+CURRENT_CURRICULUM_YEAR+'، فمفيش ورقة تتولد منها.'},400);
-      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint);
+      const gen = await generateExamQuestions(env, subject.name, subject.grade, topic, count, curriculumUnits, blueprint, examTypePlanFromText(topic));
       if (!gen.ok) return reply(request,env,{success:false,error:gen.error,stage:gen.stage||null},gen.status||502);
       const questions = gen.questions;
       const blueprintDuration = applyBlueprintSlots(blueprint, questions);
@@ -8092,7 +8092,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const uncovered = gen.topicUnit ? allUncovered.filter(label=>examNorm(label)===examNorm(gen.topicUnit)) : allUncovered;
       if (!curriculumWarning && uncovered.length) curriculumWarning = 'المسودة مش مغطية الأجزاء دي بوضوح: '+uncovered.join('، ')+'. راجعها قبل الإرسال.';
       const created = await env.DB.prepare(`INSERT INTO exams(title,description,subject_id,grade,status,duration_minutes,attempts_allowed,shuffle_questions,show_results,created_by,owner_teacher_profile_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(clean(gen.title||topic,160),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username,ownerProfile).run();
+        .bind(examDraftTitle(topic,gen.title,subject.name,subject.grade),'مسودة أنشأها مساعد ZM Academy، راجعها قبل الإرسال.',subject.id,subject.grade,'draft',blueprintDuration,1,0,1,admin.username,ownerProfile).run();
       const examId = created.meta?.last_row_id;
       await env.DB.batch(questions.map((q,idx)=>env.DB.prepare(`INSERT INTO exam_questions(exam_id,type,question_text,options_json,correct_answer_json,points,order_index,explanation) VALUES(?,?,?,?,?,?,?,?)`)
         .bind(examId,q.type,q.text,JSON.stringify(q.options),JSON.stringify(q.correct),q.points,idx,q.explanation)));
@@ -10025,10 +10025,17 @@ function examKeywordHint(questions, units){
 const EXAM_COUNT_CAP = 200;
 function examCountFromText(text){
   const raw=String(text||'').replace(/[\u0660-\u0669]/g,(digit)=>String(digit.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,(digit)=>String(digit.charCodeAt(0)-0x06F0));
-  const match=raw.match(/(\d{1,3})\s*(?:سؤال|أسئلة|اسئله|اسئلة)/);
-  if(!match) return 0;
-  const value=Number(match[1]);
-  return Number.isFinite(value)&&value>0?Math.min(EXAM_COUNT_CAP,value):0;
+  // «30 سوال 25 اختيار متعدد و5 اسئله مقالي» names a total and a split. A number that belongs to a
+  // type («5 اسئله مقالي») is that type's count, not the paper's total.
+  const pattern=/(\d{1,3})\s*(?:سؤال|سوال|أسئلة|اسئله|اسئلة)/g;
+  let match;
+  while((match=pattern.exec(raw))){
+    const after=raw.slice(match.index+match[0].length,match.index+match[0].length+24);
+    if(/^\s*(?:مقالي|مقالية|مقال|اختيار|موضوعي)/.test(after)) continue;
+    const value=Number(match[1]);
+    if(Number.isFinite(value)&&value>0) return Math.min(EXAM_COUNT_CAP,value);
+  }
+  return 0;
 }
 // Scales a paper's section plan to the count the teacher asked for, keeping the paper's type mix as
 // a ratio. A plan that cannot be scaled (fewer items asked than sections) returns nothing and the
@@ -10047,7 +10054,40 @@ function scaleExamPlanToCount(plan,count){
   while(left<0){ const biggest=items.indexOf(Math.max(...items)); if(items[biggest]<=1) break; items[biggest]-=1; left+=1; }
   return sections.map((section,index)=>({...section,items:items[index]}));
 }
-async function generateExamQuestions(env, subjectName, grade, topic, count, parts, blueprint){
+// The draft's name is what the teacher called it, not the sentence he asked in: «واسم الاختبار
+// امتحان تجريبي للصف الأول الثانوي» names the paper, and the instruction around it does not.
+function examTitleFromText(text){
+  const raw=String(text||'');
+  const match=raw.match(/(?:اسم|عنوان)\s*(?:ال)?اختبار\s*[:：]?\s*([^]+)$/);
+  if(!match) return '';
+  let title=match[1];
+  title=title.replace(/\s+(?:و\s*)?(?:عدد|العدد)\s*(?:ال)?(?:أسئلة|اسئله|اسئلة|جزئيات).*$/,'');
+  title=title.replace(/[\s:：\-–—"'«».,،؛;]+$/,'').replace(/^[\s:：\-–—"'«».,،؛;]+/,'');
+  return clean(title,160);
+}
+// A request that names its own split («25 اختيار متعدد و5 أسئله مقالي») is obeyed instead of the
+// paper's ratio: the teacher said how many of each.
+function examTypePlanFromText(text){
+  const raw=String(text||'').replace(/[\u0660-\u0669]/g,(digit)=>String(digit.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,(digit)=>String(digit.charCodeAt(0)-0x06F0));
+  const mcq=raw.match(/(\d{1,3})\s*(?:سؤال|سوال|أسئلة|اسئله|اسئلة)?\s*(?:اختيار|موضوعي)/);
+  const essay=raw.match(/(\d{1,3})\s*(?:سؤال|سوال|أسئلة|اسئله|اسئلة)?\s*(?:مقالي|مقالية|مقال)/);
+  const plan=[];
+  if(mcq) plan.push({type:'mcq',items:Number(mcq[1]),unit:''});
+  if(essay) plan.push({type:'essay',items:Number(essay[1]),unit:''});
+  return plan.every(section=>Number(section.items)>0)?plan:[];
+}
+// With no name stated, a short title beats the prompt: the model's own title if it is a title, and
+// otherwise the subject and grade.
+function examDraftTitle(topic,modelTitle,subjectName,grade){
+  const stated=examTitleFromText(topic);
+  if(stated) return stated;
+  const model=clean(modelTitle,160);
+  const prompt=clean(topic,500);
+  const instruction=!model||model===prompt||/^(?:اعمل|اعملي|جهز|جهزي|اكتب|اكتبي|عايز|محتاج)/.test(model)||/\d+\s*(?:سؤال|سوال|أسئلة|اسئله|اسئلة)/.test(model);
+  if(!instruction&&model.length<=80) return model;
+  return ('اختبار '+(subjectName||'')).trim()+(grade?(' — '+grade):'');
+}
+async function generateExamQuestions(env, subjectName, grade, topic, count, parts, blueprint, typePlan){
   const wanted=Math.max(1,Math.min(EXAM_COUNT_CAP,Number(count)||5));
   const collected=[];
   // Every accepted stem, across every section: a section built in parallel has to be told what the
@@ -10068,7 +10108,9 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   // numbers repeated back at him (a 21-item paper produced 5 questions and the loop gave up), so the
   // plan is scaled to what was asked: the paper keeps its type split as a ratio, the count is the
   // teacher's.
-  const plan=scaleExamPlanToCount(examBlueprintTypePlan(blueprint),wanted);
+  const statedPlan=Array.isArray(typePlan)?typePlan.filter(section=>section&&Number(section.items)>0):[];
+  const statedTotal=statedPlan.reduce((sum,section)=>sum+Number(section.items),0);
+  const plan=statedTotal===wanted?statedPlan.map(section=>({...section})):scaleExamPlanToCount(examBlueprintTypePlan(blueprint),wanted);
   const planTotal=plan.reduce((sum,section)=>sum+section.items,0);
   const usePlan=plan.length>0&&planTotal===wanted;
   if(usePlan){
@@ -10156,6 +10198,7 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const avoidList=(opts&&Array.isArray(opts.avoid)?opts.avoid:[]).map(text=>String(text||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(-12);
   const avoidBlock=avoidList.length?`\nالأسئلة دي اتكتبت خلاص في المسودة، وممنوع تكرارها أو إعادة صياغتها: ${avoidList.map(text=>'«'+text+'»').join(' · ')}`:'';
   const focusBlock=(opts&&opts.focus)?`\nالدفعة دي تركّز على: ${opts.focus}`:'';
+  const titleBlock=examTitleFromText(topic)?`\nاسم الاختبار في الرد لازم يكون بالظبط: «${examTitleFromText(topic)}»`:"";
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
   const blueprintBlock=examBlueprintPrompt(blueprint, count, topic);
   // A section of the paper has one type. Asking for it explicitly is what makes the draft match the
@@ -10170,7 +10213,7 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
     (forcedType?'':`\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`)+
     (blueprintBlock?`\n${blueprintBlock}`:'')+
     (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+
-    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover+forcedLine+avoidBlock+focusBlock;
+    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover+forcedLine+avoidBlock+focusBlock+titleBlock;
   // A single failed model call used to lose the whole draft, so each provider gets one retry
   // inside the same request, and the failure names the stage that actually broke.
   let stage='';
