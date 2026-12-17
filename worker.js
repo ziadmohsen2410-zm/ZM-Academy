@@ -1072,6 +1072,17 @@ function tableColumns(env, table) {
   return perDb.get(table);
 }
 
+// A concurrent cold isolate can create the very column this isolate is about to add.
+// When that happens the cached PRAGMA list is stale, so it is dropped before the
+// migration is re-checked; otherwise a column that exists would read as missing and
+// the request would fail with an opaque 500.
+function forgetTableColumns(env, table) {
+  const perDb = tableColumnsPromises.get(env.DB);
+  if (perDb) perDb.delete(table);
+  const known = knownSchemaColumns.get(env.DB);
+  if (known) for (const key of [...known]) if (key.startsWith(table + '.')) known.delete(key);
+}
+
 async function hasDatabaseColumn(env, table, column) {
   const allowed = new Set(["admin_users", "students", "parents"]);
   if (!allowed.has(table) || !/^[a-z_]+$/.test(column)) return false;
@@ -5242,9 +5253,17 @@ if (method === "POST" && rejectPasswordMatch) {
         if (names && !names.includes(column)) names.push(column);
       }
     } catch (error) {
+      const message = String(error?.message || error);
+      // Another isolate created this exact column first: that is success, not a failure.
+      if (/duplicate column|already exists/i.test(message)) {
+        forgetTableColumns(env, table);
+        knownSchemaSet(env.DB).add(`${table}.${column}`);
+        return true;
+      }
+      forgetTableColumns(env, table);
       columns = await inspect();
       if (!columns.some(item => item.name === column)) {
-        console.error('SCHEMA_COLUMN_MIGRATION_ERROR:', {table,column,message:error?.message||String(error)});
+        console.error('SCHEMA_COLUMN_MIGRATION_ERROR:', {table,column,message});
         throw new Error(`Database schema is missing ${table}.${column}; migration failed.`);
       }
     }
