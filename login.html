@@ -153,14 +153,18 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
  }
 })();
 </script>
-<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1633">
+<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1637">
 <style id="zm-login-portal-skin">
 /* The sign-in page wears the same clothes as the dashboard and the portals: same tokens,
    same card, same gold headings, same inputs and buttons. Only the layout stays a centred
    card, because there is nothing to navigate before signing in. */
-body{
-  background:radial-gradient(ellipse at 20% 10%,rgba(217,164,65,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(217,164,65,.12),transparent 35%),#070606;
-  color:#F7F3E8;font-family:'Cairo',Tahoma,Arial,sans-serif;
+/* The page's global design runtime paints a template background with !important, and on the
+   live site that template is light. The sign-in page follows the portal instead: dark with
+   gold unless the visitor picks the light mode, so it matches the dashboard it leads into. */
+body,html[data-zm-mode] body{
+  background:radial-gradient(ellipse at 20% 10%,rgba(217,164,65,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(217,164,65,.12),transparent 35%),#070606!important;
+  background-image:radial-gradient(ellipse at 20% 10%,rgba(217,164,65,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(217,164,65,.12),transparent 35%),linear-gradient(#070606,#070606)!important;
+  color:#F7F3E8!important;font-family:'Cairo',Tahoma,Arial,sans-serif;
 }
 body .card{
   width:100%;max-width:460px;
@@ -194,10 +198,12 @@ body .card .reset-box,body .card .profile,body .card #deviceContact{
 body .card .reset-whatsapp{background:rgba(255,255,255,.04);border:1px solid rgba(217,164,65,.28);color:#E7C77A}
 body .card #message{color:#A9A296}
 /* light mode keeps the same shapes on the cream palette */
-body[data-theme="light"]{
-  background:radial-gradient(ellipse at 10% 5%,rgba(176,121,27,.14),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(176,121,27,.10),transparent 45%),#FBFAF6;
-  color:#26211A;
+body[data-theme="light"],html[data-zm-mode] body[data-theme="light"]{
+  background:radial-gradient(ellipse at 10% 5%,rgba(176,121,27,.14),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(176,121,27,.10),transparent 45%),#FBFAF6!important;
+  background-image:radial-gradient(ellipse at 10% 5%,rgba(176,121,27,.14),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(176,121,27,.10),transparent 45%),linear-gradient(#FBFAF6,#FBFAF6)!important;
+  color:#26211A!important;
 }
+body[data-theme="light"] .card{color:#26211A}
 body[data-theme="light"] .card{background:linear-gradient(145deg,#fff,#F7F2E4);border-color:rgba(176,121,27,.30);box-shadow:0 18px 50px rgba(176,121,27,.12)}
 body[data-theme="light"] .card h1{color:#B0791B}
 body[data-theme="light"] .card .sub{color:#6B6152}
