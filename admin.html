@@ -947,7 +947,9 @@ async function api(path, opts={}){
   try{ res = await fetch(API+path, {...init, headers}); }
   catch(e){
     if(e && e.name==='AbortError'){ const err=new Error('السيرفر اتأخر في الرد. جرّب تاني بعد لحظات.'); err.status=0; err.code='CLIENT_TIMEOUT'; throw err; }
-    throw e;
+    // A dropped connection is a provider-level failure too, so the browser's own words
+    // ("Failed to fetch") never become the sentence the panel prints.
+    const offline=new Error('تعذر الاتصال بالخادم. اتأكد من الإنترنت وجرّب تاني.'); offline.status=0; offline.code='NETWORK'; offline.cause=e; throw offline;
   }
   finally{ if(timer) clearTimeout(timer); }
   const data = await res.json().catch(()=>({success:false,error:'Invalid JSON'}));
@@ -1699,23 +1701,40 @@ window.__reviewParent=async(id,decision)=>{if(!confirm(decision==='approved'?'ت
 window.__linkAction=async(id,status)=>{ try{ await api('/api/admin/platform/parent-links/'+id,{method:'PUT',body:JSON.stringify({status})}); showMsg('تم التحديث',true); loadParents(); }catch(e){ showMsg(e.message); } };
 
 const examCountFromText=(text)=>{const raw=String(text||'').replace(/[\u0660-\u0669]/g,d=>String(d.charCodeAt(0)-0x0660)).replace(/[\u06F0-\u06F9]/g,d=>String(d.charCodeAt(0)-0x06F0));const m=raw.match(/(\d{1,3})\s*(?:سؤال|أسئلة|اسئله|اسئلة)/);return m?Number(m[1]):0;};
+// One line speaks for both pickers in the AI card. It remembers what it wrote, so a note from an
+// earlier attempt is removed as soon as the list it complained about fills, and a draft message
+// the assistant wrote into the same element is never wiped by a picker refresh.
+let examAiPickerNote='';
+function showExamAiPickerNote(text){
+  const msg=$('#examAiMsg'); if(!msg) return;
+  examAiPickerNote=String(text||'');
+  msg.textContent=examAiPickerNote;
+  msg.className=examAiPickerNote?'error':'';
+}
+function clearExamAiPickerNote(){
+  const msg=$('#examAiMsg');
+  if(msg&&examAiPickerNote&&msg.textContent===examAiPickerNote){ msg.textContent=''; msg.className=''; }
+  examAiPickerNote='';
+}
 async function loadExamAiChoices(){
   const sub=$('#examAiSubject'); const own=$('#examAiOwner');
-  const note=(text)=>{ const msg=$('#examAiMsg'); if(msg){ msg.textContent=text; msg.className='error'; } };
+  const notes=[];
   if(sub&&sub.dataset.loaded!=='1'){
     try{ const d=await apiAfterSessionReady('/api/admin/subjects'); const rows=(d.subjects||d.data||[]).filter(x=>Number(x.is_archived)!==1);
       sub.innerHTML='<option value="">— اختار المادة —</option>'+rows.map(x=>`<option value="${Number(x.id)}">${esc(x.name)} — ${esc(x.grade||'')}</option>`).join('');
       sub.dataset.loaded='1';
-      if(!rows.length) note('مفيش مواد مضافة على المنصة. ضيف المادة من قسم المواد الأول.');
-    }catch(e){ note('تعذر تحميل قائمة المواد: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
+      if(!rows.length) notes.push('مفيش مواد مضافة على المنصة. ضيف المادة من قسم المواد الأول.');
+    }catch(e){ notes.push('تعذر تحميل قائمة المواد: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
   }
   if(own&&own.dataset.loaded!=='1'){
     try{ const d=await apiAfterSessionReady('/api/admin/platform/teacher-directory'); const rows=d.teachers||[];
       own.innerHTML='<option value="">— اختار المدرس —</option>'+rows.map(t=>`<option value="${Number(t.id)}">${esc(t.display_name||('مدرس #'+t.id))}${t.subject?' · '+esc(t.subject):''}</option>`).join('');
       own.dataset.loaded='1';
-      if(!rows.length) note('مفيش مدرسين في دليل المدرسين. ضيف المدرس من قسم المدرسين الأول.');
-    }catch(e){ note('تعذر تحميل قائمة المدرسين: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
+      if(!rows.length) notes.push('مفيش مدرسين في دليل المدرسين. ضيف المدرس من قسم المدرسين الأول.');
+    }catch(e){ notes.push('تعذر تحميل قائمة المدرسين: '+arabicApiError(e,'جرّب تحديث الصفحة.')); }
   }
+  if(notes.length) showExamAiPickerNote(notes.join(' '));
+  else if(sub&&own&&sub.dataset.loaded==='1'&&own.dataset.loaded==='1') clearExamAiPickerNote();
 }
 let examBlueprintPairs=[];
 // The reason a pair has no paper is a fact he should see before he builds, not after: a subject
@@ -2000,7 +2019,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-17.1453';
+const ADMIN_BUILD_ID='2026-12-17.1510';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2206,7 +2225,7 @@ async function loadSection(key){
   if(key==='devices') return loadDevices();
   if(key==='password-resets') return loadPasswordResetRequests();
   if(key==='parents') return loadParents();
-  if(key==='exams') return loadExams();
+  if(key==='exams'){ loadExamAiChoices(); return loadExams(); }
   if(key==='ads') return loadAds();
   if(key==='notifications'){ loadNotifRequests(); return loadNotifications(); }
   if(key==='homepage') return loadHomepage();
@@ -2652,7 +2671,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-17.1453';
+window.ZM_WEB_BUILD='2026-12-17.1510';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

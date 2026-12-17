@@ -10382,7 +10382,15 @@ function aiProvider(env, wanted) {
 // the exam owner picker and to the gallery. This links or creates the row for each account, and
 // runs on every read so the list is complete without anyone pressing a sync button.
 async function syncTeacherDirectoryProfiles(env){
-  await ensureColumn(env, 'academy_teacher_profiles', 'teacher_admin_id', 'INTEGER');
+  // This runs at module scope, where the request handler's ensureColumn is not in scope: calling
+  // it threw on every attempt, so the auto-link never ran and the picker's "sync" fallback answered
+  // 500. The column is checked here instead, and a column that already exists is success.
+  try{
+    const columns = await tableColumns(env, 'academy_teacher_profiles');
+    if(!columns.includes('teacher_admin_id')){
+      await env.DB.prepare('ALTER TABLE academy_teacher_profiles ADD COLUMN teacher_admin_id INTEGER').run();
+    }
+  }catch(error){ console.error('TEACHER_DIRECTORY_SYNC_COLUMN_FAILED', error?.message||error); }
   const accounts = await env.DB.prepare("SELECT id,username,COALESCE(NULLIF(TRIM(display_name),''),username) AS label FROM admin_users WHERE COALESCE(role,'super_admin')='teacher' AND COALESCE(is_active,1)=1 ORDER BY id").all();
   let linked = 0, created = 0;
   for (const account of accounts.results || []) {
