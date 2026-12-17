@@ -124,6 +124,22 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('a spent hour frees itself instead of locking the teacher out', async () => {
+  perCall = 5; calls = 0;
+  const token = await freshTeacher();
+  const post = () => call(token, 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count: 5 });
+  for (let i = 0; i < 5; i += 1) assert.equal((await post()).status, 201);
+  assert.equal((await post()).status, 429, 'the sixth draft in the hour is refused');
+  const before = await (await call(token, 'GET', '/api/admin/platform/teacher-portal/exams/ai-draft/limit')).json();
+  assert.equal(Number(before.remaining), 0);
+  // The hour runs out. Nothing tries again, because the page disabled its own button on the reading
+  // above: the reading itself has to say the window is free.
+  db.prepare('UPDATE api_rate_limits SET window_start = window_start - 4000').run();
+  const after = await (await call(token, 'GET', '/api/admin/platform/teacher-portal/exams/ai-draft/limit')).json();
+  assert.equal(Number(after.remaining), 5, 'a window that has run out reads as free');
+  assert.equal((await post()).status, 201, 'and the assistant drafts again');
+});
+
 test('the draft header is editable without regenerating anything', async () => {
   perCall = 5; calls = 0;
   const token = await freshTeacher();

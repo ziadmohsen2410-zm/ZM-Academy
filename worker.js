@@ -129,7 +129,7 @@ async function consumeApiRateLimit(env, request, scope, identity, maxAttempts, w
   await ensureApiRateLimitTable(env);
 
   const ip = clean(request.headers.get("CF-Connecting-IP"), 80) || "unknown";
-  const key = await sha256(`${scope}|${ip}|${String(identity || "*").toLowerCase()}`);
+  const key = await sha256(rateLimitKey(scope, identity, ip));
   const now = Math.floor(Date.now() / 1000);
   await maybeCleanupApiRateLimitTable(env, now);
 
@@ -156,16 +156,28 @@ async function consumeApiRateLimit(env, request, scope, identity, maxAttempts, w
 
 // The draft limit is a real wall for a teacher working through a paper, so a refusal says how long
 // it lasts instead of only saying no. Reads the window without consuming an attempt.
+// An account-scoped limit is keyed on the account, not the client IP: a mobile network changes the
+// IP under a teacher mid-hour and a school sits behind one NAT address, so an IP key both locked a
+// teacher out of his own hour and let a class share a single bucket. Anonymous scopes (sign-in
+// attempts) keep the IP, because there is no account to key on.
+function rateLimitKey(scope, identity, ip){
+  const who = String(identity || "*").toLowerCase();
+  return who === "*" ? `${scope}|ip|${ip}` : `${scope}|user|${who}`;
+}
 async function apiRateLimitWindow(env, request, scope, identity, maxAttempts, windowSeconds){
   try{
     await ensureApiRateLimitTable(env);
     const ip = clean(request.headers.get("CF-Connecting-IP"), 80) || "unknown";
-    const key = await sha256(`${scope}|${ip}|${String(identity || "*").toLowerCase()}`);
+    const key = await sha256(rateLimitKey(scope, identity, ip));
     const row = await env.DB.prepare("SELECT attempts,window_start FROM api_rate_limits WHERE rate_key=?").bind(key).first();
     const now = Math.floor(Date.now()/1000);
     const start = Number(row?.window_start || 0);
+    // A spent window that has run out is a free window. Without this the stored attempt count stayed
+    // at the limit until something tried again, and the page that disables the button on this reading
+    // never tried again: a teacher was locked out for good behind «جرّب تاني بعد دقيقة واحدة».
+    if(!start || start + windowSeconds <= now) return { attempts:0, remaining:maxAttempts, retryAfterSeconds:0 };
     const attempts = Number(row?.attempts || 0);
-    return { attempts, remaining: Math.max(0, maxAttempts - attempts), retryAfterSeconds: start ? Math.max(0, start + windowSeconds - now) : 0 };
+    return { attempts, remaining: Math.max(0, maxAttempts - attempts), retryAfterSeconds: Math.max(0, start + windowSeconds - now) };
   }catch(error){ return { attempts:0, remaining:maxAttempts, retryAfterSeconds:0 }; }
 }
 function arabicMinutesPhrase(minutes){
