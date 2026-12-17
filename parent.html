@@ -26,17 +26,35 @@ table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px s
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2F80FF;outline-offset:2px}
 </style>
 <link rel="icon" type="image/png" href="./assets/brand-logo.png"><link rel="apple-touch-icon" href="./assets/brand-logo-192.png"><link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
-<style id="zm-rtable-css">@media(max-width:600px){.rtable{overflow:visible!important}.rtable table{min-width:0!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style></head>
-<body>
+<style id="zm-rtable-css">@media(max-width:600px){.rtable{overflow:visible!important}.rtable table{min-width:0!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style><link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1615">
+</head>
+<body class="zm-parent-portal">
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
 <style id="zm-paid-ads-css">.zm-paid-ads{width:min(760px,calc(100% - 24px));margin:12px auto 18px;position:relative;z-index:2;contain:layout}.zm-paid-ads-inner{border:1px solid rgba(53,168,255,.24);border-radius:16px;padding:10px;background:linear-gradient(120deg,rgba(53,168,255,.07),rgba(155,112,255,.07))}.zm-paid-ads-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:800;font-size:14px}.zm-paid-ads-head small{font-size:11px;color:#35a8ff;border:1px solid rgba(53,168,255,.35);padding:3px 9px;border-radius:30px;white-space:nowrap}.zm-paid-ads-list{display:grid}.zm-paid-ad{grid-area:1/1;display:flex;flex-direction:column;min-width:0;border-radius:12px;overflow:hidden;background:rgba(127,145,170,.08);border:1px solid rgba(127,145,170,.16);color:inherit;text-decoration:none;opacity:0;visibility:hidden;transition:opacity .35s}.zm-paid-ad.on{opacity:1;visibility:visible}.zm-paid-media{width:100%;aspect-ratio:16/9;background:linear-gradient(135deg,#16324f,#2a2160);position:relative;overflow:hidden}.zm-paid-media img,.zm-paid-media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}.zm-paid-ad-copy{min-width:0;padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px}.zm-paid-ad-copy b{display:block;font-size:15px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zm-paid-ad-copy p{margin:0;font-size:13px;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.zm-paid-cta{align-self:flex-start;margin-top:4px;display:inline-block;padding:8px 16px;border-radius:10px;background:#35a8ff;color:#06121f;font-weight:800;font-size:13px;line-height:1.2}.zm-paid-dots{display:flex;justify-content:center;gap:6px;margin-top:8px}.zm-paid-dots button{all:unset!important;box-sizing:border-box!important;display:block!important;width:8px!important;height:8px!important;min-height:0!important;border-radius:50%!important;background:rgba(127,145,170,.55)!important;cursor:pointer;position:relative}.zm-paid-dots button::after{content:'';position:absolute;inset:-9px -4px}.zm-paid-dots button.on{background:#35a8ff!important;width:20px!important;border-radius:8px!important}@media(prefers-reduced-motion:reduce){.zm-paid-ad{transition:none}}</style>
-<main>
-  <div class="card" style="display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap">
-    <div style="display:flex;align-items:center;gap:12px"><img src="./assets/brand-logo.png" alt="ZM Academy" style="width:64px;height:64px;object-fit:contain;border-radius:12px"><div><h1 data-i18n="title">بوابة ولي الأمر</h1><p class="muted" data-i18n="sub">متابعة الملف الدراسي والمشتريات والتقدم والاختبارات لكل ابن.</p></div></div>
-    <div><button type="button" class="ghost" id="pageRefresh" title="تحديث الصفحة">تحديث</button> <a href="./index.html"><button class="ghost">الرئيسية</button></a> <button class="ghost hidden" id="logoutBtn">تسجيل الخروج</button></div>
+<header class="zm-appbar">
+ <button class="icon-btn" id="zmMenuBtn" type="button" aria-label="كل الأقسام" aria-controls="zmSidebar" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h6.5V12H4z"/><path d="M13.5 5.5H20V12h-6.5z"/><path d="M4 13.5h6.5V20H4z"/><path d="M13.5 13.5H20V20h-6.5z"/></svg></button>
+ <div class="zm-appbar-text"><div class="zm-appbar-title">بوابة ولي الأمر</div><div class="zm-appbar-desc">متابعة الأبناء والطلبات والإشعارات</div></div>
+ <div class="zm-appbar-actions"><button class="icon-btn" id="zmRefreshTop" type="button" aria-label="تحديث"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4.5V10h-5.5"/></svg></button><a class="icon-btn" href="./index.html" aria-label="الرئيسية"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9h11v-9"/></svg></a></div>
+</header>
+<div class="zm-shell">
+ <div class="zm-sidebar-overlay" id="zmSidebarOverlay" hidden></div>
+ <aside class="zm-sidebar" id="zmSidebar" aria-label="أقسام بوابة ولي الأمر">
+  <div class="zm-side-brand"><img src="./assets/brand-logo.png" alt="ZM"><div><b>ZM Academy</b><small>بوابة ولي الأمر</small></div></div>
+  <nav class="zm-side-nav">
+   <a href="#pAccount" class="active"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.4A5.6 5.6 0 0 1 10.6 13h2.8A5.6 5.6 0 0 1 19 18.6V20"/></svg> الحساب</a>
+   <a href="#pChildren"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1.2A5 5 0 0 1 8 14h2a5 5 0 0 1 5 4.8V20"/><path d="M17 8.4l2 2 3.4-3.4"/></svg> الأبناء</a>
+   <a href="#pInbox"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg> الإشعارات</a>
+   <a href="#pAiCard"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l1.8 4.9 4.9 1.8-4.9 1.8L12 17l-1.8-4.9L5.3 10.3l4.9-1.8z"/></svg> المساعد</a>
+   <a href="./index.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-6.5 8 6.5"/><path d="M6.5 10v9h11v-9"/></svg> الرئيسية</a>
+  </nav>
+ </aside>
+ <div class="zm-main">
+  <div class="zm-topbar">
+   <div><h2 class="zm-page-title">بوابة ولي الأمر</h2><p class="zm-page-sub">متابعة الملف الدراسي والمشتريات والتقدم والاختبارات لكل ابن.</p></div>
+   <div class="zm-topbar-actions"><button type="button" class="ghost" id="pageRefresh" title="تحديث الصفحة">تحديث</button> <a href="./index.html" style="display:contents"><button class="ghost">الرئيسية</button></a> <button class="ghost hidden" id="logoutBtn">تسجيل الخروج</button></div>
   </div>
-  <div id="msg" class="msg"></div><div class="card" style="border:1px solid #4d8de8"><strong>تنبيه قبل التسجيل والدخول</strong><p>إنشاء حساب ولي الأمر يرسل طلب انضمام فقط. لن يُسمح بالدخول أو متابعة الأبناء إلا بعد مراجعة وموافقة صاحب المنصة <strong>مستر زياد محسن</strong>. يُرجى التواصل معه لتأكيد الطلب.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع مستر زياد محسن عبر واتساب</a></div>
-
+  <div id="msg" class="msg"></div>
+  <div class="card" id="parentNotice"><strong>تنبيه قبل التسجيل والدخول</strong><p>إنشاء حساب ولي الأمر يرسل طلب انضمام فقط. لن يُسمح بالدخول أو متابعة الأبناء إلا بعد مراجعة وموافقة صاحب المنصة <strong>مستر زياد محسن</strong>. يُرجى التواصل معه لتأكيد الطلب.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع مستر زياد محسن عبر واتساب</a></div>
   <section id="authSec" class="row">
     <div class="card"><h2 data-i18n="login">تسجيل الدخول</h2>
       <form id="parentLoginForm" autocomplete="on">
@@ -47,20 +65,27 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <label>الاسم بالكامل *</label><input id="rName" required maxlength="100" autocomplete="name"><label>اسم المستخدم *</label><input id="rUser" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.-]+" autocomplete="username"><label>رقم الهاتف *</label><input id="rPhone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"><label>البريد الإلكتروني *</label><input id="rEmail" type="email" required maxlength="120" autocomplete="email"><label>كلمة المرور *</label><input id="rPass" type="password" required minlength="8" maxlength="200" autocomplete="new-password"><button id="regBtn">إنشاء حساب</button>
     </div>
   </section>
-
   <section id="appSec" class="hidden">
     <div class="grid">
-      <div class="card"><h3>الحساب</h3><div id="meBox" class="muted"></div></div>
+      <div class="card" id="pAccount"><h3>الحساب</h3><div id="meBox" class="muted"></div></div>
       <div class="card"><h3>ربط طالب</h3><label>اسم مستخدم الطالب</label><input id="linkUser"><label>هاتف الطالب</label><input id="linkPhone"><button id="linkBtn">إرسال طلب الربط</button></div>
       <div class="card"><h3>ملخص</h3><div id="summaryBox" class="muted">اختر طالبًا لعرض التفاصيل.</div></div>
     </div>
-    <div class="card"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
-    <div class="card"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div class="muted" id="zmAppVersionLine" style="font-size:12px;padding:6px 16px"></div><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
+    <div class="card" id="pChildren"><h3>الأبناء المرتبطون</h3><div id="childrenList"></div></div>
+    <div class="card" id="pInbox"><h3>الإشعارات الشخصية <span id="parentInboxCount" class="badge warn" hidden>0</span></h3><div class="muted" id="zmAppVersionLine" style="font-size:12px;padding:6px 16px"></div><div id="parentPushRow" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;margin-bottom:6px;border-bottom:1px solid rgba(255,255,255,.1)"><div><strong>إشعارات الموبايل</strong><div class="muted" id="parentPushText" style="font-size:12px">شغّلها عشان يوصلك تنبيه على الموبايل عن نتيجة ابنك أو حضوره أو دفعه.</div></div><button class="ghost" type="button" id="parentPushBtn" data-on="0" onclick="window.__toggleParentPush()">تشغيل</button></div><div id="parentInbox" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <section class="card" id="pAiCard"><h3>مساعد ZM Academy</h3><div class="muted" style="font-size:13px">اسأل عن متابعة ابنك وطريقة المذاكرة. الأسئلة الخاصة بالحساب أو الدفع للإدارة.</div><div id="pAiThread" style="display:flex;flex-direction:column;gap:8px;margin:10px 0;max-height:44vh;overflow:auto"></div><textarea id="pAiPrompt" rows="3" style="width:100%" placeholder="اكتب سؤالك..."></textarea><div style="margin-top:8px"><button id="pAiSend" type="button">إرسال</button> <button id="pAiNew" type="button" class="ghost">محادثة جديدة</button></div></section>
     <div class="card"><h3>إعلانات الأكاديمية</h3><div id="parentNotifications" class="muted">جارٍ تحميل الإشعارات...</div></div>
     <div class="card"><h3>تفاصيل الطالب</h3><div id="childDetails" class="muted">لم يتم اختيار طالب.</div></div>
   </section>
-</main>
+ </div>
+</div>
+<nav class="zm-bottom-nav" aria-label="أقسام بوابة ولي الأمر">
+ <a href="#pAccount" class="active"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.4A5.6 5.6 0 0 1 10.6 13h2.8A5.6 5.6 0 0 1 19 18.6V20"/></svg><span>الحساب</span></a>
+ <a href="#pChildren"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1.2A5 5 0 0 1 8 14h2a5 5 0 0 1 5 4.8V20"/></svg><span>الأبناء</span></a>
+ <a href="#pInbox"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 15.5V11a6 6 0 1 0-12 0v4.5L4.5 18h15z"/><path d="M9.8 18a2.3 2.3 0 0 0 4.4 0"/></svg><span>الإشعارات</span></a>
+ <a href="#pAiCard"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.6l1.8 4.9 4.9 1.8-4.9 1.8L12 17l-1.8-4.9L5.3 10.3l4.9-1.8z"/></svg><span>المساعد</span></a>
+ <a href="#" id="zmNavMore"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>المزيد</span></a>
+</nav>
 <script>
 (()=>{
 const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';
@@ -327,7 +352,7 @@ window.__viewChild=async(id)=>{
   `;
  }catch(e){msg(e.message);}
 };
-$('#parentLoginForm').addEventListener('submit',async event=>{event.preventDefault();const username=$('#lUser').value.trim(),password=$('#lPass').value;try{const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username,password,deviceToken:getParentDeviceToken(),deviceName:'متصفح ولي الأمر '+String(navigator.userAgent||'').slice(0,70)})});token=d.token;localStorage.setItem('zm_parent_token',token);zmNativeParentToken.save(token);await window.zmSaveLoginCredential?.(username,password);saveParentProfile(d.parent);msg('تم تسجيل الدخول');boot();}catch(e){msg(e.message);}});
+$('#parentLoginForm').addEventListener('submit',async event=>{event.preventDefault();const username=$('#lUser').value.trim(),password=$('#lPass').value;try{const d=await api('/api/parent/login',{method:'POST',body:JSON.stringify({username,password,deviceToken:getParentDeviceToken(),deviceName:'متصفح ولي الأمر '+String(navigator.userAgent||'').slice(0,70)})});token=d.token;localStorage.setItem('zm_parent_token',token);zmNativeParentToken.save(token);try{localStorage.setItem('zm_parent_last_username',username);}catch(e){}saveParentProfile(d.parent);msg('تم تسجيل الدخول');boot();}catch(e){msg(e.message);}});
 $('#regBtn').onclick=async()=>{ try{ const name=$('#rName').value.trim(),username=$('#rUser').value.trim(),phone=$('#rPhone').value.trim(),email=$('#rEmail').value.trim(),password=$('#rPass').value;if(!name||!username||!phone||!email||!password){msg('أكمل جميع البيانات المطلوبة قبل إنشاء الحساب.');return;}if(!/^[a-z0-9_.-]{3,60}$/i.test(username)){msg('اسم المستخدم يجب أن يكون من 3 إلى 60 حرفًا إنجليزيًا أو رقمًا أو . أو _ أو -.');return;}if(!/^[+0-9()-]{8,20}$/.test(phone)){msg('أدخل رقم هاتف صحيحًا من 8 إلى 20 خانة.');return;}if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){msg('أدخل بريدًا إلكترونيًا صحيحًا.');return;}if(password.length<8||password.length>200){msg('كلمة المرور يجب أن تكون من 8 إلى 200 حرف.');return;}const d=await api('/api/parent/register',{method:'POST',body:JSON.stringify({name,username,phone,email,password})});msg(d.message||'تم استلام طلبك. انتظر موافقة مستر زياد محسن قبل تسجيل الدخول.');}catch(e){msg(e.message);} };
 $('#linkBtn').onclick=async()=>{ try{ await api('/api/parent/link-request',{method:'POST',body:JSON.stringify({student_username:$('#linkUser').value.trim(),student_phone:$('#linkPhone').value.trim()})}); msg('تم إرسال طلب الربط'); loadChildren(); }catch(e){ msg(e.message); } };
 $('#logoutBtn').onclick=async()=>{ try{ await api('/api/parent/logout',{method:'POST'}); }catch{} token=''; localStorage.removeItem('zm_parent_token'); zmNativeParentToken.clear(); localStorage.removeItem(parentProfileKey); boot(); };
@@ -345,7 +370,15 @@ boot();
 </script>
 <script id="zm-paid-ads-loader">(()=>{const API=new URLSearchParams(location.search).get('api')==='preview'?'https://zm-academy-api-preview.ziadmohsen4567.workers.dev':'https://zm-academy-api.ziadmohsen4567.workers.dev';const placement='parent';const root=document.getElementById('zm-paid-ads-slot'),list=document.getElementById('zm-paid-ads-list');if(!root||!list)return;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const url=s=>{try{const u=new URL(s,location.href);return u.protocol==='https:'?u.href:''}catch{return ''}};fetch(API+'/api/public/ads?placement='+encodeURIComponent(placement),{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{const ads=(d.ads||[]).filter(a=>a&&a.title).slice(0,8);if(!ads.length)return;list.innerHTML=ads.map(a=>{const image=url(a.image_url),link=url(a.link_url);const isVideo=/\.mp4(?:[?#]|$)/i.test(image);const media='<div class="zm-paid-media">'+(image?(isVideo?'<video controls playsinline preload="metadata" src="'+esc(image)+'"></video>':'<img loading="lazy" src="'+esc(image)+'" alt="">'):'')+'</div>';const cta=link?'<span class="zm-paid-cta">'+esc(a.cta_text||'اعرف المزيد')+'</span>':'';const content=media+'<div class="zm-paid-ad-copy"><b>'+esc(a.title)+'</b>'+(a.body?'<p>'+esc(a.body)+'</p>':'')+cta+'</div>';return link?'<a class="zm-paid-ad" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer" data-ad-click="'+Number(a.id)+'">'+content+'</a>':'<div class="zm-paid-ad">'+content+'</div>'}).join('');list.querySelectorAll('.zm-paid-media img').forEach(im=>im.addEventListener('error',()=>im.remove()));list.querySelectorAll('.zm-paid-media video').forEach(v=>v.addEventListener('error',()=>v.remove()));const slides=[...list.children];let cur=0,timer=null;const show=i=>{cur=(i+slides.length)%slides.length;slides.forEach((s,k)=>s.classList.toggle('on',k===cur));dots&&[...dots.children].forEach((b,k)=>b.classList.toggle('on',k===cur))};let dots=null;if(slides.length>1){dots=document.createElement('div');dots.className='zm-paid-dots';slides.forEach((_,k)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-label','إعلان '+(k+1));b.addEventListener('click',()=>{show(k);start()});dots.appendChild(b)});list.after(dots)}const stop=()=>{clearInterval(timer);timer=null};const start=()=>{stop();if(slides.length>1&&!matchMedia('(prefers-reduced-motion:reduce)').matches)timer=setInterval(()=>show(cur+1),6000)};show(0);start();['touchstart','mouseenter','focusin'].forEach(ev=>root.addEventListener(ev,stop,{passive:true}));['mouseleave','focusout'].forEach(ev=>root.addEventListener(ev,start));root.hidden=false;ads.forEach(a=>{if(a&&Number.isFinite(Number(a.id)))fetch(API+'/api/public/ads/'+Number(a.id)+'/view',{method:'POST'}).catch(()=>{})});list.querySelectorAll('[data-ad-click]').forEach(el=>el.addEventListener('click',()=>fetch(API+'/api/public/ads/'+Number(el.dataset.adClick)+'/click',{method:'POST'}).catch(()=>{}),{once:true}))}).catch(()=>{})})();</script>
 <script src="./password-manager.js"></script>
-<script>window.zmAttachLoginAutofill?.('#lUser','#lPass');</script>
+<script>
+// Only the username is remembered: a parent still types the password, and the page
+// never stores or fills one. A device with a live session never sees this form at all.
+(function(){try{
+ const last=localStorage.getItem('zm_parent_last_username')||'';
+ const field=document.getElementById('lUser');
+ if(last&&field&&!field.value) field.value=last;
+}catch(e){}})();
+</script>
 <script src="./zm-datetime.js"></script>
 <script>
 // The installed app keeps the page it loaded in memory and does not reload it when the
@@ -398,5 +431,17 @@ body.zm-role-ai-open #zmRoleAiBtn{display:none}
 #zmRoleAiClose{float:left;width:auto!important;padding:6px 12px}
 </style>
 <script id="zm-role-ai-float-js">(()=>{const card=document.getElementById('pAiCard');if(!card)return;const b=document.createElement('button');b.id='zmRoleAiBtn';b.type='button';b.setAttribute('aria-label','مساعد ZM Academy');b.innerHTML='<span>✦</span>';document.body.appendChild(b);const h=card.querySelector('h3');if(h){const x=document.createElement('button');x.id='zmRoleAiClose';x.type='button';x.className='ghost';x.textContent='إغلاق';x.onclick=()=>set(false);h.parentNode.insertBefore(x,h)}function set(o){card.classList.toggle('zm-open',o);document.body.classList.toggle('zm-role-ai-open',o)}b.onclick=()=>set(true);function vis(){if(card.classList.contains('hidden'))return false;for(let e=card.parentElement;e&&e!==document.body;e=e.parentElement){if(e.classList.contains('hidden')||getComputedStyle(e).display==='none')return false}return true}function tick(){const v=vis();b.classList.toggle('zm-show',v);if(!v)set(false)}setInterval(tick,700);tick()})();</script>
+<script>
+(()=>{
+ const bar=document.getElementById('zmMenuBtn'), side=document.getElementById('zmSidebar'),
+       overlay=document.getElementById('zmSidebarOverlay');
+ const set=open=>{if(!side)return;side.classList.toggle('open',open);if(overlay){overlay.hidden=!open;overlay.classList.toggle('open',open);}bar?.setAttribute('aria-expanded',open?'true':'false');};
+ bar?.addEventListener('click',()=>set(!side.classList.contains('open')));
+ overlay?.addEventListener('click',()=>set(false));
+ side?.addEventListener('click',e=>{if(e.target.closest('a'))set(false);});
+ document.getElementById('zmNavMore')?.addEventListener('click',e=>{e.preventDefault();set(true);});
+ document.getElementById('zmRefreshTop')?.addEventListener('click',()=>document.getElementById('pageRefresh')?.click());
+})();
+</script>
 </body>
 </html>
