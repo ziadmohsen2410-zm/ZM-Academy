@@ -124,6 +124,42 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('a model that keeps repeating itself is shown what it already wrote, and the count still lands', async () => {
+  // Live, the model pinned itself to the paper's own item count and returned the same five questions
+  // in every batch: the loop saw no progress and the draft stopped at five. A stalled round now
+  // carries the stems already written, so the next batch has to be new.
+  perCall = 5; calls = 0;
+  const wrapped = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (!String(url).includes('ai.example')) return wrapped(url, init);
+    const prompt = JSON.parse(init.body).messages.map((m) => m.content).join('\n');
+    if (/ممنوع تكرارها/.test(prompt)) return wrapped(url, init);
+    const forced = /مقال قصير فقط/.test(prompt) ? 'essay' : /اختيار من متعدد فقط/.test(prompt) ? 'mcq' : '';
+    const questions = [];
+    for (let i = 0; i < 5; i += 1) {
+      const essay = forced ? forced === 'essay' : i % 4 === 0;
+      questions.push({ type: essay ? 'essay' : 'mcq', question_text: 'سؤال ثابت ' + i + ' تشير المقولة السابقة إلى…', options: essay ? undefined : ['أ', 'ب'], correct_answer: essay ? undefined : 'أ', points: 1 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ title: 'اختبار', questions }) } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  try {
+    const res = await draft(30);
+    const body = await res.json();
+    assert.equal(res.status, 201, JSON.stringify(body));
+    assert.equal(body.requested, 30);
+    assert.equal(body.delivered, 30, 'the draft reaches the requested count once the model is told what exists');
+    assert.equal(body.short, false);
+  } finally { globalThis.fetch = wrapped; }
+});
+
+test('a count the teacher typed in the field wins over a number in the topic line', async () => {
+  perCall = 5; calls = 0;
+  const res = await call(await freshTeacher(), 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'الوحدة الأولى، ٥ أسئلة', count: 30, count_explicit: true });
+  const body = await res.json();
+  assert.equal(body.requested, 30, 'the field the teacher typed in is the number he asked for');
+  assert.equal(body.delivered, 30);
+});
+
 test('the prompt carries the paper per-type item counts', async () => {
   perCall = 6; calls = 0;
   const seen = [];

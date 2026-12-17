@@ -6463,7 +6463,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const topic = clean(b?.topic,500);
       const askedFromText = examCountFromText(b?.topic);
       const askedFromBox = Number(b?.count);
-      const rawCount = askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5);
+      // A number in the topic line is shorthand for the field and wins only while the field is untouched.
+      const boxExplicit = b?.count_explicit === true && Number.isFinite(askedFromBox) && askedFromBox > 0;
+      const rawCount = boxExplicit ? Math.floor(askedFromBox) : (askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5));
       const count = Math.max(1, Math.min(EXAM_COUNT_CAP, rawCount));
       const countCapped = rawCount > EXAM_COUNT_CAP;
       if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
@@ -8050,7 +8052,9 @@ if (method === "POST" && rejectPasswordMatch) {
       const ownerProfile = examOwnerProfileId(b);
       const askedFromText = examCountFromText(b?.topic);
       const askedFromBox = Number(b?.count);
-      const rawCount = askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5);
+      // A number in the topic line is shorthand for the field and wins only while the field is untouched.
+      const boxExplicit = b?.count_explicit === true && Number.isFinite(askedFromBox) && askedFromBox > 0;
+      const rawCount = boxExplicit ? Math.floor(askedFromBox) : (askedFromText || (Number.isFinite(askedFromBox) && askedFromBox > 0 ? Math.floor(askedFromBox) : 5));
       const count = Math.max(1, Math.min(EXAM_COUNT_CAP, rawCount));
       const countCapped = rawCount > EXAM_COUNT_CAP;
       if (!topic) return reply(request,env,{success:false,error:'اكتب موضوع الاختبار أو الدرس.'},400);
@@ -9372,7 +9376,9 @@ async function roleAssistantReply(request, env, scope, identity, who, systemProm
     .map((m)=>({role:m?.role==='assistant'?'assistant':'user',content:clean(m?.content,3000)})).filter((m)=>m.content);
   for(const provider of chain){
     try{
-      const maxTokens=provider.name==='nvidia'?Math.max(2500,aiMaxTokens(env,500)):aiMaxTokens(env,500);
+      // A 500-token cap cut a teacher's long answer mid-sentence with no notice: the assistant now
+      // has room for a real answer, and the reply says when it still ran out.
+      const maxTokens=provider.name==='nvidia'?Math.max(2500,aiMaxTokens(env,1500)):aiMaxTokens(env,1500);
       const ctl=typeof AbortController==='function'?new AbortController():null;
       const timer=ctl?setTimeout(()=>{ try{ ctl.abort(); }catch(e){} },30000):null;
       let resp;
@@ -9382,7 +9388,7 @@ async function roleAssistantReply(request, env, scope, identity, who, systemProm
       const data=resp.ok?await resp.json().catch(()=>null):null;
       const text=data?.choices?.[0]?.message?.content||'';
       try{ await env.DB.prepare(`INSERT INTO ai_logs(actor_type,actor_id,tool,prompt_preview,response_status) VALUES(?,?,?,?,?)`).bind(who,identity,who+'_assistant',prompt.slice(0,200),text?'ok':'error').run(); }catch(e){}
-      if(text) return reply(request, env, {success:true,text:String(text).slice(0,8000),provider:provider.name});
+      if(text) return reply(request, env, {success:true,text:String(text).slice(0,8000),truncated:String(data?.choices?.[0]?.finish_reason||'')==='length'});
     }catch(error){ console.error('ROLE_AI_FAILED',who,String(error?.message||error).slice(0,200)); }
   }
   return reply(request, env, {success:false,error:'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.'},502);
@@ -9745,7 +9751,7 @@ function examBlueprintPrompt(blueprint, askedCount, topic){
   if(blueprint.blueprint_type==='aggregate') return examBlueprintAggregatePrompt(spec, paper, scope, askedCount);
   const lines=['نظام الورقة الرسمي من الوزارة لهذه المادة والصف — التزم بيه حرفيًا في الأنواع والدرجات والمستويات:'];
   const marksText=examPaperMarksUnreadable(spec)?'مجموع الدرجات غير مقروء في الوثيقة':(Number(paper.total_marks)>0?(Number(paper.total_marks)+' درجة'):'');
-  if(paper.duration_minutes||paper.items) lines.push(`- الورقة الرسمية: ${paper.questions||''} أسئلة · ${paper.items||''} جزئية · ${marksText} · ${paper.duration_minutes||''} دقيقة${paper.reading_review_minutes?` (منها ${paper.reading_review_minutes} للقراءة والمراجعة)`:''}`);
+  if(paper.duration_minutes||paper.items) lines.push(`- الورقة الرسمية الكاملة (مرجع للأنواع والنسب والدرجات، ومش عدد المسودة المطلوبة): ${paper.questions||''} أسئلة · ${paper.items||''} جزئية · ${marksText} · ${paper.duration_minutes||''} دقيقة${paper.reading_review_minutes?` (منها ${paper.reading_review_minutes} للقراءة والمراجعة)`:''}`);
   const sections=(paper.sections||[]).map(sec=>{
     const parts=[`س${sec.question}`,sec.unit,sec.type,`${sec.items} جزئية`,`${sec.marks} درجة`,sec.cognitive_level];
     if(Array.isArray(sec.items_detail)&&sec.items_detail.length) parts.push(sec.items_detail.map(d=>`${d.chapter} ${d.level} ${d.marks}`).join(' / '));
@@ -9761,7 +9767,7 @@ function examBlueprintPrompt(blueprint, askedCount, topic){
     const type=String(sec.type||'').trim(); if(!type) continue;
     typeCounts[type]=(typeCounts[type]||0)+Number(sec.items||0);
   }
-  if(Object.keys(typeCounts).length) lines.push('- عدد الجزئيات بكل نوع كما في الورقة: '+Object.entries(typeCounts).map(([type,n])=>type+' '+n).join(' · ')+' — التزم بالعدد ده بالحرف.');
+  if(Object.keys(typeCounts).length) lines.push('- عدد الجزئيات بكل نوع كما في الورقة: '+Object.entries(typeCounts).map(([type,n])=>type+' '+n).join(' · ')+' — طبّق النسبة دي على العدد المطلوب ('+askedCount+') بدل الأعداد المطلقة بتاعة الورقة الكاملة.');
   // Some papers name their own item types («اختيار إجابة»، «إنتاج إجابة»). We store two, so say how
   // the paper's names map onto ours instead of dropping the paper's wording.
   const named=Object.keys(typeCounts).filter(type=>!/اختيار من متعدد|مقال/.test(type));
@@ -9782,7 +9788,7 @@ function examBlueprintPrompt(blueprint, askedCount, topic){
   const wording=spec.official_wording||{};
   if(Array.isArray(wording.general_controls)&&wording.general_controls.length) lines.push('- تعليمات الورقة الرسمية: '+wording.general_controls.join(' | '));
   lines.push('- ممنوع صواب/خطأ تمامًا. النوعان المسموحان فقط: اختيار من متعدد ومقال قصير.');
-  lines.push(`- عدد الجزئيات في هذه المسودة يحدده الطلب (${askedCount})، لكن نوع كل جزئية ودرجتها ومستواها يتبع الجدول الرسمي فوق، مع الحفاظ على نسبة 50/50 بين الاختيار من متعدد والمقال القصير وتوزيع فهم/تطبيق/مستويات عليا.`);
+  lines.push(`- عدد الجزئيات في هذه المسودة يحدده الطلب (${askedCount}) بالظبط، ولو رقم الورقة الرسمية فوق مختلف فهو للورقة الكاملة مش للمسودة. نوع كل جزئية ودرجتها ومستواها يتبع الجدول الرسمي، مع الحفاظ على نسب الأنواع والمستويات المطبوعة.`);
   return lines.join('\n');
 }
 // An aggregate paper fixes totals, never a level per item: the draft distributes its own items to
@@ -10024,9 +10030,29 @@ function examCountFromText(text){
   const value=Number(match[1]);
   return Number.isFinite(value)&&value>0?Math.min(EXAM_COUNT_CAP,value):0;
 }
+// Scales a paper's section plan to the count the teacher asked for, keeping the paper's type mix as
+// a ratio. A plan that cannot be scaled (fewer items asked than sections) returns nothing and the
+// caller fills the draft in plain batches.
+function scaleExamPlanToCount(plan,count){
+  const sections=Array.isArray(plan)?plan:[];
+  const total=sections.reduce((sum,section)=>sum+Number(section.items||0),0);
+  const wanted=Math.floor(Number(count)||0);
+  if(!sections.length||!total||wanted<sections.length) return [];
+  if(total===wanted) return sections.map(section=>({...section}));
+  const raw=sections.map(section=>Number(section.items||0)*wanted/total);
+  const items=raw.map(value=>Math.max(1,Math.floor(value)));
+  let left=wanted-items.reduce((sum,n)=>sum+n,0);
+  const byRemainder=raw.map((value,index)=>({index,remainder:value-Math.floor(value)})).sort((a,b)=>b.remainder-a.remainder);
+  for(let k=0;left>0&&k<byRemainder.length*4;k+=1){ items[byRemainder[k%byRemainder.length].index]+=1; left-=1; }
+  while(left<0){ const biggest=items.indexOf(Math.max(...items)); if(items[biggest]<=1) break; items[biggest]-=1; left+=1; }
+  return sections.map((section,index)=>({...section,items:items[index]}));
+}
 async function generateExamQuestions(env, subjectName, grade, topic, count, parts, blueprint){
   const wanted=Math.max(1,Math.min(EXAM_COUNT_CAP,Number(count)||5));
   const collected=[];
+  // Every accepted stem, across every section: a section built in parallel has to be told what the
+  // other sections already wrote, or it repeats them and its retry has nothing new to go on.
+  const written=[];
   const seen=new Set();
   // The provider answers small batches much faster than one big one: asking for twelve questions
   // in a single call pushed the model past the per-call timeout. Six per call, and a wall-clock
@@ -10038,9 +10064,13 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   // worked. Two in flight keeps the provider load the same shape it answers reliably.
   const CONCURRENT_BATCHES=2;
   let firstFailure=null;
-  const plan=examBlueprintTypePlan(blueprint);
+  // The paper's own item count is not the draft's count. A teacher asking for 30 got the paper's
+  // numbers repeated back at him (a 21-item paper produced 5 questions and the loop gave up), so the
+  // plan is scaled to what was asked: the paper keeps its type split as a ratio, the count is the
+  // teacher's.
+  const plan=scaleExamPlanToCount(examBlueprintTypePlan(blueprint),wanted);
   const planTotal=plan.reduce((sum,section)=>sum+section.items,0);
-  const usePlan=plan.length>1&&planTotal===wanted;
+  const usePlan=plan.length>0&&planTotal===wanted;
   if(usePlan){
     // Build the paper section by section: each section's type and count are fixed by the paper, so a
     // model that mixes types freely can no longer change the split. Two sections in flight, the same
@@ -10052,16 +10082,17 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
         const section=plan[cursor]; cursor+=1;
         const got=[];
         let stalls=0;
-        for(let attempt=0;attempt<8&&got.length<section.items&&Date.now()-startedAt<budgetMs;attempt+=1){
+        // A section scaled up to a large count needs more than eight batches: the cap follows its size.
+        for(let attempt=0;attempt<Math.max(8,Math.ceil(section.items/6)+6)&&got.length<section.items&&Date.now()-startedAt<budgetMs;attempt+=1){
           const ask=Math.min(6,section.items-got.length);
           const before=got.length;
-          const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint, section.type);
+          const gen=await generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint, section.type, {avoid:written.slice(-12), focus:section.unit});
           if(!gen.ok){ firstFailure=firstFailure||gen; continue; }
           for(const question of (gen.questions||[])){
             if(examQuestionType(question)!==section.type) continue;
             const key=examNorm(question.text);
             if(seen.has(key)) continue;
-            seen.add(key); got.push(question);
+            seen.add(key); got.push(question); written.push(question.text);
             if(got.length>=section.items) break;
           }
           // A model that keeps returning the other type makes no progress; stop instead of burning calls.
@@ -10074,25 +10105,31 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
     for(const section of plan) collected.push(...(done.get(section)||[]));
   }
   // Without a sectioned paper the draft is filled in chunks of six.
+  let stalledRounds=0;
   while(!usePlan && collected.length<wanted && Date.now()-startedAt<budgetMs){
     const need=wanted-collected.length;
     const asks=[];
     for(let slot=0; slot<Math.min(CONCURRENT_BATCHES,Math.ceil(need/6)); slot+=1){
       asks.push(Math.min(6, Math.max(1, need-slot*6)));
     }
-    const results=await Promise.all(asks.map(ask=>generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint)));
+    const focusLabels=(parts||[]).map(part=>String(part.label||'')).filter(Boolean);
+    const focus=focusLabels.length?focusLabels[Math.floor(collected.length/6)%focusLabels.length]:'';
+    const avoid=collected.map(question=>question.text);
+    const results=await Promise.all(asks.map(ask=>generateExamJson(env, subjectName, grade, topic, ask, parts, [], blueprint, null, {avoid, focus})));
     let added=0;
     for(const gen of results){
       if(!gen.ok){ firstFailure=firstFailure||gen; continue; }
       for(const question of (gen.questions||[])){
         const key=examNorm(question.text);
         if(seen.has(key)) continue;
-        seen.add(key); collected.push(question); added+=1;
+        seen.add(key); collected.push(question); written.push(question.text); added+=1;
         if(collected.length>=wanted) break;
       }
       if(collected.length>=wanted) break;
     }
-    if(!added) break;
+    // A batch that repeats what is already collected used to end the draft at five questions. One
+    // stalled round is retried; only a second one in a row means the model has nothing new to add.
+    if(!added){ stalledRounds+=1; if(stalledRounds>=2) break; } else stalledRounds=0;
   }
   if(!collected.length && firstFailure) return firstFailure;
   // The model often leaves unit empty even when the topic names the unit. Filling it from the
@@ -10108,7 +10145,7 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   }
   return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted),topicUnit};
 }
-async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint, forcedType){
+async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint, forcedType, opts){
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
@@ -10116,6 +10153,9 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
   const style='أسلوب أسئلة الوزارة المصرية: كل سؤال يبدأ بمقولة أو مثال أو موقف قصير في سطر، وبعده المطلوب في سطر تحته، بتراكيب زي «تشير المقولة السابقة إلى…» و«تعكس المقولة السابقة…» و«يعكس المثال السابق…» و«يدل ما سبق على…». الاختيارات في سؤال الاختيار من متعدد أربعة، قصيرة ومتوازية في الطول، وواحد فقط صحيح. السؤال المقالي يطلب تحليلًا أو تفسيرًا أو مقارنة على المقولة نفسها، من غير ما يعيد صياغة المقولة. اللغة عربية امتحانية مصرية واضحة، بلا حشو وبلا صياغة كتابية عامة. جملة المطلوب تحت الشاهد لازم تطابق نوع الشاهد نفسه: لو الشاهد مقولة أو عبارة فاستخدم «تشير المقولة السابقة إلى…» أو «تعكس العبارة السابقة…»، ولو موقف فاستخدم «يعكس الموقف السابق…»، ولو مثال فاستخدم «يعكس المثال السابق…». ممنوع أي اسم تاني مكانهم زي «المورد» أو «النص» أو «العبارة» في غير موضعها. مثال للشكل (سؤالان جوه questions، للشكل فقط وممنوع تكرارهما أو نسخ محتواهما): {"title":"اختبار قصير","questions":[{"type":"mcq","question_text":"«العلم نور والجهل ظلام». تشير المقولة السابقة إلى…","options":["قيمة العلم في بناء الفرد","رفض التعليم","تساوي العلم والجهل","ضعف أثر المعرفة"],"correct_answer":"قيمة العلم في بناء الفرد","points":1,"explanation":"..."},{"type":"essay","question_text":"«بالعلم تُبنى الأمم». حلل المقولة السابقة موضحًا أثر العلم في نهضة المجتمع.","points":2,"explanation":"..."}]}';
   const sys='أنت تكتب أسئلة اختبار لمدرس. '+style+' ارجع JSON فقط بدون أي شرح وبدون علامات كود، بالشكل: {"title":"...","questions":[{"type":"mcq","question_text":"...","options":["..","..","..",".."],"correct_answer":"نص الاختيار الصحيح كما هو","points":1,"explanation":"..."},{"type":"essay","question_text":"...","points":2,"explanation":"إجابة نموذجية موجزة","unit":"عنوان الجزء من القايمة"}]}. الأنواع المسموحة: mcq وessay فقط. ممنوع تمامًا أي سؤال صح أو خطأ في أي مسودة ومهما كان عدد الأسئلة المطلوب. essay سؤال مقالي مفتوح بلا اختيارات وبلا إجابة صح أو خطأ. الأسئلة بالعربي وبمستوى الصف المذكور.';
   const curriculum=(parts||[]).map(part=>`- ${part.label}${part.topics?': '+part.topics:''}`).join('\n');
+  const avoidList=(opts&&Array.isArray(opts.avoid)?opts.avoid:[]).map(text=>String(text||'').replace(/\s+/g,' ').trim()).filter(Boolean).slice(-12);
+  const avoidBlock=avoidList.length?`\nالأسئلة دي اتكتبت خلاص في المسودة، وممنوع تكرارها أو إعادة صياغتها: ${avoidList.map(text=>'«'+text+'»').join(' · ')}`:'';
+  const focusBlock=(opts&&opts.focus)?`\nالدفعة دي تركّز على: ${opts.focus}`:'';
   const mustCover=(missingLabels||[]).length?`\nالمسودة السابقة ما غطّتش: ${missingLabels.join('، ')}. لازم يكون فيه سؤال واحد على الأقل في كل جزء منهم.`:'';
   const blueprintBlock=examBlueprintPrompt(blueprint, count, topic);
   // A section of the paper has one type. Asking for it explicitly is what makes the draft match the
@@ -10125,12 +10165,12 @@ async function generateExamJson(env, subjectName, grade, topic, count, parts, mi
     : forcedType==='essay'
       ? '\nنوع كل الأسئلة في الرد: مقال قصير فقط، بلا اختيارات وبلا إجابة صح أو خطأ.'
       : '';
-  const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة: ${count}`+
+  const prompt=`المادة: ${subjectName}\nالصف: ${grade}\nالموضوع المطلوب: ${topic}\nعدد الأسئلة المطلوبة في الرد ده: ${count} — لازم ترجع ${count} سؤال بالظبط، كلهم مختلفين عن بعض، ولو نظام الورقة الرسمية بيذكر عدد تاني فهو للورقة الكاملة مش للرد ده`+
     (curriculum?`\nأجزاء المنهج الرسمي، وكل سؤال لازم يحدد الجزء اللي بيغطيه في الحقل unit بنص العنوان بالظبط من القايمة دي:\n${curriculum}`:'')+
     (forcedType?'':`\nلازم يكون فيه سؤال مقالي واحد على الأقل وسؤال اختيار من متعدد واحد على الأقل.`)+
     (blueprintBlock?`\n${blueprintBlock}`:'')+
     (curriculum?`\nكل سؤال ياخد "unit" من القايمة فوق زي ما هي، وممنوع تخترع اسم جزء مش موجود.`:'')+
-    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover+forcedLine;
+    (curriculum&&!topicNamesUnit(topic,(parts||[]).map(part=>part.label))?`\nالموضوع مش محدد لجزء معين، فلازم تغطي كل الأجزاء المذكورة فوق، وسؤال واحد على الأقل من كل جزء.`:'')+(curriculum?'\nلو الموضوع المطلوب نفسه هو اسم جزء من القايمة، حط اسم الجزء ده زي ما هو في unit لكل سؤال في الرد.':'')+mustCover+forcedLine+avoidBlock+focusBlock;
   // A single failed model call used to lose the whole draft, so each provider gets one retry
   // inside the same request, and the failure names the stage that actually broke.
   let stage='';

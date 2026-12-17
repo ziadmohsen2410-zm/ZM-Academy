@@ -10,7 +10,10 @@ const adminHtml = fs.readFileSync(new URL('../admin.html', import.meta.url), 'ut
 const route = (() => {
   const start = worker.indexOf("path==='/api/admin/platform/exams/ai-draft'");
   assert.ok(start > 0, 'the admin ai-draft route exists');
-  return worker.slice(start, start + 7000);
+  // Slice to the next route rather than a fixed length: the route grows as it learns to say more,
+  // and a fixed window silently stops reading the lines at its end.
+  const next = worker.indexOf("/^\\/api\\/admin\\/platform\\/exams", start);
+  return worker.slice(start, next > start ? next : start + 9000);
 })();
 
 test('the admin draft reuses the one assistant, not a second prompt', () => {
