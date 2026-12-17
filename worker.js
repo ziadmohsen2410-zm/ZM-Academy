@@ -7444,11 +7444,13 @@ if (method === "POST" && rejectPasswordMatch) {
       const status = clean(url.searchParams.get('status')||'pending', 20);
       const limit = Math.min(200, Math.max(1, asInt(url.searchParams.get('limit'), 50)));
       const filtered = ['pending','approved','declined'].includes(status);
-      const sql = `SELECT r.id,r.student_id,r.from_grade,r.to_grade,r.status,r.requested_at,r.reviewed_at,r.review_note,s.name AS student_name,s.grade AS current_grade FROM student_grade_requests r LEFT JOIN students s ON s.id=r.student_id ${filtered?'WHERE r.status=?':''} ORDER BY r.id DESC LIMIT ?`;
+      // The recorded from-grade and the admin who answered travel with the row, so the panel can show
+      // where the student came from and who decided, even after the move took effect.
+      const sql = `SELECT r.id,r.student_id,r.from_grade,r.to_grade,r.status,r.requested_at,r.reviewed_at,r.review_note,s.name AS student_name,s.grade AS current_grade,a.display_name AS reviewed_by_name,a.username AS reviewed_by_username FROM student_grade_requests r LEFT JOIN students s ON s.id=r.student_id LEFT JOIN admin_users a ON a.id=r.reviewed_by ${filtered?'WHERE r.status=?':''} ORDER BY r.id DESC LIMIT ?`;
       const rows = filtered
         ? await env.DB.prepare(sql).bind(status, limit).all()
         : await env.DB.prepare(sql).bind(limit).all();
-      const requests = (rows.results||[]).map(r=>({...r,id:Number(r.id),student_id:Number(r.student_id),from_grade:clean(r.from_grade,80),to_grade:clean(r.to_grade,80),student_name:clean(r.student_name,120),current_grade:clean(r.current_grade,80),review_note:clean(r.review_note,240)}));
+      const requests = (rows.results||[]).map(r=>({...r,id:Number(r.id),student_id:Number(r.student_id),from_grade:clean(r.from_grade,80),to_grade:clean(r.to_grade,80),student_name:clean(r.student_name,120),current_grade:clean(r.current_grade,80),review_note:clean(r.review_note,240),reviewed_by_name:clean(r.reviewed_by_name||r.reviewed_by_username||'',120)}));
       const pendingCount = requests.filter(r=>r.status==='pending').length;
       return reply(request, env, {success:true, requests, pending_count: pendingCount});
     }
