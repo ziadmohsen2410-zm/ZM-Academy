@@ -1,53 +1,25 @@
 #!/usr/bin/env node
-// Read-only: what exam rows exist in production right now, per account, plus the audit trail
-// of exam deletes. Prints rows only; it never writes.
+// Read-only final check: exam 28 and the account around it. Prints rows only; never writes.
 import { readFileSync } from 'node:fs';
 const API = 'https://api.cloudflare.com/client/v4';
-function databaseId() {
-  const toml = readFileSync('wrangler.toml', 'utf8');
-  const m = toml.match(/^database_id\s*=\s*"([^"]+)"/m);
-  if (!m) throw new Error('no database_id');
-  return m[1];
-}
-async function apiGet(accountId, token, path) {
-  const r = await fetch(`${API}/accounts/${accountId}/${path}`, { headers: { authorization: `Bearer ${token}` } });
-  const body = await r.json().catch(() => ({}));
-  return body.result || [];
-}
+function databaseId() { const m = readFileSync('wrangler.toml','utf8').match(/^database_id\s*=\s*"([^"]+)"/m); if(!m) throw new Error('no database_id'); return m[1]; }
 async function query(accountId, token, dbId, sql, params = []) {
-  const r = await fetch(`${API}/accounts/${accountId}/d1/database/${dbId}/query`, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-    body: JSON.stringify({ sql, params }),
-  });
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok || body.success === false) {
-    const reason = body?.errors?.map((e) => e.message).join('; ') || r.status;
-    throw new Error(`query failed: ${reason}`);
-  }
+  const r = await fetch(`${API}/accounts/${accountId}/d1/database/${dbId}/query`, { method:'POST', headers:{'content-type':'application/json',authorization:`Bearer ${token}`}, body: JSON.stringify({sql, params}) });
+  const body = await r.json().catch(()=>({}));
+  if(!r.ok || body.success===false) throw new Error(`query failed: ${(body?.errors||[]).map(e=>e.message).join('; ')||r.status}`);
   return body.result?.[0]?.results || [];
 }
-async function main() {
-  const accountId = String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
-  const token = String(process.env.CLOUDFLARE_API_TOKEN || '').trim();
-  if (!accountId || !token) throw new Error('missing credentials');
-  const dbId = databaseId();
-  console.log(`now_utc=${new Date().toISOString()} db=${dbId}`);
-  const dbs = await apiGet(accountId, token, 'd1/database');
-  console.log('### d1 databases: ' + dbs.map((d) => `${d.name}=${d.uuid}`).join(', '));
-  const q = (sql, params) => query(accountId, token, dbId, sql, params);
-  const show = async (label, sql, params) => {
-    try { const rows = await q(sql, params); console.log(`\n### ${label} (${rows.length})`); for (const row of rows) console.log('  ' + JSON.stringify(row)); }
-    catch (e) { console.log(`\n### ${label} FAILED: ${e.message}`); }
-  };
-  await show('tables with exam in name', "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%exam%' ORDER BY name");
-  await show('all exams', 'SELECT id,title,status,subject_id,grade,created_by,owner_teacher_profile_id,created_at,updated_at FROM exams ORDER BY id');
-  await show('exams per created_by', 'SELECT created_by,status,COUNT(*) AS n,MIN(id) AS min_id,MAX(id) AS max_id FROM exams GROUP BY created_by,status');
-  await show('admin_users', 'SELECT id,username,role,display_name FROM admin_users ORDER BY id');
-  await show('teacher profiles', 'SELECT * FROM academy_teacher_profiles ORDER BY id');
-  await show('attempts total', 'SELECT COUNT(*) AS attempts, COUNT(DISTINCT exam_id) AS exams FROM exam_attempts');
-  await show('attempts per exam', 'SELECT exam_id,COUNT(*) AS attempts FROM exam_attempts GROUP BY exam_id ORDER BY exam_id');
-  await show('questions per exam', 'SELECT exam_id,COUNT(*) AS questions FROM exam_questions GROUP BY exam_id ORDER BY exam_id');
-  await show('exam audit last 3 days', "SELECT id,created_at,actor_type,actor_label,action,entity_type,entity_id,substr(COALESCE(details_json,''),1,300) AS details FROM audit_logs WHERE created_at >= datetime('now','-3 days') AND (entity_type='exam' OR action LIKE '%exam%') ORDER BY id DESC LIMIT 100");
-  await show('all audit last 4 hours', "SELECT id,created_at,actor_type,actor_label,action,entity_type,entity_id FROM audit_logs WHERE created_at >= datetime('now','-4 hours') ORDER BY id DESC LIMIT 80");
+async function main(){
+  const accountId=String(process.env.CLOUDFLARE_ACCOUNT_ID||'').trim(), token=String(process.env.CLOUDFLARE_API_TOKEN||'').trim();
+  const q=(sql,p)=>query(accountId,token,databaseId(),sql,p);
+  const show=async(label,sql,p)=>{try{const rows=await q(sql,p);console.log(`\n### ${label} (${rows.length})`);for(const r of rows)console.log('  '+JSON.stringify(r));}catch(e){console.log(`\n### ${label} FAILED: ${e.message}`);}};
+  await show('exam 28 row', 'SELECT id,title,status,subject_id,grade,created_by,owner_teacher_profile_id,duration_minutes,attempts_allowed,show_results,starts_at,ends_at,created_at,updated_at FROM exams WHERE id=28');
+  await show('exam 28 question summary', "SELECT COUNT(*) AS total, SUM(CASE WHEN TRIM(COALESCE(question_text,''))='' THEN 1 ELSE 0 END) AS empty_text, SUM(CASE WHEN TRIM(COALESCE(correct_answer_json,''))='' THEN 1 ELSE 0 END) AS empty_answer, SUM(COALESCE(points,0)) AS points_total, MIN(order_index) AS first_order, MAX(order_index) AS last_order FROM exam_questions WHERE exam_id=28");
+  await show('exam 28 question types', 'SELECT type, COUNT(*) AS n FROM exam_questions WHERE exam_id=28 GROUP BY type');
+  await show('exam 28 questions (id,type,points,order,text head)', "SELECT id,type,points,order_index,substr(question_text,1,60) AS text_head FROM exam_questions WHERE exam_id=28 ORDER BY order_index,id");
+  await show('attempts on exam 28', 'SELECT COUNT(*) AS attempts FROM exam_attempts WHERE exam_id=28');
+  await show('account totals', "SELECT (SELECT COUNT(*) FROM students) AS students, (SELECT COUNT(*) FROM parents) AS parents, (SELECT COUNT(*) FROM subjects) AS subjects, (SELECT COUNT(*) FROM admin_users) AS admin_users, (SELECT COUNT(*) FROM academy_teacher_profiles) AS teacher_profiles");
+  await show('content tables', "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('materials','lessons','video_lessons','notifications','payments','orders') ORDER BY name");
+  await show('materials/lessons counts', "SELECT (SELECT COUNT(*) FROM materials) AS materials, (SELECT COUNT(*) FROM video_lessons) AS video_lessons");
 }
-main().catch((e) => { console.error('FAILED:', e.message); process.exit(1); });
+main().catch((e)=>{console.error('FAILED:',e.message);process.exit(1);});
