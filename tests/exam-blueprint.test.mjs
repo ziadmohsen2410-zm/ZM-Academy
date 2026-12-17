@@ -48,7 +48,7 @@ test('a draft without a blueprint is labelled, and still generates', () => {
   assert.match(worker, /مش مقررة على '/, 'a subject not taught in the grade says so instead');
   assert.match(worker, /المسودة متبنية على نظام ورقة الوزارة/);
   // The label is added to the note that already goes out with the draft, not as a refusal.
-  assert.match(worker, /const note = \[blueprintNote\(subject\.name,subject\.grade,blueprint,count,topic\), capMessage/);
+  assert.match(worker, /const note = \[blueprintNote\(subject\.name,subject\.grade,blueprint,count,topic\), (?:examAudienceNote\(blueprint\), )?capMessage/);
   assert.doesNotMatch(worker.slice(worker.indexOf("if (path==='/api/admin/platform/exams/ai-draft'"), worker.indexOf("if (path==='/api/admin/platform/exams/ai-draft'") + 2200), /return reply\(request,env,\{success:false,error:'مفيش نظام/, 'generation is not blocked');
 });
 

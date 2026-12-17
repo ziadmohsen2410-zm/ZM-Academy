@@ -1,15 +1,23 @@
 {
-  "schema": "zm-academy/exam-spec@1",
+  "schema": "zm-academy/exam-spec@2",
   "id": "philosophy-logic_sec1_2026-2027_t1",
-  "generated_at": "2026-12-16T17:00:00+02:00",
-  "generated_by": "Instinct task agent, for ZM Academy AI exam assistant",
+  "version": "2.0.0",
+  "supersedes": "blueprints/philosophy-logic_sec1_2026-2027_t1.json (v1، 2026-12-16)",
+  "generated_at": "2026-12-17T16:20:00+02:00",
+  "verified_at": "2026-12-17",
+  "generated_by": "Instinct task agent، لمساعد الامتحانات في ZM Academy",
   "language": "ar-EG",
+  "change_log": [
+    "أُضيفت نسخ الفئات الأخرى اللي الوزارة نشرتها لنفس المادة والصف: دمج (3 مجموعات)، أبناؤنا في الخارج، مكفوفين. النسخة القديمة كانت فيها التعليم العام والمنازل/المستشفيات بس.",
+    "اتصلّح item_blueprint: أرقام الـslot كانت مكرّرة (9،10،11 و19،20،21)؛ بقت 1..21 كل واحدة مرة واحدة.",
+    "اتصلّح مصدر الفهرس: مواصفة الفلسفة موجودة فعلًا في فهرس المكتبة الإلكترونية، بس في أقسام دمج / أبناؤنا في الخارج / مكفوفين، والإدخال العام متسجّل تحت الصف الثاني الثانوي وهو ملف أولى ثانوي (خطأ فهرسة من الوزارة).",
+    "أُضيف الرابط الرسمي للوثيقة على سيرفر الوزارة (elearnningcontent.blob.core.windows.net) بدل الاعتماد على مرايا.",
+    "أُضيفت الأهداف العامة العشرين للوثيقة (نواتج التعلم) لأن توزيع الأسئلة عليها مطلوب في الضوابط العامة.",
+    "أُضيفت تعارضات صريحة بين نظام الوزارة وقيود زياد (صواب/خطأ في نسخة الدمج، وعدد الأسئلة الثابت 21)."
+  ],
   "subject": {
     "ar": "الفلسفة والمنطق",
-    "parts": [
-      "الفلسفة",
-      "المنطق"
-    ],
+    "parts": ["الفلسفة", "المنطق"],
     "subject_code_on_spec_cover": "9"
   },
   "grade": {
@@ -28,73 +36,233 @@
       "key": "general",
       "ar": "تعليم عام - مصر ومن على شاكلتهم",
       "table": "أ",
-      "is_default": true
+      "is_default": true,
+      "source_id": "moe_spec_general",
+      "document_pages": 6,
+      "paper": {
+        "questions": 4,
+        "items": 21,
+        "total_marks": 30,
+        "duration_minutes": 90,
+        "reading_review_minutes": 15,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+        "split_by_marks": {"اختيار من متعدد": {"marks": 15, "percent": 50}, "مقال قصير": {"marks": 15, "percent": 50}},
+        "cognitive_split_by_marks": {"فهم": {"marks": 15, "percent": 50}, "تطبيق": {"marks": 12, "percent": 40}, "مستويات عليا": {"marks": 3, "percent": 10}},
+        "unit_split": {"الفلسفة": {"marks": 15, "items": 11}, "المنطق": {"marks": 15, "items": 10}}
+      }
     },
     {
       "key": "home_hospital_prison",
       "ar": "المنازل والمستشفيات والسجون ومن على شاكلتهم",
       "table": "ب",
-      "is_default": false
+      "is_default": false,
+      "source_id": "moe_spec_general",
+      "document_pages": 6,
+      "note": "نفس هيكل جدول (أ) بالحرف (8+7 و7+8، 21 جزئية، 30 درجة)، والفروق في الدرجة الصغرى (50) وفي معادلة التحويل 30 × 100 ÷ 30 = 100.",
+      "paper": {
+        "questions": 4,
+        "items": 21,
+        "total_marks": 30,
+        "duration_minutes": 90,
+        "reading_review_minutes": 15,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+        "split_by_marks": {"اختيار من متعدد": {"marks": 15, "percent": 50}, "مقال قصير": {"marks": 15, "percent": 50}},
+        "cognitive_split_by_marks": {"فهم": {"marks": 15, "percent": 50}, "تطبيق": {"marks": 12, "percent": 40}, "مستويات عليا": {"marks": 3, "percent": 10}},
+        "unit_split": {"الفلسفة": {"marks": 15, "items": 11}, "المنطق": {"marks": 15, "items": 10}}
+      }
+    },
+    {
+      "key": "inclusive_group1",
+      "ar": "الطلاب المدمجون - المجموعة الأولى (الإعاقة الذهنية البسيطة، متلازمة داون، بطيئو التعلم، اضطراب طيف توحد طفيف، الشلل الدماغي)",
+      "is_default": false,
+      "source_id": "moe_spec_inclusive",
+      "paper": {
+        "questions": 4,
+        "items": 15,
+        "total_marks": 15,
+        "duration_minutes": 90,
+        "reading_review_minutes": 10,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "صواب وخطأ (موضوعي)"],
+        "split_by_marks": {"موضوعي": {"marks": 15, "percent": 100}, "مقال قصير": {"marks": 0, "percent": 0}},
+        "cognitive_split_by_marks": {"تذكر": {"marks": 11, "percent": 73}, "فهم": {"marks": 4, "percent": 27}},
+        "unit_split": {"الفلسفة": {"marks": 8, "items": 8}, "المنطق": {"marks": 7, "items": 7}},
+        "sections": [
+          {"question": 1, "unit": "الفلسفة", "type": "اختيار من متعدد", "items": 4, "marks_per_item": 1, "marks": 4, "chapters": {"الفصل الأول": 3, "الفصل الثاني": 1}, "levels": {"تذكر": 3, "فهم": 1}},
+          {"question": 2, "unit": "الفلسفة", "type": "صواب وخطأ", "items": 4, "marks_per_item": 1, "marks": 4, "chapters": {"الفصل الثاني": 3, "الفصل الأول": 1}, "levels": {"تذكر": 3, "فهم": 1}},
+          {"question": 3, "unit": "المنطق", "type": "اختيار من متعدد", "items": 4, "marks_per_item": 1, "marks": 4, "chapters": {"الفصل الأول": 4}, "levels": {"تذكر": 3, "فهم": 1}},
+          {"question": 4, "unit": "المنطق", "type": "صواب وخطأ", "items": 3, "marks_per_item": 1, "marks": 3, "chapters": {"الفصل الأول": 3}, "levels": {"تذكر": 2, "فهم": 1}}
+        ]
+      },
+      "extra_rules": ["بنط الكتابة 18", "درجة الامتحان تُضرب في 2"]
+    },
+    {
+      "key": "inclusive_group2",
+      "ar": "الطلاب المدمجون - المجموعة الثانية (ضعاف البصر)",
+      "is_default": false,
+      "source_id": "moe_spec_inclusive",
+      "paper": {
+        "questions": 4,
+        "items": 15,
+        "total_marks": 15,
+        "duration_minutes": 90,
+        "reading_review_minutes": 10,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+        "split_by_marks": {"موضوعي": {"marks": 13, "percent": 87}, "مقال قصير": {"marks": 2, "percent": 13}},
+        "cognitive_split_by_marks": {"تذكر": {"percent": 33.5}, "فهم": {"percent": 33.5}, "تطبيق": {"percent": 20}, "مستويات عليا": {"percent": 13}},
+        "unit_split": {"الفلسفة": {"marks": 8, "items": 8}, "المنطق": {"marks": 7, "items": 7}},
+        "sections": [
+          {"question": 1, "unit": "الفلسفة", "type": "اختيار من متعدد", "items": 7, "marks_per_item": 1, "marks": 7},
+          {"question": 2, "unit": "الفلسفة", "type": "مقال قصير", "items": 1, "marks": 1},
+          {"question": 3, "unit": "المنطق", "type": "اختيار من متعدد", "items": 6, "marks_per_item": 1, "marks": 6},
+          {"question": 4, "unit": "المنطق", "type": "مقال قصير", "items": 1, "marks": 1}
+        ]
+      },
+      "extra_rules": ["بنط الكتابة 18", "درجة الامتحان تُضرب في 2"]
+    },
+    {
+      "key": "inclusive_group3",
+      "ar": "الطلاب المدمجون - المجموعة الثالثة (ضعاف السمع)",
+      "is_default": false,
+      "source_id": "moe_spec_inclusive",
+      "paper": {
+        "questions": 4,
+        "items": 15,
+        "total_marks": 15,
+        "duration_minutes": 90,
+        "reading_review_minutes": 10,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+        "split_by_marks": {"موضوعي": {"marks": 13, "percent": 87}, "مقال قصير": {"marks": 2, "percent": 13}},
+        "cognitive_split_by_marks": {"تذكر": {"percent": 33.5}, "فهم": {"percent": 33.5}, "تطبيق": {"percent": 20}, "مستويات عليا": {"percent": 13}},
+        "unit_split": {"الفلسفة": {"marks": 8, "items": 8}, "المنطق": {"marks": 7, "items": 7}},
+        "sections": [
+          {"question": 1, "unit": "الفلسفة", "type": "اختيار من متعدد", "items": 7, "marks_per_item": 1, "marks": 7},
+          {"question": 2, "unit": "الفلسفة", "type": "مقال قصير", "items": 1, "marks": 1},
+          {"question": 3, "unit": "المنطق", "type": "اختيار من متعدد", "items": 6, "marks_per_item": 1, "marks": 6},
+          {"question": 4, "unit": "المنطق", "type": "مقال قصير", "items": 1, "marks": 1}
+        ]
+      },
+      "extra_rules": ["بنط الكتابة 18", "درجة الامتحان تُضرب في 2"]
+    },
+    {
+      "key": "students_abroad",
+      "ar": "أبناؤنا في الخارج",
+      "is_default": false,
+      "source_id": "moe_spec_abroad",
+      "paper": {
+        "questions": 2,
+        "items": 10,
+        "total_marks": 20,
+        "duration_minutes": 90,
+        "reading_review_minutes": 10,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)"],
+        "split_by_marks": {"اختيار من متعدد": {"marks": 20, "percent": 100}},
+        "cognitive_split_by_marks": {"فهم": {"marks": 10, "percent": 50}, "تطبيق": {"marks": 6, "percent": 40}, "مستويات عليا": {"marks": 2, "percent": 10}},
+        "unit_split": {"الفلسفة": {"marks": 10, "items": 5}, "المنطق": {"marks": 10, "items": 5}},
+        "sections": [
+          {"question": 1, "unit": "الفلسفة", "type": "اختيار من متعدد", "items": 5, "marks_per_item": 2, "marks": 10, "items_detail": [
+            {"chapter": "الفصل الأول", "level": "فهم"}, {"chapter": "الفصل الثاني", "level": "فهم"}, {"chapter": "الفصل الثاني", "level": "فهم"}, {"chapter": "الفصل الأول", "level": "تطبيق"}, {"chapter": "الفصل الثاني", "level": "مستويات عليا"}]},
+          {"question": 2, "unit": "المنطق", "type": "اختيار من متعدد", "items": 5, "marks_per_item": 2, "marks": 10, "items_detail": [
+            {"chapter": "الفصل الأول", "level": "فهم"}, {"chapter": "الفصل الثاني", "level": "فهم"}, {"chapter": "الفصل الأول", "level": "تطبيق"}, {"chapter": "الفصل الثاني", "level": "تطبيق"}, {"chapter": "الفصل الثاني", "level": "تطبيق"}]}
+        ]
+      },
+      "scaling": "درجة الورقة (20) تُضرب في 5 لتصبح الدرجة الكبرى 100، والدرجة الصغرى 50، وفق القرار الوزاري 234 لسنة 2025"
+    },
+    {
+      "key": "blind",
+      "ar": "المكفوفون",
+      "is_default": false,
+      "source_id": "moe_spec_blind",
+      "note": "نفس هيكل التعليم العام (21 جزئية / 30 درجة / 50-50 / 50-40-10) والفرق الوحيد المنشور هو الزمن: ساعتان للإجابة مع 15 دقيقة قراءة ومراجعة.",
+      "paper": {
+        "questions": 4,
+        "items": 21,
+        "total_marks": 30,
+        "duration_minutes": 120,
+        "reading_review_minutes": 15,
+        "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+        "split_by_marks": {"اختيار من متعدد": {"marks": 15, "percent": 50}, "مقال قصير": {"marks": 15, "percent": 50}},
+        "cognitive_split_by_marks": {"فهم": {"marks": 15, "percent": 50}, "تطبيق": {"marks": 12, "percent": 40}, "مستويات عليا": {"marks": 3, "percent": 10}},
+        "unit_split": {"الفلسفة": {"marks": 15, "items": 11}, "المنطق": {"marks": 15, "items": 10}}
+      }
     }
   ],
   "sources": [
     {
-      "id": "nceee_exam_spec_philosophy_sec1_2026-2027_t1",
+      "id": "moe_spec_general",
       "kind": "exam_paper_specification",
-      "publisher": "المركز القومي للامتحانات والتقويم التربوي (NCEQE) - قسم تطوير الامتحانات، وزارة التربية والتعليم والتعليم الفني",
-      "doc_title_ar": "مواصفات الأوراق الامتحانية للمرحلة الثانوية في مادة الفلسفة والمنطق / التعليم العام - الفصل الدراسي الأول - العام الدراسي 2026/2027م",
+      "publisher": "وزارة التربية والتعليم والتعليم الفني - المركز القومي للامتحانات والتقويم التربوي، قسم تطوير الامتحانات",
+      "doc_title_ar": "مواصفة امتحان مادة: الفلسفة والمنطق للصف الأول الثانوي، التعليم العام (مصر تعليم عام ومن على شاكلتهم) و(المنازل والمستشفيات والسجون ومن على شاكلتهم) - الفصل الدراسي الأول للعام الدراسي 2026/2027م",
       "document_code": "401110010110000402627",
       "pages": 6,
       "sha256": "95140ecfad381a4508dba6417a55c4a37ab7b1edaad9209f45e6e85a43bfba05",
       "byte_size": 715296,
-      "file": "source/philosophy-logic_sec1_2026-2027_t1_NCEEE.pdf",
-      "obtained_from": [
-        {
-          "url": "https://aloostaz.com/download/6045",
-          "note": "نسخة مطابقة للوثيقة الرسمية (غلاف لجنة الإعداد + كود المستند)، منشورة 21 نوفمبر 2026 ومصدرها المعلن وزارة التربية والتعليم"
-        },
-        {
-          "url": "https://gate.natega4dk.net/files/moe/philosophy_sec_1.pdf",
-          "note": "نسخة ثانية من الوثيقة نفسها؛ نصها مطابق (مقارنة نصية)"
-        }
+      "official_url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/General_education/General_education/philosophy_sec_1.pdf",
+      "official_url_note": "ملف على سيرفر الوزارة نفسه، وهو بايت-بايت نفس الملف اللي اتقرأ واتحسب له sha256 (تحقق 2026-12-17). في الفهرس ده متسجّل تحت «الصف الثاني الثانوي» بالغلط.",
+      "index_entries": [
+        {"where": "الفهرس ← الثانوي العام ← الصف الأول الثانوي ← دمج", "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Inclusive_Education_TR1/philosophy_sec_1.pdf", "resolves_to": "moe_spec_inclusive"},
+        {"where": "الفهرس ← الثانوي العام ← الصف الأول الثانوي ← أبناؤنا في الخارج", "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Our_stud_abroad/philosophy_sec_1.pdf", "resolves_to": "moe_spec_abroad"},
+        {"where": "الفهرس ← الثانوي العام ← الصف الأول الثانوي ← مكفوفين", "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Special_needs/philosophy_sec_1_blind.pdf", "resolves_to": "moe_spec_blind"},
+        {"where": "الفهرس ← الثانوي العام ← الصف الثاني الثانوي ← تعليم عام", "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/General_education/General_education/philosophy_sec_1.pdf", "resolves_to": "moe_spec_general", "warning": "الإدخال متسجّل على صف تانية ثانوي لكن الملف جوّاه مواصفة أولى ثانوي - خطأ فهرسة من الوزارة، مش مستند لتانية ثانوي"}
       ],
-      "official_index_status": "غير مدرجة في فهرس المكتبة الإلكترونية للوزارة (ellibrary) حتى 16 ديسمبر 2026 - انظر open_fields",
-      "verified_visually": "غلاف الوثيقة + صفحات 2-6 قرئت كصور، والنص المستخدم هنا مطابق للمطبوع"
+      "verified_visually": "الصفحات الست اتقرأت كنص منسّق، والنص المنقول هنا مطابق للمطبوع بعد تصحيح ترتيب حروف اللام-ألف اللي بيطلع من استخراج PDF"
     },
     {
-      "id": "moe_textbook_philosophy_logic_sec1_2026-2027_t1",
-      "kind": "student_textbook",
+      "id": "moe_spec_inclusive",
+      "kind": "exam_paper_specification",
       "publisher": "وزارة التربية والتعليم والتعليم الفني",
-      "doc_title_ar": "الفلسفة والمنطق - الصف الأول الثانوي - الفصل الدراسي الأول",
+      "doc_title_ar": "مواصفة امتحان مادة الفلسفة والمنطق للصف الأول الثانوي العام - الطلاب المدمجون - الفصل الدراسي الأول 2026/2027م (ثلاث مجموعات)",
+      "sha256": "5497b2a088d93f41c786b910beba58dac0fe69ba2697d4a3214045b066a47f22",
+      "byte_size": 2435018,
+      "pages_in_file": 12,
+      "pages_declared_in_document": 13,
+      "official_url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Inclusive_Education_TR1/philosophy_sec_1.pdf",
+      "discrepancy": "الوثيقة بتكتب في ترويسة كل صفحة «إجمالي عدد صفحات المواصفة (13) صفحات» والملف 12 صفحة - تعارض داخلي في الوثيقة نفسها، مسجّل هنا ومش مُصلَّح من عندنا"
+    },
+    {
+      "id": "moe_spec_abroad",
+      "kind": "exam_paper_specification",
+      "publisher": "وزارة التربية والتعليم والتعليم الفني",
+      "doc_title_ar": "مواصفة امتحان مادة الفلسفة والمنطق للصف الأول الثانوي العام (أبناؤنا في الخارج) - الفصل الدراسي الأول 2026/2027م",
+      "sha256": "de935a0585897dbe0d42fe82175d23bf91124ab17ff8d79b2f07611435da7639",
+      "byte_size": 754708,
+      "pages": 4,
+      "official_url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Our_stud_abroad/philosophy_sec_1.pdf"
+    },
+    {
+      "id": "moe_spec_blind",
+      "kind": "exam_paper_specification",
+      "publisher": "وزارة التربية والتعليم والتعليم الفني",
+      "doc_title_ar": "مواصفة امتحان مادة الفلسفة والمنطق للصف الأول الثانوي - التعليم العام (مكفوفين) - الفصل الدراسي الأول 2026/2027م",
+      "sha256": "5daea7218d2d0a471f0b8a6e6c541d346a783ddca75412a01a9ebdf8f99981de",
+      "byte_size": 658129,
+      "pages": 4,
+      "official_url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/paper_test_specs/Special_needs/philosophy_sec_1_blind.pdf"
+    },
+    {
+      "id": "moe_textbook",
+      "kind": "student_textbook",
+      "publisher": "وزارة التربية والتعليم والتعليم الفني - الإدارة المركزية لتطوير المناهج",
+      "doc_title_ar": "الفلسفة والمنطق - الصف الأول الثانوي - الفصل الدراسي الأول (طبعة 2026/2027)",
       "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf",
       "pages": 111,
       "sha256": "7da1c195142c24b87cc551c45282491e87ba871815410e222906e28e7b6eef83",
-      "file": "source/Philosophy_and_Logic_Tr1_1sec_2026-2027.pdf",
-      "obtained_from": [
-        {
-          "url": "https://elearnningcontent.blob.core.windows.net/elearnningcontent/2026_2027/Secondry/Secondry1/Term1/StudentBook/Philosophy_and_Logic_Tr1_1sec.pdf"
-        }
-      ]
+      "byte_size": 4699033,
+      "authors": "أ.د. مصطفى النشار، أ.د. كامل نجيب الجندي، أ.د. محمد سعيد أحمد زيدان، أ.د. محمد أحمد السيد، د. وليد طاهر محمد، د. حسني هاشم محمد الهاشمي، أ. مسعد أحمد عبد المقصود - إشراف عام د. أكرم حسن محمد",
+      "verified": "اتنزّل واتطابق الـsha256 وقرأت صفحة المحتويات وصفحات «القضايا المتضمنة بالفصل» لكل فصل (2026-12-17)"
     },
     {
-      "id": "ellibrary_spec_index_2026-2027",
+      "id": "ellibrary_index",
       "kind": "ministry_index",
       "url": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/",
-      "how_to_reach": "الثانوي العام ← الصف الأول الثانوي ← الفصل الدراسى الأول",
-      "observed_at": "2026-12-16",
-      "finding": "الفهرس يعرض 14 مادة للصف الأول الثانوي ترم أول 2026-2027 (عربي، برمجة وذكاء اصطناعي، إسلامية، مسيحية، إنجليزي 1/2، فرنسي 1/2، ألماني 1/2، إسباني، إيطالي، صيني، رياضيات، تاريخ، ومستويات رفيعة، ونسخ دمج لثلاث مواد). لا يوجد أي إدخال للفلسفة والمنطق ولا لعلم النفس والاجتماع.",
-      "data_file": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/books.json (597 إدخالًا، صفر إدخالات لروابط تحتوي Philosoph)",
-      "term2_status": "الترم الثاني غير معروض للصف الأول الثانوي: قائمة الفصول فيها «الفصل الدراسى الأول» فقط"
-    },
-    {
-      "id": "moe_gov_eg_spec_page_legacy",
-      "kind": "ministry_page_legacy",
-      "url": "https://moe.gov.eg/ar/examination-paper-for-general-education-general-secondary-stage/",
-      "finding": "صفحة الوزارة القديمة تربط «الفلسفة والمنطق» بملف exampaperspecs/126.pdf، وهذا الملف للعام 2023/2024 (8 صفحات، مادتي مبادئ التفكير الفلسفي + الفلسفة والمنطق للصفين). لا يصلح للعام 2026-2027.",
-      "warning": "لا تستخدم هذا الملف كمصدر لمواصفة 2026-2027"
+      "data_file": "https://ellibrary.moe.gov.eg/ExamPaperSpecifications/books.json",
+      "observed_at": "2026-12-17",
+      "entries_total": 597,
+      "finding": "الفهرس فيه 64 إدخالًا للثانوي العام / الصف الأول الثانوي، كلها «الفصل الدراسى الأول» (مفيش ترم تاني). التعليم العام فيه 15 مادة ومفيش فيهم الفلسفة والمنطق. الفلسفة موجودة في 3 أقسام للفئات الخاصة بس: دمج، أبناؤنا في الخارج، مكفوفين. أما الإدخال العام للمادة فهو مسجّل تحت الصف الثاني الثانوي ونفس ملف أولى ثانوي.",
+      "access_note": "الموقع بيرفض الطلبات المباشرة (403) وبيعتمد على المتصفح؛ القراءة اتعملت من جوه صفحة المكتبة نفسها (2026-12-17)"
     }
   ],
   "paper": {
+    "audience": "general",
     "duration_minutes": 90,
     "reading_review_minutes": 15,
     "note_time": "ساعة ونصف للإجابة، مع مراعاة 15 دقيقة لقراءة الورقة ومراجعتها (داخل الزمن)",
@@ -102,348 +270,57 @@
     "items": 21,
     "total_marks": 30,
     "sections": [
-      {
-        "question": 1,
-        "unit": "الفلسفة",
-        "type": "اختيار من متعدد",
-        "items": 8,
-        "marks_per_item": 1,
-        "marks": 8,
-        "cognitive_level": "فهم",
-        "chapters": {
-          "الفصل الأول": 5,
-          "الفصل الثاني": 3
-        }
-      },
-      {
-        "question": 2,
-        "unit": "الفلسفة",
-        "type": "مقال قصير",
-        "items": 3,
-        "marks": 7,
-        "items_detail": [
-          {
-            "chapter": "الفصل الثاني",
-            "level": "تطبيق",
-            "marks": 2
-          },
-          {
-            "chapter": "الفصل الثاني",
-            "level": "تطبيق",
-            "marks": 2
-          },
-          {
-            "chapter": "الفصل الأول",
-            "level": "مستويات عليا",
-            "marks": 3
-          }
-        ]
-      },
-      {
-        "question": 3,
-        "unit": "المنطق",
-        "type": "اختيار من متعدد",
-        "items": 7,
-        "marks_per_item": 1,
-        "marks": 7,
-        "cognitive_level": "فهم",
-        "chapters": {
-          "الفصل الأول": 3,
-          "الفصل الثاني": 4
-        }
-      },
-      {
-        "question": 4,
-        "unit": "المنطق",
-        "type": "مقال قصير",
-        "items": 3,
-        "marks": 8,
-        "items_detail": [
-          {
-            "chapter": "الفصل الأول",
-            "level": "تطبيق",
-            "marks": 2
-          },
-          {
-            "chapter": "الفصل الأول",
-            "level": "تطبيق",
-            "marks": 3
-          },
-          {
-            "chapter": "الفصل الثاني",
-            "level": "تطبيق",
-            "marks": 3
-          }
-        ]
-      }
+      {"question": 1, "unit": "الفلسفة", "type": "اختيار من متعدد", "items": 8, "marks_per_item": 1, "marks": 8, "cognitive_level": "فهم", "chapters": {"الفصل الأول": 5, "الفصل الثاني": 3}},
+      {"question": 2, "unit": "الفلسفة", "type": "مقال قصير", "items": 3, "marks": 7, "items_detail": [
+        {"chapter": "الفصل الثاني", "level": "تطبيق", "marks": 2},
+        {"chapter": "الفصل الثاني", "level": "تطبيق", "marks": 2},
+        {"chapter": "الفصل الأول", "level": "مستويات عليا", "marks": 3}]},
+      {"question": 3, "unit": "المنطق", "type": "اختيار من متعدد", "items": 7, "marks_per_item": 1, "marks": 7, "cognitive_level": "فهم", "chapters": {"الفصل الأول": 3, "الفصل الثاني": 4}},
+      {"question": 4, "unit": "المنطق", "type": "مقال قصير", "items": 3, "marks": 8, "items_detail": [
+        {"chapter": "الفصل الأول", "level": "تطبيق", "marks": 2},
+        {"chapter": "الفصل الأول", "level": "تطبيق", "marks": 3},
+        {"chapter": "الفصل الثاني", "level": "تطبيق", "marks": 3}]}
     ],
-    "unit_split": {
-      "الفلسفة": {
-        "marks": 15,
-        "items": 11
-      },
-      "المنطق": {
-        "marks": 15,
-        "items": 10
-      }
-    },
-    "split_by_marks": {
-      "اختيار من متعدد": {
-        "marks": 15,
-        "percent": 50
-      },
-      "مقال قصير": {
-        "marks": 15,
-        "percent": 50
-      }
-    },
-    "cognitive_split_by_marks": {
-      "فهم": {
-        "marks": 15,
-        "percent": 50
-      },
-      "تطبيق": {
-        "marks": 12,
-        "percent": 40
-      },
-      "مستويات عليا": {
-        "marks": 3,
-        "percent": 10
-      }
-    },
+    "unit_split": {"الفلسفة": {"marks": 15, "items": 11}, "المنطق": {"marks": 15, "items": 10}},
+    "split_by_marks": {"اختيار من متعدد": {"marks": 15, "percent": 50}, "مقال قصير": {"marks": 15, "percent": 50}},
+    "cognitive_split_by_marks": {"فهم": {"marks": 15, "percent": 50}, "تطبيق": {"marks": 12, "percent": 40}, "مستويات عليا": {"marks": 3, "percent": 10}},
     "computed_check": {
       "items": 21,
       "marks": 30,
       "objective_marks": 15,
       "essay_marks": 15,
-      "level_marks": {
-        "فهم": 15,
-        "تطبيق": 12,
-        "مستويات عليا": 3
-      },
-      "unit_marks": {
-        "الفلسفة": 15,
-        "المنطق": 15
-      },
-      "unit_items": {
-        "الفلسفة": 11,
-        "المنطق": 10
-      },
-      "chapter_marks": {
-        "الفلسفة - الفصل الأول": 8,
-        "الفلسفة - الفصل الثاني": 7,
-        "المنطق - الفصل الأول": 8,
-        "المنطق - الفصل الثاني": 7
-      },
-      "chapter_items": {
-        "الفلسفة - الفصل الأول": 6,
-        "الفلسفة - الفصل الثاني": 5,
-        "المنطق - الفصل الأول": 5,
-        "المنطق - الفصل الثاني": 5
-      }
+      "level_marks": {"فهم": 15, "تطبيق": 12, "مستويات عليا": 3},
+      "unit_marks": {"الفلسفة": 15, "المنطق": 15},
+      "unit_items": {"الفلسفة": 11, "المنطق": 10},
+      "chapter_marks": {"الفلسفة - الفصل الأول": 8, "الفلسفة - الفصل الثاني": 7, "المنطق - الفصل الأول": 8, "المنطق - الفصل الثاني": 7},
+      "chapter_items": {"الفلسفة - الفصل الأول": 6, "الفلسفة - الفصل الثاني": 5, "المنطق - الفصل الأول": 5, "المنطق - الفصل الثاني": 5}
     },
     "item_blueprint": [
-      {
-        "slot": 1,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 2,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 3,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 4,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 5,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 6,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 7,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 8,
-        "question": 1,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 9,
-        "question": 2,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "تطبيق",
-        "type": "مقال قصير",
-        "marks": 2
-      },
-      {
-        "slot": 10,
-        "question": 2,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "تطبيق",
-        "type": "مقال قصير",
-        "marks": 2
-      },
-      {
-        "slot": 11,
-        "question": 2,
-        "unit": "الفلسفة",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "مستويات عليا",
-        "type": "مقال قصير",
-        "marks": 3
-      },
-      {
-        "slot": 9,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 10,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 11,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 12,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 13,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 14,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 15,
-        "question": 3,
-        "unit": "المنطق",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "فهم",
-        "type": "اختيار من متعدد",
-        "marks": 1
-      },
-      {
-        "slot": 19,
-        "question": 4,
-        "unit": "المنطق",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "تطبيق",
-        "type": "مقال قصير",
-        "marks": 2
-      },
-      {
-        "slot": 20,
-        "question": 4,
-        "unit": "المنطق",
-        "chapter": "الفصل الأول",
-        "cognitive_level": "تطبيق",
-        "type": "مقال قصير",
-        "marks": 3
-      },
-      {
-        "slot": 21,
-        "question": 4,
-        "unit": "المنطق",
-        "chapter": "الفصل الثاني",
-        "cognitive_level": "تطبيق",
-        "type": "مقال قصير",
-        "marks": 3
-      }
+      {"slot": 1, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 2, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 3, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 4, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 5, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 6, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 7, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 8, "question": 1, "unit": "الفلسفة", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 9, "question": 2, "unit": "الفلسفة", "chapter": "الفصل الثاني", "cognitive_level": "تطبيق", "type": "مقال قصير", "marks": 2},
+      {"slot": 10, "question": 2, "unit": "الفلسفة", "chapter": "الفصل الثاني", "cognitive_level": "تطبيق", "type": "مقال قصير", "marks": 2},
+      {"slot": 11, "question": 2, "unit": "الفلسفة", "chapter": "الفصل الأول", "cognitive_level": "مستويات عليا", "type": "مقال قصير", "marks": 3},
+      {"slot": 12, "question": 3, "unit": "المنطق", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 13, "question": 3, "unit": "المنطق", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 14, "question": 3, "unit": "المنطق", "chapter": "الفصل الأول", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 15, "question": 3, "unit": "المنطق", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 16, "question": 3, "unit": "المنطق", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 17, "question": 3, "unit": "المنطق", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 18, "question": 3, "unit": "المنطق", "chapter": "الفصل الثاني", "cognitive_level": "فهم", "type": "اختيار من متعدد", "marks": 1},
+      {"slot": 19, "question": 4, "unit": "المنطق", "chapter": "الفصل الأول", "cognitive_level": "تطبيق", "type": "مقال قصير", "marks": 2},
+      {"slot": 20, "question": 4, "unit": "المنطق", "chapter": "الفصل الأول", "cognitive_level": "تطبيق", "type": "مقال قصير", "marks": 3},
+      {"slot": 21, "question": 4, "unit": "المنطق", "chapter": "الفصل الثاني", "cognitive_level": "تطبيق", "type": "مقال قصير", "marks": 3}
     ],
-    "allowed_item_types": [
-      "اختيار من متعدد (موضوعي)",
-      "مقال قصير"
-    ],
-    "types_not_in_spec": [
-      "صواب وخطأ",
-      "إكمال",
-      "مزاوجة",
-      "مقال طويل",
-      "أسئلة عملية/رسم"
-    ]
+    "allowed_item_types": ["اختيار من متعدد (موضوعي)", "مقال قصير"],
+    "types_not_in_spec": ["إكمال", "مزاوجة", "مقال طويل", "أسئلة عملية/رسم"],
+    "types_in_other_audiences_only": ["صواب وخطأ (في مواصفة الدمج - المجموعة الأولى بس)"]
   },
   "scope": {
     "default": "كل وحدات المادة في الفصل الدراسي الأول (الوحدتان: الفلسفة + المنطق)",
@@ -457,32 +334,16 @@
             "printed_pages": "1-20",
             "marks": 8,
             "items": 6,
-            "topics": [
-              "التفكير ودوره في مواجهة الخرافة",
-              "التفكير العلمي وتقدم المجتمع",
-              "علاقة الفلسفة بالدين والعلم",
-              "الفلسفة والإبداع الإنساني"
-            ],
-            "skills": [
-              "مهارات التفكير الناقد",
-              "مهارات التفكير الإبداعي"
-            ]
+            "topics": ["التفكير ودوره في مواجهة الخرافة", "التفكير العلمي وتقدم المجتمع", "علاقة الفلسفة بالدين والعلم", "الفلسفة والإبداع الإنساني"],
+            "skills": ["التفكير الناقد", "التفكير الإبداعي"]
           },
           {
             "chapter": "الفصل الثاني: الفلسفة وطبيعة الموقف الفلسفي",
             "printed_pages": "21-46",
             "marks": 7,
             "items": 5,
-            "topics": [
-              "نشأة الفلسفة",
-              "القيم الفلسفية",
-              "الفلسفة والتحصين الفكري للإنسان"
-            ],
-            "skills": [
-              "التفكير التأملي",
-              "حل المشكلات",
-              "مهارات التفكير الفلسفي"
-            ]
+            "topics": ["نشأة الفلسفة", "القيم الفلسفية", "الفلسفة والتحصين الفكري للإنسان"],
+            "skills": ["التفكير التأملي", "حل المشكلات", "مهارات التفكير الفلسفي"]
           }
         ]
       },
@@ -495,59 +356,63 @@
             "printed_pages": "47-80",
             "marks": 8,
             "items": 5,
-            "topics": [
-              "أهمية المنطق في حياتنا اليومية",
-              "علاقة المنطق باللغة",
-              "أخطاء التفكير",
-              "القضايا المنطقية"
-            ],
-            "skills": [
-              "التفكير المنطقي",
-              "التحليل النقدي",
-              "حل المشكلات"
-            ]
+            "topics": ["أهمية المنطق في حياتنا اليومية", "علاقة المنطق باللغة", "أخطاء التفكير", "القضايا المنطقية"],
+            "skills": ["التفكير المنطقي", "التحليل النقدي", "حل المشكلات"]
           },
           {
             "chapter": "الفصل الثاني: الاستدلال (تعريفه - أنواعه)",
-            "printed_pages": "81-102 ثم المراجع",
+            "printed_pages": "81-102",
             "marks": 7,
             "items": 5,
-            "topics": [
-              "الاستدلال المباشر",
-              "الاستدلال غير المباشر"
-            ],
-            "skills": [
-              "التفكير الاستدلالي",
-              "التفكير المستقبلي",
-              "التفكير الاستقصائي"
-            ]
+            "topics": ["الاستدلال المباشر", "الاستدلال غير المباشر"],
+            "skills": ["التفكير الاستدلالي", "التفكير المستقبلي", "التفكير الاستقصائي"]
           }
         ]
       }
     ],
-    "scope_source": "فهرس الكتاب المدرسي 2026-2027 ترم أول (صفحة المحتويات) + «موضوعات الوحدة» و«القضايا المتضمنة بالفصل» داخل كل فصل؛ وأرقام الصفحات من رؤوس صفحات الكتاب المطبوع",
-    "unit_weights_source": "جدول المواصفات (أ) - الدرجات موزعة 15/15 بين الوحدتين",
-    "lesson_weights": "غير منشور - الوزارة توزّع الدرجات على مستوى الوحدة/السؤال، وتربط كل جزئية بفصل لا بدرس"
+    "book_structure": {
+      "total_pages": 111,
+      "contents_page": "صفحة المحتويات: الوحدة الأولى ص1، الفصل الأول ص1، الفصل الثاني ص21، الوحدة الثانية ص47، الفصل الأول ص47، الفصل الثاني ص81، قائمة المراجع ص103"
+    },
+    "scope_source": "صفحة المحتويات + «موضوعات الوحدة» + «القضايا المتضمنة بالفصل» + «المهارات المتضمنة بالفصل» من الكتاب المدرسي 2026-2027 ترم أول (اتحققت 2026-12-17)",
+    "unit_weights_source": "جدول المواصفات (أ) - 15/15 بين الوحدتين",
+    "lesson_weights": "غير منشور - الوزارة توزّع الدرجات على مستوى السؤال والفصل، مش الدرس"
   },
   "assessment": {
     "term_max": 100,
-    "term_breakdown": {
-      "أعمال سنة": 40,
-      "اختبار الشهرين": 30,
-      "اختبار الفصل الدراسي الأول": 30
-    },
+    "term_breakdown": {"أعمال سنة": 40, "اختبار الشهرين": 30, "اختبار الفصل الدراسي الأول": 30},
     "paper_marks": 30,
     "paper_is": "الـ30 درجة الخاصة باختبار الفصل الدراسي الأول",
-    "home_hospital_prison": {
-      "term_max": 100,
-      "term_min": 50,
-      "formula": "30 × 100 ÷ 30 = 100"
-    },
+    "home_hospital_prison": {"term_max": 100, "term_min": 50, "formula": "30 × 100 ÷ 30 = 100"},
+    "students_abroad": {"paper_marks": 20, "multiplier": 5, "term_max": 100, "term_min": 50},
+    "inclusive": {"paper_marks": 15, "multiplier": 2, "term_max": 100, "term_breakdown": "40 + 30 + 30"},
     "general_track_min": "غير منشور في جدول (أ)",
-    "decrees": "القرار الوزاري 138 لسنة 2024 و234 لسنة 2025 (الوثيقة تطبعها «رقم (138) لسنة (234) لسنة 2025م» بلا 2024 - خطأ مطبعي في الأصل)"
+    "decrees": "القرار الوزاري 138 لسنة 2024 و234 لسنة 2025 (الوثيقة العامة تطبعها «رقم (138) لسنة (234) لسنة 2025م» بلا 2024 - خطأ مطبعي في الأصل؛ وثيقة الدمج تطبع الرقمين صح)"
   },
   "official_wording": {
     "paper_header_required": "المرحلة – الصف – المادة – الزمن – الدرجة – الفصل الدراسي – تاريخ الامتحان",
+    "general_objectives": [
+      "يتعرف المصطلحات الفلسفية الواردة في الكتاب المدرسي، ودقة استخدامها.",
+      "يستنتج أهمية التفكير، ويطبقه في مواقف حياتية.",
+      "يتعرف طبيعة الموقف الفلسفي، ويطبقه على بعض المشكلات والمواقف الحياتية.",
+      "يستنتج العلاقة التوافقية بين كل من الفلسفة والدين والعلم.",
+      "يتعرف نشأة الفكر البيئي في الشرق القديم، وعند المفكرين العرب.",
+      "يدلل على أهمية الفلسفة لكل من الفرد والمجتمع.",
+      "يناقش موقف الفلاسفة المعاصرين من قضايا البيئة والحفاظ على بقاء الأنواع.",
+      "يقترح حلولًا لمواجهة الأخطار التي تهدد البيئة.",
+      "يحلل القضايا الفلسفية والأخلاقية الناجمة عن تقدم العلوم البيولوجية في ميادين الطب.",
+      "يحلل دور الفلسفة في المواثيق الأخلاقية والمهنية.",
+      "يميز بين القيم التي تكسبها الفلسفة الواردة بالكتاب المدرسي، ويطبقها في مواقف حياتية.",
+      "يتعرف المصطلحات المنطقية الواردة في الكتاب المدرسي، ودقة استخدامها.",
+      "يتعرف أهمية المنطق في حياتنا اليومية.",
+      "يتعرف الحدود المنطقية والقضايا المنطقية، ويطبقها على أمثلة من عنده.",
+      "يطبق خطوات المنهج الاستقرائي التجريبي على ظاهرة أو قضية حياتية.",
+      "يميز بين الاستدلال في العلوم الرياضية والطبيعية.",
+      "يحلل الاستقراء والمنهج العلمي في العصر الحديث، ويعقب عليه برأيه.",
+      "يتعرف معنى الاستنباط، وتطبيقه في العلوم الصورية.",
+      "يوضح الأساس المنطقي للحاسوب، ويحلل العلاقة بين المنطق والذكاء الاصطناعي.",
+      "يبرهن على دور المنطق في بناء تكنولوجيا الاتصالات."
+    ],
     "general_controls": [
       "أن تكون أسئلة الورقة الامتحانية في حدود المقرر الدراسي المستهدف.",
       "أن تتوزع الأسئلة على نواتج التعلم للمادة وفق الوزن النسبي لها.",
@@ -556,7 +421,7 @@
       "أن توازن الورقة الامتحانية بين المستويات المعرفية المختلفة.",
       "أن تكون الأسئلة محددة وواضحة في صياغتها اللغوية.",
       "أن تستوفي الورقة الامتحانية البيانات الأساسية (المرحلة – الصف – المادة – الزمن – الدرجة – الفصل الدراسي – تاريخ الامتحان).",
-      "جودة تنسيق الورقة الامتحانية بما يضمن مقروئيتها (حجم الخط – نوع الخط – المسافات بين السطور – الهوامش – العناوين – تعليمات الأسئلة – جودة الطباعة – الخلو من الأخطاء اللغوية والطباعة)."
+      "جودة تنسيق الورقة الامتحانية بما يضمن مقروئيتها (حجم الخط – نوع الخط – المسافات بين السطور – الهوامش – العناوين – تعليمات الأسئلة – جودة الطباعة – الخلو من الأخطاء اللغوية والطباعة)"
     ],
     "special_criteria_general": [
       "أن تكون الأسئلة بنسبة (50%) مقال قصير، ونسبة (50%) أسئلة موضوعية (اختيار من متعدد). ملحوظة: يتم حساب النسبة المئوية للأسئلة المقالية إلى الأسئلة الموضوعية وفقًا لمجموع الدرجات. وتقيس المستويات المعرفية على النحو التالي: (الفهم 50%، التطبيق 40%، المستويات العليا 10%).",
@@ -564,31 +429,45 @@
       "الدرجة الكبرى للفصل الدراسي الأول من (100 درجة) وتقسم كالتالي: { 40 درجة أعمال سنة + 30 درجة اختبار شهرين + 30 درجة اختبار الفصل الدراسي الأول }.",
       "على واضع الامتحان الالتزام بالقرار الوزاري رقم (138) لسنة (234) لسنة 2025م المنظم للدراسة والامتحانات. [كما هي مطبوعة في الوثيقة]"
     ],
-    "special_criteria_home_hospital": [
+    "special_criteria_home_hospital_prison": [
       "أن تكون الأسئلة بنسبة (50%) مقال قصير، ونسبة (50%) أسئلة موضوعية (اختيار من متعدد) - النسبة وفق مجموع الدرجات، والمستويات: الفهم 50%، التطبيق 40%، المستويات العليا 10%.",
       "أن تتناسب الأسئلة مع الزمن المحدد للإجابة عنها (ساعة ونصف) حيث يراعي زمن (15 دقيقة لقراءة الورقة الامتحانية ومراجعتها).",
-      "علي واضع الامتحان الالتزام بالقرار الوزاري رقم (138) لسنة (234)، لسنة 2025م المنظم للدراسة والامتحانات. الدرجة الكبرى للفصل الدراسي الأول (100)، والصغرى (50 درجة) على أن يسترشد بالمعادلة التالية وذلك للحصول على الدرجة الكاملة للمادة: 30 × 100 ÷ 30 = 100 درجة."
+      "الالتزام بالقرار الوزاري رقم (138) لسنة (234) لسنة 2025م. الدرجة الكبرى للفصل الدراسي الأول (100)، والصغرى (50 درجة) على أن يسترشد بالمعادلة التالية للحصول على الدرجة الكاملة للمادة: 30 × 100 ÷ 30 = 100 درجة."
     ],
-    "verbatim_source": "الوثيقة الرسمية صفحات 2 و4 و6 - النص منقول حرفيًا بعد تصحيح ترتيب الحروف الناتج عن استخراج النص من PDF، وتم التحقق منه بصريًا على صفحات الوثيقة"
+    "special_criteria_students_abroad": [
+      "أن تكون الأسئلة بنسبة (100%) أسئلة موضوعية (اختيار من متعدد).",
+      "أن تكون المستويات المعرفية بنسبة (الفهم 50%، التطبيق 40%، المستويات العليا 10%).",
+      "أن تتناسب الأسئلة مع الزمن المحدد للإجابة عنها (ساعة ونصف) حيث يراعي زمن (10) عشر دقائق لقراءة الورقة الامتحانية ومراجعتها.",
+      "درجة الورقة الامتحانية من (20) تضرب في (5) لتصبح الدرجة الكبرى للمادة من (100) والدرجة الصغرى من (50) وفقا للقرار الوزاري رقم 234 لسنة 2025م."
+    ],
+    "special_criteria_inclusive": [
+      "المجموعة الأولى: أن تكون الأسئلة بنسبة (100%) أسئلة موضوعية (اختيار من متعدد، صواب وخطأ)، ونسبة المستويات المعرفية: (التذكر 73%، الفهم 27%). ساعة ونصف مع 10 دقائق للقراءة والمراجعة. بنط الكتابة (18). الدرجة الكبرى 100 = {40 + 30 + 30} مع مراعاة ضرب درجة الامتحان في (2).",
+      "المجموعتان الثانية والثالثة: أن تكون الأسئلة بنسبة (87%) أسئلة موضوعية (اختيار من متعدد)، وأسئلة مقال قصير بنسبة (13%)، ونسبة المستويات المعرفية: (التذكر 33.5%، الفهم 33.5%، التطبيق 20%، المستويات العليا 13%). ساعة ونصف مع 10 دقائق للقراءة والمراجعة. بنط الكتابة (18). الدرجة الكبرى 100 = {40 + 30 + 30} مع مراعاة ضرب درجة الامتحان في (2)."
+    ],
+    "special_criteria_blind": [
+      "أن تكون الأسئلة بنسبة (50%) مقال قصير، ونسبة (50%) أسئلة موضوعية (اختيار من متعدد)، والمستويات: الفهم 50%، التطبيق 40%، المستويات العليا 10%.",
+      "أن تتناسب الأسئلة مع الزمن المحدد للإجابة عنها (ساعتان) حيث يراعي زمن (15 دقيقة لقراءة الورقة الامتحانية ومراجعتها).",
+      "الدرجة الكبرى للفصل الدراسي الأول من (100 درجة) وتقسم: {40 درجة أعمال سنة + 30 درجة اختبار شهرين + 30 درجة اختبار الفصل الدراسي الأول}."
+    ],
+    "verbatim_source": "نصوص منقولة حرفيًا من وثائق الوزارة (صفحات 1 و4 و6 من وثيقة التعليم العام، وصفحات المعايير في وثائق الدمج والخارج والمكفوفين)، بعد تصحيح ترتيب حروف اللام-ألف الناتج عن استخراج النص من PDF"
   },
   "generator_rules": {
     "no_true_false": {
-      "rule": "ممنوع صواب/خطأ أو أي نوع غير الاختيار من متعدد والمقال القصير",
-      "ministry_alignment": "متفق تمامًا مع المواصفة",
+      "rule": "ممنوع صواب/خطأ في أي امتحان بيتولّد للتعليم العام",
+      "ministry_alignment": "متفق تمامًا مع مواصفة التعليم العام والمنازل والمستشفيات والمكفوفين وأبناؤنا في الخارج (كلهم اختيار من متعدد + مقال قصير)",
+      "conflict": "مواصفة الدمج - المجموعة الأولى فيها «صواب وخطأ» بنص الوزارة (سؤال 2 و4)",
       "enforcement": "hard"
     },
     "quote_stems_from_ministry": {
       "rule": "نص السؤال يُقتبس من مادة الوزارة لما يكون فيه اقتباس (تعريف، حكمة، نص من الكتاب المدرسي)",
-      "source_precedence": [
-        "الكتاب المدرسي 2026-2027 ترم أول",
-        "المواصفة"
-      ],
+      "source_precedence": ["الكتاب المدرسي 2026-2027 ترم أول", "وثيقة المواصفة"],
       "enforcement": "hard_when_quote_applies"
     },
     "exact_question_count": {
       "rule": "عدد الأسئلة كما يطلبه المدرس بالحرف",
       "ministry_default_items": 21,
       "ministry_questions": 4,
+      "conflict": "المواصفة ثابتة على 21 جزئية / 30 درجة / 4 أسئلة؛ أي عدد تاني بيخرج الورقة عن نظام الوزارة",
       "enforcement": "user_request_wins_with_label"
     },
     "scope_default_whole_subject": {
@@ -603,101 +482,67 @@
     "levels_follow_blueprint": {
       "rule": "توزيع المستويات 50/40/10 بالدرجات لا بعدد الأسئلة",
       "enforcement": "hard_when_conformant"
+    },
+    "audience_default": {
+      "rule": "لو المدرس ما حددش فئة، الافتراضي تعليم عام (جدول أ)",
+      "enforcement": "hard_default"
     }
   },
   "deviations_from_ministry": [
     {
-      "case": "المدرس طلب عدد أسئلة مختلف عن 21",
-      "what_changes": "الورقة تبقى مش مطابقة لمواصفات الوزارة",
+      "case": "المدرس طلب عدد أسئلة مختلف عن 21 جزئية",
+      "what_changes": "الورقة مش مطابقة لمواصفة الوزارة",
       "app_behavior": "ينفّذ الطلب ويعلّم المسودة «عدد الأسئلة مخالف لمواصفة الوزارة (21 جزئية / 30 درجة)»"
     },
     {
       "case": "المدرس حدد وحدة واحدة",
       "what_changes": "المواصفة تقسم الدرجات 15/15 على الوحدتين",
-      "app_behavior": "ينفّذ الوحدة المطلوبة ويحافظ على نسب 50/50 مقال/موضوعي و50/40/10 مستويات داخل الوحدة، ويعلّم المسودة «نطاق مخالف للمواصفة»"
+      "app_behavior": "ينفّذ الوحدة المطلوبة ويحافظ على 50/50 مقال-موضوعي و50/40/10 مستويات داخل الوحدة، ويعلّم المسودة «نطاق مخالف للمواصفة»"
     },
     {
       "case": "المدرس طلب صواب وخطأ",
-      "what_changes": "النوع غير موجود في المواصفة أصلًا",
+      "what_changes": "النوع ده مش موجود في مواصفة التعليم العام أصلًا",
       "app_behavior": "يرفض ويقترح اختيار من متعدد بدلًا منه"
     },
     {
-      "case": "المدرس طلب 30 جزئية أو أكثر",
+      "case": "المدرس طلب امتحان لفئة الدمج - المجموعة الأولى مع قيد «مفيش صواب وغلط»",
+      "what_changes": "مواصفة الوزارة للفئة دي كلها صواب/خطأ واختيار من متعدد، ومفيش مقال",
+      "app_behavior": "يوقف ويقول للمدرس إن قيده يتعارض مع مواصفة الفئة، ويخيّره: يمشي على مواصفة الدمج زي ما هي، أو يتولّد للتعليم العام بدلًا منها. مينفعش يخلط الاتنين ويسكت"
+    },
+    {
+      "case": "المدرس طلب 30 جزئية أو أكتر",
       "what_changes": "الزمن (90 دقيقة) مش هيسمح",
       "app_behavior": "تحذير زمني مبني على 90 دقيقة ÷ عدد الجزئيات"
     }
   ],
   "open_fields": [
-    {
-      "field": "مواصفات الفصل الدراسي الثاني 2026-2027",
-      "status": "غير منشور",
-      "evidence": "فهرس المكتبة الإلكترونية للصف الأول الثانوي فيه «الفصل الدراسى الأول» فقط حتى 16 ديسمبر 2026"
-    },
-    {
-      "field": "إدراج مواصفة الفلسفة في فهرس المكتبة الإلكترونية 2026-2027",
-      "status": "غير موجود في الفهرس",
-      "evidence": "books.json فيه 597 إدخالًا وصفر إدخالات فلسفة؛ الوثيقة نفسها رسمية ومختومة بكود مستند وتوقيعات"
-    },
-    {
-      "field": "عدد بدائل سؤال الاختيار من متعدد",
-      "status": "غير منشور",
-      "evidence": "المواصفة تقول «اختيار من متعدد» بلا عدد بدائل"
-    },
-    {
-      "field": "درجات كل درس على حدة",
-      "status": "غير منشور",
-      "evidence": "التوزيع على مستوى الوحدة/السؤال، وكل جزئية مرتبطة بفصل"
-    },
-    {
-      "field": "نموذج إجابة أو روبرك لتصحيح المقال القصير",
-      "status": "غير منشور",
-      "evidence": "لا يوجد في الوثيقة"
-    },
-    {
-      "field": "الدرجة الصغرى للتعليم العام",
-      "status": "غير منشور",
-      "evidence": "الـ50 درجة مذكورة في جدول (ب) للمنازل/المستشفيات/السجون فقط"
-    },
-    {
-      "field": "توزيع درجات اختبار الشهرين (30 درجة)",
-      "status": "غير منشور",
-      "evidence": "الوثيقة تذكر الدرجة الإجمالية فقط"
-    },
-    {
-      "field": "مواصفة الدمج (ذوي الاحتياجات) للفلسفة 2026-2027",
-      "status": "غير منشورة في الفهرس",
-      "evidence": "الفهرس فيه نسخ دمج لثلاث مواد فقط، والفلسفة ليست منها"
-    },
-    {
-      "field": "النماذج الاسترشادية 2026-2027 للفلسفة",
-      "status": "لم أتحقق",
-      "evidence": "خارج نطاق هذه المهمة"
-    }
+    {"field": "مواصفات الفصل الدراسي الثاني 2026-2027", "status": "غير منشور", "evidence": "فهرس المكتبة الإلكترونية للصف الأول الثانوي فيه «الفصل الدراسى الأول» بس (تحقق 2026-12-17)"},
+    {"field": "إدراج مواصفة التعليم العام للفلسفة تحت الصف الأول الثانوي في الفهرس", "status": "غير مدرجة", "evidence": "قسم التعليم العام لأولى ثانوي فيه 15 مادة بدون الفلسفة؛ الإدخال العام موجود تحت تانية ثانوي بنفس ملف أولى ثانوي"},
+    {"field": "عدد بدائل سؤال الاختيار من متعدد", "status": "غير منشور", "evidence": "كل الوثائق بتقول «اختيار من متعدد» بلا عدد بدائل"},
+    {"field": "درجات كل درس على حدة", "status": "غير منشور", "evidence": "التوزيع على مستوى السؤال والفصل"},
+    {"field": "نموذج إجابة أو روبرك لتصحيح المقال القصير", "status": "غير منشور", "evidence": "مفيش في أي من الوثائق الأربع"},
+    {"field": "الدرجة الصغرى للتعليم العام", "status": "غير منشور", "evidence": "الـ50 درجة مذكورة في جدول (ب) للمنازل/المستشفيات/السجون وفي أبناؤنا في الخارج، مش في جدول (أ)"},
+    {"field": "توزيع درجات اختبار الشهرين (30 درجة)", "status": "غير منشور", "evidence": "الوثائق تذكر الإجمالي فقط"},
+    {"field": "توزيع الفصول داخل أسئلة الدمج مجموعتَي ضعاف البصر/السمع", "status": "غير منشور بالتفصيل", "evidence": "الوثيقة بتذكر عدد الجزئيات والمستويات الإجمالية لكنها مش بتوزّعهم على الفصل الأول/الثاني بنفس تفصيل مجموعتي التعليم العام والدمج الأولى"},
+    {"field": "النماذج الاسترشادية 2026-2027 للفلسفة", "status": "لم يُتحقق", "evidence": "خارج نطاق المهمة دي"},
+    {"field": "عدد صفحات وثيقة الدمج", "status": "متعارض داخل الوثيقة", "evidence": "الترويسة بتقول 13 صفحة والملف 12 صفحة"}
   ],
   "checks": [
-    {
-      "id": "sum_marks",
-      "assert": "sum(item.marks) == 30"
-    },
-    {
-      "id": "count_items",
-      "assert": "len(item_blueprint) == 21"
-    },
-    {
-      "id": "essay_objective_50_50",
-      "assert": "essay_marks == objective_marks == 15"
-    },
-    {
-      "id": "levels_50_40_10",
-      "assert": "level_marks == {فهم:15, تطبيق:12, عليا:3}"
-    },
-    {
-      "id": "unit_split_15_15",
-      "assert": "unit_marks == {الفلسفة:15, المنطق:15}"
-    },
-    {
-      "id": "no_true_false",
-      "assert": "no item.type in ['صواب وخطأ']"
-    }
+    {"id": "sum_marks", "assert": "sum(item.marks) == 30"},
+    {"id": "count_items", "assert": "len(item_blueprint) == 21"},
+    {"id": "slots_unique", "assert": "slots == 1..21 بلا تكرار"},
+    {"id": "essay_objective_50_50", "assert": "essay_marks == objective_marks == 15"},
+    {"id": "levels_50_40_10", "assert": "level_marks == {فهم:15, تطبيق:12, عليا:3}"},
+    {"id": "unit_split_15_15", "assert": "unit_marks == {الفلسفة:15, المنطق:15}"},
+    {"id": "chapter_totals", "assert": "chapter_items == {6,5,5,5} و chapter_marks == {8,7,8,7}"},
+    {"id": "no_true_false", "assert": "لا يوجد item.type == 'صواب وخطأ' في التعليم العام"},
+    {"id": "source_hash", "assert": "sha256 لكل وثيقة مطابق للمسجّل"}
+  ],
+  "verification_log": [
+    {"at": "2026-12-17", "what": "تنزيل وثيقة التعليم العام من سيرفر الوزارة ومطابقة sha256 = 95140ecf...ba05 وحجم 715296 بايت و6 صفحات", "result": "مطابق"},
+    {"at": "2026-12-17", "what": "تنزيل وثيقة الدمج (12 صفحة) والخارج (4) والمكفوفين (4) ومطابقة الـsha256 المسجّلة", "result": "مطابق"},
+    {"at": "2026-12-17", "what": "قراءة books.json من داخل صفحة المكتبة الإلكترونية (597 إدخالًا) وتصفية الثانوي العام / أولى ثانوي", "result": "64 إدخالًا، ترم أول بس، الفلسفة في 3 أقسام فئات خاصة"},
+    {"at": "2026-12-17", "what": "تنزيل الكتاب المدرسي ومطابقة sha256 = 7da1c195...ef83 وقراءة المحتويات والقضايا المتضمنة لكل فصل", "result": "مطابق لنطاق المواصفة"},
+    {"at": "2026-12-17", "what": "مقارنة النسخة v1 (blueprints/) بالوثيقة سطر بسطر", "result": "الأرقام صحيحة، لكن v1 فيها slot مكرّر وناقص ذكر نسخ الفئات التانية ووصف خاطئ لحالة الفهرس"}
   ]
 }
