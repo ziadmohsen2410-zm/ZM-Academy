@@ -153,6 +153,61 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
  }
 })();
 </script>
+<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1615">
+<style id="zm-login-portal-skin">
+/* The sign-in page wears the same clothes as the dashboard and the portals: same tokens,
+   same card, same gold headings, same inputs and buttons. Only the layout stays a centred
+   card, because there is nothing to navigate before signing in. */
+body{
+  background:radial-gradient(ellipse at 20% 10%,rgba(217,164,65,.12),transparent 35%),radial-gradient(ellipse at 80% 90%,rgba(217,164,65,.12),transparent 35%),#070606;
+  color:#F7F3E8;font-family:'Cairo',Tahoma,Arial,sans-serif;
+}
+body .card{
+  width:100%;max-width:460px;
+  background:linear-gradient(145deg,rgba(26,25,23,.96),rgba(26,25,23,.96));
+  border:1px solid rgba(217,164,65,.35);border-radius:18px;padding:22px 18px;
+  box-shadow:0 24px 60px rgba(0,0,0,.35);backdrop-filter:blur(12px);
+}
+body .card h1{color:#E7C77A;font-size:26px}
+body .card .sub{color:#A9A296}
+body .card label{color:#D8CFBF}
+body .card input,body .card select{
+  background:#1A1917;border:1px solid rgba(217,164,65,.28);border-radius:12px;color:#F7F3E8;padding:13px;
+}
+body .card input:focus,body .card select:focus{border-color:rgba(217,164,65,.55);box-shadow:0 0 0 3px rgba(217,164,65,.12)}
+body .card button[type="submit"],body .card #resetSubmitBtn{
+  background:linear-gradient(120deg,#D9A441,#B0791B);color:#fff;border:0;border-radius:12px;
+  font-weight:800;min-height:48px;box-shadow:none;
+}
+body .card button.secondary,body .card .reset-toggle,body .card .reset-cancel,body .card .theme-toggle{
+  background:rgba(255,255,255,.04)!important;color:#F7F3E8!important;border:1px solid rgba(217,164,65,.28)!important;
+  border-radius:12px;font-weight:800;box-shadow:none!important;
+}
+body .card .auth-links a{
+  background:rgba(255,255,255,.04);border:1px solid rgba(217,164,65,.28);color:#E7C77A;border-radius:12px;
+}
+body .card .auth-links .primary-link{background:linear-gradient(120deg,#D9A441,#B0791B);color:#fff;border:0}
+body .card .brand-link{color:#E7C77A}
+body .card .reset-box,body .card .profile,body .card #deviceContact{
+  background:#1A1917;border:1px solid rgba(217,164,65,.28);border-radius:14px;
+}
+body .card .reset-whatsapp{background:rgba(255,255,255,.04);border:1px solid rgba(217,164,65,.28);color:#E7C77A}
+body .card #message{color:#A9A296}
+/* light mode keeps the same shapes on the cream palette */
+body[data-theme="light"]{
+  background:radial-gradient(ellipse at 10% 5%,rgba(176,121,27,.14),transparent 45%),radial-gradient(ellipse at 90% 90%,rgba(176,121,27,.10),transparent 45%),#FBFAF6;
+  color:#26211A;
+}
+body[data-theme="light"] .card{background:linear-gradient(145deg,#fff,#F7F2E4);border-color:rgba(176,121,27,.30);box-shadow:0 18px 50px rgba(176,121,27,.12)}
+body[data-theme="light"] .card h1{color:#B0791B}
+body[data-theme="light"] .card .sub{color:#6B6152}
+body[data-theme="light"] .card label{color:#4A4237}
+body[data-theme="light"] .card input,body[data-theme="light"] .card select{background:#fff;border-color:rgba(176,121,27,.28);color:#26211A}
+body[data-theme="light"] .card button.secondary,body[data-theme="light"] .card .reset-toggle,body[data-theme="light"] .card .reset-cancel,body[data-theme="light"] .card .theme-toggle{background:#F7F2E4!important;color:#26211A!important;border-color:rgba(176,121,27,.28)!important}
+body[data-theme="light"] .card .auth-links a{background:#F7F2E4;color:#B0791B;border-color:rgba(176,121,27,.28)}
+body[data-theme="light"] .card .reset-box,body[data-theme="light"] .card .profile,body[data-theme="light"] .card #deviceContact{background:#F7F2E4;border-color:rgba(176,121,27,.28)}
+body[data-theme="light"] .card #message{color:#6B6152}
+</style>
 </head>
 <body>
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
