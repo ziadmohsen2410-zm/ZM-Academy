@@ -6580,11 +6580,42 @@ if (method === "POST" && rejectPasswordMatch) {
       if (m) {
         if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
         const id = Number(m[1]);
-        const own = await env.DB.prepare('SELECT id,title,description,grade,status,duration_minutes,attempts_allowed FROM exams WHERE id=? AND created_by=?').bind(id,admin.username).first();
+        const own = await env.DB.prepare('SELECT id,title,description,subject_id,grade,status,duration_minutes,attempts_allowed FROM exams WHERE id=? AND created_by=?').bind(id,admin.username).first();
         if (!own) return reply(request,env,{success:false,error:'الاختبار غير موجود.'},404);
         if (method==='GET' && !m[2]) {
           const qs = await env.DB.prepare('SELECT id,type,question_text,options_json,correct_answer_json,points,explanation FROM exam_questions WHERE exam_id=? ORDER BY order_index ASC,id ASC').bind(id).all();
           return reply(request,env,{success:true,exam:own,questions:(qs.results||[]).map(q=>({id:q.id,type:q.type,question_text:q.question_text,options:safeJsonParse(q.options_json,[]),correct_answer:safeJsonParse(q.correct_answer_json,null),points:q.points,explanation:q.explanation}))});
+        }
+        // The header of a draft is the teacher's to edit, like its questions: the name, the subject
+        // (which carries the grade) and the duration save without regenerating anything, and the same
+        // row is what students and the printed paper read.
+        if (method==='PUT' && !m[2]) {
+          if (own.status!=='draft') return reply(request,env,{success:false,error:'تعديل بيانات الاختبار متاح للمسودات بس. بعد ما يتبعت للمراجعة مينفعش يتعدل.'},409);
+          const hb = await readBody(request);
+          const title = clean(hb?.title,160);
+          if (!title) return reply(request,env,{success:false,error:'اسم الاختبار مينفعش يبقى فاضي.'},400);
+          let subjectId = Number(hb?.subject_id||0);
+          let grade = String(own.grade||'');
+          if (Number.isInteger(subjectId)&&subjectId>0) {
+            const subject = await env.DB.prepare('SELECT id,name,grade FROM subjects WHERE id=?').bind(subjectId).first();
+            if (!subject) return reply(request,env,{success:false,error:'المادة غير موجودة.'},400);
+            const assigned = await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`).bind(admin.id,subject.grade,subject.name).first();
+            if (!assigned) return reply(request,env,{success:false,error:'المادة دي مش ضمن إسناداتك.'},403);
+            grade = String(subject.grade||grade);
+          } else {
+            subjectId = Number(own.subject_id||0);
+          }
+          let duration = null;
+          const rawDuration = hb?.duration_minutes;
+          if (rawDuration!==undefined && rawDuration!==null && String(rawDuration).trim()!=='') {
+            const minutes = Number(rawDuration);
+            if (!Number.isFinite(minutes)||minutes<1||minutes>600) return reply(request,env,{success:false,error:'المدة لازم تكون من ١ لـ٦٠٠ دقيقة.'},400);
+            duration = Math.floor(minutes);
+          }
+          await env.DB.prepare(`UPDATE exams SET title=?,subject_id=?,grade=?,duration_minutes=?,updated_at=datetime('now') WHERE id=? AND created_by=? AND status='draft'`)
+            .bind(title, subjectId||null, grade, duration, id, admin.username).run();
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.header_update',entity_type:'exam',entity_id:id,details_json:{title,duration},ip,user_agent:ua});
+          return reply(request,env,{success:true,message:'تم حفظ بيانات الاختبار.',exam:{id,title,subject_id:subjectId||null,grade,duration_minutes:duration}});
         }
         if (method==='POST' && m[2]==='submit') {
           const res = await env.DB.prepare(`UPDATE exams SET status='pending_review',updated_at=datetime('now') WHERE id=? AND created_by=? AND status='draft'`).bind(id,admin.username).run();

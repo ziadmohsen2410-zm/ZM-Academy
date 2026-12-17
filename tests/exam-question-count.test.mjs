@@ -124,6 +124,24 @@ test('a model that stops adding new questions is reported instead of hidden', as
   repeatSame = false;
 });
 
+test('the draft header is editable without regenerating anything', async () => {
+  perCall = 5; calls = 0;
+  const token = await freshTeacher();
+  const created = await (await call(token, 'POST', '/api/admin/platform/teacher-portal/exams/ai-draft', { subject_id: 1, topic: 'المنهج كله', count: 5 })).json();
+  const questionsBefore = savedQuestions(created.id);
+  const res = await call(token, 'PUT', '/api/admin/platform/teacher-portal/exams/' + created.id, { title: 'امتحان الشهر', subject_id: 1, duration_minutes: 45 });
+  const body = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(body));
+  const row = db.prepare('SELECT title,duration_minutes,grade FROM exams WHERE id=?').get(created.id);
+  assert.equal(row.title, 'امتحان الشهر', 'the name saves on the exam row');
+  assert.equal(Number(row.duration_minutes), 45, 'the duration saves too');
+  assert.equal(row.grade, G1, 'the grade follows the chosen subject');
+  assert.equal(savedQuestions(created.id), questionsBefore, 'no question is regenerated or lost');
+  db.prepare("UPDATE exams SET status='pending_review' WHERE id=?").run(created.id);
+  const locked = await call(token, 'PUT', '/api/admin/platform/teacher-portal/exams/' + created.id, { title: 'بعد الإرسال', duration_minutes: 30 });
+  assert.equal(locked.status, 409, 'a submitted exam is not editable');
+});
+
 test('the name the teacher states is the draft name, and his own split is obeyed', async () => {
   // Ziad's own sentence: the name after «واسم الاختبار» is the paper's name, and 25 + 5 is the split
   // he asked for, not the Ministry paper's ratio.
