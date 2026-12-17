@@ -153,7 +153,7 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
  }
 })();
 </script>
-<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1649">
+<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1652">
 <style id="zm-login-portal-skin">
 /* The sign-in page wears the same clothes as the dashboard and the portals: same tokens,
    same card, same gold headings, same inputs and buttons. Only the layout stays a centred
@@ -280,6 +280,24 @@ html[data-zm-mode] body .card button:not([type="submit"]){
 html[data-zm-mode] body .card .theme-toggle svg,
 html[data-zm-mode] body .card .reset-toggle svg{color:#D9A441!important;stroke:currentColor!important}
 html[data-zm-mode] body .card .auth-links a:not(.primary-link){color:#E7C77A!important}
+
+/* The template's own light-mode rules reach the inner spans, so the sign-in page states the
+   colour on the element and everything inside it. */
+html[data-zm-mode] body .card .theme-toggle,
+html[data-zm-mode] body .card .theme-toggle *,
+html[data-zm-mode] body .card .reset-toggle,
+html[data-zm-mode] body .card .reset-toggle *,
+html[data-zm-mode] body .card #langToggle,
+html[data-zm-mode] body .card #langToggle *,
+html[data-zm-mode] body .card .reset-cancel,
+html[data-zm-mode] body .card .auth-links a,
+html[data-zm-mode] body .card .auth-links a *{
+  color:#F6EEDC!important;opacity:1!important;
+}
+html[data-zm-mode] body .card .theme-toggle svg,
+html[data-zm-mode] body .card .theme-toggle svg *{color:#E7C77A!important;stroke:#E7C77A!important}
+html[data-zm-mode] body .card .auth-links .primary-link,
+html[data-zm-mode] body .card .auth-links .primary-link *{color:#fff!important}
 </style>
 </head>
 <body>
