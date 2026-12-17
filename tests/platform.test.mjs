@@ -428,11 +428,15 @@ test("exam scoring configuration is locked after the first student attempt", () 
   assert.ok(admin.includes("$('#'+field).disabled=settingsLocked"));
 });
 
-test("exam history cannot be destroyed or have questions changed after attempts begin", () => {
+test("questions are frozen once attempts begin, and the owner may still delete their own exam", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("لا يمكن حذف اختبار له محاولات طلاب"));
   assert.ok(worker.includes("لا يمكن تعديل أسئلة اختبار بدأه الطلاب"));
   assert.ok(worker.includes("لا يمكن تعديل أو حذف سؤال بعد بدء الطلاب للاختبار"));
+  // Ziad's rule, 17 Dec 2026: he has the right to delete his own exam even after students sat it.
+  // The delete takes the attempts, their results and the retake requests with it, and the panel
+  // names the count in Arabic before a second confirmation.
+  assert.ok(worker.includes("async function deleteExamCascade(env, examId){"));
+  assert.ok(!worker.includes("لا يمكن حذف اختبار له محاولات طلاب"));
 });
 
 test("exam validation preserves the archived lifecycle state", () => {

@@ -6323,7 +6323,8 @@ if (method === "POST" && rejectPasswordMatch) {
       if (admin.role !== 'teacher') return reply(request,env,{success:false,error:'هذه الخدمة مخصصة لحسابات المدرسين.'},403);
       if (method === 'GET') {
         const rows = await env.DB.prepare(`SELECT e.id,e.title,e.description,e.grade,e.status,e.duration_minutes,e.attempts_allowed,e.show_results,e.created_at,
-          sub.name AS subject_name,(SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id=e.id) AS questions_count
+          sub.name AS subject_name,(SELECT COUNT(*) FROM exam_questions q WHERE q.exam_id=e.id) AS questions_count,
+          (SELECT COUNT(*) FROM exam_attempts a WHERE a.exam_id=e.id) AS attempts_count
           FROM exams e LEFT JOIN subjects sub ON sub.id=e.subject_id
           WHERE e.created_by=? ORDER BY e.id DESC LIMIT 100`).bind(admin.username).all();
         return reply(request,env,{success:true,exams:rows.results||[]});
@@ -6630,11 +6631,12 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request,env,{success:true,status:'pending_review',message:'تم إرسال الاختبار إلى الإدارة للمراجعة.'});
         }
         if (method==='DELETE' && !m[2]) {
-          const att = await env.DB.prepare('SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?').bind(id).first();
-          if (own.status!=='draft' || Number(att?.c||0)>0) return reply(request,env,{success:false,error:'تقدر تحذف المسودات فقط.'},409);
-          await env.DB.prepare('DELETE FROM exam_questions WHERE exam_id=?').bind(id).run();
-          await env.DB.prepare(`DELETE FROM exams WHERE id=? AND status='draft'`).bind(id).run();
-          return reply(request,env,{success:true});
+          // It is the teacher's own exam (the row above is looked up by created_by), so they may
+          // delete it even after students sat it. The panel names the attempts and their results
+          // before the second confirmation; another teacher's exam never reaches this line.
+          const deletedAttempts = await deleteExamCascade(env, id);
+          await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.exam.delete',entity_type:'exam',entity_id:id,details_json:{title:own.title,status:own.status,attempts:deletedAttempts},ip,user_agent:ua});
+          return reply(request,env,{success:true,deleted_attempts:deletedAttempts});
         }
       }
     }
@@ -8194,11 +8196,14 @@ if (method === "POST" && rejectPasswordMatch) {
         return reply(request, env, {success:true});
       }
       if (method==='DELETE') {
-        const attempts=await env.DB.prepare(`SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?`).bind(id).first();
-        if(Number(attempts?.c||0)>0) return reply(request,env,{success:false,error:'لا يمكن حذف اختبار له محاولات طلاب. غيّر حالته إلى مؤرشف بدلًا من الحذف.'},409);
-        await env.DB.prepare(`DELETE FROM exam_questions WHERE exam_id=?`).bind(id).run();
-        await env.DB.prepare(`DELETE FROM exams WHERE id=?`).bind(id).run();
-        return reply(request, env,{success:true});
+        // The exam's owner asked for it to go, so an admin may remove it even after students sat
+        // it: the attempts, their results and the retake requests go with it in the same delete,
+        // and the count comes back so the panel can name what went.
+        const examRow = await env.DB.prepare('SELECT id,title,created_by FROM exams WHERE id=?').bind(id).first();
+        if(!examRow) return reply(request,env,{success:false,error:'الاختبار مش موجود.'},404);
+        const deletedAttempts = await deleteExamCascade(env, id);
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'exam.delete',entity_type:'exam',entity_id:id,details_json:{title:examRow.title,attempts:deletedAttempts},ip,user_agent:ua});
+        return reply(request, env,{success:true,deleted_attempts:deletedAttempts});
       }
     }
     if (/^\/api\/admin\/platform\/exams\/\d+\/questions$/.test(path)) {
@@ -10407,6 +10412,21 @@ async function syncTeacherDirectoryProfiles(env){
     }
   }
   return {linked, created};
+}
+// Deleting an exam takes its questions, its attempts and their results, and any retake requests
+// with it: a half-deleted exam would leave results nobody can open. The attempt count comes back
+// so the panel can name exactly what went before the second confirmation.
+async function deleteExamCascade(env, examId){
+  const counted = await env.DB.prepare('SELECT COUNT(*) AS c FROM exam_attempts WHERE exam_id=?').bind(examId).first();
+  const attempts = Number(counted?.c || 0);
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM exam_attempts WHERE exam_id=?').bind(examId),
+    env.DB.prepare('DELETE FROM exam_questions WHERE exam_id=?').bind(examId),
+    env.DB.prepare('DELETE FROM exams WHERE id=?').bind(examId)
+  ]);
+  // Retake requests live in their own table, which an older database may not have yet.
+  await env.DB.prepare('DELETE FROM exam_retake_requests WHERE exam_id=?').bind(examId).run().catch(()=>{});
+  return attempts;
 }
 // ===== محادثات المساعد المحفوظة =====
 // الجداول بتاعت المحادثات مش بتتعمل من الكود؛ لازم الميجريشن تتطبق أولاً.
