@@ -41,8 +41,12 @@ body.zm-parent-portal{
     radial-gradient(ellipse at 10% 0,rgba(217,164,65,.12),transparent 30%),
     radial-gradient(ellipse at 90% 10%,rgba(217,164,65,.14),transparent 30%),
     var(--bg);
-  overflow-x:hidden;
+  /* clip, not hidden: overflow-x:hidden on the body makes the body the scroll container
+     and the sticky app bar then scrolls away with the page. clip keeps it out of the
+     containing-block chain, so the bar stays pinned to the top of the viewport. */
+  overflow-x:clip;
 }
+html{overflow-x:clip}
 body.zm-student-dashboard.light,
 body.zm-parent-portal.light,
 html[data-zm-mode='light'] body.zm-student-dashboard,
