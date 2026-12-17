@@ -153,7 +153,7 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
  }
 })();
 </script>
-<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1640">
+<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1642">
 <style id="zm-login-portal-skin">
 /* The sign-in page wears the same clothes as the dashboard and the portals: same tokens,
    same card, same gold headings, same inputs and buttons. Only the layout stays a centred
@@ -213,6 +213,35 @@ body[data-theme="light"] .card button.secondary,body[data-theme="light"] .card .
 body[data-theme="light"] .card .auth-links a{background:#F7F2E4;color:#B0791B;border-color:rgba(176,121,27,.28)}
 body[data-theme="light"] .card .reset-box,body[data-theme="light"] .card .profile,body[data-theme="light"] .card #deviceContact{background:#F7F2E4;border-color:rgba(176,121,27,.28)}
 body[data-theme="light"] .card #message{color:#6B6152}
+/* The page's global design runtime keeps its own palette variables and paints some boxes
+   from them, so the sign-in page pins those variables to the portal's own values. */
+:root,html,body{
+  --zm-bg:#070606!important;--zm-surface:#111110!important;--zm-surface2:#1A1917!important;
+  --zm-text:#F7F3E8!important;--zm-muted:#A9A296!important;
+  --zm-primary:#D9A441!important;--zm-secondary:#B0791B!important;
+}
+body[data-theme="light"]{
+  --zm-bg:#FBFAF6!important;--zm-surface:#fff!important;--zm-surface2:#F7F2E4!important;
+  --zm-text:#26211A!important;--zm-muted:#6B6152!important;
+}
+body .card .topbar,body .card .sub,body .card #message,body .card .profile,
+body .card #deviceContact,body .card .reset-box,body .card .reset-success{
+  background:transparent!important;color:#A9A296!important;border-color:rgba(217,164,65,.28)!important;
+}
+body .card #zmLoginIntro,body .card .card{background:#1A1917!important;color:#F7F3E8!important}
+body .card input,body .card select{background:#1A1917!important;color:#F7F3E8!important;border:1px solid rgba(217,164,65,.28)!important}
+body .card input::placeholder{color:#8C8577!important}
+body .card button,body .card .theme-toggle,body .card .reset-toggle,body .card .reset-cancel,body .card .auth-links a,body .card #langToggle{
+  background-image:none!important;background-color:rgba(255,255,255,.04)!important;color:#F7F3E8!important;border:1px solid rgba(217,164,65,.28)!important;
+}
+body .card button[type="submit"],body .card #resetSubmitBtn,body .card .auth-links .primary-link{
+  background-image:linear-gradient(120deg,#D9A441,#B0791B)!important;background-color:#B0791B!important;color:#fff!important;border:0!important;
+}
+body[data-theme="light"] .card .topbar,body[data-theme="light"] .card #message,body[data-theme="light"] .card .profile,
+body[data-theme="light"] .card #deviceContact,body[data-theme="light"] .card .reset-box{background:transparent!important;color:#6B6152!important}
+body[data-theme="light"] .card input,body[data-theme="light"] .card select{background:#fff!important;color:#26211A!important}
+body[data-theme="light"] .card button,body[data-theme="light"] .card .theme-toggle,body[data-theme="light"] .card .reset-toggle,body[data-theme="light"] .card .auth-links a,body[data-theme="light"] .card #langToggle{background-color:#F7F2E4!important;color:#26211A!important;border:1px solid rgba(176,121,27,.28)!important}
+body[data-theme="light"] .card button[type="submit"],body[data-theme="light"] .card .auth-links .primary-link{background-image:linear-gradient(120deg,#D9A441,#B0791B)!important;color:#fff!important;border:0!important}
 </style>
 </head>
 <body>
