@@ -153,7 +153,7 @@ body[data-theme="light"] #zmSocialLinks a{background:#fff!important;color:#267FB
  }
 })();
 </script>
-<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1642">
+<link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1644">
 <style id="zm-login-portal-skin">
 /* The sign-in page wears the same clothes as the dashboard and the portals: same tokens,
    same card, same gold headings, same inputs and buttons. Only the layout stays a centred
@@ -242,6 +242,31 @@ body[data-theme="light"] .card #deviceContact,body[data-theme="light"] .card .re
 body[data-theme="light"] .card input,body[data-theme="light"] .card select{background:#fff!important;color:#26211A!important}
 body[data-theme="light"] .card button,body[data-theme="light"] .card .theme-toggle,body[data-theme="light"] .card .reset-toggle,body[data-theme="light"] .card .auth-links a,body[data-theme="light"] .card #langToggle{background-color:#F7F2E4!important;color:#26211A!important;border:1px solid rgba(176,121,27,.28)!important}
 body[data-theme="light"] .card button[type="submit"],body[data-theme="light"] .card .auth-links .primary-link{background-image:linear-gradient(120deg,#D9A441,#B0791B)!important;color:#fff!important;border:0!important}
+
+/* assets/zm-future-theme.css repaints inputs and buttons with !important when the site
+   template is light, so the sign-in page restates its own palette at the same weight. */
+html[data-zm-mode] body .card,
+html[data-zm-mode] body .card .topbar,
+html[data-zm-mode] body .card #zmLoginIntro{background:linear-gradient(145deg,rgba(26,25,23,.98),rgba(26,25,23,.98))!important;color:#F7F3E8!important;border-color:rgba(217,164,65,.35)!important}
+html[data-zm-mode] body .card input,
+html[data-zm-mode] body .card select,
+html[data-zm-mode] body .card textarea{background:#1A1917!important;color:#F7F3E8!important;border:1px solid rgba(217,164,65,.28)!important}
+html[data-zm-mode] body .card input::placeholder,
+html[data-zm-mode] body .card textarea::placeholder{color:#8C8577!important}
+html[data-zm-mode] body .card button:not([type="submit"]),
+html[data-zm-mode] body .card .theme-toggle,
+html[data-zm-mode] body .card .reset-toggle,
+html[data-zm-mode] body .card .reset-cancel,
+html[data-zm-mode] body .card .auth-links a,
+html[data-zm-mode] body .card #langToggle{background-image:none!important;background-color:rgba(255,255,255,.04)!important;color:#F7F3E8!important;border:1px solid rgba(217,164,65,.28)!important}
+html[data-zm-mode] body .card button[type="submit"],
+html[data-zm-mode] body .card #resetSubmitBtn,
+html[data-zm-mode] body .card .auth-links .primary-link{background-image:linear-gradient(120deg,#D9A441,#B0791B)!important;background-color:#B0791B!important;color:#fff!important;border:0!important}
+html[data-zm-mode] body .card h1,html[data-zm-mode] body .card label,html[data-zm-mode] body .card .brand-link{color:#E7C77A!important}
+html[data-zm-mode] body .card .sub,html[data-zm-mode] body .card #message{color:#A9A296!important}
+html[data-zm-mode] body .card .reset-box,
+html[data-zm-mode] body .card .profile,
+html[data-zm-mode] body .card #deviceContact{background:#1A1917!important;color:#F7F3E8!important;border-color:rgba(217,164,65,.28)!important}
 </style>
 </head>
 <body>
