@@ -26,7 +26,20 @@ table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px s
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2F80FF;outline-offset:2px}
 </style>
 <link rel="icon" type="image/png" href="./assets/brand-logo.png"><link rel="apple-touch-icon" href="./assets/brand-logo-192.png"><link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
-<style id="zm-rtable-css">@media(max-width:600px){.rtable{overflow:visible!important}.rtable table{min-width:0!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style><link rel="stylesheet" href="./portal-theme.css?v=2026-12-17.1652">
+<style id="zm-rtable-css">@media(max-width:600px){.rtable{overflow:visible!important}.rtable table{min-width:0!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style><link rel="stylesheet" href="./portal-theme.css?v=2026-12-18.2344">
+<style id="zm-parent-switch-lines">
+/* The two switch lines use the portal's own ghost button, so nothing new is introduced.
+   The bottom padding keeps the last button in the page clear of the fixed bottom bar;
+   .zm-main is the shell's content column, which the older main{padding-bottom} rule
+   never reached once the page moved into the shell. */
+.zm-switch-row{margin:10px 0 0}
+.zm-switch-btn{width:100%;min-height:46px;font-size:14px;line-height:1.4;padding:10px 12px}
+@media(max-width:980px){
+  /* The fixed bar measures 74px at 390px wide; 74 + 22 of clearance = 96px, so the last
+     control in any card can always be scrolled clear of it and tapped. */
+  body.zm-parent-portal .zm-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
+</style>
 </head>
 <body class="zm-parent-portal">
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
@@ -56,13 +69,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   <div id="msg" class="msg"></div>
   <div class="card" id="parentNotice"><strong>تنبيه قبل التسجيل والدخول</strong><p>إنشاء حساب ولي الأمر يرسل طلب انضمام فقط. لن يُسمح بالدخول أو متابعة الأبناء إلا بعد مراجعة وموافقة صاحب المنصة <strong>مستر زياد محسن</strong>. يُرجى التواصل معه لتأكيد الطلب.</p><a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع مستر زياد محسن عبر واتساب</a></div>
   <section id="authSec" class="row">
-    <div class="card"><h2 data-i18n="login">تسجيل الدخول</h2>
+    <div class="card" id="parentLoginCard"><h2 data-i18n="login">تسجيل الدخول</h2>
       <form id="parentLoginForm" autocomplete="on">
       <label for="lUser">اسم المستخدم</label><input id="lUser" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"><label for="lPass">كلمة المرور</label><input id="lPass" name="password" type="password" autocomplete="current-password"><button id="loginBtn" type="submit">دخول</button>
+      <p class="zm-switch-row"><button type="button" class="ghost zm-switch-btn" id="goRegister">معندكش حساب؟ اعمل حساب ولي أمر</button></p>
       </form>
     </div>
-    <div class="card"><h2 data-i18n="register">إنشاء حساب ولي أمر</h2>
+    <div class="card" id="parentRegisterCard"><h2 data-i18n="register">إنشاء حساب ولي أمر</h2>
       <label>الاسم بالكامل *</label><input id="rName" required maxlength="100" autocomplete="name"><label>اسم المستخدم *</label><input id="rUser" required minlength="3" maxlength="60" pattern="[A-Za-z0-9_.-]+" autocomplete="username"><label>رقم الهاتف *</label><input id="rPhone" type="tel" required inputmode="tel" maxlength="30" autocomplete="tel"><label>البريد الإلكتروني *</label><input id="rEmail" type="email" required maxlength="120" autocomplete="email"><label>كلمة المرور *</label><input id="rPass" type="password" required minlength="8" maxlength="200" autocomplete="new-password"><button id="regBtn">إنشاء حساب</button>
+      <p class="zm-switch-row"><button type="button" class="ghost zm-switch-btn" id="goLogin">عندك حساب؟ سجّل الدخول</button></p>
     </div>
   </section>
   <section id="appSec" class="hidden">
@@ -385,7 +400,7 @@ boot();
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-17.1652';
+window.ZM_WEB_BUILD='2026-12-18.2344';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
@@ -441,6 +456,21 @@ body.zm-role-ai-open #zmRoleAiBtn{display:none}
  side?.addEventListener('click',e=>{if(e.target.closest('a'))set(false);});
  document.getElementById('zmNavMore')?.addEventListener('click',e=>{e.preventDefault();set(true);});
  document.getElementById('zmRefreshTop')?.addEventListener('click',()=>document.getElementById('pageRefresh')?.click());
+})();
+</script>
+<script>
+// One tap between the two cards: no hunting below the fold, and the field the person needs
+// is focused so the phone keyboard opens on it.
+(()=>{
+ const goRegister=document.getElementById('goRegister');
+ const goLogin=document.getElementById('goLogin');
+ const jump=(cardId, fieldId)=>{
+  const card=document.getElementById(cardId), field=document.getElementById(fieldId);
+  if(card) card.scrollIntoView({behavior:'smooth', block:'start'});
+  if(field) setTimeout(()=>{try{field.focus({preventScroll:true});}catch(e){field.focus();}},260);
+ };
+ goRegister?.addEventListener('click',()=>jump('parentRegisterCard','rName'));
+ goLogin?.addEventListener('click',()=>jump('parentLoginCard','lUser'));
 })();
 </script>
 </body>
