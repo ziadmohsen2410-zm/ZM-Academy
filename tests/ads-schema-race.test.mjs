@@ -42,3 +42,10 @@ test('a failing ad lookup degrades to an empty list instead of breaking the page
   assert.ok(body.includes('PUBLIC_ADS_DEGRADED'));
   assert.ok(body.includes('ads:[], degraded:true'));
 });
+
+test('public settings degrade to defaults instead of a 500', () => {
+  const start = worker.indexOf("path === '/api/public/settings'");
+  const body = worker.slice(start, start + 1200);
+  assert.ok(body.includes('PUBLIC_SETTINGS_DEGRADED'));
+  assert.ok(body.includes("settingDefault('general')"));
+});

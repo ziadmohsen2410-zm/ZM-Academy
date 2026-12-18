@@ -5843,9 +5843,16 @@ if (method === "POST" && rejectPasswordMatch) {
 
   // ---- Public settings/ads/pages ----
   if (method === 'GET' && path === '/api/public/settings') {
-    const general = await getSetting(env,'general');
-    const theme = await getSetting(env,'theme');
-    return reply(request, env, {success:true, settings:{general, theme}});
+    // Same rule as the ad slot: a public page must never fail because the schema bootstrap
+    // lost a race on a cold isolate. Fall back to the defaults and keep the page rendering.
+    try {
+      const general = await getSetting(env,'general');
+      const theme = await getSetting(env,'theme');
+      return reply(request, env, {success:true, settings:{general, theme}});
+    } catch (error) {
+      console.error('PUBLIC_SETTINGS_DEGRADED:', error?.message || String(error));
+      return reply(request, env, {success:true, settings:{general:settingDefault('general'), theme:settingDefault('theme')}, degraded:true});
+    }
   }
   if (method === 'GET' && path === '/api/public/sponsored-posts') {
     await ensurePlatformSchema(env);
