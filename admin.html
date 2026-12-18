@@ -631,6 +631,18 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     </section>
 
     <section id="sec-settings" class="section">
+      <div class="card" id="adSizeCard">
+        <h3>حجم الإعلان المدفوع</h3>
+        <p class="muted small">اختار حجم كارت الإعلان اللي بيظهر للزوار. التغيير بيطبق على كل الصفحات اللي فيها إعلان، من غير ما يتنقل من مكانه. «متوسط» هو الحجم الحالي.</p>
+        <div class="row" id="adSizeRow" role="group" aria-label="حجم الإعلان المدفوع">
+          <button type="button" class="ghost ad-size-btn" data-ad-size="sm">صغير</button>
+          <button type="button" class="ghost ad-size-btn" data-ad-size="md">متوسط (الحالي)</button>
+          <button type="button" class="ghost ad-size-btn" data-ad-size="lg">كبير</button>
+        </div>
+        <p class="small" id="adSizeState" aria-live="polite">الحجم الحالي: متوسط</p>
+        <div class="row" style="margin-top:10px"><button id="saveAdSizeBtn" type="button">حفظ حجم الإعلان</button></div>
+        <style>.ad-size-btn[aria-pressed="true"]{background:linear-gradient(120deg,var(--primary),var(--secondary))!important;color:#fff!important;border-color:transparent!important;font-weight:900}</style>
+      </div>
       <div class="card"><h3>إعدادات المنصة</h3>
         <label>اسم الأكاديمية</label><input id="setName">
         <label>الوصف</label><textarea id="setDesc"></textarea>
@@ -2042,7 +2054,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-18.2348';
+const ADMIN_BUILD_ID='2026-12-18.2358';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2139,7 +2151,7 @@ function bindAdminThemeToggle(){
   });
 }
 bindAdminThemeToggle();
-async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
+async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
 async function loadAudit(){ try{ const d=await api('/api/admin/platform/audit?limit=100'); const rows=d.logs||[]; $('#auditTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td><td><div class="small" style="max-width:360px;white-space:pre-wrap">${esc((r.details_json||'').slice(0,300))}</div></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#auditTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
@@ -2637,8 +2649,42 @@ $('#savePageBtn').onclick=async()=>{ try{ const key=$('#pageKey').value.trim()||
 $('#publishPageBtn').onclick=async()=>{ try{ const key=$('#pageKey').value.trim()||'home'; if(!confirm('نشر الصفحة؟')) return; await api('/api/admin/platform/pages/'+encodeURIComponent(key)+'/publish',{method:'POST'}); showMsg('تم النشر',true); loadPage(); }catch(e){ showMsg(e.message); } };
 $('#pageJson').addEventListener('input',()=>{ try{ const c=JSON.parse($('#pageJson').value||'{}'); renderPagePreview(c); renderBlocksEditor(c);}catch{} });
 $('#previewThemeBtn').onclick=previewTheme;
+
+// ---- حجم الإعلان المدفوع: إعداد واحد يطبقه كل صفحة فيها إعلان ----
+window.__adSize = 'md';
+const AD_SIZE_LABEL = { sm: 'صغير', md: 'متوسط', lg: 'كبير' };
+window.__paintAdSize = (size) => {
+  const value = ['sm','md','lg'].includes(String(size)) ? String(size) : 'md';
+  window.__adSize = value;
+  document.querySelectorAll('#adSizeRow .ad-size-btn').forEach(btn => {
+    btn.setAttribute('aria-pressed', btn.dataset.adSize === value ? 'true' : 'false');
+  });
+  const state = document.getElementById('adSizeState');
+  if (state) state.textContent = 'الحجم الحالي: ' + (AD_SIZE_LABEL[value] || 'متوسط');
+};
+const adSizeGeneral = () => ({
+  academyName: $('#setName').value.trim(),
+  description: $('#setDesc').value.trim(),
+  supportPhone: $('#setPhone').value.trim(),
+  whatsapp: $('#setWhatsapp').value.trim(),
+  supportEmail: $('#setEmail').value.trim(),
+  timezone: $('#setTz').value.trim() || 'Africa/Cairo',
+  maintenance: $('#setMaint').checked,
+  maintenanceMessage: $('#setMaintMsg').value.trim(),
+  adSize: window.__adSize || 'md'
+});
+document.querySelectorAll('#adSizeRow .ad-size-btn').forEach(btn => {
+  btn.addEventListener('click', () => window.__paintAdSize(btn.dataset.adSize));
+});
+const adSizeSaveBtn = document.getElementById('saveAdSizeBtn');
+if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
+  try {
+    await api('/api/admin/platform/settings', { method: 'PUT', body: JSON.stringify({ general: adSizeGeneral() }) });
+    showMsg('تم حفظ حجم الإعلان', true);
+  } catch (e) { showMsg(e.message); }
+});
 $('#saveThemeBtn').onclick=async()=>{ try{ const theme={mode:$('#themeMode').value,template:$('#themeTemplate').value,primary:$('#themePrimary').value,secondary:$('#themeSecondary').value,background:$('#themeBg').value,surface:$('#themeSurface').value,radius:$('#themeRadius').value}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme})}); applyAdminTheme(theme); showMsg('تم حفظ الثيم وتطبيقه',true); previewTheme(); }catch(e){ showMsg(e.message); } };
-$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim()}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
+$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim(),adSize:(window.__adSize||'md')}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
 $('#aiMode').addEventListener('change',()=>{if($('#aiMode').value!=='builder')$('#applyAiHomepageBtn').style.display='none';});
 $('#runAiBtn').onclick=async()=>{ const prompt=$('#aiPrompt').value.trim(); if(!prompt) return showMsg('اكتب الطلب أولًا'); const mode=$('#aiMode').value; const out=$('#aiResult'); $('#runAiBtn').disabled=true; $('#applyAiHomepageBtn').style.display='none'; out.textContent='جارٍ التنفيذ...'; try{ const text=await aiAskAdmin(prompt,mode,out); if(mode==='builder'&&text) $('#applyAiHomepageBtn').style.display='inline-block'; }catch(e){ if(e.detail) console.error('ai_error_detail',e.detail); out.textContent='خطأ: '+(e.message||'تعذر تنفيذ الطلب')+(e.status?' ['+e.status+']':''); } finally{ $('#runAiBtn').disabled=false; } };
 async function aiAskAdmin(prompt,mode,out){
@@ -2702,7 +2748,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-18.2348';
+window.ZM_WEB_BUILD='2026-12-18.2358';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
