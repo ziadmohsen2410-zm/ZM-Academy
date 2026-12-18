@@ -34,3 +34,11 @@ test('the public ads endpoint still answers per placement', () => {
   assert.ok(body.includes('FROM ads WHERE is_active=1'));
   assert.ok(body.includes("placement='all'"));
 });
+
+test('a failing ad lookup degrades to an empty list instead of breaking the page', () => {
+  const start = worker.indexOf("path === '/api/public/ads'");
+  const body = worker.slice(start, start + 1800);
+  assert.ok(body.includes('try {'), 'the ads handler must guard its own work');
+  assert.ok(body.includes('PUBLIC_ADS_DEGRADED'));
+  assert.ok(body.includes('ads:[], degraded:true'));
+});

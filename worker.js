@@ -5857,13 +5857,20 @@ if (method === "POST" && rejectPasswordMatch) {
     return reply(request, env, {success:true, posts: rows.results||[]});
   }
   if (method === 'GET' && path === '/api/public/ads') {
-    await ensurePlatformSchema(env);
-    await ensureColumn(env,'ads','advertiser_name','TEXT');
-    await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
-    await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
-    const placement = clean(url.searchParams.get('placement')||'home', 40);
-    const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,placement,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all') AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(placement).all();
-    return reply(request, env, {success:true, ads: rows.results||[]});
+    // An advertisement is decoration: if the schema bootstrap or the query fails on a cold
+    // isolate, the page must still load. Log it and answer with no ads instead of a 500.
+    try {
+      await ensurePlatformSchema(env);
+      await ensureColumn(env,'ads','advertiser_name','TEXT');
+      await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
+      await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
+      const placement = clean(url.searchParams.get('placement')||'home', 40);
+      const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,placement,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all') AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(placement).all();
+      return reply(request, env, {success:true, ads: rows.results||[]});
+    } catch (error) {
+      console.error('PUBLIC_ADS_DEGRADED:', error?.message || String(error));
+      return reply(request, env, {success:true, ads:[], degraded:true});
+    }
   }
   if (method === 'POST' && /^\/api\/public\/ads\/\d+\/(view|click)$/.test(path)) {
     await ensurePlatformSchema(env);
