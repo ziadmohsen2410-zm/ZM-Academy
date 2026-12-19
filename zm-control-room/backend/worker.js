@@ -2051,7 +2051,7 @@ async function route(request, env) {
     // said plainly rather than discovered halfway through a render.
     const dayStart = sqlTime(new Date(Math.floor(Date.now() / 86400000) * 86400000));
     const today = await env.DB.prepare(
-      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ?"
+      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ? AND status <> 'failed'"
     ).bind(principal.id, dayStart).first();
     if (Number(today && today.used || 0) >= VIDEO_DAILY_LIMIT) {
       return error(request, env, "VIDEO_DAILY_LIMIT",
