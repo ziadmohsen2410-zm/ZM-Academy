@@ -259,7 +259,7 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(height: 16),
             const LinearProgressIndicator(minHeight: 3),
             const SizedBox(height: 8),
-            Text('${_stage ?? 'بجهّز الفيديو…'} (${_elapsed}ث)',
+            Text('${_stage ?? 'بجهّز الفيديو…'} ($_elapsed ث)',
                 style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
           ],
           if (_notice != null) ...[
