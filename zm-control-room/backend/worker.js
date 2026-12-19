@@ -719,7 +719,10 @@ async function route(request, env) {
   if (method === "GET" && path === PREFIX + "/health") {
     await env.DB.prepare("SELECT 1").first();
     const aiConfigured = listProviderMetadata(env).some((provider) => provider.configured && provider.executable);
-    return json(request, env, { success: true, service: "zm-ai-identity-entitlements", aiConfigured }, 200, requestId);
+    // A boolean only: whether the video token is present on this Worker.
+    // The value itself is never read out of the environment here.
+    const videoTokenConfigured = Boolean(clean(env.HF_TOKEN, 300));
+    return json(request, env, { success: true, service: "zm-ai-identity-entitlements", aiConfigured, videoTokenConfigured }, 200, requestId);
   }
 
   if (method === "POST" && path === PREFIX + "/bootstrap/owner") {
