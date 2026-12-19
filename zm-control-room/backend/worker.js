@@ -589,6 +589,125 @@ async function searchProviderChain(env, query, language) {
   return null;
 }
 
+
+// ---------------------------------------------------------------------------
+// Video generation. A still plus a motion prompt becomes a short silent clip.
+//
+// The model runs on a free shared GPU behind a Gradio space. A render takes
+// about a minute, which is too long for one request, so this Worker only starts
+// the job and then asks the space how it went: the app polls, and no request
+// ever waits for the whole render.
+const VIDEO_SPACE = "zerogpu-aoti-wan2-2-fp8da-aoti-faster";
+const VIDEO_SPACE_ORIGIN = "https://" + VIDEO_SPACE + ".hf.space";
+// A render normally lands in 45-70 seconds. Past this the job is written off so
+// a dead job cannot be polled forever.
+const VIDEO_JOB_DEADLINE_MS = 240000;
+// How long one poll holds the space's event stream before handing control back.
+const VIDEO_POLL_WINDOW_MS = 25000;
+const VIDEO_DAILY_LIMIT = 3;
+
+function base64Bytes(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+// The token stays on the server. Without it the space still answers, on the
+// smaller anonymous allowance, so the feature degrades instead of disappearing.
+async function videoSpaceHeaders(env) {
+  const token = clean(env.HF_TOKEN, 300);
+  return token ? { authorization: "Bearer " + token } : {};
+}
+
+function sqlTime(date) {
+  return date.toISOString().slice(0, 19).replace("T", " ");
+}
+
+async function startVideoJob(env, imageBytes, mimeType, prompt) {
+  const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const form = new FormData();
+  form.append("files", new File([imageBytes], "frame." + extension, { type: mimeType }));
+  const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
+    method: "POST", headers: await videoSpaceHeaders(env), body: form
+  });
+  if (!upload.ok) throw new Error("space upload " + upload.status);
+  const uploaded = await upload.json();
+  const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
+  if (!uploadedPath) throw new Error("space upload returned no path");
+  const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
+    method: "POST",
+    headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
+    body: JSON.stringify({
+      data: [
+        { path: uploadedPath, meta: { _type: "gradio.FileData" } },
+        prompt,
+        6,
+        "",
+        3.5,
+        1,
+        1,
+        42,
+        true
+      ]
+    })
+  });
+  if (!started.ok) throw new Error("space start " + started.status);
+  const payload = await started.json();
+  const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
+  if (!eventId) throw new Error("space start returned no event id");
+  return eventId;
+}
+
+// One look at the running job. The space streams server-sent events: heartbeats
+// while it works, then one complete event carrying the clip, or an error.
+async function readVideoJob(env, eventId, windowMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), windowMs);
+  try {
+    const response = await fetch(
+      VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video/" + encodeURIComponent(eventId),
+      { headers: await videoSpaceHeaders(env), signal: controller.signal }
+    );
+    if (!response.ok || !response.body) return { status: "running" };
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const step = await reader.read();
+      if (step.done) break;
+      buffer += decoder.decode(step.value, { stream: true });
+      let split = buffer.indexOf("\n\n");
+      while (split !== -1) {
+        const block = buffer.slice(0, split);
+        buffer = buffer.slice(split + 2);
+        const eventName = (block.match(/^event:\s*(\S+)/m) || [])[1] || "";
+        const dataLine = (block.match(/^data:\s*(.*)$/m) || [])[1] || "";
+        if (eventName === "error") return { status: "failed", detail: "space error" };
+        if (eventName === "complete") {
+          try {
+            const parsed = JSON.parse(dataLine);
+            const first = Array.isArray(parsed) ? parsed[0] : null;
+            const url = first && typeof first.url === "string" ? first.url : "";
+            if (url) return { status: "ready", url };
+          } catch {
+            // A complete event without a readable clip is a failure, not a wait.
+          }
+          return { status: "failed", detail: "space returned no clip" };
+        }
+        split = buffer.indexOf("\n\n");
+      }
+    }
+    return { status: "running" };
+  } catch {
+    return { status: "running" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -1888,6 +2007,169 @@ async function route(request, env) {
         details: {}
       }
     }, 503, requestId);
+  }
+
+
+  // A still plus a motion prompt becomes a short clip. The heavy part happens on
+  // the space; this request only uploads the frame and starts the render.
+  if (method === "POST" && path === PREFIX + "/ai/videos") {
+    const unconfirmed = unconfirmedAddress(request, env, principal, requestId);
+    if (unconfirmed) return unconfirmed;
+    const input = await readBody(request, 8388608);
+    const image = typeof (input && input.image) === "string" ? input.image : "";
+    const prompt = clean(input && input.prompt, 400);
+    if (image.length < 100 || image.length > 6000000) {
+      return error(request, env, "VALIDATION_ERROR", "Attach the picture to animate.", 400, {}, requestId);
+    }
+    if (!prompt || prompt.length < 2) {
+      return error(request, env, "VALIDATION_ERROR", "Describe the movement in a few words.", 400, {}, requestId);
+    }
+    const mimeType = ["image/png", "image/webp", "image/jpeg"].includes(input && input.mimeType)
+      ? input.mimeType : "image/jpeg";
+    const controlsState = await controls(env);
+    if (controlsState.hardDenied.includes("videos.generate") ||
+        controlsState.emergencyDisabled.includes("videos.generate")) {
+      return error(request, env, "FORBIDDEN", "Video generation is currently disabled by a safety control.", 403, {}, requestId);
+    }
+    const feature = await env.DB.prepare(
+      "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key='videos.generate'"
+    ).first();
+    if (!feature || !feature.enabled) {
+      return error(request, env, "PROVIDER_UNAVAILABLE", "Video generation is not enabled in the service catalog.", 503, {}, requestId);
+    }
+    const grants = await activeGrants(env, principal.id);
+    const entitlements = resolveEntitlements({
+      isOwner: owner,
+      grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+      catalogFeatures: ["videos.generate"],
+      ...controlsState
+    });
+    if (!entitlements.features["videos.generate"]) {
+      return error(request, env, "FORBIDDEN", "Video generation has not been granted to this account.", 403, {}, requestId);
+    }
+    // The free GPU gives a few clips a day in total, so the budget is small and
+    // said plainly rather than discovered halfway through a render.
+    const dayStart = sqlTime(new Date(Math.floor(Date.now() / 86400000) * 86400000));
+    const today = await env.DB.prepare(
+      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ?"
+    ).bind(principal.id, dayStart).first();
+    if (Number(today && today.used || 0) >= VIDEO_DAILY_LIMIT) {
+      return error(request, env, "VIDEO_DAILY_LIMIT",
+        "The daily video budget for this account is used up.", 429, { retryAfterSeconds: 3600 }, requestId);
+    }
+    const previous = await env.DB.prepare(
+      "SELECT created_at FROM ai_video_jobs WHERE user_id=? ORDER BY created_at DESC LIMIT 1"
+    ).bind(principal.id).first();
+    if (previous && previous.created_at) {
+      const sinceMs = Date.now() - Date.parse(previous.created_at.replace(" ", "T") + "Z");
+      if (Number.isFinite(sinceMs) && sinceMs < 60000) {
+        return error(request, env, "RATE_LIMITED", "One clip at a time.", 429,
+          { retryAfterSeconds: Math.ceil((60000 - sinceMs) / 1000) }, requestId);
+      }
+    }
+    const jobId = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO ai_video_jobs(id,user_id,status,prompt) VALUES(?,?, 'starting', ?)"
+    ).bind(jobId, principal.id, prompt).run();
+    const startedAt = Date.now();
+    let eventId = "";
+    try {
+      eventId = await startVideoJob(env, base64Bytes(image), mimeType, prompt);
+    } catch (exception) {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='failed',error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(String((exception && exception.message) || exception).slice(0, 300), jobId).run();
+      return error(request, env, "PROVIDER_UNAVAILABLE",
+        "The video service did not accept the job.", 503, {}, requestId);
+    }
+    await env.DB.prepare(
+      "UPDATE ai_video_jobs SET status='running',event_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+    ).bind(eventId, jobId).run();
+    // No provider, space or model name: the app only ever sees ZM AI.
+    return json(request, env, {
+      success: true, jobId, status: "running",
+      estimatedSeconds: 60, latencyMs: Date.now() - startedAt
+    }, 200, requestId);
+  }
+
+  const videoPath = path.match(new RegExp("^" + PREFIX + "/ai/videos/([A-Za-z0-9-]{8,64})(/file)?$"));
+  if (videoPath) {
+    const job = await env.DB.prepare(
+      "SELECT * FROM ai_video_jobs WHERE id=? AND user_id=?"
+    ).bind(videoPath[1], principal.id).first();
+    if (!job) return error(request, env, "RESOURCE_NOT_FOUND", "No such video.", 404, {}, requestId);
+
+    // The clip itself. Fetched server-side so the app never learns where it was
+    // made, and so the address of the model never reaches the phone.
+    if (videoPath[2]) {
+      if (method !== "GET") return error(request, env, "METHOD_NOT_ALLOWED", "Method not allowed.", 405, {}, requestId);
+      if (job.status !== "ready" || !job.video_url) {
+        return error(request, env, "VIDEO_NOT_READY", "The clip is not ready yet.", 409, {}, requestId);
+      }
+      const clip = await fetch(job.video_url, { headers: await videoSpaceHeaders(env) });
+      if (!clip.ok || !clip.body) {
+        return error(request, env, "UPSTREAM_ERROR", "The clip could not be fetched.", 502, {}, requestId);
+      }
+      return new Response(clip.body, {
+        status: 200,
+        headers: {
+          "content-type": "video/mp4",
+          "cache-control": "private, max-age=3600",
+          "content-disposition": 'attachment; filename="zm-ai-video.mp4"',
+          "x-zm-request-id": requestId
+        }
+      });
+    }
+
+    if (method !== "GET") return error(request, env, "METHOD_NOT_ALLOWED", "Method not allowed.", 405, {}, requestId);
+    if (job.status === "ready" && job.video_url) {
+      return json(request, env, {
+        success: true, jobId: job.id, status: "ready",
+        videoUrl: PREFIX + "/ai/videos/" + job.id + "/file"
+      }, 200, requestId);
+    }
+    if (job.status === "failed") {
+      return json(request, env, {
+        success: true, jobId: job.id, status: "failed",
+        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true }
+      }, 200, requestId);
+    }
+    const ageMs = Date.now() - Date.parse(String(job.created_at).replace(" ", "T") + "Z");
+    if (Number.isFinite(ageMs) && ageMs > VIDEO_JOB_DEADLINE_MS) {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='failed',error_detail='timed out',updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(job.id).run();
+      return json(request, env, {
+        success: true, jobId: job.id, status: "failed",
+        error: { code: "VIDEO_TIMEOUT", message: "The render did not finish.", retryable: true }
+      }, 200, requestId);
+    }
+    if (!job.event_id) {
+      return json(request, env, { success: true, jobId: job.id, status: "running", waitedMs: 0 }, 200, requestId);
+    }
+    const outcome = await readVideoJob(env, job.event_id, VIDEO_POLL_WINDOW_MS);
+    if (outcome.status === "ready") {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='ready',video_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(outcome.url, job.id).run();
+      return json(request, env, {
+        success: true, jobId: job.id, status: "ready",
+        videoUrl: PREFIX + "/ai/videos/" + job.id + "/file"
+      }, 200, requestId);
+    }
+    if (outcome.status === "failed") {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='failed',error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(String(outcome.detail || "space error").slice(0, 300), job.id).run();
+      return json(request, env, {
+        success: true, jobId: job.id, status: "failed",
+        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true }
+      }, 200, requestId);
+    }
+    return json(request, env, {
+      success: true, jobId: job.id, status: "running",
+      waitedMs: Number.isFinite(ageMs) ? ageMs : 0
+    }, 200, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/catalog/providers") {

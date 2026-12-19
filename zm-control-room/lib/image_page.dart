@@ -8,8 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import 'api_client.dart';
 import 'attachment_sheet.dart';
 import 'attachments.dart';
-import 'clip_encoder.dart';
 import 'image_history.dart';
+import 'video_page.dart';
 import 'zm_theme.dart';
 
 /// Image tab: describe it, get it, and keep it.
@@ -28,8 +28,6 @@ class _ImagePageState extends State<ImagePage> {
   final ZmApiClient _api = ZmApiClient();
   final ZmImageStore _store = ZmImageStore();
   final TextEditingController _prompt = TextEditingController();
-  final Map<String, String> _clips = {};
-  final Set<String> _clipBusy = {};
   List<ZmImageTurn> _turns = const [];
   bool _busy = false;
   String? _notice;
@@ -154,40 +152,14 @@ class _ImagePageState extends State<ImagePage> {
     }
   }
 
-  Future<void> _makeClip(ZmImageTurn turn) async {
-    if (_clipBusy.contains(turn.id) || _clips.containsKey(turn.id)) return;
-    setState(() {
-      _clipBusy.add(turn.id);
-      _notice = null;
-    });
-    try {
-      final bytes = await File(turn.path).readAsBytes();
-      final path = await renderImageClip(bytes);
-      if (!mounted) return;
-      setState(() {
-        _clipBusy.remove(turn.id);
-        _clips[turn.id] = path;
-      });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _clipBusy.remove(turn.id);
-        _notice = 'تعذر عمل الفيديو على الجهاز ده. جرّب تاني.';
-      });
-    }
-  }
-
-  Future<void> _saveClip(ZmImageTurn turn) async {
-    final path = _clips[turn.id];
-    if (path == null) return;
-    try {
-      await Share.shareXFiles([XFile(path)], text: 'من ZM AI');
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تعذر الحفظ. جرّب تاني.'), behavior: SnackBarBehavior.floating),
-      );
-    }
+  /// A picture becomes a short clip that really moves. The still is the frame
+  /// that keeps the character the same, so this opens on top of it.
+  Future<void> _openVideo(ZmImageTurn turn) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VideoPage(imagePath: turn.path, imagePrompt: turn.prompt),
+      ),
+    );
   }
 
   Future<void> _delete(ZmImageTurn turn) async {
@@ -213,7 +185,6 @@ class _ImagePageState extends State<ImagePage> {
     if (!mounted) return;
     setState(() {
       _turns = _turns.where((item) => item.id != turn.id).toList();
-      _clips.remove(turn.id);
     });
   }
 
@@ -266,8 +237,6 @@ class _ImagePageState extends State<ImagePage> {
   }
 
   Widget _turnCard(ZmImageTurn turn) {
-    final clipBusy = _clipBusy.contains(turn.id);
-    final clipPath = _clips[turn.id];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -315,24 +284,14 @@ class _ImagePageState extends State<ImagePage> {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: OutlinedButton(
-                onPressed: clipBusy || clipPath != null ? null : () => _makeClip(turn),
-                child: Text(clipBusy ? 'بجهّز…' : (clipPath != null ? 'الفيديو جاهز' : 'اعمل فيديو')),
+              child: OutlinedButton.icon(
+                onPressed: () => _openVideo(turn),
+                icon: const Icon(Icons.movie_creation_outlined, size: 18),
+                label: const Text('اعمل فيديو'),
               ),
             ),
           ],
         ),
-        if (clipPath != null) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              onPressed: () => _saveClip(turn),
-              icon: Icon(Icons.movie_outlined, size: 18, color: ZmColors.brand),
-              label: const Text('احفظ الفيديو في الموبايل'),
-            ),
-          ),
-        ],
         const SizedBox(height: 22),
       ],
     );

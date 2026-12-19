@@ -1,6 +1,7 @@
 // Staging API is deployed separately; the build injects its HTTPS origin at compile time.
 // Google OAuth Android hand-off uses the corrected launcher task configuration.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -298,6 +299,14 @@ class ZmApiClient {
         return 'البيانات ناقصة أو مش مظبوطة. راجعها وجرّب تاني.';
       case 'RESOURCE_NOT_FOUND':
         return 'مفيش حاجة بالاسم ده.';
+      case 'VIDEO_DAILY_LIMIT':
+        return 'وصلت لحد الفيديوهات النهاردة. جرّب بكرة.';
+      case 'VIDEO_QUOTA_EXHAUSTED':
+        return 'حصة توليد الفيديو النهاردة خلصت. جرّب بكرة.';
+      case 'VIDEO_TIMEOUT':
+        return 'الفيديو خد وقت أطول من المعتاد. جرّب تاني.';
+      case 'VIDEO_NOT_READY':
+        return 'الفيديو لسه بيتجهز.';
       case 'RATE_LIMITED':
         return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
       case 'PROVIDER_UNAVAILABLE':
@@ -627,6 +636,55 @@ class ZmApiClient {
         authenticated: true,
         timeout: const Duration(seconds: 90),
       );
+
+  /// Start a video: one still plus the movement the user wrote.
+  Future<Map<String, dynamic>> startVideo({
+    required String image,
+    required String prompt,
+    String mimeType = 'image/jpeg',
+  }) =>
+      _send(
+        'POST',
+        '/ai/videos',
+        body: {'image': image, 'prompt': prompt.trim(), 'mimeType': mimeType},
+        authenticated: true,
+        timeout: const Duration(seconds: 60),
+      );
+
+  /// Ask how a video job is going. The server may hold the call for up to a
+  /// minute while the render finishes, so this waits longer than it does.
+  Future<Map<String, dynamic>> videoStatus(String jobId) => _send(
+        'GET',
+        '/ai/videos/$jobId',
+        authenticated: true,
+        timeout: const Duration(seconds: 75),
+      );
+
+  /// Download the finished clip.
+  Future<Uint8List> downloadVideo(String jobId) async {
+    _requireConfiguration();
+    final token = await readToken();
+    if (token == null || token.isEmpty) {
+      throw const ZmApiException(
+        'انتهت الجلسة؛ سجّل الدخول من جديد.',
+        statusCode: 401,
+      );
+    }
+    http.Response response;
+    try {
+      response = await _client.get(
+        Uri.parse('$_baseUrl/api/v1/ai/videos/$jobId/file'),
+        headers: {'Authorization': 'Bearer $token'},
+      ).timeout(const Duration(seconds: 90));
+    } on Exception {
+      throw const ZmApiException('تعذر تنزيل الفيديو. جرّب تاني.');
+    }
+    if (response.statusCode != 200) {
+      throw ZmApiException('تعذر تنزيل الفيديو. جرّب تاني.',
+          statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
+  }
 
   /// Send a photo the user attached and get the answer back in Arabic.
   Future<Map<String, dynamic>> askAboutPhoto({
