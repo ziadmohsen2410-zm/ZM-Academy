@@ -988,6 +988,7 @@ jobs:
           set -euo pipefail
           flutter create --platforms=web --project-name zm_control_room . >/dev/null
           cat > lib/main_web.dart <<'DART'
+          // ignore_for_file: deprecated_member_use
           // Preview entry: the memory screen only, with the session handed in by
           // the page address. Built for the screenshot job; not shipped in the app.
           import 'package:flutter/material.dart';
