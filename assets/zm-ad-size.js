@@ -38,8 +38,13 @@
   function apply(card) {
     var value = sizeOf(card);
     if (!value) return; // medium: today's card, change nothing
+    var want = 'zm-ad-size-' + value;
+    var other = value === 'sm' ? 'zm-ad-size-lg' : 'zm-ad-size-sm';
+    // Leave a card that already carries the right class alone: re-touching it would wake the
+    // observer below and spin.
+    if (card.classList.contains(want) && !card.classList.contains(other)) return;
     card.classList.remove('zm-ad-size-sm', 'zm-ad-size-lg');
-    card.classList.add('zm-ad-size-' + value);
+    card.classList.add(want);
     styles();
   }
 
@@ -57,7 +62,11 @@
     var cards = document.querySelectorAll('.zm-paid-ad[data-ad-size]');
     for (var i = 0; i < cards.length; i++) apply(cards[i]);
     if (cards.length) {
-      styles().textContent = CSS + '\n#zm-paid-ads-list{align-items:start;transition:height .35s ease}';
+      var tag = styles();
+      if (!tag.dataset.fitted) {
+        tag.textContent = CSS + '\n#zm-paid-ads-list{align-items:start;transition:height .35s ease}';
+        tag.dataset.fitted = '1';
+      }
       var lists = document.querySelectorAll('#zm-paid-ads-list');
       for (var j = 0; j < lists.length; j++) fit(lists[j]);
     }

@@ -13,7 +13,7 @@ const admin = readFileSync('admin.html', 'utf8');
 
 test('the shared script sizes each ad card, never the whole page', () => {
   assert.ok(script.includes("data-ad-size"), 'the size must come from the ad itself');
-  assert.ok(script.includes("card.classList.add('zm-ad-size-' + value)"), 'the class belongs on the card');
+  assert.ok(script.includes("card.classList.add(want)"), 'the class belongs on the card');
   assert.ok(!/body\.zm-ad-size-/.test(script), 'no site-wide size class may come back');
   assert.ok(script.includes('.zm-paid-ad.zm-ad-size-sm'), 'the presets must be scoped to the ad card');
   assert.ok(script.includes('MutationObserver'), 'ads render after the script, so it must watch the list');
