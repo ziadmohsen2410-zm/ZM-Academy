@@ -13,7 +13,7 @@
     '.zm-paid-ad.zm-ad-size-sm .zm-paid-ad-copy p{display:none}',
     '.zm-paid-ad.zm-ad-size-sm .zm-paid-cta{padding:6px 12px;font-size:12px}',
     /* كبير: a taller picture and larger type, still inside the page width */
-    '.zm-paid-ad.zm-ad-size-lg .zm-paid-media{aspect-ratio:4/3}',
+    '.zm-paid-ad.zm-ad-size-lg .zm-paid-media{aspect-ratio:3/2}',
     '.zm-paid-ad.zm-ad-size-lg .zm-paid-ad-copy b{font-size:17px}',
     '.zm-paid-ad.zm-ad-size-lg .zm-paid-ad-copy p{font-size:14px}',
     '.zm-paid-ad.zm-ad-size-lg .zm-paid-cta{padding:10px 18px;font-size:14px}'
@@ -43,9 +43,24 @@
     styles();
   }
 
+  // Slides sit in one grid cell, so the slot would otherwise stay as tall as its tallest
+  // ad and leave a small card floating in empty space. While any ad carries its own size,
+  // each card keeps its natural height and the slot follows the card on show.
+  function fit(list) {
+    var active = list.querySelector('.zm-paid-ad.on') || list.querySelector('.zm-paid-ad');
+    if (!active) return;
+    var height = Math.round(active.getBoundingClientRect().height);
+    if (height > 0) list.style.height = height + 'px';
+  }
+
   function scan() {
     var cards = document.querySelectorAll('.zm-paid-ad[data-ad-size]');
     for (var i = 0; i < cards.length; i++) apply(cards[i]);
+    if (cards.length) {
+      styles().textContent = CSS + '\n.zm-paid-ads-list{align-items:start;transition:height .35s ease}';
+      var lists = document.querySelectorAll('#zm-paid-ads-list');
+      for (var j = 0; j < lists.length; j++) fit(lists[j]);
+    }
   }
 
   scan();
@@ -53,6 +68,12 @@
   // size each card as it arrives. Nothing else on the page is touched.
   var lists = document.querySelectorAll('#zm-paid-ads-list');
   for (var i = 0; i < lists.length; i++) {
-    if (typeof MutationObserver === 'function') new MutationObserver(scan).observe(lists[i], { childList: true });
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(scan).observe(lists[i], { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    }
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', scan);
+    window.addEventListener('load', scan);
   }
 })();
