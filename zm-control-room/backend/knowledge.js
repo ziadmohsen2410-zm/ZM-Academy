@@ -14,6 +14,11 @@
 const EMBEDDING_MODELS = ["@cf/baai/bge-m3", "@cf/baai/bge-small-en-v1.5"];
 
 export const MAX_ITEM_CHARS = 60000;
+// The score above which the app may say the answer came from memory. Recall is
+// deliberately more generous than this: an unrelated question still sees the
+// stored notes, and the model decides they do not apply, but the app never
+// claims a memory it is not confident about.
+export const MEMORY_DISCLOSURE_SCORE = 0.62;
 export const MAX_ITEMS_PER_ACCOUNT = 200;
 export const MAX_CHUNKS_PER_ITEM = 40;
 const CHUNK_CHARS = 700;
@@ -227,7 +232,7 @@ export async function retrieveKnowledge(env, userId, query, { limit = 4 } = {}) 
     // with an exact term (a name, a price, a title) from being buried by a
     // vaguely similar one.
     const score = semantic === null ? lexical : 0.78 * ((semantic + 1) / 2) + 0.22 * lexical;
-    const relevant = semantic === null ? lexical >= 0.34 : semantic >= 0.34 || lexical >= 0.5;
+    const relevant = semantic === null ? lexical >= 0.34 : semantic >= 0.5 || lexical >= 0.45;
     if (!relevant) continue;
     scored.push({ ...passage, score, semantic, lexical });
   }

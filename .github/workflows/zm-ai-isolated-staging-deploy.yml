@@ -929,7 +929,16 @@ jobs:
           done
 
           echo "== 5. a picture is read and remembered"
-          convert -size 700x260 xc:white -pointsize 42 -fill black -annotate +30+90 'PHILOSOPHY CLASS' -annotate +30+150 'SUNDAY 5 PM - ROOM 7' /tmp/fact.jpg
+          python3 -m pip install --quiet pillow
+          cat > /tmp/mkimg.py <<'PY'
+          from PIL import Image, ImageDraw
+          img = Image.new('RGB', (700, 260), 'white')
+          draw = ImageDraw.Draw(img)
+          draw.text((30, 60), 'PHILOSOPHY CLASS', fill='black')
+          draw.text((30, 130), 'SUNDAY 5 PM - ROOM 7', fill='black')
+          img.save('/tmp/fact.jpg', quality=90)
+          PY
+          python3 /tmp/mkimg.py
           IMG=$(base64 -w0 /tmp/fact.jpg)
           IMGITEM=$(curl -sS -X POST "$api/knowledge" -H "$auth" -H 'content-type: application/json' \
             --data-binary "$(jq -nc --arg i "$IMG" '{image:$i, name:"صورة الحصة"}')")

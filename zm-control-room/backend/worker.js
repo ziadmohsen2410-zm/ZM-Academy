@@ -4,7 +4,7 @@ import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.
 import { SYSTEM_PROMPT, buildSourcedSystemPrompt, chatSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 import { getService, isQueryUsable, listServices, runService } from "./services_catalog.js";
-import { MAX_CHUNKS_PER_ITEM, MAX_ITEM_CHARS, MAX_ITEMS_PER_ACCOUNT, buildKnowledgePrompt, chunkText, embedTexts, encodeVector, retrieveKnowledge } from "./knowledge.js";
+import { MAX_CHUNKS_PER_ITEM, MAX_ITEM_CHARS, MAX_ITEMS_PER_ACCOUNT, MEMORY_DISCLOSURE_SCORE, buildKnowledgePrompt, chunkText, embedTexts, encodeVector, retrieveKnowledge } from "./knowledge.js";
 
 const PREFIX = "/api/v1";
 // Stamped so a diagnostic answer proves which code the serving version runs.
@@ -2519,8 +2519,9 @@ async function route(request, env) {
       memoryHits = [];
       memoryBlock = "";
     }
-    const memoryUsed = [...new Map(memoryHits.map((hit) => [hit.itemId,
-      { id: hit.itemId, title: hit.title, score: hit.score }])).values()];
+    const memoryUsed = [...new Map(memoryHits
+      .filter((hit) => hit.score >= MEMORY_DISCLOSURE_SCORE)
+      .map((hit) => [hit.itemId, { id: hit.itemId, title: hit.title, score: hit.score }])).values()];
     const answerSystemPrompt = memoryBlock ? requestSystemPrompt + "\n\n" + memoryBlock : requestSystemPrompt;
     // The owner chose Google AI Studio as the one that answers first; the rest of
     // the chain stays behind it, so an error or a rate limit moves to the next
