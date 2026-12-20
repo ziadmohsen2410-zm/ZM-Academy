@@ -538,14 +538,26 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
           <label>النص</label><textarea id="adBody"></textarea>
           <label>اسم المعلن / الراعي</label><input id="adAdvertiser" maxlength="120" placeholder="اسم الشركة أو الجهة الراعية">
           <div class="field"><label for="adMediaFile">صورة أو فيديو الإعلان — ارفع من الموبايل</label><input id="adMediaFile" type="file" accept="image/jpeg,image/png,image/webp,video/mp4"><small class="muted">JPG / PNG / WEBP / MP4 — حتى 50 ميجابايت. مش محتاج رابط للملف.</small><div id="adMediaUploadStatus" class="muted small" aria-live="polite"></div><div id="adMediaPreview" style="margin-top:8px"></div><input id="adImage" type="hidden"></div><div><label>رابط الزر (اختياري)</label><input id="adLink" type="url" placeholder="https://..."></div>
-          <div class="row"><div><label>نص الزر</label><input id="adCta"></div><div><label>مكان الظهور</label><select id="adPlacement"><option value="home">الرئيسية</option><option value="login">تسجيل الدخول</option><option value="register">إنشاء الحساب</option><option value="student">بوابة الطالب</option><option value="parent">بوابة ولي الأمر</option><option value="teacher">بوابة المدرس</option><option value="all">كل الأماكن المدعومة</option></select></div></div>
+          <div class="row"><div><label>نص الزر</label><input id="adCta"></div><div><label>حجم كارت الإعلان</label><select id="adSize"><option value="sm">صغير</option><option value="md">متوسط (الحالي)</option><option value="lg">كبير</option></select><small class="muted">الحجم الافتراضي جاي من إعدادات المنصة، وتقدر تغيّره لأي إعلان لوحده.</small></div></div>
+          <label>مكان الظهور</label>
+          <div class="row ad-placements" id="adPlacements" role="group" aria-label="أماكن ظهور الإعلان">
+            <label><input type="checkbox" value="home"> الرئيسية</label>
+            <label><input type="checkbox" value="login"> تسجيل الدخول</label>
+            <label><input type="checkbox" value="register"> إنشاء الحساب</label>
+            <label><input type="checkbox" value="student"> بوابة الطالب</label>
+            <label><input type="checkbox" value="parent"> بوابة ولي الأمر</label>
+            <label><input type="checkbox" value="teacher"> بوابة المدرس</label>
+            <label><input type="checkbox" value="all"> كل الأماكن المدعومة</label>
+          </div>
+          <small class="muted">تقدر تختار أكتر من مكان لنفس الإعلان، أو «كل الأماكن المدعومة».</small>
+          <style>.ad-placements{flex-wrap:wrap;gap:6px 14px}.ad-placements label{display:inline-flex;align-items:center;gap:6px;width:auto;margin:0}.ad-placements input[type=checkbox]{width:auto;margin:0}</style>
           <div class="row"><div><label>سعر الحملة (جنيه)</label><input id="adPrice" type="number" min="0" step="0.01" value="0"></div><div><label>حالة الدفع</label><select id="adPayment"><option value="pending">بانتظار تأكيد الدفع</option><option value="paid">تم تأكيد الدفع</option><option value="rejected">مرفوض</option></select></div></div>
           <div class="row"><div><label>بداية الحملة</label><input id="adStarts" type="datetime-local"></div><div><label>نهاية الحملة</label><input id="adEnds" type="datetime-local"></div></div>
           <div class="row"><div><label>الأولوية</label><input id="adPriority" type="number" value="0"><small class="muted">رقم أكبر = أولوية ظهور أعلى عند تزاحم الإعلانات في نفس المكان. ابدأ بـ 0، وزوّد الرقم للإعلان الأهم.</small></div><div><label>تفعيل بعد الدفع</label><select id="adActive"><option value="1">نعم</option><option value="0">لا</option></select></div></div>
           <p class="muted small">لن يظهر الإعلان للعامة إلا بعد تأكيد الدفع واختيار حالة «تم تأكيد الدفع». لإدارة إعلانين أو أكثر، أنشئ سجلًا مستقلًا لكل إعلان.</p>
           <div class="row" style="margin-top:10px"><button id="saveAdBtn">حفظ الإعلان</button><button class="ghost" id="resetAdBtn">جديد</button></div>
         </div>
-        <div class="card"><h3>الإعلانات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>الإعلان / المعلن</th><th>المكان</th><th>السعر</th><th>الدفع</th><th>مشاهدات</th><th>نقرات</th><th>إجراءات</th></tr></thead><tbody id="adsTbody"></tbody></table></div></div>
+        <div class="card"><h3>الإعلانات</h3><div class="table-wrap"><table><thead><tr><th>ID</th><th>الإعلان / المعلن</th><th>الأماكن</th><th>الحجم</th><th>السعر</th><th>الدفع</th><th>مشاهدات</th><th>نقرات</th><th>إجراءات</th></tr></thead><tbody id="adsTbody"></tbody></table></div></div>
       </div>
     </section>
 
@@ -632,15 +644,15 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
 
     <section id="sec-settings" class="section">
       <div class="card" id="adSizeCard">
-        <h3>حجم الإعلان المدفوع</h3>
-        <p class="muted small">اختار حجم كارت الإعلان اللي بيظهر للزوار. التغيير بيطبق على كل الصفحات اللي فيها إعلان، من غير ما يتنقل من مكانه. «متوسط» هو الحجم الحالي.</p>
-        <div class="row" id="adSizeRow" role="group" aria-label="حجم الإعلان المدفوع">
+        <h3>الحجم الافتراضي للإعلانات الجديدة</h3>
+        <p class="muted small">ده الحجم اللي بيتحط تلقائيًا لأي إعلان جديد في فورم الإعلانات. كل إعلان ليه حجمه الخاص في الجدول، ولو الإعلان ليه حجم صريح بياخد بالأولوية على الافتراضي ده. «متوسط» هو الحجم الحالي.</p>
+        <div class="row" id="adSizeRow" role="group" aria-label="الحجم الافتراضي للإعلانات الجديدة">
           <button type="button" class="ghost ad-size-btn" data-ad-size="sm">صغير</button>
           <button type="button" class="ghost ad-size-btn" data-ad-size="md">متوسط (الحالي)</button>
           <button type="button" class="ghost ad-size-btn" data-ad-size="lg">كبير</button>
         </div>
-        <p class="small" id="adSizeState" aria-live="polite">الحجم الحالي: متوسط</p>
-        <div class="row" style="margin-top:10px"><button id="saveAdSizeBtn" type="button">حفظ حجم الإعلان</button></div>
+        <p class="small" id="adSizeState" aria-live="polite">الحجم الافتراضي: متوسط</p>
+        <div class="row" style="margin-top:10px"><button id="saveAdSizeBtn" type="button">حفظ الحجم الافتراضي</button></div>
         <style>.ad-size-btn[aria-pressed="true"]{background:linear-gradient(120deg,var(--primary),var(--secondary))!important;color:#fff!important;border-color:transparent!important;font-weight:900}</style>
       </div>
       <div class="card"><h3>إعدادات المنصة</h3>
@@ -1846,12 +1858,28 @@ window.__delExam=async(id,attempts)=>{
   }catch(e){ showMsg(e.message); }
 };
 window.__delQ=async(qid,examId)=>{ if(!confirm('حذف السؤال؟'))return; try{ await api('/api/admin/platform/exam-questions/'+qid,{method:'DELETE'}); showMsg('تم الحذف',true); window.__editExam(examId); loadExams(); }catch(e){ showMsg(e.message); } };
-async function loadAds(){ try{ const d=await api('/api/admin/platform/ads'); const rows=d.ads||[]; $('#adsTbody').innerHTML=rows.map(ad=>`<tr><td>${Number(ad.id)||0}</td><td>${esc(ad.title)}<div class="small muted">${esc(ad.advertiser_name||'')}</div></td><td>${esc(ad.placement)}</td><td>${Number(ad.price_egp||0).toFixed(2)} ج.م</td><td>${ad.payment_status==='paid'?'<span class="badge ok">مدفوع</span>':ad.payment_status==='rejected'?'<span class="badge danger">مرفوض</span>':'<span class="badge warn">بانتظار الدفع</span>'}</td><td>${esc(ad.views||0)}</td><td>${esc(ad.clicks||0)}</td><td><button class="ghost" data-edit-ad="${esc(JSON.stringify(ad))}">تعديل</button> <button class="ghost" data-delete-ad="${Number(ad.id)||0}">حذف</button></td></tr>`).join('')||'<tr><td colspan="8" class="muted">لا توجد إعلانات</td></tr>'; $('#adsTbody').querySelectorAll('[data-edit-ad]').forEach(btn=>btn.addEventListener('click',()=>{try{window.__editAd(JSON.parse(btn.dataset.editAd));}catch{showMsg('تعذر تحميل بيانات الإعلان.');}})); $('#adsTbody').querySelectorAll('[data-delete-ad]').forEach(btn=>btn.addEventListener('click',()=>window.__delAd(Number(btn.dataset.deleteAd)))); }catch(e){ $('#adsTbody').innerHTML=`<tr><td colspan="8">${esc(e.message)}</td></tr>`; } }
+const AD_PLACE_LABEL = { home:'الرئيسية', login:'تسجيل الدخول', register:'إنشاء الحساب', student:'الطالب', parent:'ولي الأمر', teacher:'المدرس', all:'كل الأماكن' };
+const adPlacesOf = (ad) => {
+  let list = [];
+  try { list = Array.isArray(ad && ad.placements) ? ad.placements : JSON.parse((ad && ad.placements) || '[]'); } catch (e) { list = []; }
+  if (!Array.isArray(list) || !list.length) list = [ad && ad.placement ? ad.placement : 'home'];
+  return list.filter(Boolean);
+};
+const adPlacesText = (ad) => {
+  const list = adPlacesOf(ad);
+  if (list.includes('all')) return 'كل الأماكن';
+  return list.map(p => AD_PLACE_LABEL[p] || p).join('، ');
+};
+const adSizeOf = (ad) => {
+  const value = String((ad && ad.size) || '').toLowerCase();
+  return value === 'sm' || value === 'lg' ? value : 'md';
+};
+async function loadAds(){ try{ const d=await api('/api/admin/platform/ads'); const rows=d.ads||[]; $('#adsTbody').innerHTML=rows.map(ad=>`<tr><td>${Number(ad.id)||0}</td><td>${esc(ad.title)}<div class="small muted">${esc(ad.advertiser_name||'')}</div></td><td>${esc(adPlacesText(ad))}</td><td>${esc(AD_SIZE_LABEL[adSizeOf(ad)] || 'متوسط')}</td><td>${Number(ad.price_egp||0).toFixed(2)} ج.م</td><td>${ad.payment_status==='paid'?'<span class="badge ok">مدفوع</span>':ad.payment_status==='rejected'?'<span class="badge danger">مرفوض</span>':'<span class="badge warn">بانتظار الدفع</span>'}</td><td>${esc(ad.views||0)}</td><td>${esc(ad.clicks||0)}</td><td><button class="ghost" data-edit-ad="${esc(JSON.stringify(ad))}">تعديل</button> <button class="ghost" data-delete-ad="${Number(ad.id)||0}">حذف</button></td></tr>`).join('')||'<tr><td colspan="10" class="muted">لا توجد إعلانات</td></tr>'; $('#adsTbody').querySelectorAll('[data-edit-ad]').forEach(btn=>btn.addEventListener('click',()=>{try{window.__editAd(JSON.parse(btn.dataset.editAd));}catch{showMsg('تعذر تحميل بيانات الإعلان.');}})); $('#adsTbody').querySelectorAll('[data-delete-ad]').forEach(btn=>btn.addEventListener('click',()=>window.__delAd(Number(btn.dataset.deleteAd)))); }catch(e){ $('#adsTbody').innerHTML=`<tr><td colspan="10">${esc(e.message)}</td></tr>`; } }
 function safeAdMediaUrl(value){const raw=String(value||'').trim();if(!raw)return '';try{const u=new URL(raw,location.href);if(u.protocol==='https:')return u.href;if(u.protocol==='blob:'&&u.origin===location.origin)return u.href;return '';}catch{return '';}}
 function renderAdMediaPreview(src){const box=$('#adMediaPreview');if(!box)return;const u=safeAdMediaUrl(src);if(!u){box.textContent='';return;}const safe=esc(u);box.innerHTML=/\.mp4(?:[?#]|$)/i.test(u)?'<video controls playsinline preload="metadata" style="max-width:100%;max-height:220px;border-radius:12px" src="'+safe+'"></video>':'<img alt="معاينة الإعلان" style="max-width:100%;max-height:220px;object-fit:contain;border-radius:12px" src="'+safe+'">';}
 $('#adMediaFile').onchange=()=>{const f=$('#adMediaFile').files[0];if(!f){renderAdMediaPreview($('#adImage').value);return;}if(f.size>50*1024*1024){$('#adMediaUploadStatus').textContent='حجم الملف أكبر من 50 ميجابايت.';$('#adMediaFile').value='';return;}const u=URL.createObjectURL(f);const video=f.type==='video/mp4';$('#adMediaPreview').innerHTML=video?'<video controls playsinline style="max-width:100%;max-height:220px;border-radius:12px" src="'+u+'"></video>':'<img alt="معاينة الإعلان" style="max-width:100%;max-height:220px;object-fit:contain;border-radius:12px" src="'+u+'">';$('#adMediaUploadStatus').textContent='جاهز للرفع عند حفظ الإعلان.';};
 async function uploadAdMedia(){const file=$('#adMediaFile').files[0];if(!file)return $('#adImage').value.trim();if(file.size<1||file.size>50*1024*1024)throw Error('حجم الملف يجب ألا يتجاوز 50 ميجابايت.');if(!['image/jpeg','image/png','image/webp','video/mp4'].includes(file.type))throw Error('ارفع صورة JPG/PNG/WEBP أو فيديو MP4.');const fd=new FormData();fd.append('file',file);$('#adMediaUploadStatus').textContent='جارٍ رفع الملف...';const r=await fetch(API+'/api/admin/upload',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});const d=await r.json().catch(()=>({}));if(!r.ok||!d.success||!d.url)throw Error(d.error||'تعذر رفع الملف.');$('#adMediaUploadStatus').textContent='تم رفع الملف بنجاح.';$('#adImage').value=d.url;return d.url;}
-window.__editAd=(a)=>{ $('#adId').value=a.id; $('#adTitle').value=a.title||''; $('#adBody').value=a.body||''; $('#adAdvertiser').value=a.advertiser_name||''; $('#adImage').value=a.image_url||''; renderAdMediaPreview(a.image_url||''); $('#adMediaFile').value=''; $('#adMediaUploadStatus').textContent=''; $('#adLink').value=a.link_url||''; $('#adCta').value=a.cta_text||''; $('#adPlacement').value=a.placement||'home'; $('#adPrice').value=a.price_egp||0; $('#adPayment').value=a.payment_status||'paid'; $('#adStarts').value=a.starts_at?(a.starts_at.replace(' ','T').slice(0,16)):''; $('#adEnds').value=a.ends_at?(a.ends_at.replace(' ','T').slice(0,16)):''; $('#adPriority').value=a.priority||0; $('#adActive').value=a.is_active? '1':'0'; };
+window.__editAd=(a)=>{ $('#adId').value=a.id; $('#adTitle').value=a.title||''; $('#adBody').value=a.body||''; $('#adAdvertiser').value=a.advertiser_name||''; $('#adImage').value=a.image_url||''; renderAdMediaPreview(a.image_url||''); $('#adMediaFile').value=''; $('#adMediaUploadStatus').textContent=''; $('#adLink').value=a.link_url||''; $('#adCta').value=a.cta_text||''; const places=adPlacesOf(a);document.querySelectorAll('#adPlacements input').forEach(cb=>{cb.checked=places.includes(cb.value);});$('#adSize').value=adSizeOf(a); $('#adPrice').value=a.price_egp||0; $('#adPayment').value=a.payment_status||'paid'; $('#adStarts').value=a.starts_at?(a.starts_at.replace(' ','T').slice(0,16)):''; $('#adEnds').value=a.ends_at?(a.ends_at.replace(' ','T').slice(0,16)):''; $('#adPriority').value=a.priority||0; $('#adActive').value=a.is_active? '1':'0'; };
 window.__delAd=async(id)=>{ if(!confirm('حذف الإعلان؟'))return; try{ await api('/api/admin/platform/ads/'+id,{method:'DELETE'}); showMsg('تم الحذف',true); loadAds(); }catch(e){ showMsg(e.message); } };
 
 /* ---- in-app notifications: bell, inbox sheet, decision queue ---- */
@@ -2054,7 +2082,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-19.0001';
+const ADMIN_BUILD_ID='2026-12-20.1541';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2584,8 +2612,8 @@ $('#resetExamBtn').onclick=resetExamForm;
 $('#addExamBtn').onclick=async()=>{ try{ const id=$('#examEditId').value; const toUtcDateTime=value=>value?new Date(value).toISOString().slice(0,19).replace('T',' '):null; const ownerProfile=Number($('#examOwner')&&$('#examOwner').value||0); if($('#examStatus').value==='published'&&!ownerProfile) return showMsg('اختار المدرس اللي الاختبار بتاعه قبل النشر.'); const body={owner_teacher_profile_id:ownerProfile||null,title:$('#examTitle').value.trim(),grade:$('#examGrade').value.trim(),subject_id:$('#examSubject').value?Number($('#examSubject').value):null,status:$('#examStatus').value,duration_minutes:$('#examDuration').value?Number($('#examDuration').value):null,attempts_allowed:Number($('#examAttempts').value||1),starts_at:toUtcDateTime($('#examStartsAt').value),ends_at:toUtcDateTime($('#examEndsAt').value),shuffle_questions:$('#examShuffle').checked,show_results:$('#examShowResults').checked}; if(!body.title) return showMsg('عنوان الاختبار مطلوب'); await api(id?'/api/admin/platform/exams/'+id:'/api/admin/platform/exams',{method:id?'PUT':'POST',body:JSON.stringify(body)}); showMsg(id?'تم تحديث إعدادات الاختبار':'تم إنشاء الاختبار',true); resetExamForm(); loadExams(); }catch(e){ showMsg(e.message); } };
 $('#addQuestionBtn').onclick=async()=>{ try{ const examId=Number($('#qExamId').value||0); if(!examId) return showMsg('اختر اختبارًا أولًا'); let options=[]; let answer=null; try{ options=$('#qOptions').value.trim()?JSON.parse($('#qOptions').value):[]; }catch{ return showMsg('خيارات JSON غير صالحة'); } try{ answer=$('#qAnswer').value.trim()?JSON.parse($('#qAnswer').value):null; }catch{ answer=$('#qAnswer').value.trim(); }
   const body={type:$('#qType').value,question_text:$('#qText').value.trim(),options,correct_answer:answer,points:Number($('#qPoints').value||1)}; if(!body.question_text) return showMsg('نص السؤال مطلوب'); const editId=Number($('#addQuestionBtn').dataset.editId||0); await api(editId?('/api/admin/platform/exam-questions/'+editId):('/api/admin/platform/exams/'+examId+'/questions'),{method:editId?'PUT':'POST',body:JSON.stringify(body)}); $('#qText').value=''; $('#qOptions').value=''; $('#qAnswer').value=''; $('#addQuestionBtn').dataset.editId=''; $('#addQuestionBtn').textContent='إضافة السؤال'; showMsg(editId?'تم تعديل السؤال':('تمت إضافة السؤال'),true); window.__editExam(examId); loadExams(); }catch(e){ showMsg(e.message); } };
-$('#saveAdBtn').onclick=async()=>{ const btn=$('#saveAdBtn');try{btn.disabled=true;const id=$('#adId').value;const mediaUrl=await uploadAdMedia();const body={title:$('#adTitle').value.trim(),body:$('#adBody').value.trim(),advertiser_name:$('#adAdvertiser').value.trim(),image_url:mediaUrl,link_url:$('#adLink').value.trim(),cta_text:$('#adCta').value.trim(),placement:$('#adPlacement').value,price_egp:Number($('#adPrice').value||0),payment_status:$('#adPayment').value,starts_at:$('#adStarts').value?new Date($('#adStarts').value).toISOString().slice(0,19).replace('T',' '):null,ends_at:$('#adEnds').value?new Date($('#adEnds').value).toISOString().slice(0,19).replace('T',' '):null,priority:Number($('#adPriority').value||0),is_active:$('#adActive').value==='1'};if(!body.title)return showMsg('عنوان الإعلان مطلوب');if(body.price_egp<0||!Number.isFinite(body.price_egp))return showMsg('السعر غير صحيح');if(body.starts_at&&body.ends_at&&body.ends_at<=body.starts_at)return showMsg('تاريخ نهاية الحملة يجب أن يكون بعد بدايتها');if(id)await api('/api/admin/platform/ads/'+id,{method:'PUT',body:JSON.stringify(body)});else await api('/api/admin/platform/ads',{method:'POST',body:JSON.stringify(body)});showMsg('تم حفظ الإعلان والحملة',true);$('#resetAdBtn').click();loadAds();}catch(e){showMsg(e.message);}finally{btn.disabled=false;}};
-$('#resetAdBtn').onclick=()=>{ ['adId','adTitle','adBody','adAdvertiser','adImage','adLink','adCta','adStarts','adEnds'].forEach(id=>$('#'+id).value='');$('#adMediaFile').value='';$('#adMediaUploadStatus').textContent='';renderAdMediaPreview('');$('#adPlacement').value='home';$('#adPrice').value=0;$('#adPayment').value='pending';$('#adPriority').value=0;$('#adActive').value='1';showMsg('تم تجهيز نموذج إعلان جديد',true); };
+$('#saveAdBtn').onclick=async()=>{ const btn=$('#saveAdBtn');try{btn.disabled=true;const id=$('#adId').value;const mediaUrl=await uploadAdMedia();const body={title:$('#adTitle').value.trim(),body:$('#adBody').value.trim(),advertiser_name:$('#adAdvertiser').value.trim(),image_url:mediaUrl,link_url:$('#adLink').value.trim(),cta_text:$('#adCta').value.trim(),placements:[...document.querySelectorAll('#adPlacements input:checked')].map(cb=>cb.value),size:$('#adSize').value,price_egp:Number($('#adPrice').value||0),payment_status:$('#adPayment').value,starts_at:$('#adStarts').value?new Date($('#adStarts').value).toISOString().slice(0,19).replace('T',' '):null,ends_at:$('#adEnds').value?new Date($('#adEnds').value).toISOString().slice(0,19).replace('T',' '):null,priority:Number($('#adPriority').value||0),is_active:$('#adActive').value==='1'};if(!body.title)return showMsg('عنوان الإعلان مطلوب');if(!body.placements.length)return showMsg('اختار مكان ظهور واحد على الأقل');if(body.price_egp<0||!Number.isFinite(body.price_egp))return showMsg('السعر غير صحيح');if(body.starts_at&&body.ends_at&&body.ends_at<=body.starts_at)return showMsg('تاريخ نهاية الحملة يجب أن يكون بعد بدايتها');if(id)await api('/api/admin/platform/ads/'+id,{method:'PUT',body:JSON.stringify(body)});else await api('/api/admin/platform/ads',{method:'POST',body:JSON.stringify(body)});showMsg('تم حفظ الإعلان والحملة',true);$('#resetAdBtn').click();loadAds();}catch(e){showMsg(e.message);}finally{btn.disabled=false;}};
+$('#resetAdBtn').onclick=()=>{ ['adId','adTitle','adBody','adAdvertiser','adImage','adLink','adCta','adStarts','adEnds'].forEach(id=>$('#'+id).value='');$('#adMediaFile').value='';$('#adMediaUploadStatus').textContent='';renderAdMediaPreview('');document.querySelectorAll('#adPlacements input').forEach(cb=>{cb.checked=cb.value==='home';});$('#adSize').value=window.__adDefaultSize||'md';$('#adPrice').value=0;$('#adPayment').value='pending';$('#adPriority').value=0;$('#adActive').value='1';showMsg('تم تجهيز نموذج إعلان جديد',true); };
 $('#sendNotifBtn').onclick=async()=>{ try{ const schedule=$('#notifSchedule').value; const body={title:$('#notifTitle').value.trim(), body:$('#notifBody').value.trim(), type:$('#notifType').value, audience_type:$('#notifAudience').value, audience_value:$('#notifAudienceValue').value.trim(), scheduled_at:schedule?new Date(schedule).toISOString().slice(0,19).replace('T',' '):null, is_important:$('#notifType').value==='important'}; if(!body.title||!body.body) return showMsg('العنوان والنص مطلوبان'); const sent=await api('/api/admin/platform/notifications',{method:'POST',body:JSON.stringify(body)}); showMsg(body.scheduled_at?`تم الحفظ، هيتبعت تلقائيًا خلال ٥ دقائق من ${body.scheduled_at}`:`تم الإرسال إلى ${Number(sent.recipients||0)} حساب، ووصل إشعار للموبايل على ${Number(sent.pushed||0)} جهاز`,true); $('#notifTitle').value=''; $('#notifBody').value=''; $('#notifSchedule').value=''; loadNotifications(); }catch(e){ showMsg(e.message); } };
 
 let officialReferencesDraft=[];
@@ -2650,17 +2678,17 @@ $('#publishPageBtn').onclick=async()=>{ try{ const key=$('#pageKey').value.trim(
 $('#pageJson').addEventListener('input',()=>{ try{ const c=JSON.parse($('#pageJson').value||'{}'); renderPagePreview(c); renderBlocksEditor(c);}catch{} });
 $('#previewThemeBtn').onclick=previewTheme;
 
-// ---- حجم الإعلان المدفوع: إعداد واحد يطبقه كل صفحة فيها إعلان ----
-window.__adSize = 'md';
+// ---- الحجم الافتراضي للإعلانات الجديدة: إعلان واحد ممكن يكون ليه حجمه الخاص في الجدول ----
+window.__adDefaultSize = 'md';
 const AD_SIZE_LABEL = { sm: 'صغير', md: 'متوسط', lg: 'كبير' };
 window.__paintAdSize = (size) => {
   const value = ['sm','md','lg'].includes(String(size)) ? String(size) : 'md';
-  window.__adSize = value;
+  window.__adDefaultSize = value;
   document.querySelectorAll('#adSizeRow .ad-size-btn').forEach(btn => {
     btn.setAttribute('aria-pressed', btn.dataset.adSize === value ? 'true' : 'false');
   });
   const state = document.getElementById('adSizeState');
-  if (state) state.textContent = 'الحجم الحالي: ' + (AD_SIZE_LABEL[value] || 'متوسط');
+  if (state) state.textContent = 'الحجم الافتراضي: ' + (AD_SIZE_LABEL[value] || 'متوسط');
 };
 const adSizeGeneral = () => ({
   academyName: $('#setName').value.trim(),
@@ -2671,7 +2699,7 @@ const adSizeGeneral = () => ({
   timezone: $('#setTz').value.trim() || 'Africa/Cairo',
   maintenance: $('#setMaint').checked,
   maintenanceMessage: $('#setMaintMsg').value.trim(),
-  adSize: window.__adSize || 'md'
+  adSize: window.__adDefaultSize || 'md'
 });
 document.querySelectorAll('#adSizeRow .ad-size-btn').forEach(btn => {
   btn.addEventListener('click', () => window.__paintAdSize(btn.dataset.adSize));
@@ -2680,11 +2708,11 @@ const adSizeSaveBtn = document.getElementById('saveAdSizeBtn');
 if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
   try {
     await api('/api/admin/platform/settings', { method: 'PUT', body: JSON.stringify({ general: adSizeGeneral() }) });
-    showMsg('تم حفظ حجم الإعلان', true);
+    showMsg('تم حفظ الحجم الافتراضي', true);
   } catch (e) { showMsg(e.message); }
 });
 $('#saveThemeBtn').onclick=async()=>{ try{ const theme={mode:$('#themeMode').value,template:$('#themeTemplate').value,primary:$('#themePrimary').value,secondary:$('#themeSecondary').value,background:$('#themeBg').value,surface:$('#themeSurface').value,radius:$('#themeRadius').value}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme})}); applyAdminTheme(theme); showMsg('تم حفظ الثيم وتطبيقه',true); previewTheme(); }catch(e){ showMsg(e.message); } };
-$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim(),adSize:(window.__adSize||'md')}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
+$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim(),adSize:(window.__adDefaultSize||'md')}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
 $('#aiMode').addEventListener('change',()=>{if($('#aiMode').value!=='builder')$('#applyAiHomepageBtn').style.display='none';});
 $('#runAiBtn').onclick=async()=>{ const prompt=$('#aiPrompt').value.trim(); if(!prompt) return showMsg('اكتب الطلب أولًا'); const mode=$('#aiMode').value; const out=$('#aiResult'); $('#runAiBtn').disabled=true; $('#applyAiHomepageBtn').style.display='none'; out.textContent='جارٍ التنفيذ...'; try{ const text=await aiAskAdmin(prompt,mode,out); if(mode==='builder'&&text) $('#applyAiHomepageBtn').style.display='inline-block'; }catch(e){ if(e.detail) console.error('ai_error_detail',e.detail); out.textContent='خطأ: '+(e.message||'تعذر تنفيذ الطلب')+(e.status?' ['+e.status+']':''); } finally{ $('#runAiBtn').disabled=false; } };
 async function aiAskAdmin(prompt,mode,out){
@@ -2748,7 +2776,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-19.0001';
+window.ZM_WEB_BUILD='2026-12-20.1541';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){
