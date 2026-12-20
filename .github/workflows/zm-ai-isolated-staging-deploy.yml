@@ -928,7 +928,26 @@ jobs:
               | jq -c --arg q "$question" '{q:$q, memoryUsed:[.memoryUsed[]?|{title,score}], output:(.output|.[0:120])}'
           done
 
-          echo "== 5. forget it, and check it is gone"
+          echo "== 5. a picture is read and remembered"
+          convert -size 700x260 xc:white -pointsize 42 -fill black -annotate +30+90 'PHILOSOPHY CLASS' -annotate +30+150 'SUNDAY 5 PM - ROOM 7' /tmp/fact.jpg
+          IMG=$(base64 -w0 /tmp/fact.jpg)
+          IMGITEM=$(curl -sS -X POST "$api/knowledge" -H "$auth" -H 'content-type: application/json' \
+            --data-binary "$(jq -nc --arg i "$IMG" '{image:$i, name:"صورة الحصة"}')")
+          echo "$IMGITEM" | jq -c '{ok:.success, title:.item.title, chars:.item.chars, error:.error.code}'
+          IMGID=$(echo "$IMGITEM" | jq -r '.item.id // empty')
+          if [ -n "$IMGID" ]; then
+            curl -sS "$api/knowledge/$IMGID" -H "$auth" | jq -c '{title:.item.title, content:(.item.content|.[0:200])}'
+            curl -sS -X DELETE "$api/knowledge/$IMGID" -H "$auth" >/dev/null
+          fi
+
+          echo "== 6. a page is read and remembered"
+          LINKITEM=$(curl -sS -X POST "$api/knowledge" -H "$auth" -H 'content-type: application/json' \
+            --data-binary '{"url":"https://ar.wikipedia.org/wiki/%D8%B9%D9%84%D9%85_%D8%A7%D9%84%D9%86%D9%81%D8%B3","title":"علم النفس"}')
+          echo "$LINKITEM" | jq -c '{ok:.success, title:.item.title, chars:.item.chars, error:.error.code}'
+          LINKID=$(echo "$LINKITEM" | jq -r '.item.id // empty')
+          if [ -n "$LINKID" ]; then curl -sS -X DELETE "$api/knowledge/$LINKID" -H "$auth" >/dev/null; fi
+
+          echo "== 7. forget it, and check it is gone"
           curl -sS -X DELETE "$api/knowledge/$ITEM" -H "$auth" | jq -c '{deleted:.deleted}'
           curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count}'
           echo "Memory end-to-end passed."
