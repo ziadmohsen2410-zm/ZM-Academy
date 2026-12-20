@@ -139,16 +139,30 @@ function vectorOf(result) {
 // Embeddings are an optimisation, never a requirement: a failure here returns
 // null and the caller falls back to matching on words.
 export async function embedTexts(env, texts) {
-  const input = (texts || []).map((text) => String(text || "").slice(0, 2000)).filter(Boolean);
-  if (!input.length) return null;
+  const input = (texts || []).map((text) => String(text || "").slice(0, 2000));
+  if (!input.some(Boolean)) return null;
   if (!env || !env.AI || typeof env.AI.run !== "function") return null;
+  // Small batches: one call per document would carry a long file past what the
+  // model accepts, and a single oversized call would lose every vector at once.
+  const batchSize = 8;
   for (const model of EMBEDDING_MODELS) {
-    try {
-      const vectors = vectorOf(await env.AI.run(model, { text: input }));
-      if (vectors && vectors.length === input.length) return vectors;
-    } catch {
-      // Next model, then give up quietly.
+    const vectors = new Array(input.length).fill(null);
+    let failures = 0;
+    for (let start = 0; start < input.length; start += batchSize) {
+      const batch = input.slice(start, start + batchSize);
+      if (!batch.some(Boolean)) continue;
+      try {
+        const produced = vectorOf(await env.AI.run(model, { text: batch }));
+        if (produced && produced.length === batch.length) {
+          produced.forEach((vector, index) => { vectors[start + index] = vector; });
+        } else {
+          failures += 1;
+        }
+      } catch {
+        failures += 1;
+      }
     }
+    if (vectors.some(Boolean) && failures < Math.ceil(input.length / batchSize)) return vectors;
   }
   return null;
 }

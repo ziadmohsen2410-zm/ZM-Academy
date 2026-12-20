@@ -2518,7 +2518,8 @@ async function route(request, env) {
       memoryHits = [];
       memoryBlock = "";
     }
-    const memoryUsed = [...new Map(memoryHits.map((hit) => [hit.itemId, { id: hit.itemId, title: hit.title }])).values()];
+    const memoryUsed = [...new Map(memoryHits.map((hit) => [hit.itemId,
+      { id: hit.itemId, title: hit.title, score: hit.score }])).values()];
     const answerSystemPrompt = memoryBlock ? requestSystemPrompt + "\n\n" + memoryBlock : requestSystemPrompt;
     // The owner chose Google AI Studio as the one that answers first; the rest of
     // the chain stays behind it, so an error or a rate limit moves to the next

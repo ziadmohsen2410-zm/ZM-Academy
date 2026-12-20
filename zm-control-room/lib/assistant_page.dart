@@ -438,6 +438,7 @@ class _AssistantPageState extends State<AssistantPage> {
       _conversationId = null;
       _notice = null;
       _attachment = null;
+      _memoryTitles = [];
     });
     _loadRecent();
   }

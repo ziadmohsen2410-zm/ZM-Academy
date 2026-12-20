@@ -915,16 +915,18 @@ jobs:
           echo "== 3. ask something only that fact answers"
           ANSWER=$(curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
             --data-binary '{"messages":[{"role":"user","content":"اسم القطة بتاعتي إيه ولونها؟"}]}')
-          echo "$ANSWER" | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title]}'
+          echo "$ANSWER" | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?|{title,score}]}'
           OUTPUT=$(echo "$ANSWER" | jq -r '.output // empty')
           echo "answer: $OUTPUT"
           echo "$OUTPUT" | grep -q "نميس" || { echo "The answer did not use the stored fact."; exit 1; }
           echo "$ANSWER" | jq -e '(.memoryUsed|length) > 0' >/dev/null || { echo "The answer reported no memory use."; exit 1; }
 
-          echo "== 4. a question the memory cannot answer"
-          curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
-            --data-binary '{"messages":[{"role":"user","content":"اسم المدرسة اللي درست فيها ابتدائي إيه؟"}]}' \
-            | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title], output:(.output|.[0:160])}'
+          echo "== 4. questions the stored fact does not answer"
+          for question in "اسم المدرسة اللي درست فيها ابتدائي إيه؟" "احسبلي ٢٥٪ من ٣٤٠" "اكتبلي رسالة اعتذار قصيرة لصاحبي"; do
+            curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
+              --data-binary "$(jq -nc --arg q "$question" '{messages:[{role:"user",content:$q}]}')" \
+              | jq -c --arg q "$question" '{q:$q, memoryUsed:[.memoryUsed[]?|{title,score}], output:(.output|.[0:120])}'
+          done
 
           echo "== 5. forget it, and check it is gone"
           curl -sS -X DELETE "$api/knowledge/$ITEM" -H "$auth" | jq -c '{deleted:.deleted}'
