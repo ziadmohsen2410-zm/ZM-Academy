@@ -491,7 +491,17 @@ class _MemoryPageState extends State<MemoryPage> {
     final preview = (item['preview'] ?? '').toString();
     final chars = item['chars'];
     final createdAt = (item['createdAt'] ?? '').toString();
-    final day = createdAt.length >= 10 ? createdAt.substring(0, 10) : createdAt;
+    // The whole app speaks dd/mm/yyyy, Cairo time. The server sends a UTC stamp,
+    // so the date is shifted before it is shown.
+    var day = '';
+    final parsed = DateTime.tryParse(createdAt);
+    if (parsed != null) {
+      final cairo = parsed.toUtc().add(const Duration(hours: 2));
+      String two(int value) => value.toString().padLeft(2, '0');
+      day = '${two(cairo.day)}/${two(cairo.month)}/${cairo.year}';
+    } else if (createdAt.length >= 10) {
+      day = createdAt.substring(0, 10);
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
