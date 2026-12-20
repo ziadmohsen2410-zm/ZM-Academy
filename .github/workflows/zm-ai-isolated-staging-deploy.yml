@@ -11,6 +11,14 @@ on:
         description: "Also measure chat latency and read the latency rows"
         required: false
         default: "false"
+      memory_e2e:
+        description: "Also teach one fact, recall it, and forget it"
+        required: false
+        default: "false"
+      memory_shot:
+        description: "Also photograph the app's memory screen"
+        required: false
+        default: "false"
   push:
     branches:
       - "feat/zm-control-room-flutter"
@@ -873,3 +881,169 @@ jobs:
               status, _ = call(mail_api + "/accounts/" + mailbox_id, token=mail_token, method="DELETE")
               print("18. throwaway mailbox removed ->", status)
           PY
+
+  # Proves memory on the deployed Worker with a real account: teach one fact, ask
+  # a question only that fact can answer, then remove it. The session comes from
+  # the bootstrap secret this workflow already holds, and is never printed.
+  memory-e2e:
+    if: github.event_name == 'workflow_dispatch' && inputs.memory_e2e == 'true'
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Teach, recall, forget
+        env:
+          BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          api="https://zm-ai-control-room.ziadmohsen4567.workers.dev/api/v1"
+          TOKEN=$(curl -sS -X POST "$api/diag/session" -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP" | jq -r '.accessToken // empty')
+          test -n "$TOKEN" || { echo "No session was minted."; exit 1; }
+          echo "::add-mask::$TOKEN"
+          auth="Authorization: Bearer $TOKEN"
+
+          FACT="اسم القطة بتاعتي نميس، ولونها رمادي، وبتحب تنام على الكرسي اللي جنب الشباك."
+          echo "== 1. teach one fact"
+          CREATED=$(curl -sS -X POST "$api/knowledge" -H "$auth" -H 'content-type: application/json' \
+            --data-binary "$(jq -nc --arg t "$FACT" '{text:$t, title:"حاجات عني"}')")
+          ITEM=$(echo "$CREATED" | jq -r '.item.id // empty')
+          echo "$CREATED" | jq -c '{ok:.success, title:.item.title, chars:.item.chars, chunks:.item.chunks}'
+          test -n "$ITEM" || { echo "The item was not stored."; exit 1; }
+
+          echo "== 2. what the account now remembers"
+          curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count, items:[.items[]|{title,kind,chars}]}'
+
+          echo "== 3. ask something only that fact answers"
+          ANSWER=$(curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
+            --data-binary '{"messages":[{"role":"user","content":"اسم القطة بتاعتي إيه ولونها؟"}]}')
+          echo "$ANSWER" | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title]}'
+          OUTPUT=$(echo "$ANSWER" | jq -r '.output // empty')
+          echo "answer: $OUTPUT"
+          echo "$OUTPUT" | grep -q "نميس" || { echo "The answer did not use the stored fact."; exit 1; }
+          echo "$ANSWER" | jq -e '(.memoryUsed|length) > 0' >/dev/null || { echo "The answer reported no memory use."; exit 1; }
+
+          echo "== 4. a question the memory cannot answer"
+          curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
+            --data-binary '{"messages":[{"role":"user","content":"اسم المدرسة اللي درست فيها ابتدائي إيه؟"}]}' \
+            | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title], output:(.output|.[0:160])}'
+
+          echo "== 5. forget it, and check it is gone"
+          curl -sS -X DELETE "$api/knowledge/$ITEM" -H "$auth" | jq -c '{deleted:.deleted}'
+          curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count}'
+          echo "Memory end-to-end passed."
+
+  # Builds the app's memory screen for the web, teaches the account two things
+  # through the real API, and photographs the screen that lists them.
+  memory-shot:
+    if: github.event_name == 'workflow_dispatch' && inputs.memory_shot == 'true'
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: zm-control-room
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Add a web target and a preview entry
+        run: |
+          set -euo pipefail
+          flutter create --platforms=web --project-name zm_control_room . >/dev/null
+          cat > lib/main_web.dart <<'DART'
+          // Preview entry: the memory screen only, with the session handed in by
+          // the page address. Built for the screenshot job; not shipped in the app.
+          import 'package:flutter/material.dart';
+          import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+          import 'memory_page.dart';
+          import 'zm_theme.dart';
+
+          Future<void> main() async {
+            WidgetsFlutterBinding.ensureInitialized();
+            final token = Uri.base.queryParameters['token'] ?? '';
+            if (token.isNotEmpty) {
+              await const FlutterSecureStorage().write(key: 'zm_ai_access_token', value: token);
+            }
+            await loadZmMode();
+            runApp(const _Preview());
+          }
+
+          class _Preview extends StatelessWidget {
+            const _Preview();
+
+            @override
+            Widget build(BuildContext context) {
+              final platform = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+              setZmPalette(zmPaletteFor(zmBrightnessFor(zmMode.value, platform)));
+              return MaterialApp(
+                title: 'ZM AI',
+                debugShowCheckedModeBanner: false,
+                theme: zmTheme(),
+                builder: zmBackdrop,
+                home: const MemoryPage(),
+              );
+            }
+          }
+          DART
+
+      - name: Build the web preview
+        run: |
+          flutter build web --release \
+            --dart-define=ZM_AI_API_BASE_URL=https://zm-ai-control-room.ziadmohsen4567.workers.dev \
+            -t lib/main_web.dart
+
+      - name: Teach the account two things
+        env:
+          BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          api="https://zm-ai-control-room.ziadmohsen4567.workers.dev/api/v1"
+          TOKEN=$(curl -sS -X POST "$api/diag/session" -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP" | jq -r '.accessToken // empty')
+          test -n "$TOKEN" || { echo "No session was minted."; exit 1; }
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" > "$RUNNER_TEMP/session.txt"
+          chmod 600 "$RUNNER_TEMP/session.txt"
+          curl -sS -X POST "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
+            -H 'content-type: application/json' \
+            --data-binary "$(jq -nc --arg t "حصة الفلسفة والمنطق للصف الأول الثانوي يوم الأحد الساعة ٥ والنص. السنتر في الدور التاني، ورقم الأوضة ٧. الطلبة بيحبوا شرح نظرية المعرفة بمثال من حياتهم." '{text:$t, title:"مواعيد وشغل الحصص"}')" \
+            | jq -c '{stored:.success, title:.item.title, chunks:.item.chunks}'
+          curl -sS -X POST "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
+            -H 'content-type: application/json' \
+            --data-binary '{"text":"شرح مبسط لنظرية المعرفة: المعرفة بتحتاج تلات حاجات مع بعض — إن الحاجة تكون صحيحة، وإننا نكون مصدقينها، وإن يكون عندنا سبب أو دليل عليها. لو واحد من التلاتة ناقص، تبقى مش معرفة.","title":"شرح نظرية المعرفة"}' \
+            | jq -c '{stored:.success, title:.item.title, chunks:.item.chunks}'
+
+      - name: Serve the build and photograph the screen
+        env:
+          TOKEN_FILE: ${{ runner.temp }}/session.txt
+        run: |
+          set -euo pipefail
+          (cd build/web && python3 -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          npm init -y >/dev/null 2>&1
+          npm install playwright@1.49.1 >/dev/null 2>&1
+          npx playwright install chromium >/dev/null 2>&1
+          cat > shot.mjs <<'JS'
+          import { chromium } from 'playwright';
+          import { readFileSync } from 'node:fs';
+
+          const token = readFileSync(process.env.TOKEN_FILE, 'utf8').trim();
+          const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+          const page = await browser.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2 });
+          page.on('console', (message) => console.log('page:', message.text()));
+          await page.goto(`http://127.0.0.1:8080/?token=${encodeURIComponent(token)}`, { waitUntil: 'load' });
+          await page.waitForTimeout(15000);
+          await page.screenshot({ path: 'shot.png' });
+          console.log('shot taken');
+          await browser.close();
+          JS
+          node shot.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memory-screenshot
+          path: zm-control-room/shot.png
+          if-no-files-found: error
