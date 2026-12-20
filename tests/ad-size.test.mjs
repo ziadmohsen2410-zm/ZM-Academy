@@ -112,3 +112,11 @@ test('an ad rendered after the script still gets its size', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   assert.ok(card.classList.contains('zm-ad-size-lg'));
 });
+
+test('the ads table reports the size an ad really renders at', () => {
+  const start = worker.indexOf("if (path==='/api/admin/platform/ads')");
+  assert.ok(start > 0);
+  const body = worker.slice(start, start + 2200);
+  assert.ok(body.includes('const fallbackSize'), 'the panel needs the platform default');
+  assert.ok(body.includes("['sm','md','lg'].includes(own) ? own : fallbackSize"), 'an ad without its own size shows the default it renders at');
+});

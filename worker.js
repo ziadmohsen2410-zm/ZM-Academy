@@ -7595,7 +7595,18 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureColumn(env,'ads','size','TEXT');
       await ensureColumn(env,'ads','placements','TEXT');
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
-      if (method==='GET') { const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, ads: rows.results||[]}); }
+      if (method==='GET') {
+        const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all();
+        // Report the size the ad really renders at: an ad saved before sizes existed carries no
+        // value of its own and follows the platform default, so the panel must show that one.
+        const general = await getSetting(env,'general').catch(() => null);
+        const fallbackSize = ['sm','md','lg'].includes(String(general && general.adSize)) ? String(general.adSize) : 'md';
+        const ads = (rows.results||[]).map((a) => {
+          const own = String(a && a.size ? a.size : '').toLowerCase();
+          return { ...a, size: ['sm','md','lg'].includes(own) ? own : fallbackSize };
+        });
+        return reply(request, env, {success:true, ads});
+      }
       if (method==='POST') {
         const b = await readBody(request);
         const title = clean(b?.title,120); if(!title) return reply(request, env,{success:false,error:'title required'},400);
