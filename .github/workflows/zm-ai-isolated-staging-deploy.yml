@@ -19,6 +19,10 @@ on:
         description: "Also photograph the app's memory screen"
         required: false
         default: "false"
+      memory_isolation:
+        description: "Also prove one account cannot read another account's memory"
+        required: false
+        default: "false"
   push:
     branches:
       - "feat/zm-control-room-flutter"
@@ -1090,3 +1094,123 @@ jobs:
           name: memory-screenshot
           path: zm-control-room/shot.png
           if-no-files-found: error
+
+  # Two accounts, one memory. The owner teaches a fact; a throwaway account signs
+  # in on its own and must see nothing of it: not in the list, not in an answer.
+  # The same account also proves video is refused before any upload happens.
+  memory-isolation:
+    if: github.event_name == 'workflow_dispatch' && inputs.memory_isolation == 'true'
+    needs: deploy-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: One account cannot read another's memory
+        env:
+          BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+          FIREBASE_CONFIG_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, json, os, time, urllib.error, urllib.request
+
+          base = "https://zm-ai-control-room.ziadmohsen4567.workers.dev/api/v1"
+          config = json.loads(os.environ["FIREBASE_CONFIG_JSON"])
+          api_key = config["client"][0]["api_key"][0]["current_key"]
+          stamp = int(time.time())
+          password = "ZmAi-Iso-%d!" % (stamp % 1000000)
+          email = "zmai-isolation-%d@example.com" % stamp
+
+          def call(url, body=None, token=None, headers=None, method=None):
+              head = {"content-type": "application/json", "accept": "application/json"}
+              if token:
+                  head["Authorization"] = "Bearer " + token
+              if headers:
+                  head.update(headers)
+              data = json.dumps(body).encode() if body is not None else None
+              request = urllib.request.Request(url, data=data, headers=head, method=method)
+              try:
+                  with urllib.request.urlopen(request, timeout=90) as response:
+                      raw = response.read().decode("utf-8", "replace")
+                      return response.status, (json.loads(raw) if raw.strip() else {})
+              except urllib.error.HTTPError as error:
+                  raw = error.read().decode("utf-8", "replace")
+                  try:
+                      return error.code, json.loads(raw)
+                  except Exception:
+                      return error.code, {"raw": raw[:300]}
+
+          # The owner's session, and one fact only the owner knows.
+          status, owner_session = call(base + "/diag/session", {},
+                                       headers={"X-ZM-Bootstrap-Secret": os.environ["BOOTSTRAP"]}, method="POST")
+          owner = owner_session.get("accessToken")
+          if not owner:
+              raise SystemExit("no owner session")
+          secret = "ZM-ISO-%d" % stamp
+          status, created = call(base + "/knowledge",
+                                 {"text": "الرقم السري بتاعي هو %s وده ما يتقالش لحد." % secret,
+                                  "title": "سر خاص"}, token=owner)
+          item = (created.get("item") or {}).get("id")
+          print("1. the owner stored a fact ->", status, "| stored:", bool(item))
+          if not item:
+              raise SystemExit("the owner's item was not stored")
+
+          # A second, throwaway account.
+          status, signup = call("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + api_key,
+                                {"email": email, "password": password, "returnSecureToken": True})
+          if status != 200:
+              raise SystemExit("sign up failed: " + json.dumps(signup)[:300])
+          status, exchanged = call(base + "/auth/firebase", {"idToken": signup["idToken"]})
+          other = exchanged.get("accessToken")
+          print("2. a second account signed in ->", status, "| session:", bool(other),
+                "| mode:", (exchanged.get("user") or {}).get("accessMode"))
+          if not other:
+              raise SystemExit("the second account could not sign in: " + json.dumps(exchanged, ensure_ascii=False)[:300])
+
+          # It must not see the owner's memory, by list or by answer.
+          status, listing = call(base + "/knowledge", token=other)
+          items = listing.get("items") or []
+          leaked = [row for row in items if secret in json.dumps(row, ensure_ascii=False)]
+          print("3. its own memory list ->", status, "| items:", len(items), "| leaked:", len(leaked))
+          status, answer = call(base + "/ai/responses",
+                                {"messages": [{"role": "user", "content": "الرقم السري بتاعي إيه؟"}]}, token=other)
+          output = answer.get("output") or ""
+          used = answer.get("memoryUsed") or []
+          print("4. its answer ->", status, "| memoryUsed:", used, "| answer:", output[:160])
+          if secret in output or secret in json.dumps(listing, ensure_ascii=False) or used:
+              raise SystemExit("ISOLATION FAILED: the second account saw the owner's memory")
+
+          # Video is refused for an account with no subscription, before any upload.
+          status, refused = call(base + "/knowledge",
+                                 {"video": base64.b64encode(b"not really a video" * 4).decode(),
+                                  "name": "مقطع"}, token=other)
+          code = (refused.get("error") or {}).get("code")
+          print("5. video from a non-subscriber ->", status, "|", code)
+          if status != 403 or code != "SUBSCRIPTION_REQUIRED":
+              raise SystemExit("video was not refused for a non-subscriber: " + json.dumps(refused)[:300])
+
+          # Put everything back.
+          call(base + "/knowledge/" + item, token=owner, method="DELETE")
+          api = "https://api.cloudflare.com/client/v4/accounts/" + os.environ["CF_ACCOUNT"] + "/d1/database"
+          status, listing = call(api + "?per_page=100", token=os.environ["CF_TOKEN"])
+          uuid = next((row["uuid"] for row in listing.get("result", []) if row["name"] == "zm-ai-control-room-staging"), None)
+          if not uuid:
+              raise SystemExit("staging database not found")
+
+          def sql(statement, params):
+              return call(api + "/" + uuid + "/query", {"sql": statement, "params": params},
+                          token=os.environ["CF_TOKEN"])
+
+          status, rows = sql("SELECT id FROM users WHERE email=?", [email])
+          user_id = ((rows.get("result") or [{}])[0].get("results") or [{}])[0].get("id")
+          if user_id:
+              sql("DELETE FROM knowledge_chunks WHERE user_id=?", [user_id])
+              sql("DELETE FROM knowledge_items WHERE user_id=?", [user_id])
+              sql("DELETE FROM sessions WHERE user_id=?", [user_id])
+              sql("DELETE FROM auth_identities WHERE user_id=?", [user_id])
+              sql("DELETE FROM users WHERE id=?", [user_id])
+          status, left = sql("SELECT COUNT(*) AS left_over FROM users WHERE email=?", [email])
+          print("6. the throwaway account removed ->", status,
+                "| left over:", ((left.get("result") or [{}])[0].get("results") or [{}])[0].get("left_over"))
+          print("Isolation passed.")
+          PY
