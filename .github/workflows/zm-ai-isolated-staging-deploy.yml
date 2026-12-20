@@ -1122,7 +1122,8 @@ jobs:
           email = "zmai-isolation-%d@example.com" % stamp
 
           def call(url, body=None, token=None, headers=None, method=None):
-              head = {"content-type": "application/json", "accept": "application/json"}
+              head = {"content-type": "application/json", "accept": "application/json",
+                      "user-agent": "Mozilla/5.0 (Linux; Android 14) ZM-AI-Probe/1.0"}
               if token:
                   head["Authorization"] = "Bearer " + token
               if headers:
@@ -1145,7 +1146,7 @@ jobs:
                                        headers={"X-ZM-Bootstrap-Secret": os.environ["BOOTSTRAP"]}, method="POST")
           owner = owner_session.get("accessToken")
           if not owner:
-              raise SystemExit("no owner session")
+              raise SystemExit("no owner session: " + json.dumps(owner_session)[:200])
           secret = "ZM-ISO-%d" % stamp
           status, created = call(base + "/knowledge",
                                  {"text": "الرقم السري بتاعي هو %s وده ما يتقالش لحد." % secret,
