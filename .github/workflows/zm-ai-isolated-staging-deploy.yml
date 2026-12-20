@@ -1020,6 +1020,9 @@ jobs:
           }
           DART
 
+      - name: Check the whole app compiles
+        run: flutter analyze
+
       - name: Build the web preview
         run: |
           flutter build web --release \
