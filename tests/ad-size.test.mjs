@@ -17,7 +17,7 @@ test('the shared script sizes each ad card, never the whole page', () => {
   assert.ok(!/body\.zm-ad-size-/.test(script), 'no site-wide size class may come back');
   assert.ok(script.includes('.zm-paid-ad.zm-ad-size-sm'), 'the presets must be scoped to the ad card');
   assert.ok(script.includes('MutationObserver'), 'ads render after the script, so it must watch the list');
-  assert.ok(script.includes('align-items:start'), 'a card keeps its own height instead of stretching to the tallest slide');
+  assert.ok(script.includes('#zm-paid-ads-list{align-items:start'), 'a card keeps its own height instead of stretching to the tallest slide');
   assert.ok(script.includes('function fit(list)'), 'the slot must follow the card on show, so a small ad leaves no empty space');
 });
 

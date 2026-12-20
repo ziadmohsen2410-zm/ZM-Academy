@@ -57,7 +57,7 @@
     var cards = document.querySelectorAll('.zm-paid-ad[data-ad-size]');
     for (var i = 0; i < cards.length; i++) apply(cards[i]);
     if (cards.length) {
-      styles().textContent = CSS + '\n.zm-paid-ads-list{align-items:start;transition:height .35s ease}';
+      styles().textContent = CSS + '\n#zm-paid-ads-list{align-items:start;transition:height .35s ease}';
       var lists = document.querySelectorAll('#zm-paid-ads-list');
       for (var j = 0; j < lists.length; j++) fit(lists[j]);
     }
