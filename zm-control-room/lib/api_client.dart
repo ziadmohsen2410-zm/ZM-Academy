@@ -309,6 +309,18 @@ class ZmApiClient {
         return 'الفيديو لسه بيتجهز.';
       case 'RATE_LIMITED':
         return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
+      case 'SUBSCRIPTION_REQUIRED':
+        return 'رفع الفيديو للمشتركين بس. لو عايز ZM AI يتعلم من الفيديوهات، لازم تشترك الأول.';
+      case 'KNOWLEDGE_LIMIT':
+        return 'الذاكرة مليت. امسح حاجة قديمة قبل ما تضيف جديد.';
+      case 'KNOWLEDGE_EMPTY':
+        return 'مفيش كلام كفاية في ده عشان يتعلم منه.';
+      case 'KNOWLEDGE_UNREADABLE':
+        return 'مقدرتش أقرأ ده. جرّب حاجة تانية.';
+      case 'VIDEO_TOO_LARGE':
+        return 'المقطع كبير. جرّب مقطع أقصر.';
+      case 'VIDEO_INGEST_NOT_READY':
+        return 'تعلّم الفيديو لسه بيتظبط. جرّب تاني بعد شوية.';
       case 'PROVIDER_UNAVAILABLE':
         return 'الخدمة مش متاحة دلوقتي. جرّب بعد شوية.';
       case 'UPSTREAM_ERROR':
@@ -563,7 +575,11 @@ class ZmApiClient {
   }
 
   /// Stream an answer: the server sends each piece of text as it is written.
-  Stream<String> streamChat(List<Map<String, String>> messages, {String mode = 'general'}) async* {
+  Stream<String> streamChat(
+    List<Map<String, String>> messages, {
+    String mode = 'general',
+    void Function(List<Map<String, dynamic>> memory)? onMemory,
+  }) async* {
     _requireConfiguration();
     final token = await readToken();
     if (token == null || token.isEmpty) {
@@ -615,6 +631,11 @@ class ZmApiClient {
         event = decoded;
       } catch (_) {
         continue;
+      }
+      // The answer names what it drew on before the first word arrives.
+      final memory = event['memory'];
+      if (memory is List && onMemory != null) {
+        onMemory(memory.whereType<Map<String, dynamic>>().toList());
       }
       final failure = event['error'];
       if (failure is String && failure.trim().isNotEmpty) {
@@ -738,6 +759,91 @@ class ZmApiClient {
         authenticated: true,
         timeout: const Duration(seconds: 90),
       );
+
+  // ---- Memory: what this account has taught ZM AI. ------------------------
+  //
+  // Everything here belongs to the signed-in account. The server scopes it by
+  // the session token, so one account never reads another's material.
+
+  Future<Map<String, dynamic>> knowledgeList() =>
+      _send('GET', '/knowledge', authenticated: true);
+
+  Future<Map<String, dynamic>> knowledgeItem(String id) =>
+      _send('GET', '/knowledge/${Uri.encodeComponent(id)}', authenticated: true);
+
+  Future<Map<String, dynamic>> addKnowledgeText({
+    required String text,
+    String? title,
+  }) =>
+      _send(
+        'POST',
+        '/knowledge',
+        body: {
+          'text': text,
+          if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        },
+        authenticated: true,
+        timeout: const Duration(seconds: 45),
+      );
+
+  Future<Map<String, dynamic>> addKnowledgeLink({
+    required String url,
+    String? title,
+  }) =>
+      _send(
+        'POST',
+        '/knowledge',
+        body: {
+          'url': url.trim(),
+          if (title != null && title.trim().isNotEmpty) 'title': title.trim(),
+        },
+        authenticated: true,
+        timeout: const Duration(seconds: 60),
+      );
+
+  Future<Map<String, dynamic>> addKnowledgePdf({
+    required String pdf,
+    required String name,
+  }) =>
+      _send(
+        'POST',
+        '/knowledge',
+        body: {'pdf': pdf, 'name': name},
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
+  /// A picture is described and read on the server, and that text is what is
+  /// remembered. The picture itself is not kept.
+  Future<Map<String, dynamic>> addKnowledgeImage({
+    required String image,
+    required String name,
+  }) =>
+      _send(
+        'POST',
+        '/knowledge',
+        body: {'image': image, 'name': name},
+        authenticated: true,
+        timeout: const Duration(seconds: 90),
+      );
+
+  /// Subscriber only. The screen asks the server before it offers this, so a
+  /// normal account is refused in words, not by a failed upload.
+  Future<Map<String, dynamic>> addKnowledgeVideo({
+    required String video,
+    required String name,
+    String mimeType = 'video/mp4',
+  }) =>
+      _send(
+        'POST',
+        '/knowledge',
+        body: {'video': video, 'name': name, 'mime': mimeType},
+        authenticated: true,
+        timeout: const Duration(seconds: 150),
+      );
+
+  Future<void> deleteKnowledge(String id) =>
+      _send('DELETE', '/knowledge/${Uri.encodeComponent(id)}', authenticated: true);
 
   Future<Map<String, dynamic>> ownerAccess() =>
       _send('GET', '/admin/me/owner-access', authenticated: true);

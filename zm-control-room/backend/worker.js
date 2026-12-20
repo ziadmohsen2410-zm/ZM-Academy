@@ -4,6 +4,7 @@ import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.
 import { SYSTEM_PROMPT, buildSourcedSystemPrompt, chatSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 import { getService, isQueryUsable, listServices, runService } from "./services_catalog.js";
+import { MAX_CHUNKS_PER_ITEM, MAX_ITEM_CHARS, MAX_ITEMS_PER_ACCOUNT, buildKnowledgePrompt, chunkText, embedTexts, encodeVector, retrieveKnowledge } from "./knowledge.js";
 
 const PREFIX = "/api/v1";
 // Stamped so a diagnostic answer proves which code the serving version runs.
@@ -708,6 +709,110 @@ async function readVideoJob(env, eventId, windowMs) {
   }
 }
 
+// A PDF becomes plain text through the platform's own document reader, which is
+// part of the free allowance. Shared by the chat attachment route and by memory,
+// so both read a file the same way.
+async function pdfToText(env, pdfBase64, documentName) {
+  if (!env.AI || typeof env.AI.toMarkdown !== "function") return null;
+  const binary = atob(pdfBase64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  const converted = await env.AI.toMarkdown([{
+    name: documentName,
+    blob: new Blob([bytes], { type: "application/pdf" })
+  }]);
+  const first = Array.isArray(converted) ? converted[0] : converted;
+  return typeof first?.data === "string" ? first.data : null;
+}
+
+// A name for something stored without one: the first line of the text, or the
+// address it came from. Short, because it is a label in a list.
+function knowledgeTitle(content, sourceUrl, fallback) {
+  const firstLine = String(content || "").split("\n").map((line) => line.trim()).find((line) => line.length > 2);
+  if (firstLine) return firstLine.slice(0, 80);
+  if (sourceUrl) {
+    try {
+      const parsed = new URL(sourceUrl);
+      return (parsed.hostname + parsed.pathname).slice(0, 80);
+    } catch { /* fall through */ }
+  }
+  return String(fallback || "ملاحظة").slice(0, 80);
+}
+
+// An image becomes words: what is in it, and every word written on it. That text
+// is what memory keeps, so a picture can be recalled later without the picture.
+async function describeImage(env, base64) {
+  if (!env.AI || typeof env.AI.run !== "function") return null;
+  const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/meta/llama-3.2-11b-vision-instruct";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  const prompt = [
+    "وصف الصورة دي بالتفصيل للذاكرة، بالعربي.",
+    "اكتب كل الكلام اللي فيها زي ما هو بالحرف، واذكر الأسماء والأرقام والمواضيع والشرح اللي فيها.",
+    "لو دي صورة شاشة أو ملزمة أو سبورة، انقل المحتوى كله منظّم.",
+    "ما تخترعش حاجة مش مبينة."
+  ].join("\n");
+  const attempts = [
+    { prompt, image: bytes },
+    { prompt, image: new Blob([bytes], { type: "image/jpeg" }) },
+    { prompt, image: { url: "data:image/jpeg;base64," + base64 } }
+  ];
+  for (const attempt of attempts) {
+    try {
+      const result = await env.AI.run(visionModel, attempt);
+      const output = typeof result?.response === "string" ? result.response.trim()
+        : typeof result?.result?.response === "string" ? result.result.response.trim() : "";
+      if (output) return output;
+    } catch {
+      // Try the next shape.
+    }
+  }
+  return null;
+}
+
+// A clip becomes its speech. The audio model reads the file as it is, so the
+// phone sends the video unchanged and nothing has to be converted here.
+async function transcribeVideo(env, base64, mime) {
+  const key = typeof env.GROQ_API_KEY === "string" ? env.GROQ_API_KEY.trim() : "";
+  if (!key) return null;
+  try {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    const form = new FormData();
+    form.append("file", new Blob([bytes], { type: mime || "video/mp4" }), "clip.mp4");
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("response_format", "text");
+    const response = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { authorization: "Bearer " + key },
+      body: form,
+      signal: AbortSignal.timeout(60000)
+    });
+    if (!response.ok) return null;
+    const text = (await response.text()).trim();
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+async function featureGranted(env, principalId, isOwner, featureKey) {
+  if (isOwner) return true;
+  const feature = await env.DB.prepare(
+    "SELECT enabled FROM catalog_entries WHERE kind='features' AND item_key=?"
+  ).bind(featureKey).first();
+  if (!feature || !feature.enabled) return false;
+  const grants = await activeGrants(env, principalId);
+  const entitlements = resolveEntitlements({
+    isOwner: false,
+    grants: grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted),
+    catalogFeatures: [featureKey]
+  });
+  return Boolean(entitlements.features[featureKey]);
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, "") || "/";
@@ -1182,6 +1287,190 @@ async function route(request, env) {
     }
     await audit(env, principal.id, "session.revoke", "session", target.id, {});
     return json(request, env, { success: true, sessionId: target.id, status: "revoked" }, 200, requestId);
+  }
+
+  // ---------------------------------------------------------------------
+  // Memory. What this account has taught ZM AI: notes it wrote, pages it kept,
+  // files it handed over. Everything below is scoped to principal.id, so the
+  // owner's own material and a normal account's material never meet.
+  // ---------------------------------------------------------------------
+  if (method === "GET" && path === PREFIX + "/knowledge") {
+    const rows = await env.DB.prepare(
+      "SELECT id,kind,title,source_url,source_name,char_count,chunk_count,content,created_at " +
+      "FROM knowledge_items WHERE user_id=? ORDER BY created_at DESC, rowid DESC LIMIT " + MAX_ITEMS_PER_ACCOUNT
+    ).bind(principal.id).all();
+    const items = (rows.results || []).map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      title: row.title,
+      sourceUrl: row.source_url || null,
+      sourceName: row.source_name || null,
+      chars: Number(row.char_count || 0),
+      chunks: Number(row.chunk_count || 0),
+      createdAt: row.created_at,
+      preview: String(row.content || "").replace(/\s+/g, " ").slice(0, 240)
+    }));
+    return json(request, env, {
+      success: true,
+      count: items.length,
+      totalChars: items.reduce((sum, item) => sum + item.chars, 0),
+      items
+    }, 200, requestId);
+  }
+
+  if (method === "POST" && path === PREFIX + "/knowledge") {
+    const input = await readBody(request, 9000000);
+    const stored = await env.DB.prepare(
+      "SELECT count(*) AS total FROM knowledge_items WHERE user_id=?"
+    ).bind(principal.id).first();
+    if (Number(stored && stored.total) >= MAX_ITEMS_PER_ACCOUNT) {
+      return error(request, env, "KNOWLEDGE_LIMIT",
+        "This account's memory is full. Remove something before adding more.", 409, {}, requestId);
+    }
+    const lastHour = await env.DB.prepare(
+      "SELECT count(*) AS total FROM knowledge_items WHERE user_id=? AND created_at > datetime('now','-1 hour')"
+    ).bind(principal.id).first();
+    if (Number(lastHour && lastHour.total) >= 30) {
+      return error(request, env, "RATE_LIMITED",
+        "Too many additions in one hour.", 429, { retryAfterSeconds: 600 }, requestId);
+    }
+    const rawText = typeof (input && input.text) === "string" ? input.text : "";
+    const rawUrl = clean(input && input.url, 500);
+    const pdfBase64 = typeof (input && input.pdf) === "string"
+      ? input.pdf.replace(/^data:[^,]+,/, "") : "";
+    const imageBase64 = typeof (input && input.image) === "string"
+      ? input.image.replace(/^data:[^,]+,/, "") : "";
+    const videoBase64 = typeof (input && input.video) === "string"
+      ? input.video.replace(/^data:[^,]+,/, "") : "";
+    const givenTitle = clean(input && input.title, 120);
+    let kind = "note";
+    let content = "";
+    let sourceUrl = null;
+    let sourceName = null;
+    if (videoBase64) {
+      // Learning from video is the one subscriber feature in memory. The app
+      // asks before it picks a file, and this is the same answer if a request
+      // arrives anyway.
+      if (!(await featureGranted(env, principal.id, owner, "files.video"))) {
+        return error(request, env, "SUBSCRIPTION_REQUIRED",
+          "Video learning is available to subscribers only. A subscription is needed before a video can be added.",
+          403, {}, requestId);
+      }
+      kind = "video";
+      sourceName = clean(input && input.name, 200) || "مقطع";
+      if (videoBase64.length > 8000000) {
+        return error(request, env, "VIDEO_TOO_LARGE", "The clip is larger than this build can take.", 413, {}, requestId);
+      }
+      const transcript = await transcribeVideo(env, videoBase64, clean(input && input.mime, 80) || "video/mp4");
+      if (!transcript) {
+        return error(request, env, "KNOWLEDGE_UNREADABLE", "No speech could be read from this clip.", 422, {}, requestId);
+      }
+      content = "من فيديو «" + sourceName + "»:\n" + transcript;
+    } else if (imageBase64) {
+      if (imageBase64.length > 6000000) {
+        return error(request, env, "VALIDATION_ERROR", "The picture is too large.", 413, {}, requestId);
+      }
+      if (!env.AI || typeof env.AI.run !== "function") {
+        return error(request, env, "PROVIDER_UNAVAILABLE", "Reading pictures is not available right now.", 503, {}, requestId);
+      }
+      kind = "image";
+      sourceName = clean(input && input.name, 200) || "صورة";
+      const described = await describeImage(env, imageBase64);
+      if (!described) {
+        return error(request, env, "KNOWLEDGE_UNREADABLE", "The picture could not be read.", 422, {}, requestId);
+      }
+      content = "من صورة «" + sourceName + "»:\n" + described;
+    } else if (pdfBase64) {
+      kind = "file";
+      sourceName = clean(input && input.name, 200) || "ملف";
+      if (pdfBase64.length > 8000000) {
+        return error(request, env, "VALIDATION_ERROR", "The file is too large.", 413, {}, requestId);
+      }
+      if (!env.AI || typeof env.AI.toMarkdown !== "function") {
+        return error(request, env, "PROVIDER_UNAVAILABLE", "Reading files is not available right now.", 503, {}, requestId);
+      }
+      try {
+        content = (await pdfToText(env, pdfBase64, sourceName)) || "";
+      } catch {
+        return error(request, env, "KNOWLEDGE_UNREADABLE", "The file could not be read.", 422, {}, requestId);
+      }
+    } else if (rawUrl) {
+      kind = "link";
+      const safe = publicHttpsUrl(rawUrl);
+      if (!safe) return error(request, env, "VALIDATION_ERROR", "A public https address is required.", 400, {}, requestId);
+      content = (await fetchPublicPage(safe.toString())) || "";
+      sourceUrl = safe.toString();
+      if (!content.trim()) {
+        return error(request, env, "KNOWLEDGE_UNREADABLE", "The page could not be read.", 422, {}, requestId);
+      }
+    } else if (rawText.trim()) {
+      content = rawText;
+    } else {
+      return error(request, env, "VALIDATION_ERROR", "Send text, a public address, or a file.", 400, {}, requestId);
+    }
+    content = content.trim().slice(0, MAX_ITEM_CHARS);
+    if (content.length < 20) {
+      return error(request, env, "KNOWLEDGE_EMPTY", "There is not enough readable text to remember.", 400, {}, requestId);
+    }
+    const chunks = chunkText(content, { maxChunks: MAX_CHUNKS_PER_ITEM });
+    if (!chunks.length) {
+      return error(request, env, "KNOWLEDGE_EMPTY", "There is not enough readable text to remember.", 400, {}, requestId);
+    }
+    // Vectors make recall work on meaning as well as on words. If they cannot be
+    // produced the material is still stored and still searchable.
+    const vectors = await embedTexts(env, chunks);
+    const itemId = crypto.randomUUID();
+    const title = (givenTitle || knowledgeTitle(content, sourceUrl, sourceName)).slice(0, 120);
+    const statements = [
+      env.DB.prepare(
+        "INSERT INTO knowledge_items(id,user_id,kind,title,source_url,source_name,content,char_count,chunk_count) " +
+        "VALUES(?,?,?,?,?,?,?,?,?)"
+      ).bind(itemId, principal.id, kind, title, sourceUrl, sourceName, content, content.length, chunks.length)
+    ];
+    chunks.forEach((text, index) => {
+      statements.push(env.DB.prepare(
+        "INSERT INTO knowledge_chunks(id,item_id,user_id,ordinal,text,embedding) VALUES(?,?,?,?,?,?)"
+      ).bind(crypto.randomUUID(), itemId, principal.id, index, text,
+        vectors && vectors[index] ? encodeVector(vectors[index]) : null));
+    });
+    await env.DB.batch(statements);
+    await audit(env, principal.id, "knowledge.added", "knowledge_item", itemId,
+      { kind, chars: content.length, chunks: chunks.length, embedded: Boolean(vectors) });
+    return json(request, env, {
+      success: true,
+      item: { id: itemId, kind, title, sourceUrl, sourceName, chars: content.length,
+        chunks: chunks.length, createdAt: new Date().toISOString(), preview: content.slice(0, 240) }
+    }, 201, requestId);
+  }
+
+  const knowledgeMatch = path.match(new RegExp("^" + PREFIX + "/knowledge/([A-Za-z0-9-]{8,64})$"));
+  if (knowledgeMatch) {
+    const itemId = knowledgeMatch[1];
+    const item = await env.DB.prepare(
+      "SELECT id,kind,title,source_url,source_name,content,char_count,chunk_count,created_at " +
+      "FROM knowledge_items WHERE id=? AND user_id=?"
+    ).bind(itemId, principal.id).first();
+    if (!item) return error(request, env, "RESOURCE_NOT_FOUND", "No such memory item.", 404, {}, requestId);
+    if (method === "GET") {
+      return json(request, env, {
+        success: true,
+        item: {
+          id: item.id, kind: item.kind, title: item.title,
+          sourceUrl: item.source_url || null, sourceName: item.source_name || null,
+          chars: Number(item.char_count || 0), chunks: Number(item.chunk_count || 0),
+          createdAt: item.created_at, content: String(item.content || "").slice(0, 8000)
+        }
+      }, 200, requestId);
+    }
+    if (method === "DELETE") {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM knowledge_chunks WHERE item_id=? AND user_id=?").bind(itemId, principal.id),
+        env.DB.prepare("DELETE FROM knowledge_items WHERE id=? AND user_id=?").bind(itemId, principal.id)
+      ]);
+      await audit(env, principal.id, "knowledge.removed", "knowledge_item", itemId, {});
+      return json(request, env, { success: true, id: itemId, deleted: true }, 200, requestId);
+    }
+    return error(request, env, "VALIDATION_ERROR", "Unsupported method for a memory item.", 405, {}, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/me/entitlements") {
@@ -1903,15 +2192,7 @@ async function route(request, env) {
         return error(request, env, "PROVIDER_UNAVAILABLE", "قراءة ملفات PDF مش متاحة دلوقتي.", 503, {}, requestId);
       }
       try {
-        const binary = atob(pdfBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-        const converted = await env.AI.toMarkdown([{
-          name: documentName,
-          blob: new Blob([bytes], { type: "application/pdf" })
-        }]);
-        const first = Array.isArray(converted) ? converted[0] : converted;
-        documentText = typeof first?.data === "string" ? first.data : "";
+        documentText = (await pdfToText(env, pdfBase64, documentName)) || "";
       } catch (exception) {
         // The reason is for whoever fixes this, never for the user.
         await env.DB.prepare(
@@ -2222,6 +2503,23 @@ async function route(request, env) {
         controlsState.emergencyDisabled.includes("assistant.chat")) {
       return error(request, env, "FORBIDDEN", "AI chat is currently disabled by a safety control.", 403, {}, requestId);
     }
+    // Memory comes before the answer: the passages of this account's own stored
+    // material that best match the question. It costs one count for an account
+    // that has stored nothing, and nothing here is read across accounts.
+    const lastUserMessage = [...messages].reverse().find((message) => message.role === "user");
+    let memoryHits = [];
+    let memoryBlock = "";
+    try {
+      const recalled = await retrieveKnowledge(env, principal.id, lastUserMessage ? lastUserMessage.content : "", { limit: 4 });
+      memoryHits = recalled.hits || [];
+      memoryBlock = buildKnowledgePrompt(memoryHits);
+    } catch {
+      // A memory that cannot be read must never stop an answer.
+      memoryHits = [];
+      memoryBlock = "";
+    }
+    const memoryUsed = [...new Map(memoryHits.map((hit) => [hit.itemId, { id: hit.itemId, title: hit.title }])).values()];
+    const answerSystemPrompt = memoryBlock ? requestSystemPrompt + "\n\n" + memoryBlock : requestSystemPrompt;
     // The owner chose Google AI Studio as the one that answers first; the rest of
     // the chain stays behind it, so an error or a rate limit moves to the next
     // provider without the person noticing.
@@ -2323,7 +2621,7 @@ async function route(request, env) {
         try {
           upstream = await streamAdapter.stream({
             messages,
-            systemPrompt: requestSystemPrompt,
+            systemPrompt: answerSystemPrompt,
             maxTokens: planForRequest.maxTokens,
             reasoning: planForRequest.reasoning,
             model: chosenModel
@@ -2350,6 +2648,13 @@ async function route(request, env) {
         let sentDone = false;
         const emit = (controller, payload) => controller.enqueue(encoder.encode(payload));
         const body = new ReadableStream({
+          start(controller) {
+            // What the answer drew on, sent before the first word so the app can
+            // show it under the answer the moment it exists.
+            if (memoryUsed.length) {
+              controller.enqueue(encoder.encode("data: " + JSON.stringify({ memory: memoryUsed }) + "\n\n"));
+            }
+          },
           async pull(controller) {
             let step;
             try {
@@ -2427,7 +2732,9 @@ async function route(request, env) {
       ).bind(attemptId, principal.id, providerId, attemptModel, inputChars).run();
       try {
         let generated = await runProvider(env, providerId, messages, {
-          systemPrompt: sources.length ? buildSourcedSystemPrompt(sources) : requestSystemPrompt,
+          systemPrompt: sources.length
+            ? buildSourcedSystemPrompt(sources) + (memoryBlock ? "\n\n" + memoryBlock : "")
+            : answerSystemPrompt,
           maxTokens: planForRequest.maxTokens,
           reasoning: planForRequest.reasoning,
           model: attemptModel
@@ -2472,6 +2779,7 @@ async function route(request, env) {
         return json(request, env, {
           success: true,
           output: generated.text,
+          memoryUsed,
           mode,
           latencyMs,
           sourcesUsed: sources.map((source) => ({ index: source.index, title: source.title, url: source.url })),

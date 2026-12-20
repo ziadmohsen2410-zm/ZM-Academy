@@ -38,6 +38,9 @@ class _AssistantPageState extends State<AssistantPage> {
   String? _conversationId;
   ZmAttachment? _attachment;
   bool _reading = false;
+  // Titles of the stored material the last answer actually used, so the user
+  // can see the memory working instead of taking it on trust.
+  List<String> _memoryTitles = [];
   bool _exporting = false;
 
   @override
@@ -261,6 +264,7 @@ class _AssistantPageState extends State<AssistantPage> {
       _attachment = null;
       _sending = true;
       _notice = null;
+      _memoryTitles = [];
     });
     try {
       if (attachment != null && attachment.kind == ZmAttachmentKind.image &&
@@ -333,11 +337,19 @@ class _AssistantPageState extends State<AssistantPage> {
           throw const ZmApiException('empty');
         }
         if (!mounted) return;
+        final used = result['memoryUsed'];
         setState(() {
           _messages[_messages.length - 1] = {
             'role': 'assistant',
             'content': withoutMarkdownKeepingCode(codeAnswer.trim()),
           };
+          _memoryTitles = used is List
+              ? used
+                  .whereType<Map>()
+                  .map((row) => (row['title'] ?? '').toString())
+                  .where((title) => title.isNotEmpty)
+                  .toList()
+              : <String>[];
           _sending = false;
         });
         _persist();
@@ -349,7 +361,19 @@ class _AssistantPageState extends State<AssistantPage> {
         _messages.add({'role': 'assistant', 'content': ''});
       });
       final answer = StringBuffer();
-      await for (final piece in _api.streamChat(payload, mode: _mode)) {
+      await for (final piece in _api.streamChat(
+        payload,
+        mode: _mode,
+        onMemory: (used) {
+          if (!mounted) return;
+          setState(() {
+            _memoryTitles = used
+                .map((row) => (row['title'] ?? '').toString())
+                .where((title) => title.isNotEmpty)
+                .toList();
+          });
+        },
+      )) {
         answer.write(piece);
         if (!mounted) return;
         setState(() {
@@ -473,6 +497,27 @@ class _AssistantPageState extends State<AssistantPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         _bubble(message),
+                        if (_memoryTitles.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2, right: 4, left: 4),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.psychology_outlined,
+                                    size: 15, color: ZmColors.brand),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'من اللي فاكره: ${_memoryTitles.join('، ')}',
+                                    style: TextStyle(
+                                        color: ZmColors.muted,
+                                        fontSize: ZmType.micro,
+                                        height: 1.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: TextButton.icon(

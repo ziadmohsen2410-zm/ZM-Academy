@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'account_page.dart';
 import 'api_client.dart';
 import 'auth_panel.dart';
+import 'memory_page.dart';
 import 'zm_theme.dart';
 
 /// Settings: حسابي، وعن التطبيق. The owner tools appear only for the owner, so a
@@ -71,6 +72,15 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
               ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.psychology_outlined),
+            title: const Text('اللي ZM AI فاكره'),
+            subtitle: const Text('المعرفة اللي علّمتهاله، وتقدر تمسح منها'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const MemoryPage()),
             ),
           ),
           ListTile(
