@@ -5332,7 +5332,7 @@ if (method === "POST" && rejectPasswordMatch) {
       `CREATE TABLE IF NOT EXISTS parent_student_links (id INTEGER PRIMARY KEY AUTOINCREMENT, parent_id INTEGER NOT NULL, student_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', requested_at TEXT NOT NULL DEFAULT (datetime('now')), reviewed_at TEXT, reviewed_by TEXT, note TEXT, UNIQUE(parent_id, student_id))`,
       `CREATE TABLE IF NOT EXISTS notifications (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT NOT NULL, type TEXT NOT NULL DEFAULT 'general', audience_type TEXT NOT NULL DEFAULT 'all', audience_value TEXT, scheduled_at TEXT, sent_at TEXT, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), is_important INTEGER NOT NULL DEFAULT 0)`,
       `CREATE TABLE IF NOT EXISTS notification_reads (id INTEGER PRIMARY KEY AUTOINCREMENT, notification_id INTEGER NOT NULL, user_type TEXT NOT NULL, user_id INTEGER NOT NULL, read_at TEXT NOT NULL DEFAULT (datetime('now')), UNIQUE(notification_id, user_type, user_id))`,
-      `CREATE TABLE IF NOT EXISTS ads (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT, image_url TEXT, link_url TEXT, cta_text TEXT, placement TEXT NOT NULL DEFAULT 'home', placements TEXT, size TEXT NOT NULL DEFAULT 'md', audience_type TEXT NOT NULL DEFAULT 'all', audience_value TEXT, priority INTEGER NOT NULL DEFAULT 0, starts_at TEXT, ends_at TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
+      `CREATE TABLE IF NOT EXISTS ads (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, body TEXT, image_url TEXT, link_url TEXT, cta_text TEXT, placement TEXT NOT NULL DEFAULT 'home', placements TEXT, size TEXT, audience_type TEXT NOT NULL DEFAULT 'all', audience_value TEXT, priority INTEGER NOT NULL DEFAULT 0, starts_at TEXT, ends_at TEXT, is_active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS ad_events (id INTEGER PRIMARY KEY AUTOINCREMENT, ad_id INTEGER NOT NULL, event_type TEXT NOT NULL, user_type TEXT, user_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS exams (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, description TEXT, subject_id INTEGER, grade TEXT, status TEXT NOT NULL DEFAULT 'draft', duration_minutes INTEGER, attempts_allowed INTEGER DEFAULT 1, starts_at TEXT, ends_at TEXT, shuffle_questions INTEGER NOT NULL DEFAULT 0, show_results INTEGER NOT NULL DEFAULT 1, created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`,
       `CREATE TABLE IF NOT EXISTS exam_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, exam_id INTEGER NOT NULL, type TEXT NOT NULL, question_text TEXT NOT NULL, options_json TEXT, correct_answer_json TEXT, points REAL NOT NULL DEFAULT 1, order_index INTEGER NOT NULL DEFAULT 0, explanation TEXT)`,
@@ -5871,7 +5871,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureColumn(env,'ads','advertiser_name','TEXT');
       await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
       await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
-      await ensureColumn(env,'ads','size',"TEXT NOT NULL DEFAULT 'md'");
+      await ensureColumn(env,'ads','size','TEXT');
       await ensureColumn(env,'ads','placements','TEXT');
       const placement = clean(url.searchParams.get('placement')||'home', 40);
       // Every ad carries its own card size. An ad with no explicit size (a row created
@@ -7592,7 +7592,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureColumn(env,'ads','advertiser_name','TEXT');
       await ensureColumn(env,'ads','price_egp','REAL NOT NULL DEFAULT 0');
       await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
-      await ensureColumn(env,'ads','size',"TEXT NOT NULL DEFAULT 'md'");
+      await ensureColumn(env,'ads','size','TEXT');
       await ensureColumn(env,'ads','placements','TEXT');
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') { const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all(); return reply(request, env, {success:true, ads: rows.results||[]}); }

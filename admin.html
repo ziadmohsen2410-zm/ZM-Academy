@@ -1872,7 +1872,10 @@ const adPlacesText = (ad) => {
 };
 const adSizeOf = (ad) => {
   const value = String((ad && ad.size) || '').toLowerCase();
-  return value === 'sm' || value === 'lg' ? value : 'md';
+  if (value === 'sm' || value === 'lg' || value === 'md') return value;
+  // An ad saved before sizes existed follows the platform default, so show what it really renders at.
+  const fallback = String(window.__adDefaultSize || 'md').toLowerCase();
+  return ['sm','md','lg'].includes(fallback) ? fallback : 'md';
 };
 async function loadAds(){ try{ const d=await api('/api/admin/platform/ads'); const rows=d.ads||[]; $('#adsTbody').innerHTML=rows.map(ad=>`<tr><td>${Number(ad.id)||0}</td><td>${esc(ad.title)}<div class="small muted">${esc(ad.advertiser_name||'')}</div></td><td>${esc(adPlacesText(ad))}</td><td>${esc(AD_SIZE_LABEL[adSizeOf(ad)] || 'متوسط')}</td><td>${Number(ad.price_egp||0).toFixed(2)} ج.م</td><td>${ad.payment_status==='paid'?'<span class="badge ok">مدفوع</span>':ad.payment_status==='rejected'?'<span class="badge danger">مرفوض</span>':'<span class="badge warn">بانتظار الدفع</span>'}</td><td>${esc(ad.views||0)}</td><td>${esc(ad.clicks||0)}</td><td><button class="ghost" data-edit-ad="${esc(JSON.stringify(ad))}">تعديل</button> <button class="ghost" data-delete-ad="${Number(ad.id)||0}">حذف</button></td></tr>`).join('')||'<tr><td colspan="10" class="muted">لا توجد إعلانات</td></tr>'; $('#adsTbody').querySelectorAll('[data-edit-ad]').forEach(btn=>btn.addEventListener('click',()=>{try{window.__editAd(JSON.parse(btn.dataset.editAd));}catch{showMsg('تعذر تحميل بيانات الإعلان.');}})); $('#adsTbody').querySelectorAll('[data-delete-ad]').forEach(btn=>btn.addEventListener('click',()=>window.__delAd(Number(btn.dataset.deleteAd)))); }catch(e){ $('#adsTbody').innerHTML=`<tr><td colspan="10">${esc(e.message)}</td></tr>`; } }
 function safeAdMediaUrl(value){const raw=String(value||'').trim();if(!raw)return '';try{const u=new URL(raw,location.href);if(u.protocol==='https:')return u.href;if(u.protocol==='blob:'&&u.origin===location.origin)return u.href;return '';}catch{return '';}}
@@ -2082,7 +2085,7 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNoti
 setTimeout(()=>{ loadNotificationsBell(); },2000);
 setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
 /* build marker: it must be obvious which version is on screen */
-const ADMIN_BUILD_ID='2026-12-20.1541';
+const ADMIN_BUILD_ID='2026-12-20.1547';
 (function(){
   document.querySelectorAll('[data-admin-build]').forEach(el=>{ el.textContent=ADMIN_BUILD_ID; });
   fetch('./version.json?ts='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
@@ -2776,7 +2779,7 @@ boot().catch(error=>{try{$('#appView').classList.add('hidden');$('#loginView').c
 // app comes back to the front, so a deploy stayed invisible until the app was force
 // closed. Every page carries its own build stamp, shows it on screen, and picks up a new
 // deploy the next time the app comes back.
-window.ZM_WEB_BUILD='2026-12-20.1541';
+window.ZM_WEB_BUILD='2026-12-20.1547';
 (function(){
   let lastCheck=0;
   async function zmCheckForNewBuild(){

@@ -49,6 +49,12 @@ jobs:
               test -n "$PW_HASH" || { echo "Missing pw_hash"; exit 1; }
               q "INSERT INTO admin_users (username,password_hash,role,display_name) SELECT 'instinct_ads_check','$PW_HASH','admin','Instinct ads check' WHERE NOT EXISTS (SELECT 1 FROM admin_users WHERE username='instinct_ads_check')"
               ;;
+            normalize)
+              # Ads saved before sizes existed were stamped with the column default; clear that
+              # so they follow the platform default size again, exactly as they rendered before.
+              q "UPDATE ads SET size=NULL WHERE size IS NOT NULL AND size NOT IN ('sm','md','lg')"
+              q "UPDATE ads SET size=NULL WHERE size='md' AND id IN (SELECT id FROM ads WHERE advertiser_name IS NULL OR advertiser_name<>'Instinct ads check')"
+              ;;
             cleanup)
               q "DELETE FROM admin_sessions WHERE admin_id IN (SELECT id FROM admin_users WHERE username='instinct_ads_check')"
               q "DELETE FROM admin_users WHERE username='instinct_ads_check'"

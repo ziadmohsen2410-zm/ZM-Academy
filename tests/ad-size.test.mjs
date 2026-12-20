@@ -58,7 +58,7 @@ test('the public ads endpoint answers for every place an ad is saved in', () => 
   assert.ok(body.includes('json_each'), 'the placements list must be searched');
   assert.ok(body.includes("placement='all'"), 'the legacy single placement must keep working');
   assert.ok(body.includes("await ensureColumn(env,'ads','placements','TEXT')"));
-  assert.ok(body.includes("await ensureColumn(env,'ads','size',\"TEXT NOT NULL DEFAULT 'md'\")"));
+  assert.ok(body.includes("await ensureColumn(env,'ads','size','TEXT')"), 'the size column stays empty on ads saved before sizes existed');
   assert.ok(body.includes("CASE WHEN lower(size) IN ('sm','md','lg')"), 'an ad without its own size falls back to the default');
   assert.ok(body.includes("general.adSize"), 'the default comes from the platform setting');
 });
