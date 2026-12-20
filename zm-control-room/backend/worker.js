@@ -15,7 +15,8 @@ const PASSWORD_ITERATIONS = 100000;
 
 function json(request, env, data, status = 200, requestId = crypto.randomUUID()) {
   const origin = request.headers.get("Origin") || "";
-  const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  const allowed = String((env.ALLOWED_ORIGINS || "") + "," + (env.ZM_AI_PREVIEW_ORIGINS || ""))
+    .split(",").map((value) => value.trim()).filter(Boolean);
   const headers = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",

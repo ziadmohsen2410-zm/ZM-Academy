@@ -1009,13 +1009,18 @@ jobs:
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" > "$RUNNER_TEMP/session.txt"
           chmod 600 "$RUNNER_TEMP/session.txt"
+          # Clear anything an earlier run of this check left behind, and nothing else.
+          for id in $(curl -sS "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
+              | jq -r '.items[] | select(.title|test("^شغلي$|^عن ZM Academy$|^مواعيد وشغل الحصص$|^شرح نظرية المعرفة$")) | .id'); do
+            curl -sS -X DELETE "$api/knowledge/$id" -H "Authorization: Bearer $TOKEN" >/dev/null
+          done
           curl -sS -X POST "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
             -H 'content-type: application/json' \
-            --data-binary "$(jq -nc --arg t "حصة الفلسفة والمنطق للصف الأول الثانوي يوم الأحد الساعة ٥ والنص. السنتر في الدور التاني، ورقم الأوضة ٧. الطلبة بيحبوا شرح نظرية المعرفة بمثال من حياتهم." '{text:$t, title:"مواعيد وشغل الحصص"}')" \
+            --data-binary "$(jq -nc --arg t "بدرّس فلسفة ومنطق للصف الأول الثانوي، وعلم نفس واجتماع للصف التاني الثانوي. السنتر مش بتاعي، وفيه حوالي ٣٠ طالب. بحب أشرح بمثال من حياة الطلبة." '{text:$t, title:"شغلي"}')" \
             | jq -c '{stored:.success, title:.item.title, chunks:.item.chunks}'
           curl -sS -X POST "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
             -H 'content-type: application/json' \
-            --data-binary '{"text":"شرح مبسط لنظرية المعرفة: المعرفة بتحتاج تلات حاجات مع بعض — إن الحاجة تكون صحيحة، وإننا نكون مصدقينها، وإن يكون عندنا سبب أو دليل عليها. لو واحد من التلاتة ناقص، تبقى مش معرفة.","title":"شرح نظرية المعرفة"}' \
+            --data-binary '{"text":"ZM Academy منصة تعليمية متكاملة بأربع أدوار: طالب، ولي أمر، مدرس، وأدمن. الدفع محفظة إلكترونية أو كاش، والوصول بيتفتح بعد موافقة الأدمن بس. كل حاجة بالعربي وبتوقيت القاهرة.","title":"عن ZM Academy"}' \
             | jq -c '{stored:.success, title:.item.title, chunks:.item.chunks}'
 
       - name: Serve the build and photograph the screen
@@ -1036,7 +1041,7 @@ jobs:
           const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
           const page = await browser.newPage({ viewport: { width: 430, height: 932 }, deviceScaleFactor: 2 });
           page.on('console', (message) => console.log('page:', message.text()));
-          await page.goto(`http://127.0.0.1:8080/?token=${encodeURIComponent(token)}`, { waitUntil: 'load' });
+          await page.goto(`http://localhost:8080/?token=${encodeURIComponent(token)}`, { waitUntil: 'load' });
           await page.waitForTimeout(15000);
           await page.screenshot({ path: 'shot.png' });
           console.log('shot taken');
