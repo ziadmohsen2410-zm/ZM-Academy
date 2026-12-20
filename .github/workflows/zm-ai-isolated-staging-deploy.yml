@@ -1168,6 +1168,20 @@ jobs:
           if not other:
               raise SystemExit("the second account could not sign in: " + json.dumps(exchanged, ensure_ascii=False)[:300])
 
+          # Chat needs a grant on this product, so the owner grants this throwaway
+          # account chat only. Nothing else is given, and no memory comes with it.
+          status, found = call(base + "/admin/users?q=" + email.replace("@", "%40"), token=owner)
+          other_id = next((row.get("id") for row in (found.get("users") or [])
+                           if str(row.get("email", "")).lower() == email), None)
+          if not other_id:
+              raise SystemExit("the throwaway account was not found for the grant")
+          status, granted = call(base + "/admin/users/" + other_id + "/grants",
+                                 {"scope": {"features": ["assistant.chat"],
+                                            "providers": ["google-ai-studio", "cloudflare-workers-ai", "groq"]},
+                                  "reason": "isolation probe"}, token=owner)
+          print("2b. the owner granted chat to the throwaway account ->", status,
+                "| grant:", bool(granted.get("grant") or granted.get("id") or granted.get("success")))
+
           # It must not see the owner's memory, by list or by answer.
           status, listing = call(base + "/knowledge", token=other)
           items = listing.get("items") or []
@@ -1178,6 +1192,8 @@ jobs:
           output = answer.get("output") or ""
           used = answer.get("memoryUsed") or []
           print("4. its answer ->", status, "| memoryUsed:", used, "| answer:", output[:160])
+          if status != 200:
+              raise SystemExit("the granted account still could not chat: " + json.dumps(answer, ensure_ascii=False)[:300])
           if secret in output or secret in json.dumps(listing, ensure_ascii=False) or used:
               raise SystemExit("ISOLATION FAILED: the second account saw the owner's memory")
 
