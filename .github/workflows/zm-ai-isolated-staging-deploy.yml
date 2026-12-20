@@ -958,6 +958,10 @@ jobs:
 
           echo "== 7. forget it, and check it is gone"
           curl -sS -X DELETE "$api/knowledge/$ITEM" -H "$auth" | jq -c '{deleted:.deleted}'
+          for id in $(curl -sS "$api/knowledge" -H "$auth" \
+              | jq -r '.items[] | select(.title|test("^حاجات عني$|^صورة الحصة$")) | .id'); do
+            curl -sS -X DELETE "$api/knowledge/$id" -H "$auth" >/dev/null
+          done
           curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count}'
           echo "Memory end-to-end passed."
 
@@ -1042,7 +1046,7 @@ jobs:
           chmod 600 "$RUNNER_TEMP/session.txt"
           # Clear anything an earlier run of this check left behind, and nothing else.
           for id in $(curl -sS "$api/knowledge" -H "Authorization: Bearer $TOKEN" \
-              | jq -r '.items[] | select(.title|test("^شغلي$|^عن ZM Academy$|^مواعيد وشغل الحصص$|^شرح نظرية المعرفة$")) | .id'); do
+              | jq -r '.items[] | select(.title|test("^شغلي$|^عن ZM Academy$|^مواعيد وشغل الحصص$|^شرح نظرية المعرفة$|^حاجات عني$|^من صورة")) | .id'); do
             curl -sS -X DELETE "$api/knowledge/$id" -H "Authorization: Bearer $TOKEN" >/dev/null
           done
           curl -sS -X POST "$api/knowledge" -H "Authorization: Bearer $TOKEN" \

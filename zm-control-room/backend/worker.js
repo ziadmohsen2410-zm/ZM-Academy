@@ -78,6 +78,48 @@ async function fetchPublicPage(pageUrl) {
     return null;
   }
 }
+function htmlToText(html) {
+  return String(html || "")
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<\/(p|div|li|h[1-6]|tr|br|section|article)>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// The page itself, as words. A page that cannot be fetched directly falls back
+// to the public reader proxy, so one blocked host does not lose the link.
+async function readPageText(pageUrl) {
+  const safe = publicHttpsUrl(pageUrl);
+  if (!safe) return null;
+  try {
+    const response = await fetch(safe.toString(), {
+      headers: {
+        "user-agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36",
+        accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+        "accept-language": "ar,en;q=0.8"
+      },
+      redirect: "follow",
+      signal: AbortSignal.timeout(15000)
+    });
+    if (response.ok) {
+      const type = String(response.headers.get("content-type") || "");
+      const raw = await response.text();
+      const text = type.includes("text/plain") ? raw.trim() : htmlToText(raw);
+      if (text && text.length > 200) return text.slice(0, 60000);
+    }
+  } catch {
+    // Fall through to the reader proxy.
+  }
+  return fetchPublicPage(safe.toString());
+}
+
 function describeError(err) {
   const message = err && err.message ? String(err.message) : String(err || "unknown error");
   const nested = err && err.cause ? String((err.cause && err.cause.message) || err.cause) : "";
@@ -742,7 +784,49 @@ function knowledgeTitle(content, sourceUrl, fallback) {
 
 // An image becomes words: what is in it, and every word written on it. That text
 // is what memory keeps, so a picture can be recalled later without the picture.
+async function describeImageWithGemini(env, base64, mime) {
+  const key = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+  if (!key) return null;
+  const model = clean(env.ZM_AI_GEMINI_MODEL, 120) || "gemini-3.5-flash-lite";
+  const instruction = [
+    "اكتب وصف كامل ومفصّل للصورة دي بالعربي.",
+    "قول إيه اللي فيها، وانقل كل الكلام المكتوب عليها بالحرف، واذكر الأسماء والأرقام والمواضيع.",
+    "لو دي صورة شاشة أو ملزمة أو سبورة، انقل المحتوى منظّم.",
+    "ما تخترعش حاجة مش مبينة في الصورة."
+  ].join("\n");
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [
+              { text: instruction },
+              { inline_data: { mime_type: mime || "image/jpeg", data: base64 } }
+            ]
+          }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 1200 }
+        }),
+        signal: AbortSignal.timeout(45000)
+      }
+    );
+    if (!response.ok) return null;
+    const data = await response.json().catch(() => null);
+    const parts = data && data.candidates && data.candidates[0] &&
+      data.candidates[0].content && data.candidates[0].content.parts;
+    const text = Array.isArray(parts) ? parts.map((part) => part.text || "").join(" ").trim() : "";
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
 async function describeImage(env, base64) {
+  const viaGemini = await describeImageWithGemini(env, base64, "image/jpeg");
+  if (viaGemini) return viaGemini;
   if (!env.AI || typeof env.AI.run !== "function") return null;
   const visionModel = clean(env.ZM_AI_VISION_MODEL, 120) || "@cf/meta/llama-3.2-11b-vision-instruct";
   const binary = atob(base64);
@@ -1399,7 +1483,7 @@ async function route(request, env) {
       kind = "link";
       const safe = publicHttpsUrl(rawUrl);
       if (!safe) return error(request, env, "VALIDATION_ERROR", "A public https address is required.", 400, {}, requestId);
-      content = (await fetchPublicPage(safe.toString())) || "";
+      content = (await readPageText(safe.toString())) || "";
       sourceUrl = safe.toString();
       if (!content.trim()) {
         return error(request, env, "KNOWLEDGE_UNREADABLE", "The page could not be read.", 422, {}, requestId);
