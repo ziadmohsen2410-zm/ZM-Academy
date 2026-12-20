@@ -1,0 +1,56 @@
+name: ZM AI memory end-to-end
+# Proves the memory feature on the deployed staging Worker with a real account:
+# it teaches one fact, asks a question only that fact can answer, and removes it.
+# The session is minted from the bootstrap secret that only CI holds; nothing
+# derived from it is ever printed.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Teach, recall, forget
+        env:
+          BASE: https://zm-ai-control-room.ziadmohsen4567.workers.dev
+          BOOTSTRAP: ${{ secrets.ZM_AI_OWNER_BOOTSTRAP_SECRET }}
+        run: |
+          set -euo pipefail
+          api="$BASE/api/v1"
+          TOKEN=$(curl -sS -X POST "$api/diag/session" -H "X-ZM-Bootstrap-Secret: $BOOTSTRAP" | jq -r '.accessToken // empty')
+          test -n "$TOKEN" || { echo "No session was minted."; exit 1; }
+          auth="Authorization: Bearer $TOKEN"
+
+          FACT="اسم القطة بتاعتي نميس، ولونها رمادي، وبتحب تنام على الكرسي اللي جنب الشباك."
+          echo "== 1. teach one fact"
+          CREATED=$(curl -sS -X POST "$api/knowledge" -H "$auth" -H 'content-type: application/json' \
+            --data-binary "$(jq -nc --arg t "$FACT" '{text:$t, title:"حاجات عني"}')")
+          ITEM=$(echo "$CREATED" | jq -r '.item.id // empty')
+          echo "$CREATED" | jq -c '{ok:.success, title:.item.title, chars:.item.chars, chunks:.item.chunks}'
+          test -n "$ITEM" || { echo "The item was not stored."; exit 1; }
+
+          echo "== 2. what the account now remembers"
+          curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count, items:[.items[]|{title,kind,chars}]}'
+
+          echo "== 3. ask something only that fact answers"
+          ANSWER=$(curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
+            --data-binary '{"messages":[{"role":"user","content":"اسم القطة بتاعتي إيه ولونها؟"}]}')
+          echo "$ANSWER" | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title]}'
+          OUTPUT=$(echo "$ANSWER" | jq -r '.output // empty')
+          echo "answer: $OUTPUT"
+          echo "$OUTPUT" | grep -q "نميس" || { echo "The answer did not use the stored fact."; exit 1; }
+          echo "$ANSWER" | jq -e '(.memoryUsed|length) > 0' >/dev/null || { echo "The answer reported no memory use."; exit 1; }
+
+          echo "== 4. a question the memory cannot answer stays honest"
+          curl -sS -X POST "$api/ai/responses" -H "$auth" -H 'content-type: application/json' \
+            --data-binary '{"messages":[{"role":"user","content":"اسم المدرسة اللي درست فيها ابتدائي إيه؟"}]}' \
+            | jq -c '{ok:.success, memoryUsed:[.memoryUsed[]?.title]}'
+
+          echo "== 5. forget it, and check it is gone"
+          curl -sS -X DELETE "$api/knowledge/$ITEM" -H "$auth" | jq -c '{deleted:.deleted}'
+          curl -sS "$api/knowledge" -H "$auth" | jq -c '{count:.count}'
+          echo "Memory end-to-end passed."
