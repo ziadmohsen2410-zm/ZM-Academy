@@ -680,6 +680,26 @@ function base64Bytes(value) {
 // The token is a Worker secret when the deployment has one, and the owner can
 // also hand one over from the app, which lands in the database instead. Either
 // way it stays on the server and is never returned to a client.
+// Which space to render on, and how it wants the call shaped. The owner can
+// point this at another space from the app, so a slow or broken one is a setting
+// rather than a redeploy.
+async function videoSetting(env, key, fallback) {
+  try {
+    const row = await env.DB.prepare(
+      "SELECT config_value FROM system_config WHERE config_key=?"
+    ).bind(key).first();
+    const stored = clean(row && row.config_value, 200);
+    if (stored) return stored;
+  } catch {
+    // Fall through to the deployment's own value.
+  }
+  return fallback;
+}
+
+async function videoSpaceOrigin(env) {
+  return "https://" + (await videoSetting(env, "video_space", VIDEO_SPACE)) + ".hf.space";
+}
+
 async function videoToken(env) {
   // A token the owner handed over from the app wins: it can be replaced without
   // a redeploy, which is the whole point of handing it over.
@@ -737,7 +757,8 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
   const form = new FormData();
   form.append("files", new File([imageBytes], "frame." + extension, { type: mimeType }));
-  const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
+  const origin = await videoSpaceOrigin(env);
+  const upload = await fetch(origin + "/gradio_api/upload", {
     method: "POST", headers: await videoSpaceHeaders(env), body: form
   });
   const uploadBody = await upload.text();
@@ -754,28 +775,35 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
     .split(/,(?=[^;]+=)/).map((part) => part.split(";")[0].trim()).filter(Boolean).join("; ");
   const headers = { ...(await videoSpaceHeaders(env)), ...(cookie ? { cookie } : {}) };
   const frame = { path: uploadedPath, meta: { _type: "gradio.FileData" } };
-  const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
+  const shape = await videoSetting(env, "video_shape", "wan");
+  const call = shape === "wan-lightning"
+    ? [frame, null, prompt, 4, "blurry, low quality, distorted", VIDEO_CLIP_SECONDS, 1, 1, 42, true, 5, "UniPCMultistep", 3.0, "16", false, true]
+    : shape === "ltx"
+      ? [prompt, "worst quality, inconsistent, blurry", frame, "", 704, 512, "image-to-video", VIDEO_CLIP_SECONDS, 9, 42, true, 1, true]
+      : [frame, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true];
+  const endpoint = shape === "ltx" ? "image_to_video" : "generate_video";
+  const started = await fetch(origin + "/gradio_api/call/" + endpoint, {
     method: "POST",
     headers: { ...headers, "content-type": "application/json" },
-    body: JSON.stringify({ data: [frame, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true] })
+    body: JSON.stringify({ data: call })
   });
   if (!started.ok) throw new Error("space start " + started.status);
   const payload = await started.json();
   const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
   if (!eventId) throw new Error("space start returned no event id");
-  const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS, headers);
+  const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS, headers, origin, endpoint);
   return { eventId, outcome, headers,
     uploadDebug: "upload " + upload.status + " cookie " + (cookie ? "yes" : "no") };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
 // while it works, then one complete event carrying the clip, or an error.
-async function readVideoJob(env, eventId, windowMs, extraHeaders) {
+async function readVideoJob(env, eventId, windowMs, extraHeaders, origin, endpoint) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), windowMs);
   try {
     const response = await fetch(
-      VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video/" + encodeURIComponent(eventId),
+      (origin || await videoSpaceOrigin(env)) + "/gradio_api/call/" + (endpoint || "generate_video") + "/" + encodeURIComponent(eventId),
       { headers: { ...(await videoSpaceHeaders(env)), ...(extraHeaders || {}), accept: "text/event-stream" }, signal: controller.signal }
     );
     if (!response.ok || !response.body) return { status: "running" };
@@ -3083,6 +3111,28 @@ async function route(request, env) {
         details: {}
       }
     }, retryable ? 503 : 502, requestId);
+  }
+
+  // Owner only: point the video feature at another space, and say how that
+  // space wants its call shaped.
+  if (method === "POST" && path === PREFIX + "/admin/video-space") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Owner only.", 403, {}, requestId);
+    const input = await readBody(request, 4096);
+    const space = clean(input && input.space, 200);
+    const shape = clean(input && input.shape, 40) || "wan";
+    if (!space || !/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(space)) {
+      return error(request, env, "VALIDATION_ERROR", "A space id is required.", 400, {}, requestId);
+    }
+    if (!["wan", "wan-lightning", "ltx"].includes(shape)) {
+      return error(request, env, "VALIDATION_ERROR", "Unknown shape.", 400, {}, requestId);
+    }
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO system_config(config_key,config_value) VALUES('video_space',?) " +
+        "ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value").bind(space),
+      env.DB.prepare("INSERT INTO system_config(config_key,config_value) VALUES('video_shape',?) " +
+        "ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value").bind(shape)
+    ]);
+    return json(request, env, { success: true, space, shape }, 200, requestId);
   }
 
   // Owner only: write off a job that produced nothing usable, so it stops
