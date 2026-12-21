@@ -739,10 +739,16 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
     method: "POST", headers: await videoSpaceHeaders(env), body: form
   });
-  if (!upload.ok) throw new Error("space upload " + upload.status);
-  const uploaded = await upload.json();
+  const uploadBody = await upload.text();
+  if (!upload.ok) throw new Error("space upload " + upload.status + " " + uploadBody.slice(0, 160));
+  let uploaded = null;
+  try {
+    uploaded = JSON.parse(uploadBody);
+  } catch {
+    throw new Error("space upload unreadable " + uploadBody.slice(0, 160));
+  }
   const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
-  if (!uploadedPath) throw new Error("space upload returned no path");
+  if (!uploadedPath) throw new Error("space upload returned no path " + uploadBody.slice(0, 160));
   const frame = { path: uploadedPath, meta: { _type: "gradio.FileData" } };
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
     method: "POST",
@@ -2576,11 +2582,15 @@ async function route(request, env) {
       started = await startVideoJob(env, base64Bytes(image), mimeType, prompt, VIDEO_RENDER_WINDOW_MS);
       eventId = started.eventId;
     } catch (exception) {
+      const detail = String((exception && exception.message) || exception).slice(0, 300);
       await env.DB.prepare(
         "UPDATE ai_video_jobs SET status='failed',error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
-      ).bind(String((exception && exception.message) || exception).slice(0, 300), jobId).run();
-      return error(request, env, "PROVIDER_UNAVAILABLE",
-        "The video service did not accept the job.", 503, {}, requestId);
+      ).bind(detail, jobId).run();
+      return json(request, env, {
+        success: true, jobId, status: "failed",
+        error: { code: "PROVIDER_UNAVAILABLE", message: "The video service did not accept the job.", retryable: true },
+        ...(owner ? { diagnostic: detail } : {})
+      }, 200, requestId);
     }
     const outcome = started.outcome || { status: "running" };
     if (outcome.status === "ready") {
