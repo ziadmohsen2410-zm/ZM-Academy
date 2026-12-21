@@ -656,7 +656,9 @@ const VIDEO_POLL_WINDOW_MS = 25000;
 const VIDEO_CACHE_ORIGIN = "https://zm-ai-video.internal";
 // One clip is five seconds: long enough to read as real movement, short enough
 // that the free daily GPU budget still covers three of them.
-const VIDEO_CLIP_SECONDS = 5;
+// Four seconds is what this space accepts; five is refused outright, so the
+// clip is four until a faster space that does five is in place.
+const VIDEO_CLIP_SECONDS = 4;
 // One clip a day per person, and three a day for the whole app: the free GPU
 // budget is 300 seconds for the account, and a clip costs 75-100 of them.
 const VIDEO_USER_DAILY_LIMIT = 1;
