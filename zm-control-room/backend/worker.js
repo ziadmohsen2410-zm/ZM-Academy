@@ -3085,6 +3085,17 @@ async function route(request, env) {
     }, retryable ? 503 : 502, requestId);
   }
 
+  // Owner only: write off a job that produced nothing usable, so it stops
+  // counting against the daily budget.
+  if (method === "POST" && path.startsWith(PREFIX + "/admin/video-jobs/") && path.endsWith("/void")) {
+    if (!owner) return error(request, env, "FORBIDDEN", "Owner only.", 403, {}, requestId);
+    const jobId = path.slice((PREFIX + "/admin/video-jobs/").length, -"/void".length);
+    await env.DB.prepare(
+      "UPDATE ai_video_jobs SET status='failed',error_detail='voided',updated_at=CURRENT_TIMESTAMP WHERE id=?"
+    ).bind(jobId).run();
+    return json(request, env, { success: true, jobId, status: "failed" }, 200, requestId);
+  }
+
   // Owner only: store the read token the video space needs. The value goes in,
   // and only the last four characters ever come back.
   if (method === "POST" && path === PREFIX + "/admin/video-token") {
