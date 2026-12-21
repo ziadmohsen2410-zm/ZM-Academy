@@ -367,8 +367,8 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(height: 8),
             Text(
               _remainingToday == null
-                  ? 'المقطع حوالي ٥ ثواني، ومقطع واحد في اليوم لكل حساب.'
-                  : 'المقطع حوالي ٥ ثواني. فاضل لك $_remainingToday من 1 النهاردة.',
+                  ? 'المقطع حوالي ٤ ثواني، ومقطع واحد في اليوم لكل حساب.'
+                  : 'المقطع حوالي ٤ ثواني. فاضل لك $_remainingToday من 1 النهاردة.',
               style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
             ),
             if (_appQuotaUsedUp) ...[
