@@ -4,7 +4,7 @@ import { grantStatus, normalizeGrantScope, resolveEntitlements } from "./policy.
 import { SYSTEM_PROMPT, buildSourcedSystemPrompt, chatSystemPrompt, classifyRequest, normalizeChatMessages, parseFetchDirective, runProvider } from "./ai_gateway.js";
 import { DEFAULT_PROVIDER_ID, getProviderAdapter, listProviderIds, listProviderMetadata, providerChain, resolveProviderModel } from "./provider_registry.js";
 import { getService, isQueryUsable, listServices, runService } from "./services_catalog.js";
-import { MAX_CHUNKS_PER_ITEM, MAX_ITEM_CHARS, MAX_ITEMS_PER_ACCOUNT, MEMORY_DISCLOSURE_SCORE, buildKnowledgePrompt, chunkText, embedTexts, encodeVector, retrieveKnowledge } from "./knowledge.js";
+import { MAX_CHUNKS_PER_ITEM, MAX_ITEM_CHARS, MAX_ITEMS_PER_ACCOUNT, MEMORY_DISCLOSURE_SCORE, buildKnowledgePrompt, chunkText, embedTexts, encodeVector, retrieveKnowledge, sanitizeUntrusted } from "./knowledge.js";
 
 const PREFIX = "/api/v1";
 // Stamped so a diagnostic answer proves which code the serving version runs.
@@ -2576,8 +2576,10 @@ async function route(request, env) {
     for (const item of rawSources) {
       if (!item || typeof item !== "object" || Array.isArray(item)) continue;
       const sourceUrl = publicHttpsUrl(item.url);
-      const title = clean(item.title, 300);
-      const snippet = clean(item.snippet, 800);
+      // A search result is written by whoever owns that page, so it is cleaned the
+      // same way stored material is before it reaches the model.
+      const title = sanitizeUntrusted(clean(item.title, 300)).text;
+      const snippet = sanitizeUntrusted(clean(item.snippet, 800)).text;
       if (!sourceUrl || !title || !snippet) continue;
       if (sourceCharacters + title.length + snippet.length > 6000) break;
       sourceCharacters += title.length + snippet.length;
