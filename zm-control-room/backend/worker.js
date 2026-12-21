@@ -731,39 +731,51 @@ function bytesBase64(bytes) {
 // picture in a session-scoped folder that the render can no longer read, which
 // the space reports as a bare 404, so the picture travels with the request.
 async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
-  // The frame rides inside the call as a data URL. Uploading it first leaves it
-  // in a session-scoped folder that the space then refuses to serve (403), so
-  // the picture travels with the request instead.
-  const frame = {
-    url: "data:" + mimeType + ";base64," + bytesBase64(imageBytes),
-    meta: { _type: "gradio.FileData" }
-  };
+  // Upload the frame, then keep the session the space gives back: the space only
+  // serves a file to the session that put it there, and a worker has no cookie
+  // jar of its own.
+  const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
+  const form = new FormData();
+  form.append("files", new File([imageBytes], "frame." + extension, { type: mimeType }));
+  const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
+    method: "POST", headers: await videoSpaceHeaders(env), body: form
+  });
+  const uploadBody = await upload.text();
+  if (!upload.ok) throw new Error("space upload " + upload.status + " " + uploadBody.slice(0, 160));
+  let uploaded = null;
+  try {
+    uploaded = JSON.parse(uploadBody);
+  } catch {
+    throw new Error("space upload unreadable " + uploadBody.slice(0, 160));
+  }
+  const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
+  if (!uploadedPath) throw new Error("space upload returned no path " + uploadBody.slice(0, 160));
+  const cookie = (upload.headers.get("set-cookie") || "")
+    .split(/,(?=[^;]+=)/).map((part) => part.split(";")[0].trim()).filter(Boolean).join("; ");
+  const headers = { ...(await videoSpaceHeaders(env)), ...(cookie ? { cookie } : {}) };
+  const frame = { path: uploadedPath, meta: { _type: "gradio.FileData" } };
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
     method: "POST",
-    headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
-    body: JSON.stringify({
-      data: [frame, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true]
-    })
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ data: [frame, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true] })
   });
   if (!started.ok) throw new Error("space start " + started.status);
   const payload = await started.json();
   const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
   if (!eventId) throw new Error("space start returned no event id");
-  // The same request that starts the render reads its stream, so the clip is
-  // never lost to a second reader.
-  const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS);
-  return { eventId, outcome, uploadDebug: "data-url " + imageBytes.length };
+  const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS, headers);
+  return { eventId, outcome, uploadDebug: "upload " + upload.status + " cookie " + (cookie ? "yes" : "no") };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
 // while it works, then one complete event carrying the clip, or an error.
-async function readVideoJob(env, eventId, windowMs) {
+async function readVideoJob(env, eventId, windowMs, extraHeaders) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), windowMs);
   try {
     const response = await fetch(
       VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video/" + encodeURIComponent(eventId),
-      { headers: { ...(await videoSpaceHeaders(env)), accept: "text/event-stream" }, signal: controller.signal }
+      { headers: { ...(await videoSpaceHeaders(env)), ...(extraHeaders || {}), accept: "text/event-stream" }, signal: controller.signal }
     );
     if (!response.ok || !response.body) return { status: "running" };
     const reader = response.body.getReader();
