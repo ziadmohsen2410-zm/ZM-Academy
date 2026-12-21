@@ -764,7 +764,8 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
   if (!eventId) throw new Error("space start returned no event id");
   const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS, headers);
-  return { eventId, outcome, uploadDebug: "upload " + upload.status + " cookie " + (cookie ? "yes" : "no") };
+  return { eventId, outcome, headers,
+    uploadDebug: "upload " + upload.status + " cookie " + (cookie ? "yes" : "no") };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
@@ -828,9 +829,9 @@ async function readVideoJob(env, eventId, windowMs, extraHeaders) {
 
 // The space serves a finished clip only to the session that asked for it, so it
 // is fetched here, in the same request, and kept for the app.
-async function fetchVideoClip(env, jobId, url) {
+async function fetchVideoClip(env, jobId, url, extraHeaders) {
   try {
-    const response = await fetch(url, { headers: await videoSpaceHeaders(env) });
+    const response = await fetch(url, { headers: { ...(await videoSpaceHeaders(env)), ...(extraHeaders || {}) } });
     if (!response.ok) return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (!bytes.length || bytes.length > 12000000) return null;
@@ -2590,7 +2591,7 @@ async function route(request, env) {
     }
     const outcome = started.outcome || { status: "running" };
     if (outcome.status === "ready") {
-      const clip = await fetchVideoClip(env, jobId, outcome.url);
+      const clip = await fetchVideoClip(env, jobId, outcome.url, started.headers);
       await env.DB.prepare(
         "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
       ).bind(eventId, outcome.url, jobId).run();
