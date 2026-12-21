@@ -731,37 +731,13 @@ function bytesBase64(bytes) {
 // picture in a session-scoped folder that the render can no longer read, which
 // the space reports as a bare 404, so the picture travels with the request.
 async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
-  // The frame goes up as a file the way the page uploads it; the space reads it
-  // from its own temp folder, which is the only form it accepts.
-  const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-  const form = new FormData();
-  form.append("files", new File([imageBytes], "frame." + extension, { type: mimeType }));
-  const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
-    method: "POST", headers: await videoSpaceHeaders(env), body: form
-  });
-  const uploadBody = await upload.text();
-  if (!upload.ok) throw new Error("space upload " + upload.status + " " + uploadBody.slice(0, 160));
-  let uploaded = null;
-  try {
-    uploaded = JSON.parse(uploadBody);
-  } catch {
-    throw new Error("space upload unreadable " + uploadBody.slice(0, 160));
-  }
-  const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
-  if (!uploadedPath) throw new Error("space upload returned no path " + uploadBody.slice(0, 160));
-  const frame = { path: uploadedPath, meta: { _type: "gradio.FileData" } };
-  // Read the frame back from the space: if what landed there is not the picture
-  // that was sent, the render is being refused for that reason.
-  let refetch = "n/a";
-  try {
-    const back = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/file=" + uploadedPath,
-      { headers: await videoSpaceHeaders(env) });
-    const body = await back.arrayBuffer();
-    refetch = back.status + ":" + body.byteLength;
-  } catch (exception) {
-    refetch = "error " + String((exception && exception.message) || exception).slice(0, 60);
-  }
-  const uploadDebug = "upload " + upload.status + " path " + uploadedPath.slice(-24) + " back " + refetch + " sent " + imageBytes.length;
+  // The frame rides inside the call as a data URL. Uploading it first leaves it
+  // in a session-scoped folder that the space then refuses to serve (403), so
+  // the picture travels with the request instead.
+  const frame = {
+    url: "data:" + mimeType + ";base64," + bytesBase64(imageBytes),
+    meta: { _type: "gradio.FileData" }
+  };
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
     method: "POST",
     headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
@@ -776,7 +752,7 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   // The same request that starts the render reads its stream, so the clip is
   // never lost to a second reader.
   const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS);
-  return { eventId, outcome, uploadDebug };
+  return { eventId, outcome, uploadDebug: "data-url " + imageBytes.length };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
