@@ -693,7 +693,16 @@ async function videoToken(env) {
 
 async function videoSpaceHeaders(env) {
   const token = await videoToken(env);
-  return token ? { authorization: "Bearer " + token } : {};
+  // The space sits behind an edge that turns away requests that do not look like
+  // a browser, so every call presents itself the way the page does.
+  const headers = {
+    "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "accept": "application/json",
+    "origin": VIDEO_SPACE_ORIGIN,
+    "referer": VIDEO_SPACE_ORIGIN + "/"
+  };
+  if (token) headers.authorization = "Bearer " + token;
+  return headers;
 }
 
 function sqlTime(date) {
@@ -745,7 +754,7 @@ async function readVideoJob(env, eventId, windowMs) {
   try {
     const response = await fetch(
       VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video/" + encodeURIComponent(eventId),
-      { headers: await videoSpaceHeaders(env), signal: controller.signal }
+      { headers: { ...(await videoSpaceHeaders(env)), accept: "text/event-stream" }, signal: controller.signal }
     );
     if (!response.ok || !response.body) return { status: "running" };
     const reader = response.body.getReader();
