@@ -738,7 +738,19 @@ async function readVideoJob(env, eventId, windowMs) {
         buffer = buffer.slice(split + 2);
         const eventName = (block.match(/^event:\s*(\S+)/m) || [])[1] || "";
         const dataLine = (block.match(/^data:\s*(.*)$/m) || [])[1] || "";
-        if (eventName === "error") return { status: "failed", detail: "space error" };
+        if (eventName === "error") {
+          // Keep what the space said: an exhausted budget and a bad frame are
+          // both failures here, and only the message tells them apart.
+          let reason = "space error";
+          try {
+            const parsed = JSON.parse(dataLine);
+            const text = typeof parsed === "string" ? parsed : parsed && (parsed.message || parsed.error);
+            if (text) reason = String(text);
+          } catch {
+            if (dataLine && dataLine !== "null") reason = dataLine.slice(0, 300);
+          }
+          return { status: "failed", detail: reason };
+        }
         if (eventName === "complete") {
           try {
             const parsed = JSON.parse(dataLine);
@@ -2522,7 +2534,10 @@ async function route(request, env) {
     if (job.status === "failed") {
       return json(request, env, {
         success: true, jobId: job.id, status: "failed",
-        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true }
+        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true },
+        // The owner sees why it failed; nobody else learns anything about the
+        // machine behind the feature.
+        ...(owner ? { diagnostic: String(job.error_detail || "") } : {})
       }, 200, requestId);
     }
     const ageMs = Date.now() - Date.parse(String(job.created_at).replace(" ", "T") + "Z");
@@ -2554,7 +2569,8 @@ async function route(request, env) {
       ).bind(String(outcome.detail || "space error").slice(0, 300), job.id).run();
       return json(request, env, {
         success: true, jobId: job.id, status: "failed",
-        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true }
+        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true },
+        ...(owner ? { diagnostic: String(outcome.detail || "") } : {})
       }, 200, requestId);
     }
     return json(request, env, {
