@@ -677,16 +677,18 @@ function base64Bytes(value) {
 // also hand one over from the app, which lands in the database instead. Either
 // way it stays on the server and is never returned to a client.
 async function videoToken(env) {
-  const direct = clean(env.HF_TOKEN, 300);
-  if (direct) return direct;
+  // A token the owner handed over from the app wins: it can be replaced without
+  // a redeploy, which is the whole point of handing it over.
   try {
     const row = await env.DB.prepare(
       "SELECT config_value FROM system_config WHERE config_key='hf_video_token'"
     ).first();
-    return clean(row && row.config_value, 300);
+    const stored = clean(row && row.config_value, 300);
+    if (stored) return stored;
   } catch {
-    return "";
+    // Fall through to the deployment's own secret.
   }
+  return clean(env.HF_TOKEN, 300);
 }
 
 async function videoSpaceHeaders(env) {
