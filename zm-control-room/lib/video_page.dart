@@ -167,7 +167,12 @@ class _VideoPageState extends State<VideoPage> {
       // the render. A "running" answer means the render outlasted that wait, so
       // the app keeps asking.
       if (started['status'] == 'ready') {
-        final clip = await _api.downloadVideo(jobId);
+        // The clip usually rides back with the answer; the download is only a
+        // fallback for a server that does not send it.
+        final inline = started['video'];
+        final clip = inline is String && inline.isNotEmpty
+            ? base64Decode(inline)
+            : await _api.downloadVideo(jobId);
         final stored = await _store.add(prompt: text, bytes: clip);
         if (!mounted) return;
         _ticker?.cancel();
