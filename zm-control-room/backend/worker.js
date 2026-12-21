@@ -673,8 +673,24 @@ function base64Bytes(value) {
 
 // The token stays on the server. Without it the space still answers, on the
 // smaller anonymous allowance, so the feature degrades instead of disappearing.
+// The token is a Worker secret when the deployment has one, and the owner can
+// also hand one over from the app, which lands in the database instead. Either
+// way it stays on the server and is never returned to a client.
+async function videoToken(env) {
+  const direct = clean(env.HF_TOKEN, 300);
+  if (direct) return direct;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT config_value FROM system_config WHERE config_key='hf_video_token'"
+    ).first();
+    return clean(row && row.config_value, 300);
+  } catch {
+    return "";
+  }
+}
+
 async function videoSpaceHeaders(env) {
-  const token = clean(env.HF_TOKEN, 300);
+  const token = await videoToken(env);
   return token ? { authorization: "Bearer " + token } : {};
 }
 
@@ -3030,6 +3046,22 @@ async function route(request, env) {
         details: {}
       }
     }, retryable ? 503 : 502, requestId);
+  }
+
+  // Owner only: store the read token the video space needs. The value goes in,
+  // and only the last four characters ever come back.
+  if (method === "POST" && path === PREFIX + "/admin/video-token") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Owner only.", 403, {}, requestId);
+    const input = await readBody(request, 4096);
+    const supplied = clean(input && input.token, 300);
+    if (!supplied || supplied.length < 20) {
+      return error(request, env, "VALIDATION_ERROR", "A token is required.", 400, {}, requestId);
+    }
+    await env.DB.prepare(
+      "INSERT INTO system_config(config_key,config_value) VALUES('hf_video_token',?) " +
+      "ON CONFLICT(config_key) DO UPDATE SET config_value=excluded.config_value, updated_at=CURRENT_TIMESTAMP"
+    ).bind(supplied).run();
+    return json(request, env, { success: true, configured: true, hint: supplied.slice(-4) }, 200, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/admin/me/owner-access") {
