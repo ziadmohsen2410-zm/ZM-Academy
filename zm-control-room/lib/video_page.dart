@@ -18,15 +18,24 @@ import 'zm_theme.dart';
 /// a few words, or picked from one of the ready ones. The clip is made on the
 /// server, which takes about a minute, so this screen waits with a real
 /// progress state instead of freezing.
+///
+/// The feature is for subscribers, and the whole account shares a small daily
+/// budget, so the screen asks first: a locked card for an account that is not
+/// on a plan, and what is left of today's clips for one that is. Nobody writes
+/// a motion for a render that would be refused.
 class VideoPage extends StatefulWidget {
   const VideoPage({
     super.key,
     required this.imagePath,
     required this.imagePrompt,
+    this.api,
   });
 
   final String imagePath;
   final String imagePrompt;
+
+  /// Lets a test hand in a client that already knows the answer.
+  final ZmApiClient? api;
 
   @override
   State<VideoPage> createState() => _VideoPageState();
@@ -40,9 +49,13 @@ class _VideoPageState extends State<VideoPage> {
     'تتكلم وترمش وتحرك راسها بشكل طبيعي',
   ];
 
-  final ZmApiClient _api = ZmApiClient();
+  late final ZmApiClient _api;
   final ZmVideoStore _store = ZmVideoStore();
   final TextEditingController _motion = TextEditingController(text: _presets.first);
+
+  bool _accessChecking = true;
+  bool? _videoAllowed;
+  int? _remainingToday;
 
   bool _busy = false;
   String? _notice;
@@ -54,6 +67,13 @@ class _VideoPageState extends State<VideoPage> {
   bool _playerFailed = false;
 
   @override
+  void initState() {
+    super.initState();
+    _api = widget.api ?? ZmApiClient();
+    _loadAccess();
+  }
+
+  @override
   void dispose() {
     _ticker?.cancel();
     _player?.dispose();
@@ -61,6 +81,34 @@ class _VideoPageState extends State<VideoPage> {
     _api.dispose();
     super.dispose();
   }
+
+  /// Whether this account may make a clip, and how much of today's budget is
+  /// left. A failed check never blocks a subscriber: the server still refuses.
+  Future<void> _loadAccess() async {
+    bool? allowed;
+    int? remaining;
+    try {
+      final data = await _api.entitlements();
+      final features = data['features'];
+      if (features is Map && features['videos.generate'] is bool) {
+        allowed = features['videos.generate'] as bool;
+      }
+      final usage = data['videoUsage'];
+      if (usage is Map && usage['remaining'] is num) {
+        remaining = (usage['remaining'] as num).toInt();
+      }
+    } catch (_) {
+      // Left unknown on purpose: the server is the authority anyway.
+    }
+    if (!mounted) return;
+    setState(() {
+      _accessChecking = false;
+      _videoAllowed = allowed;
+      _remainingToday = remaining;
+    });
+  }
+
+  bool get _quotaUsedUp => _remainingToday != null && _remainingToday! <= 0;
 
   String _plainError(Object error) {
     if (error is ZmApiException) return error.message;
@@ -78,7 +126,7 @@ class _VideoPageState extends State<VideoPage> {
 
   Future<void> _generate() async {
     final text = _motion.text.trim();
-    if (text.isEmpty || _busy) return;
+    if (text.isEmpty || _busy || _quotaUsedUp) return;
     setState(() {
       _busy = true;
       _notice = null;
@@ -118,6 +166,9 @@ class _VideoPageState extends State<VideoPage> {
             _busy = false;
             _stage = null;
             _clipPath = stored.first.path;
+            if (_remainingToday != null && _remainingToday! > 0) {
+              _remainingToday = _remainingToday! - 1;
+            }
           });
           await _loadPlayer(stored.first.path);
           return;
@@ -145,6 +196,13 @@ class _VideoPageState extends State<VideoPage> {
         _stage = null;
         _notice = _plainError(error);
       });
+      // A refusal from the server is the truth about this account: re-read the
+      // state so the screen settles on the locked card or the empty budget
+      // instead of offering the button again.
+      if (error is ZmApiException &&
+          (error.code == 'VIDEO_SUBSCRIBERS_ONLY' || error.code == 'VIDEO_DAILY_LIMIT')) {
+        _loadAccess();
+      }
     }
   }
 
@@ -207,54 +265,76 @@ class _VideoPageState extends State<VideoPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Text('الحركة اللي عايزها',
-              style: TextStyle(
-                  color: ZmColors.text,
-                  fontSize: ZmType.title,
-                  fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final preset in _presets)
-                ChoiceChip(
-                  label: Text(preset, style: const TextStyle(fontSize: 13)),
-                  selected: _motion.text.trim() == preset,
-                  onSelected: _busy ? null : (_) => setState(() => _motion.text = preset),
+          if (_accessChecking)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: ZmColors.muted),
                 ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _motion,
-            minLines: 1,
-            maxLines: 3,
-            enabled: !_busy,
-            style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
-            decoration: InputDecoration(
-              hintText: 'اكتب الحركة بكلامك',
-              hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
-              filled: true,
-              fillColor: ZmColors.base,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-                borderSide: BorderSide(color: ZmColors.hairline),
+              ),
+            )
+          else if (_videoAllowed == false)
+            _lockedCard()
+          else ...[
+            Text('الحركة اللي عايزها',
+                style: TextStyle(
+                    color: ZmColors.text,
+                    fontSize: ZmType.title,
+                    fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final preset in _presets)
+                  ChoiceChip(
+                    label: Text(preset, style: const TextStyle(fontSize: 13)),
+                    selected: _motion.text.trim() == preset,
+                    onSelected: _busy ? null : (_) => setState(() => _motion.text = preset),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _motion,
+              minLines: 1,
+              maxLines: 3,
+              enabled: !_busy,
+              style: TextStyle(color: ZmColors.text, fontSize: ZmType.body),
+              decoration: InputDecoration(
+                hintText: 'اكتب الحركة بكلامك',
+                hintStyle: TextStyle(color: ZmColors.hint, fontSize: ZmType.body),
+                filled: true,
+                fillColor: ZmColors.base,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(color: ZmColors.hairline),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            onPressed: _busy ? null : _generate,
-            icon: const Icon(Icons.movie_creation_outlined),
-            label: Text(_busy ? 'بجهّز…' : 'اعمل الفيديو'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'المقطع حوالي ٣–٤ ثواني بجودة متوسطة، والحصة المجانية ٣ مقاطع في اليوم.',
-            style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
-          ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: _busy || _quotaUsedUp ? null : _generate,
+              icon: const Icon(Icons.movie_creation_outlined),
+              label: Text(_busy ? 'بجهّز…' : 'اعمل الفيديو'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _remainingToday == null
+                  ? 'المقطع حوالي ٥ ثواني، والحصة المجانية ٣ مقاطع في اليوم.'
+                  : 'المقطع حوالي ٥ ثواني. فاضل لك $_remainingToday من ٣ مقاطع النهاردة.',
+              style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
+            ),
+            if (_quotaUsedUp) ...[
+              const SizedBox(height: 8),
+              Text('حصة الفيديو النهاردة خلصت. بتتجدد بكرة.',
+                  style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+            ],
+          ],
           if (_busy) ...[
             const SizedBox(height: 16),
             const LinearProgressIndicator(minHeight: 3),
@@ -270,6 +350,39 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(height: 18),
             _clipCard(),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// What an account without a plan sees instead of the motion box.
+  Widget _lockedCard() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: ZmColors.surfaceHi,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: ZmColors.hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.lock_outline, size: 20, color: ZmColors.muted),
+              const SizedBox(width: 8),
+              Text('الفيديو للمشتركين',
+                  style: TextStyle(
+                      color: ZmColors.text,
+                      fontSize: ZmType.title,
+                      fontWeight: FontWeight.w700)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'توليد الفيديو من صورة مقفول على المشتركين. حسابك الحالي على الخطة المجانية، فمش هينفع تعمل مقطع دلوقتي.',
+            style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
+          ),
         ],
       ),
     );
@@ -313,7 +426,7 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(width: 10),
             Expanded(
               child: OutlinedButton(
-                onPressed: _busy ? null : _generate,
+                onPressed: _busy || _quotaUsedUp ? null : _generate,
                 child: const Text('اعمل واحد تاني'),
               ),
             ),

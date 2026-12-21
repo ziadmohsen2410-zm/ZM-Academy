@@ -648,6 +648,9 @@ const VIDEO_SPACE_ORIGIN = "https://" + VIDEO_SPACE + ".hf.space";
 const VIDEO_JOB_DEADLINE_MS = 240000;
 // How long one poll holds the space's event stream before handing control back.
 const VIDEO_POLL_WINDOW_MS = 25000;
+// One clip is five seconds: long enough to read as real movement, short enough
+// that the free daily GPU budget still covers three of them.
+const VIDEO_CLIP_SECONDS = 5;
 const VIDEO_DAILY_LIMIT = 3;
 
 function base64Bytes(value) {
@@ -670,6 +673,12 @@ function sqlTime(date) {
   return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
+// The daily video budget is counted from the start of the calendar day the job
+// rows are written in, so the counter and the rows never disagree.
+function videoDayStart() {
+  return sqlTime(new Date(Math.floor(Date.now() / 86400000) * 86400000));
+}
+
 async function startVideoJob(env, imageBytes, mimeType, prompt) {
   const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
   const form = new FormData();
@@ -690,7 +699,7 @@ async function startVideoJob(env, imageBytes, mimeType, prompt) {
         prompt,
         6,
         "",
-        3.5,
+        VIDEO_CLIP_SECONDS,
         1,
         1,
         42,
@@ -1568,13 +1577,22 @@ async function route(request, env) {
     const eligibleGrants = grants.filter((grant) => !grant.revokedAt && !grant.expired && !grant.notStarted);
     const result = resolveEntitlements({ isOwner: owner, grants: eligibleGrants,
       catalogFeatures, catalogProviders, catalogConnectors, catalogAgents, ...controlsState });
+    // What is left of today's video budget, so the app can say it before the
+    // user writes a motion and waits for a render that would be refused.
+    const videoUsed = await env.DB.prepare(
+      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ? AND status <> 'failed'"
+    ).bind(principal.id, videoDayStart()).first();
+    const videoUsedCount = Number((videoUsed && videoUsed.used) || 0);
     const visibleGrants = owner ? [] : grants
       .filter((grant) => grant.status === "active" || grant.status === "scheduled")
       .map((grant) => ({
         id: grant.id, scope: grant.scope, startsAt: grant.startsAt, expiresAt: grant.expiresAt,
         complimentary: true, status: grant.status
       }));
-    return json(request, env, { success: true, ...result, grants: visibleGrants }, 200, requestId);
+    return json(request, env, { success: true, ...result,
+      videoUsage: { limit: VIDEO_DAILY_LIMIT, used: videoUsedCount,
+        remaining: Math.max(0, VIDEO_DAILY_LIMIT - videoUsedCount) },
+      grants: visibleGrants }, 200, requestId);
   }
 
   if (method === "GET" && path === PREFIX + "/catalog/capabilities") {
@@ -2413,12 +2431,16 @@ async function route(request, env) {
       catalogFeatures: ["videos.generate"],
       ...controlsState
     });
+    // One clip spends part of a budget the whole account shares, so this is a
+    // subscriber feature. The app asks before it shows the motion box, and this
+    // is the same answer if a request arrives anyway.
     if (!entitlements.features["videos.generate"]) {
-      return error(request, env, "FORBIDDEN", "Video generation has not been granted to this account.", 403, {}, requestId);
+      return error(request, env, "VIDEO_SUBSCRIBERS_ONLY",
+        "Video generation is available to subscribers only.", 403, {}, requestId);
     }
     // The free GPU gives a few clips a day in total, so the budget is small and
     // said plainly rather than discovered halfway through a render.
-    const dayStart = sqlTime(new Date(Math.floor(Date.now() / 86400000) * 86400000));
+    const dayStart = videoDayStart();
     const today = await env.DB.prepare(
       "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ? AND status <> 'failed'"
     ).bind(principal.id, dayStart).first();

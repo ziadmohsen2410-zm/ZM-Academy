@@ -309,6 +309,8 @@ class ZmApiClient {
         return 'الفيديو لسه بيتجهز.';
       case 'RATE_LIMITED':
         return 'محاولات كتير. استنى دقيقة وجرّب تاني.';
+      case 'VIDEO_SUBSCRIBERS_ONLY':
+        return 'توليد الفيديو من صورة للمشتركين بس. حسابك الحالي مش مفعّل للميزة دي.';
       case 'SUBSCRIPTION_REQUIRED':
         return 'رفع الفيديو للمشتركين بس. لو عايز ZM AI يتعلم من الفيديوهات، لازم تشترك الأول.';
       case 'KNOWLEDGE_LIMIT':
