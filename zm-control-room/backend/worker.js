@@ -641,9 +641,9 @@ async function searchProviderChain(env, query, language) {
 // about a minute, which is too long for one request, so this Worker only starts
 // the job and then asks the space how it went: the app polls, and no request
 // ever waits for the whole render.
-// Four-step Lightning: the same family, a quarter of the steps, so the free
-// daily GPU budget covers several clips instead of one.
-const VIDEO_SPACE = "saravutw-wan2-2-i2v-lightning-4-8step-custom";
+// The four-step lightning space refuses every job it is given, from this worker
+// and from anywhere else, so the worker stays on the space that renders.
+const VIDEO_SPACE = "zerogpu-aoti-wan2-2-fp8da-aoti-faster";
 const VIDEO_SPACE_ORIGIN = "https://" + VIDEO_SPACE + ".hf.space";
 // A render normally lands in 45-70 seconds. Past this the job is written off so
 // a dead job cannot be polled forever.
@@ -754,11 +754,7 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
     method: "POST",
     headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
     body: JSON.stringify({
-      // input image, last image, prompt, steps, negative prompt, seconds,
-      // guidance, guidance 2, seed, randomize, quality, scheduler, flow shift,
-      // frame multiplier, safe mode, video component.
-      data: [frame, null, prompt, 4, "blurry, low quality, distorted",
-        VIDEO_CLIP_SECONDS, 1, 1, 42, true, 5, "UniPCMultistep", 3.0, "16", false, true]
+      data: [frame, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true]
     })
   });
   if (!started.ok) throw new Error("space start " + started.status);
