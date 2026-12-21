@@ -750,6 +750,18 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
   if (!uploadedPath) throw new Error("space upload returned no path " + uploadBody.slice(0, 160));
   const frame = { path: uploadedPath, meta: { _type: "gradio.FileData" } };
+  // Read the frame back from the space: if what landed there is not the picture
+  // that was sent, the render is being refused for that reason.
+  let refetch = "n/a";
+  try {
+    const back = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/file=" + uploadedPath,
+      { headers: await videoSpaceHeaders(env) });
+    const body = await back.arrayBuffer();
+    refetch = back.status + ":" + body.byteLength;
+  } catch (exception) {
+    refetch = "error " + String((exception && exception.message) || exception).slice(0, 60);
+  }
+  const uploadDebug = "upload " + upload.status + " path " + uploadedPath.slice(-24) + " back " + refetch + " sent " + imageBytes.length;
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
     method: "POST",
     headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
@@ -764,7 +776,7 @@ async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   // The same request that starts the render reads its stream, so the clip is
   // never lost to a second reader.
   const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS);
-  return { eventId, outcome };
+  return { eventId, outcome, uploadDebug };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
@@ -2611,7 +2623,7 @@ async function route(request, env) {
       return json(request, env, {
         success: true, jobId, status: "failed",
         error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true },
-        ...(owner ? { diagnostic: String(outcome.detail || "") } : {})
+        ...(owner ? { diagnostic: String(outcome.detail || "") + " | " + String(started.uploadDebug || "") } : {})
       }, 200, requestId);
     }
     await env.DB.prepare(
