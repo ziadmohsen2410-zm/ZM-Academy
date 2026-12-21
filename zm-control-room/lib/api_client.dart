@@ -300,7 +300,9 @@ class ZmApiClient {
       case 'RESOURCE_NOT_FOUND':
         return 'مفيش حاجة بالاسم ده.';
       case 'VIDEO_DAILY_LIMIT':
-        return 'وصلت لحد الفيديوهات النهاردة. جرّب بكرة.';
+        return 'خلصت حصتك من الفيديو النهاردة (مقطع واحد في اليوم). جرّب بكرة.';
+      case 'VIDEO_APP_QUOTA_EXHAUSTED':
+        return 'حصة الفيديو النهاردة على مستوى التطبيق خلصت، بتتجدد بكرة.';
       case 'VIDEO_QUOTA_EXHAUSTED':
         return 'حصة توليد الفيديو النهاردة خلصت. جرّب بكرة.';
       case 'VIDEO_TIMEOUT':

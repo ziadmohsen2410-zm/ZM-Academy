@@ -56,6 +56,7 @@ class _VideoPageState extends State<VideoPage> {
   bool _accessChecking = true;
   bool? _videoAllowed;
   int? _remainingToday;
+  int? _appRemaining;
 
   bool _busy = false;
   String? _notice;
@@ -87,6 +88,7 @@ class _VideoPageState extends State<VideoPage> {
   Future<void> _loadAccess() async {
     bool? allowed;
     int? remaining;
+    int? appRemaining;
     try {
       final data = await _api.entitlements();
       final features = data['features'];
@@ -97,6 +99,9 @@ class _VideoPageState extends State<VideoPage> {
       if (usage is Map && usage['remaining'] is num) {
         remaining = (usage['remaining'] as num).toInt();
       }
+      if (usage is Map && usage['appRemaining'] is num) {
+        appRemaining = (usage['appRemaining'] as num).toInt();
+      }
     } catch (_) {
       // Left unknown on purpose: the server is the authority anyway.
     }
@@ -105,10 +110,16 @@ class _VideoPageState extends State<VideoPage> {
       _accessChecking = false;
       _videoAllowed = allowed;
       _remainingToday = remaining;
+      _appRemaining = appRemaining;
     });
   }
 
-  bool get _quotaUsedUp => _remainingToday != null && _remainingToday! <= 0;
+  /// The app's shared budget runs out before anyone's own clip does, so both
+  /// are checked before the button is offered.
+  bool get _appQuotaUsedUp => _appRemaining != null && _appRemaining! <= 0;
+
+  bool get _quotaUsedUp =>
+      _appQuotaUsedUp || (_remainingToday != null && _remainingToday! <= 0);
 
   String _plainError(Object error) {
     if (error is ZmApiException) return error.message;
@@ -356,13 +367,17 @@ class _VideoPageState extends State<VideoPage> {
             const SizedBox(height: 8),
             Text(
               _remainingToday == null
-                  ? 'المقطع حوالي ٥ ثواني، والحصة المجانية ٣ مقاطع في اليوم.'
-                  : 'المقطع حوالي ٥ ثواني. فاضل لك $_remainingToday من ٣ مقاطع النهاردة.',
+                  ? 'المقطع حوالي ٥ ثواني، ومقطع واحد في اليوم لكل حساب.'
+                  : 'المقطع حوالي ٥ ثواني. فاضل لك $_remainingToday من 1 النهاردة.',
               style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta),
             ),
-            if (_quotaUsedUp) ...[
+            if (_appQuotaUsedUp) ...[
               const SizedBox(height: 8),
-              Text('حصة الفيديو النهاردة خلصت. بتتجدد بكرة.',
+              Text('حصة الفيديو النهاردة على مستوى التطبيق خلصت، بتتجدد بكرة.',
+                  style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
+            ] else if (_quotaUsedUp) ...[
+              const SizedBox(height: 8),
+              Text('خلصت حصتك من الفيديو النهاردة (مقطع واحد في اليوم). جرّب بكرة.',
                   style: TextStyle(color: ZmColors.muted, fontSize: ZmType.meta)),
             ],
           ],

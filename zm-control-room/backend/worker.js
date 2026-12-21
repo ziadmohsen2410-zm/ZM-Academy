@@ -655,7 +655,10 @@ const VIDEO_POLL_WINDOW_MS = 25000;
 // One clip is five seconds: long enough to read as real movement, short enough
 // that the free daily GPU budget still covers three of them.
 const VIDEO_CLIP_SECONDS = 5;
-const VIDEO_DAILY_LIMIT = 3;
+// One clip a day per person, and three a day for the whole app: the free GPU
+// budget is 300 seconds for the account, and a clip costs 75-100 of them.
+const VIDEO_USER_DAILY_LIMIT = 1;
+const VIDEO_APP_DAILY_LIMIT = 3;
 
 function base64Bytes(value) {
   const binary = atob(value);
@@ -1595,6 +1598,10 @@ async function route(request, env) {
       "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ? AND status <> 'failed'"
     ).bind(principal.id, videoDayStart()).first();
     const videoUsedCount = Number((videoUsed && videoUsed.used) || 0);
+    const videoAppUsed = await env.DB.prepare(
+      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE created_at >= ? AND status <> 'failed'"
+    ).bind(videoDayStart()).first();
+    const videoAppUsedCount = Number((videoAppUsed && videoAppUsed.used) || 0);
     const visibleGrants = owner ? [] : grants
       .filter((grant) => grant.status === "active" || grant.status === "scheduled")
       .map((grant) => ({
@@ -1602,8 +1609,10 @@ async function route(request, env) {
         complimentary: true, status: grant.status
       }));
     return json(request, env, { success: true, ...result,
-      videoUsage: { limit: VIDEO_DAILY_LIMIT, used: videoUsedCount,
-        remaining: Math.max(0, VIDEO_DAILY_LIMIT - videoUsedCount) },
+      videoUsage: { limit: VIDEO_USER_DAILY_LIMIT, used: videoUsedCount,
+        remaining: Math.max(0, VIDEO_USER_DAILY_LIMIT - videoUsedCount),
+        appLimit: VIDEO_APP_DAILY_LIMIT, appUsed: videoAppUsedCount,
+        appRemaining: Math.max(0, VIDEO_APP_DAILY_LIMIT - videoAppUsedCount) },
       grants: visibleGrants }, 200, requestId);
   }
 
@@ -2456,9 +2465,19 @@ async function route(request, env) {
     const today = await env.DB.prepare(
       "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE user_id=? AND created_at >= ? AND status <> 'failed'"
     ).bind(principal.id, dayStart).first();
-    if (Number(today && today.used || 0) >= VIDEO_DAILY_LIMIT) {
+    if (Number(today && today.used || 0) >= VIDEO_USER_DAILY_LIMIT) {
       return error(request, env, "VIDEO_DAILY_LIMIT",
-        "The daily video budget for this account is used up.", 429, { retryAfterSeconds: 3600 }, requestId);
+        "This account has used its clip for today.", 429, { retryAfterSeconds: 3600 }, requestId);
+    }
+    // The account's GPU budget is shared, so the app as a whole stops at three
+    // clips a day. That is a different answer from one person's own limit, and
+    // it says so.
+    const everyoneToday = await env.DB.prepare(
+      "SELECT COUNT(*) AS used FROM ai_video_jobs WHERE created_at >= ? AND status <> 'failed'"
+    ).bind(dayStart).first();
+    if (Number(everyoneToday && everyoneToday.used || 0) >= VIDEO_APP_DAILY_LIMIT) {
+      return error(request, env, "VIDEO_APP_QUOTA_EXHAUSTED",
+        "The app's video budget for today is used up.", 429, { retryAfterSeconds: 3600 }, requestId);
     }
     const previous = await env.DB.prepare(
       "SELECT created_at FROM ai_video_jobs WHERE user_id=? ORDER BY created_at DESC LIMIT 1"
