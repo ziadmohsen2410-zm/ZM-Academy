@@ -652,6 +652,8 @@ const VIDEO_JOB_DEADLINE_MS = 240000;
 const VIDEO_RENDER_WINDOW_MS = 90000;
 // A later look at a job whose stream was already read only checks the row.
 const VIDEO_POLL_WINDOW_MS = 25000;
+// Cache key namespace for a clip fetched at render time.
+const VIDEO_CACHE_ORIGIN = "https://zm-ai-video.internal";
 // One clip is five seconds: long enough to read as real movement, short enough
 // that the free daily GPU budget still covers three of them.
 const VIDEO_CLIP_SECONDS = 5;
@@ -774,6 +776,34 @@ async function readVideoJob(env, eventId, windowMs) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// The space serves a finished clip only to the session that asked for it, so it
+// is fetched here, in the same request, and kept for the app.
+async function fetchVideoClip(env, jobId, url) {
+  try {
+    const response = await fetch(url, { headers: await videoSpaceHeaders(env) });
+    if (!response.ok) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > 12000000) return null;
+    try {
+      await caches.default.put(new Request(VIDEO_CACHE_ORIGIN + "/" + jobId),
+        new Response(bytes, { headers: { "content-type": "video/mp4", "cache-control": "public, max-age=86400" } }));
+    } catch {
+      // A cache write is a convenience; the app already has the bytes.
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 0x8000) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(index, index + 0x8000));
+  }
+  return btoa(binary);
 }
 
 // A PDF becomes plain text through the platform's own document reader, which is
@@ -2508,6 +2538,7 @@ async function route(request, env) {
     }
     const outcome = started.outcome || { status: "running" };
     if (outcome.status === "ready") {
+      const clip = await fetchVideoClip(env, jobId, outcome.url);
       await env.DB.prepare(
         "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
       ).bind(eventId, outcome.url, jobId).run();
@@ -2515,6 +2546,9 @@ async function route(request, env) {
       return json(request, env, {
         success: true, jobId, status: "ready",
         videoUrl: PREFIX + "/ai/videos/" + jobId + "/file",
+        // The clip itself rides back with the answer, because the space will
+        // not hand it to anyone but this request.
+        ...(clip ? { video: bytesToBase64(clip) } : {}),
         latencyMs: Date.now() - startedAt
       }, 200, requestId);
     }
@@ -2550,6 +2584,18 @@ async function route(request, env) {
       if (method !== "GET") return error(request, env, "METHOD_NOT_ALLOWED", "Method not allowed.", 405, {}, requestId);
       if (job.status !== "ready" || !job.video_url) {
         return error(request, env, "VIDEO_NOT_READY", "The clip is not ready yet.", 409, {}, requestId);
+      }
+      const cached = await caches.default.match(new Request(VIDEO_CACHE_ORIGIN + "/" + job.id));
+      if (cached) {
+        return new Response(cached.body, {
+          status: 200,
+          headers: {
+            "content-type": "video/mp4",
+            "cache-control": "private, max-age=3600",
+            "content-disposition": 'attachment; filename="zm-ai-video.mp4"',
+            "x-zm-request-id": requestId
+          }
+        });
       }
       const clip = await fetch(job.video_url, { headers: await videoSpaceHeaders(env) });
       if (!clip.ok || !clip.body) {
