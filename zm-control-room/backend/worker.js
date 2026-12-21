@@ -646,7 +646,11 @@ const VIDEO_SPACE_ORIGIN = "https://" + VIDEO_SPACE + ".hf.space";
 // A render normally lands in 45-70 seconds. Past this the job is written off so
 // a dead job cannot be polled forever.
 const VIDEO_JOB_DEADLINE_MS = 240000;
-// How long one poll holds the space's event stream before handing control back.
+// The space's event stream can only be read once: a second reader on the same
+// event gets a bare 404, which is why one request holds the stream from the
+// start of the render to its end instead of polling the same event twice.
+const VIDEO_RENDER_WINDOW_MS = 90000;
+// A later look at a job whose stream was already read only checks the row.
 const VIDEO_POLL_WINDOW_MS = 25000;
 // One clip is five seconds: long enough to read as real movement, short enough
 // that the free daily GPU budget still covers three of them.
@@ -690,7 +694,7 @@ function bytesBase64(bytes) {
 // The frame rides inside the call as a data URL. An upload first would leave the
 // picture in a session-scoped folder that the render can no longer read, which
 // the space reports as a bare 404, so the picture travels with the request.
-async function startVideoJob(env, imageBytes, mimeType, prompt) {
+async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   const dataUrl = { url: "data:" + mimeType + ";base64," + bytesBase64(imageBytes),
     meta: { _type: "gradio.FileData" } };
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
@@ -704,7 +708,10 @@ async function startVideoJob(env, imageBytes, mimeType, prompt) {
   const payload = await started.json();
   const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
   if (!eventId) throw new Error("space start returned no event id");
-  return eventId;
+  // The same request that starts the render reads its stream, so the clip is
+  // never lost to a second reader.
+  const outcome = await readVideoJob(env, eventId, windowMs || VIDEO_RENDER_WINDOW_MS);
+  return { eventId, outcome };
 }
 
 // One look at the running job. The space streams server-sent events: heartbeats
@@ -2469,8 +2476,10 @@ async function route(request, env) {
     ).bind(jobId, principal.id, prompt).run();
     const startedAt = Date.now();
     let eventId = "";
+    let started = { eventId: "", outcome: { status: "running" } };
     try {
-      eventId = await startVideoJob(env, base64Bytes(image), mimeType, prompt);
+      started = await startVideoJob(env, base64Bytes(image), mimeType, prompt, VIDEO_RENDER_WINDOW_MS);
+      eventId = started.eventId;
     } catch (exception) {
       await env.DB.prepare(
         "UPDATE ai_video_jobs SET status='failed',error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
@@ -2478,10 +2487,31 @@ async function route(request, env) {
       return error(request, env, "PROVIDER_UNAVAILABLE",
         "The video service did not accept the job.", 503, {}, requestId);
     }
+    const outcome = started.outcome || { status: "running" };
+    if (outcome.status === "ready") {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(eventId, outcome.url, jobId).run();
+      // No provider, space or model name: the app only ever sees ZM AI.
+      return json(request, env, {
+        success: true, jobId, status: "ready",
+        videoUrl: PREFIX + "/ai/videos/" + jobId + "/file",
+        latencyMs: Date.now() - startedAt
+      }, 200, requestId);
+    }
+    if (outcome.status === "failed") {
+      await env.DB.prepare(
+        "UPDATE ai_video_jobs SET status='failed',event_id=?,error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+      ).bind(eventId, String(outcome.detail || "space error").slice(0, 300), jobId).run();
+      return json(request, env, {
+        success: true, jobId, status: "failed",
+        error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true },
+        ...(owner ? { diagnostic: String(outcome.detail || "") } : {})
+      }, 200, requestId);
+    }
     await env.DB.prepare(
       "UPDATE ai_video_jobs SET status='running',event_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
     ).bind(eventId, jobId).run();
-    // No provider, space or model name: the app only ever sees ZM AI.
     return json(request, env, {
       success: true, jobId, status: "running",
       estimatedSeconds: 60, latencyMs: Date.now() - startedAt

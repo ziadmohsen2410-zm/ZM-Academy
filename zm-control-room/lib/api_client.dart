@@ -671,7 +671,9 @@ class ZmApiClient {
         '/ai/videos',
         body: {'image': image, 'prompt': prompt.trim(), 'mimeType': mimeType},
         authenticated: true,
-        timeout: const Duration(seconds: 60),
+        // The server holds this call while the clip renders, so it waits longer
+        // than an ordinary request.
+        timeout: const Duration(seconds: 110),
       );
 
   /// Ask how a video job is going. The server may hold the call for up to a

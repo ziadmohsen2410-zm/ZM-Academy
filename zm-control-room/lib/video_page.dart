@@ -152,6 +152,37 @@ class _VideoPageState extends State<VideoPage> {
       if (!mounted) return;
       setState(() => _stage = 'بجهّز الفيديو…');
 
+      // The server usually answers with the finished clip, because it waits for
+      // the render. A "running" answer means the render outlasted that wait, so
+      // the app keeps asking.
+      if (started['status'] == 'ready') {
+        final clip = await _api.downloadVideo(jobId);
+        final stored = await _store.add(prompt: text, bytes: clip);
+        if (!mounted) return;
+        _ticker?.cancel();
+        setState(() {
+          _busy = false;
+          _stage = null;
+          _clipPath = stored.first.path;
+          if (_remainingToday != null && _remainingToday! > 0) {
+            _remainingToday = _remainingToday! - 1;
+          }
+        });
+        await _loadPlayer(stored.first.path);
+        return;
+      }
+      if (started['status'] == 'failed') {
+        final failure = started['error'];
+        final code = failure is Map && failure['code'] is String
+            ? failure['code'] as String
+            : 'VIDEO_QUOTA_EXHAUSTED';
+        throw ZmApiException(
+          code == 'VIDEO_TIMEOUT'
+              ? 'الفيديو خد وقت أطول من المعتاد. جرّب تاني.'
+              : 'حصة توليد الفيديو النهاردة خلصت. جرّب بكرة.',
+        );
+      }
+
       // The server holds each poll until the render moves on, so a handful of
       // rounds covers the whole clip without a busy loop.
       for (var round = 0; round < 6; round += 1) {
