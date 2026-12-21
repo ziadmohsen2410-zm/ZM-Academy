@@ -679,32 +679,25 @@ function videoDayStart() {
   return sqlTime(new Date(Math.floor(Date.now() / 86400000) * 86400000));
 }
 
+function bytesBase64(bytes) {
+  let binary = "";
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary);
+}
+
+// The frame rides inside the call as a data URL. An upload first would leave the
+// picture in a session-scoped folder that the render can no longer read, which
+// the space reports as a bare 404, so the picture travels with the request.
 async function startVideoJob(env, imageBytes, mimeType, prompt) {
-  const extension = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-  const form = new FormData();
-  form.append("files", new File([imageBytes], "frame." + extension, { type: mimeType }));
-  const upload = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/upload", {
-    method: "POST", headers: await videoSpaceHeaders(env), body: form
-  });
-  if (!upload.ok) throw new Error("space upload " + upload.status);
-  const uploaded = await upload.json();
-  const uploadedPath = Array.isArray(uploaded) ? uploaded[0] : "";
-  if (!uploadedPath) throw new Error("space upload returned no path");
+  const dataUrl = { url: "data:" + mimeType + ";base64," + bytesBase64(imageBytes),
+    meta: { _type: "gradio.FileData" } };
   const started = await fetch(VIDEO_SPACE_ORIGIN + "/gradio_api/call/generate_video", {
     method: "POST",
     headers: { ...(await videoSpaceHeaders(env)), "content-type": "application/json" },
     body: JSON.stringify({
-      data: [
-        { path: uploadedPath, meta: { _type: "gradio.FileData" } },
-        prompt,
-        6,
-        "",
-        VIDEO_CLIP_SECONDS,
-        1,
-        1,
-        42,
-        true
-      ]
+      data: [dataUrl, prompt, 6, "", VIDEO_CLIP_SECONDS, 1, 1, 42, true]
     })
   });
   if (!started.ok) throw new Error("space start " + started.status);
