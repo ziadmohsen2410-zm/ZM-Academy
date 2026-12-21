@@ -112,3 +112,34 @@ The capability registry is authoritative. A provider or feature is shown as avai
 ## Current truth
 
 This file adds the approved product specification only. It does **not** connect a video model, media renderer, avatar provider, voice provider, or paid service. The existing PR #145 CI success validates the current code paths and Android debug build; it does not validate Video Studio because that feature is not implemented yet.
+
+## What the video feature does today (21 Dec 2026)
+
+Proven end to end from the Worker, not just planned:
+
+- One picture plus a written motion becomes a **4 second, 480x832, 16 fps** clip. The space
+  refuses 5 seconds outright, and its output size is fixed by the model, so 720p is not
+  available on this route.
+- The clip costs **~45-55 GPU seconds**. The free account allowance is 300 seconds a day,
+  shared by every ZeroGPU space that account touches.
+- Limits: **one clip per account per day**, and **three clips for the whole app per day**.
+  The two are separate answers in the app, because "your clip is used" and "the app's budget
+  is used" mean different things to the person reading it.
+- The feature is for subscribers: a free account sees a locked card instead of the motion box.
+
+Things that must stay true or it breaks:
+
+- The Hugging Face token must be a **classic Read** token. A fine-grained token is treated as
+  anonymous, and anonymous requests fail once the shared IP allowance is gone.
+- The space serves an uploaded frame, and the finished clip, only to the **session** that made
+  them. The Worker keeps the cookie from the upload and reuses it for the render, the stream
+  and the clip fetch, all in the same request. A cookieless fetch gets `403 File not allowed`.
+- A data URL for the frame does not work: the space tries to fetch it over HTTP and gets 404.
+
+Known limits, recorded rather than hidden:
+
+- 480x832 output; no free upscale exists in a Worker (no ffmpeg) and none on the device.
+- The four-step Lightning space (`Saravutw/WAN2.2_I2V_LIGHTNING_4-8step_custom`) refuses every
+  job, from the Worker and from a plain client, so it is not a faster route.
+- Only the owner path has been exercised. A device screenshot from the app itself is still
+  outstanding.
