@@ -3203,6 +3203,23 @@ async function route(request, env) {
     }, retryable ? 503 : 502, requestId);
   }
 
+  // Owner only: what this worker itself sees when it knocks on a space.
+  if (method === "GET" && path === PREFIX + "/admin/space-probe") {
+    if (!owner) return error(request, env, "FORBIDDEN", "Owner only.", 403, {}, requestId);
+    const space = clean(url.searchParams.get("space"), 200) || await videoSetting(env, "fast_space", "Lightricks/ltx-video-distilled");
+    const target = "https://" + space + ".hf.space/gradio_api/info";
+    let status = 0;
+    let body = "";
+    try {
+      const response = await fetch(target, { headers: await videoSpaceHeaders(env) });
+      status = response.status;
+      body = (await response.text()).slice(0, 120);
+    } catch (exception) {
+      body = String((exception && exception.message) || exception).slice(0, 120);
+    }
+    return json(request, env, { success: true, space, status, body }, 200, requestId);
+  }
+
   // Owner only: point the video feature at another space, and say how that
   // space wants its call shaped.
   if (method === "POST" && path === PREFIX + "/admin/video-space") {
