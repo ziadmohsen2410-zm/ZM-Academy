@@ -654,6 +654,9 @@ const VIDEO_JOB_DEADLINE_MS = 240000;
 const VIDEO_RENDER_WINDOW_MS = 90000;
 // A later look at a job whose stream was already read only checks the row.
 const VIDEO_POLL_WINDOW_MS = 25000;
+// How long the faster renderer gets before the dependable one takes over. The
+// person waiting never learns that anything was switched.
+const VIDEO_FAST_WINDOW_MS = 45000;
 // Cache key namespace for a clip fetched at render time.
 const VIDEO_CACHE_ORIGIN = "https://zm-ai-video.internal";
 // One clip is five seconds: long enough to read as real movement, short enough
@@ -750,6 +753,35 @@ function bytesBase64(bytes) {
 // The frame rides inside the call as a data URL. An upload first would leave the
 // picture in a session-scoped folder that the render can no longer read, which
 // the space reports as a bare 404, so the picture travels with the request.
+// The address a frame is offered at carries nothing but this: 64 random hex
+// characters, no account, no name.
+function frameToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  let out = "";
+  for (let index = 0; index < bytes.length; index += 1) {
+    out += bytes[index].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+// The faster renderer takes the picture as a link and fetches it itself, which
+// is also why it is offered at a one-shot address and deleted once served.
+async function renderOnSpace(env, space, endpoint, call, windowMs) {
+  const origin = "https://" + space + ".hf.space";
+  const headers = await videoSpaceHeaders(env);
+  const started = await fetch(origin + "/gradio_api/call/" + endpoint, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json", origin, referer: origin + "/" },
+    body: JSON.stringify({ data: call })
+  });
+  if (!started.ok) throw new Error("space start " + started.status);
+  const payload = await started.json();
+  const eventId = payload && typeof payload.event_id === "string" ? payload.event_id : "";
+  if (!eventId) throw new Error("space start returned no event id");
+  const outcome = await readVideoJob(env, eventId, windowMs, {}, origin, endpoint);
+  return { eventId, outcome, headers };
+}
+
 async function startVideoJob(env, imageBytes, mimeType, prompt, windowMs) {
   // Upload the frame, then keep the session the space gives back: the space only
   // serves a file to the session that put it there, and a worker has no cookie
@@ -1044,6 +1076,24 @@ async function route(request, env) {
     // The value itself is never read out of the environment here.
     const videoTokenConfigured = Boolean(clean(env.HF_TOKEN, 300));
     return json(request, env, { success: true, service: "zm-ai-identity-entitlements", aiConfigured, videoTokenConfigured }, 200, requestId);
+  }
+
+  // A frame offered to a remote renderer. No account is named anywhere in the
+  // address, and the row is gone the moment it has been handed over.
+  const framePath = path.match(new RegExp("^/f/([A-Za-z0-9]{24,80})$"));
+  if (framePath) {
+    if (method !== "GET") return error(request, env, "METHOD_NOT_ALLOWED", "Method not allowed.", 405, {}, requestId);
+    const fresh = sqlTime(new Date(Date.now() - 10 * 60000));
+    const row = await env.DB.prepare(
+      "SELECT mime_type, bytes FROM video_frames WHERE token=? AND created_at >= ?"
+    ).bind(framePath[1], fresh).first();
+    if (!row) return error(request, env, "RESOURCE_NOT_FOUND", "Not found.", 404, {}, requestId);
+    await env.DB.prepare("DELETE FROM video_frames WHERE token=?").bind(framePath[1]).run();
+    const bytes = row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : row.bytes;
+    return new Response(bytes, {
+      status: 200,
+      headers: { "content-type": row.mime_type || "image/jpeg", "cache-control": "no-store" }
+    });
   }
 
   if (method === "POST" && path === PREFIX + "/bootstrap/owner") {
@@ -2601,6 +2651,41 @@ async function route(request, env) {
       "INSERT INTO ai_video_jobs(id,user_id,status,prompt) VALUES(?,?, 'starting', ?)"
     ).bind(jobId, principal.id, prompt).run();
     const startedAt = Date.now();
+
+    // The faster renderer first: it fetches the picture itself from a one-shot
+    // address, and the row is deleted as soon as it has been handed over.
+    const fastSpace = await videoSetting(env, "fast_space", "Lightricks/ltx-video-distilled");
+    if (fastSpace && fastSpace !== "off") {
+      const token = frameToken();
+      try {
+        await env.DB.prepare(
+          "INSERT INTO video_frames(token,user_id,mime_type,bytes) VALUES(?,?,?,?)"
+        ).bind(token, principal.id, mimeType, base64Bytes(image)).run();
+        const attempt = await renderOnSpace(env, fastSpace, "image_to_video",
+          [prompt, "worst quality, inconsistent, blurry",
+            { url: url.origin + "/f/" + token, meta: { _type: "gradio.FileData" } },
+            "", 704, 512, "image-to-video", VIDEO_CLIP_SECONDS, 9, 42, true, 1, true],
+          VIDEO_FAST_WINDOW_MS);
+        if (attempt.outcome.status === "ready") {
+          const clip = await fetchVideoClip(env, jobId, attempt.outcome.url, attempt.headers);
+          await env.DB.prepare(
+            "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,route='fast',updated_at=CURRENT_TIMESTAMP WHERE id=?"
+          ).bind(attempt.eventId, attempt.outcome.url, jobId).run();
+          return json(request, env, {
+            success: true, jobId, status: "ready",
+            videoUrl: PREFIX + "/ai/videos/" + jobId + "/file",
+            ...(clip ? { video: bytesToBase64(clip) } : {}),
+            latencyMs: Date.now() - startedAt
+          }, 200, requestId);
+        }
+      } catch {
+        // Whatever went wrong, the dependable renderer takes over below and the
+        // person waiting sees nothing but a clip.
+      } finally {
+        await env.DB.prepare("DELETE FROM video_frames WHERE token=?").bind(token).run();
+      }
+    }
+
     let eventId = "";
     let started = { eventId: "", outcome: { status: "running" } };
     try {
@@ -2621,7 +2706,7 @@ async function route(request, env) {
     if (outcome.status === "ready") {
       const clip = await fetchVideoClip(env, jobId, outcome.url, started.headers);
       await env.DB.prepare(
-        "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
+        "UPDATE ai_video_jobs SET status='ready',event_id=?,video_url=?,route='dependable',updated_at=CURRENT_TIMESTAMP WHERE id=?"
       ).bind(eventId, outcome.url, jobId).run();
       // No provider, space or model name: the app only ever sees ZM AI.
       return json(request, env, {
