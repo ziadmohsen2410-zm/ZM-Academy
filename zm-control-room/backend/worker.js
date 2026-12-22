@@ -2654,6 +2654,7 @@ async function route(request, env) {
 
     // The faster renderer first: it fetches the picture itself from a one-shot
     // address, and the row is deleted as soon as it has been handed over.
+    let fastNote = "";
     const fastSpace = await videoSetting(env, "fast_space", "Lightricks/ltx-video-distilled");
     if (fastSpace && fastSpace !== "off") {
       const token = frameToken();
@@ -2678,10 +2679,14 @@ async function route(request, env) {
             latencyMs: Date.now() - startedAt
           }, 200, requestId);
         }
-      } catch {
+      } catch (exception) {
         // Whatever went wrong, the dependable renderer takes over below and the
         // person waiting sees nothing but a clip.
+        fastNote = "fast " + String((exception && exception.message) || exception).slice(0, 120);
       } finally {
+        const left = await env.DB.prepare("SELECT 1 AS here FROM video_frames WHERE token=?").bind(token).first();
+        if (left && !fastNote) fastNote = "fast finished without a clip";
+        if (left) fastNote += " (frame never fetched)";
         await env.DB.prepare("DELETE FROM video_frames WHERE token=?").bind(token).run();
       }
     }
@@ -2692,7 +2697,7 @@ async function route(request, env) {
       started = await startVideoJob(env, base64Bytes(image), mimeType, prompt, VIDEO_RENDER_WINDOW_MS);
       eventId = started.eventId;
     } catch (exception) {
-      const detail = String((exception && exception.message) || exception).slice(0, 300);
+      const detail = [fastNote, String((exception && exception.message) || exception)].filter(Boolean).join(" | ").slice(0, 300);
       await env.DB.prepare(
         "UPDATE ai_video_jobs SET status='failed',error_detail=?,updated_at=CURRENT_TIMESTAMP WHERE id=?"
       ).bind(detail, jobId).run();
@@ -2725,7 +2730,7 @@ async function route(request, env) {
       return json(request, env, {
         success: true, jobId, status: "failed",
         error: { code: "VIDEO_QUOTA_EXHAUSTED", message: "The free video allowance did not answer.", retryable: true },
-        ...(owner ? { diagnostic: String(outcome.detail || "") + " | " + String(started.uploadDebug || "") } : {})
+        ...(owner ? { diagnostic: [fastNote, String(outcome.detail || ""), String(started.uploadDebug || "")].filter(Boolean).join(" | ") } : {})
       }, 200, requestId);
     }
     await env.DB.prepare(
