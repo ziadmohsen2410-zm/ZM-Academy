@@ -3192,7 +3192,8 @@ if (method === "POST" && rejectPasswordMatch) {
     // حذف محتوى دراسي
     if (method === "DELETE" && path === "/api/admin/materials") {
       const body = await readBody(request);
-      const id = Number(body?.id);
+      const deleteUrl = new URL(request.url);
+      const id = Number(body?.id ?? deleteUrl.searchParams.get("id"));
 
       if (!Number.isInteger(id) || id < 1) {
         return reply(

@@ -2232,3 +2232,13 @@ test("the chat has a microphone that only fills the field, and says so when the 
   const voice = student.slice(student.indexOf('function toggleAiVoice()'), student.indexOf('function toggleAiVoice()') + 1800);
   assert.ok(!/aiAsk\(|zmAiRun.*click\(\)/.test(voice), "voice input must not send the question on its own");
 });
+
+test("admin notifications support safe deletion and material deletion accepts query IDs", () => {
+  const worker = read("worker.js");
+  const admin = read("admin.html");
+  assert.ok(worker.includes("DELETE FROM notification_reads WHERE notification_id=?"));
+  assert.ok(worker.includes("notification.delete"));
+  assert.ok(worker.includes('deleteUrl.searchParams.get("id")'));
+  assert.ok(admin.includes("window.__deleteNotification"));
+  assert.ok(admin.includes("'/api/admin/materials?id='+encodeURIComponent(id)"));
+});
