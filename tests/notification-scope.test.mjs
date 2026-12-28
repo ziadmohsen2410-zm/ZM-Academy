@@ -84,3 +84,16 @@ test('a teacher sees no admin queue item of any kind', async () => {
   const leaked = teacherTitles.filter((t) => adminOnly.includes(t));
   assert.deepEqual(leaked, [], 'no admin queue item in a teacher bell: ' + JSON.stringify(teacherTitles));
 });
+
+test('a grade broadcast reaches only linked parents of that grade', async () => {
+  db.exec(fs.readFileSync(new URL('../migrations/001_platform_core.sql', import.meta.url), 'utf8'));
+  db.exec(`INSERT INTO students(id,name,grade) VALUES (1,'طالب الصف','${G1}'),(2,'طالب آخر','الصف الثاني الثانوي')`);
+  db.exec(`INSERT INTO parents(id,name,username,password_hash) VALUES (1,'ولي مرتبط','p1','x'),(2,'ولي غير مرتبط','p2','x')`);
+  db.exec(`INSERT INTO parent_student_links(parent_id,student_id,status) VALUES (1,1,'approved'),(2,2,'approved')`);
+  const res = await call('ADMIN', 'POST', '/api/admin/platform/notifications', {
+    title: 'إشعار الصف', body: 'نص الإشعار', audience_type: 'grade', audience_value: G1
+  });
+  const data = await res.json();
+  assert.equal(res.status, 200, JSON.stringify(data));
+  assert.equal(data.recipients, 2, 'one grade student plus only their linked parent: ' + JSON.stringify(data));
+});
