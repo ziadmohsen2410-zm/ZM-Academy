@@ -1599,7 +1599,7 @@ $('#materialsTbody').addEventListener('click',async(event)=>{
 window.__deleteMaterial=async(id,title)=>{
   if(!confirm(`تأكيد الحذف النهائي: سيتم حذف "${title}" نهائيًا مع ملفها وسجلات الطلبات المرتبطة بها. لا يمكن التراجع. هل تريد المتابعة؟`)) return;
   try{
-    await api('/api/admin/materials',{method:'DELETE',body:JSON.stringify({id})});
+    await api('/api/admin/materials?id='+encodeURIComponent(id),{method:'DELETE',body:JSON.stringify({id})});
     showMsg('تم حذف المادة نهائيًا',true);
     await loadMaterials();
   }catch(e){
