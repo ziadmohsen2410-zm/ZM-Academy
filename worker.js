@@ -484,8 +484,18 @@ async function broadcastRecipients(env, audienceType, audienceValue){
   if(audienceType==='all'){ for(const id of await activeStudents()) add('student',id); for(const id of await activeParents()) add('parent',id); }
   else if(audienceType==='students'){ for(const id of await activeStudents()) add('student',id); }
   else if(audienceType==='parents'){ for(const id of await activeParents()) add('parent',id); }
-  else if(audienceType==='student'){ add('student',audienceValue); }
-  else if(audienceType==='grade'){ for(const id of await ids("SELECT id FROM students WHERE grade=? AND COALESCE(is_active,1)=1",[audienceValue])) add('student',id); }
+  else if(audienceType==='student'||audienceType==='grade'){
+    // A notice aimed at one student or a whole grade also reaches only those students'
+    // approved linked parents, never every parent.
+    const studentIds=audienceType==='student'
+      ? await ids("SELECT id FROM students WHERE id=? AND COALESCE(is_active,1)=1",[Number(audienceValue)||0])
+      : await ids("SELECT id FROM students WHERE grade=? AND COALESCE(is_active,1)=1",[audienceValue]);
+    for(const id of studentIds) add('student',id);
+    if(studentIds.length){
+      const marks=studentIds.map(()=>'?').join(',');
+      for(const id of await ids(`SELECT DISTINCT p.id FROM parents p JOIN parent_student_links l ON l.parent_id=p.id AND l.status='approved' WHERE l.student_id IN (${marks}) AND COALESCE(p.is_active,1)=1`,studentIds)) add('parent',id);
+    }
+  }
   return list;
 }
 async function notifyStudentAndParents(env, studentId, payload, ctx){
@@ -583,6 +593,7 @@ async function ensureNotificationDismissals(env){
 }
 async function broadcastInboxRows(env, userType, userId, limit, role){
   await ensureNotificationDismissals(env);
+  if(userType==='parent') await env.DB.prepare(`CREATE TABLE IF NOT EXISTS parent_student_links(id INTEGER PRIMARY KEY AUTOINCREMENT,parent_id INTEGER NOT NULL,student_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',requested_at TEXT NOT NULL DEFAULT (datetime('now')),reviewed_at TEXT,reviewed_by TEXT,note TEXT,UNIQUE(parent_id,student_id))`).run();
   let audience='1=1'; let params=[];
   if(userType==='student'){
     // 'students' is the value the admin composer writes for "كل الطلاب"; it carries no
@@ -591,7 +602,9 @@ async function broadcastInboxRows(env, userType, userId, limit, role){
     audience=`(n.audience_type IN ('all','students') OR (n.audience_type='student' AND TRIM(COALESCE(n.audience_value,''))=?) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM students s WHERE s.id=? AND s.grade=n.audience_value)))`;
     params=[String(Number(userId)),Number(userId)];
   }else if(userType==='parent'){
-    audience=`n.audience_type IN ('parents','all')`;
+    // Student/grade notices show only to that student's approved linked parents.
+    audience=`(n.audience_type IN ('parents','all') OR (n.audience_type='student' AND EXISTS(SELECT 1 FROM parent_student_links l WHERE l.parent_id=? AND l.status='approved' AND TRIM(CAST(l.student_id AS TEXT))=TRIM(COALESCE(n.audience_value,'')))) OR (n.audience_type='grade' AND EXISTS(SELECT 1 FROM parent_student_links l JOIN students s ON s.id=l.student_id WHERE l.parent_id=? AND l.status='approved' AND s.grade=n.audience_value)))`;
+    params=[Number(userId),Number(userId)];
   }else if(role==='teacher'){
     // The composer's audiences are «الطلاب وأولياء الأمور» (all), «كل الطلاب», «أولياء الأمور»,
     // a single student, or a grade. "all" is students and parents together, so it is not a teacher
