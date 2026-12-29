@@ -1081,3 +1081,135 @@ body .card.login button[type="submit"],body .card.login .btn{background:linear-g
 body.zm-parent-guest #pageRefresh{display:none!important}
 /* teacher services/assistant launcher lives inside, after login only */
 body:has(#appView.hidden) #zmPlatBtn,body:has(#appView.hidden) #zmPlat{display:none!important}
+
+/* ===== phone-first 2026-12-29 (Ziad): most students are on phones, so the
+   phone is the base and desktop must not break. Presentation only. ===== */
+/* light-mode auth words: strong ink, never pale gold on white */
+html[data-zm-mode="light"] body main.card label,body.light main.card label,body[data-theme="light"] main.card label,
+html[data-zm-mode="light"] body main.panel label,body.light main.panel label{color:#16233f!important}
+html[data-zm-mode="light"] body main.card .sub,body.light main.card .sub{color:#3d4f73!important}
+html[data-zm-mode="light"] body main.card .auth-links a,body.light main.card .auth-links a{
+  color:#16233f!important;border:1px solid rgba(169,130,61,.55)!important;background:#fff!important}
+html[data-zm-mode="light"] body main.card .topbar,body.light main.card .topbar{color:#16233f!important}
+/* dark inputs: visible border so the field reads as a field */
+body main.card input,body main.panel input,body .card.login input,.login-wrap input{
+  border:1px solid rgba(232,185,62,.38)!important;background:rgba(5,10,30,.55)!important}
+html[data-zm-mode="light"] body main.card input,body.light main.card input,
+html[data-zm-mode="light"] body .card.login input,body.light .card.login input{
+  border:1px solid rgba(22,35,63,.32)!important;background:#fff!important}
+/* parent guest: the empty top bar with one lonely button goes away */
+body.zm-parent-guest .zm-topbar{display:none!important}
+/* subject-page footer links: real tap areas on phone */
+@media(max-width:820px){
+  /* compact hero: student reaches search + portals in the first screen */
+  .hero{padding:22px 0 26px!important}
+  .hero h1{font-size:29px!important;line-height:1.5!important;margin:10px 0 8px!important}
+  .hero p{font-size:14.5px!important;line-height:1.85!important}
+  .hero .eyebrow{padding:5px 12px;font-size:11px!important}
+  .zm-hero-search{margin-top:14px}
+  .zm-hero-search input,.zm-hero-search button{min-height:48px}
+  .hero-actions{margin-top:10px!important;gap:8px!important}
+  .hero-actions .btn{min-height:48px;padding:11px 8px!important;font-size:14px!important}
+  .hero .quote{margin-top:12px;font-size:14px}
+  .zm-hero-points{margin-top:12px}
+  .zm-hero-points div{padding:9px 8px!important}
+  .zm-hero-points b{font-size:13px}
+  .zm-hero-points span{font-size:11.5px;line-height:1.65}
+  .hero-teacher-card{padding:12px!important}
+  .home-teachers .teacher-directory-photo img{height:min(150px,40vw)!important}
+  /* shorter page: tighter sections, every word still there */
+  :root{--zm26-section:26px}
+  section{padding-block:26px}
+  .section-head{margin-bottom:14px!important}
+  .section-head h2{font-size:21px!important}
+  .section-head p{font-size:14px!important}
+  .zm-marquee{padding:9px 0!important}
+  .zm-sponsor-strip{padding:14px;gap:10px}
+  .zm-sponsor-badge{width:44px;height:44px;font-size:22px;border-radius:12px}
+  .zm-sponsor-strip h2{font-size:18px!important}
+  .zm-sponsor-strip p{font-size:13px}
+  .zm-sponsor-strip .btn{min-height:44px}
+  .stats-strip{padding-block:16px!important}
+  .stat-item{padding:12px 10px!important}
+  .stat-item b{font-size:15px}
+  .zm-subjects{gap:10px}
+  .zm-subject-head{flex-basis:30%;min-height:118px}
+  .zm-subject-body{padding:11px 12px;gap:4px}
+  .zm-subject-body h3{font-size:15.5px!important}
+  .zm-subject-body p{font-size:12px;line-height:1.65}
+  .zm-chips span{font-size:11px;padding:2px 8px}
+  .zm-field,.zm-basic,.why-card,.card,.step,.stage-card{padding:12px 11px!important}
+  .zm-field p,.why-card p,.card p,.zm-basic p{font-size:12px!important;line-height:1.7!important}
+  .zm-lab-visual{min-height:118px;padding:14px}
+  .zm-lab-visual h3{font-size:20px}
+  .zm-lab-card{padding:16px}
+  .zm-lab-card .zm-lab-q{font-size:17px;margin-bottom:12px}
+  .zm-lab-opts button{padding:12px 14px;min-height:48px}
+  .zm-road-step{padding:12px 9px}
+  .zm-road-step b{width:40px;height:40px;font-size:16px;margin-bottom:8px}
+  .zm-road-step h3{font-size:14.5px}
+  .zm-road-step p{font-size:12px;line-height:1.7}
+  .zm-teacher-ad{padding:14px 12px}
+  .cta{padding:28px 16px!important;margin-bottom:32px}
+  footer{padding-block:20px!important}
+  /* auth / portal entry: card starts near the top, no floating in space */
+  body main.card,body main.panel{margin:12px auto!important;padding:18px!important}
+  body main.card h1,body main.panel h1{font-size:23px!important;margin:10px 0 4px!important}
+  body .card.login{margin:12px auto;padding:18px!important}
+  .login-wrap{min-height:auto!important;place-items:start center!important;padding:14px!important}
+  body .card.login .brand,body main.card .topbar{padding:8px 10px!important}
+  /* download page: first card reachable without a long scroll */
+  .zm-apps-hero{padding:22px 0 18px;gap:18px}
+  .zm-apps-hero h1{font-size:29px!important}
+  .zm-apps-hero .lead{font-size:15px!important}
+  .zm-phone{width:min(280px,80vw);padding:18px 16px}
+  .app-card{padding:18px!important}
+  /* dashboards inside: compact topbar, summary first */
+  .zm-topbar{padding:10px 12px!important}
+  .zm-welcome{padding:16px!important}
+  .zm-game-card b{font-size:18px}
+  /* tiny footer/crumb links get real tap height */
+  footer a,.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding-block:6px}
+  body a[href^="tel:"]{display:inline-flex;align-items:center;min-height:44px}
+}
+/* small phones (360px and under): nothing squeezes or clips */
+@media(max-width:380px){
+  .container{width:calc(100% - 24px)!important}
+  header .brand span{font-size:14.5px}
+  header .brand small{display:none}
+  .hero h1{font-size:27px!important}
+  .hero-actions .btn{font-size:13.5px!important;padding:11px 6px!important}
+  .zm-hero-search button{padding:12px 14px!important}
+  .zm-subject-head{flex-basis:27%}
+  .zm-fields,.zm-basics,.why-grid,.stats-grid,.cards,.steps{gap:8px!important}
+  .zm-bottom-nav a{font-size:11px}
+}
+/* desktop guard: phone compaction never leaks upward */
+@media(min-width:821px){
+  .hero{padding:56px 0 48px!important}
+  section{padding-block:44px}
+  .section-head h2{font-size:clamp(23px,2.6vw,32px)!important}
+}
+
+/* phone-first follow-up: portal links + parent fields + auth topbar */
+html[data-zm-mode="light"]>body main.card nav.auth-links a:not(.primary-link),
+html>body.light main.card nav.auth-links a:not(.primary-link),
+html>body[data-theme="light"] main.card nav.auth-links a:not(.primary-link){
+  color:#16233f!important;background:#fff!important;border:1px solid rgba(169,130,61,.6)!important}
+body .card.login a[href*="teacher-register"],body .card.login .apply-link{color:#f6d67c!important}
+html[data-zm-mode="light"] body .card.login a[href*="teacher-register"],body.light .card.login a[href*="teacher-register"]{color:#16233f!important}
+body .zm-main input,body .zm-main select,body .zm-main textarea{
+  border:1px solid rgba(232,185,62,.38)!important;background:rgba(5,10,30,.55)!important}
+html[data-zm-mode="light"] body .zm-main input,body.light .zm-main input,
+html[data-zm-mode="light"] body .zm-main select,body.light .zm-main select{
+  border:1px solid rgba(22,35,63,.32)!important;background:#fff!important;color:#16233f!important}
+@media(max-width:820px){
+  body main.card .topbar,body main.panel .topbar{padding:8px 10px!important;gap:8px}
+  body main.card .brand-link img,body main.panel .brand-link img{width:40px!important;height:40px!important}
+  body main.card .auth-links a{min-height:48px}
+}
+@media(max-width:820px){
+  body p>a:only-child{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;
+    border:1px solid rgba(232,185,62,.45);border-radius:12px;font-weight:800}
+  #zm-net-banner button{min-width:44px!important}
+}
