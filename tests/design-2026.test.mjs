@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229l'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261229m'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v32'));
+  assert.ok(read('sw.js').includes('zm-academy-v33'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -122,4 +122,14 @@ test('light mode dark cards stay readable, portals tidied', () => {
     assert.ok(tail.includes(marker), 'portal/light pass missing ' + marker);
   }
   assert.ok(tail.includes('color:#fff!important'), 'dark card text stays white in light mode');
+});
+
+test('teacher card is rounded with a clear circular portrait', () => {
+  const css = read('assets/zm-design-2026.css');
+  const tail = css.slice(css.indexOf('/* teacher card: rounded card'));
+  for (const marker of ['.teacher-directory-card{border-radius:30px!important',
+    'border-radius:50%!important', 'transform:scale(1.93)!important',
+    'transform-origin:57% 16%!important', '.zm-teacher-ad{border-radius:26px!important}']) {
+    assert.ok(tail.includes(marker), 'teacher card pass missing ' + marker);
+  }
 });
