@@ -19,7 +19,7 @@
       btn.className = 'theme-toggle zm26-theme';
       btn.setAttribute('aria-label', 'تبديل الوضع الداكن والفاتح');
       btn.textContent = document.documentElement.getAttribute('data-zm-mode') === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
-      btn.style.cssText = 'position:fixed;top:calc(10px + env(safe-area-inset-top,0px));inset-inline-end:12px;z-index:80;padding:9px 14px;border-radius:999px;font-weight:800;cursor:pointer';
+      btn.style.cssText = 'padding:9px 14px;border-radius:999px;font-weight:800;cursor:pointer';
       btn.addEventListener('click', () => {
         const next = document.documentElement.getAttribute('data-zm-mode') === 'light' ? 'dark' : 'light';
         document.documentElement.setAttribute('data-zm-mode', next);
@@ -28,26 +28,15 @@
         btn.textContent = next === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
         try { localStorage.setItem(key, next); } catch (_) {}
       });
-      document.body.appendChild(btn);
+      const slot = document.querySelector('.zm-topbar-actions, header .nav, .topbar, .zm-appbar');
+      if (slot) { btn.classList.add('zm26-theme-inline'); slot.appendChild(btn); }
+      else { btn.classList.add('zm26-theme-fixed'); document.body.appendChild(btn); }
     }
   } catch (_) {}
 
   /* Homepage: clear portal actions + teacher-ad spaces (admin-managed ads
      keep loading into their existing slots above). */
   if (page === 'index.html' || page === '') {
-    const hero = document.querySelector('.hero .container') || document.querySelector('.hero');
-    if (hero && !document.querySelector('.zm-portal-bar')) {
-      const bar = document.createElement('nav');
-      bar.className = 'zm-portal-bar';
-      bar.setAttribute('aria-label', 'بوابات الأكاديمية');
-      bar.innerHTML =
-        '<a href="./teachers.html">المدرسين</a>' +
-        '<a href="./teacher.html">دخول المدرس</a>' +
-        '<a href="./parent.html">ولي الأمر</a>' +
-        '<a href="./register.html">تسجيل طالب جديد</a>' +
-        '<a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع الدكتور</a>';
-      hero.appendChild(bar);
-    }
     const teachers = document.getElementById('teachers');
     if (teachers && !document.getElementById('teacherAds')) {
       const sec = document.createElement('section');
@@ -67,7 +56,8 @@
   }
 
   /* Mobile bottom navigation on public pages (desktop keeps the top bar). */
-  const publicPages = ['welcome.html',
+  const publicPages = ['', 'index.html', 'welcome.html', 'teachers.html', 'apps.html',
+    'login.html', 'register.html',
     'philosophy-logic-1sec.html', 'psychology-sociology-2sec.html'];
   if (publicPages.includes(page) && !document.querySelector('.zm-bottom-nav')) {
     const nav = document.createElement('nav');
@@ -75,10 +65,10 @@
     nav.setAttribute('aria-label', 'التنقل الرئيسي');
     const items = [
       ['./index.html', '⌂', 'الرئيسية', page === 'index.html' || page === ''],
-      ['./index.html#subjects', '▤', 'المواد', false],
-      ['./index.html#teachers', '♟', 'المدرسين', false],
+      ['./index.html#subjects', '▤', 'المواد', page.includes('philosophy') || page.includes('psychology')],
+      ['./teachers.html', '♟', 'المدرسين', page === 'teachers.html'],
       ['./parent.html', '◎', 'ولي الأمر', false],
-      ['./login.html', '◉', 'دخول الطالب', false]
+      ['./login.html', '◉', 'دخول الطالب', page === 'login.html' || page === 'register.html']
     ];
     nav.innerHTML = items.map(([href, icon, label, active]) =>
       '<a href="' + href + '"' + (active ? ' class="active" aria-current="page"' : '') +

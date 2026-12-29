@@ -586,3 +586,283 @@ input,select,textarea{min-height:48px;padding:12px 16px!important;font-size:15.5
   border:1px solid rgba(232,185,62,.5)}
 .zm-basic b{direction:ltr;unicode-bidi:isolate;text-align:right}
 @media(max-width:820px){.zm-sponsor-badge{width:60px;height:60px;font-size:30px}}
+
+/* ===== layout overhaul 2026-12-29: approved mockup rhythm, visible change =====
+   Compact header, brain hero art, subject photos (no letter heads),
+   two-column cards on phone, one bottom nav, slim network banner. */
+:root{--zm26-gap:16px;--zm26-pad:20px;--zm26-section:56px;--zm26-radius:20px}
+.container{width:min(1240px,calc(100% - 56px))!important}
+section{padding-block:var(--zm26-section)}
+.section-head{margin-bottom:30px!important;max-width:760px}
+.section-head h2{font-size:clamp(26px,3vw,38px)!important;margin:0 0 10px!important}
+.section-head p{font-size:15.5px!important}
+.eyebrow{font-size:12px!important;letter-spacing:1.6px}
+header .brand img{width:44px!important;height:44px!important;border-radius:12px!important}
+header .links a{padding:8px 11px;font-size:14.5px}
+.btn,button.primary,button.ghost,button.secondary,.btn.outline{
+  min-height:48px;padding:12px 22px!important;font-size:15px!important;border-radius:14px!important}
+.card,.stage-card,.why-card,.step,.stat-item,.faq-item,.tile,.course-card,.zm-field,.zm-game-card,.zm-stat,.stat,.kpi{padding:var(--zm26-pad)!important}
+.card h3,.stage-card h3,.why-card h3,.zm-field h3{font-size:17px!important;margin:0 0 6px!important}
+.card p,.stage-card p,.why-card p,.step p,.zm-field p{font-size:14px!important;line-height:1.85!important}
+
+/* hero: approved golden-brain art, text side shaded for contrast */
+.hero{padding:56px 0 48px!important;
+  background:linear-gradient(270deg,rgba(5,10,30,.94) 8%,rgba(5,10,30,.78) 46%,rgba(5,10,30,.28) 78%,rgba(5,10,30,.55)),
+   url("./hero-brain.svg") left center/cover no-repeat,#050a1e!important}
+.hero-grid{grid-template-columns:minmax(0,1.05fr) minmax(300px,.95fr)!important;gap:36px!important}
+.hero h1{font-size:clamp(36px,4.6vw,58px)!important;line-height:1.42!important;margin:14px 0 12px!important}
+.hero p{font-size:16.5px!important;line-height:1.95!important;max-width:58ch}
+.hero .eyebrow{background:rgba(5,10,30,.55)!important}
+.zm-hero-search{flex-direction:row!important;gap:10px;margin-top:22px;max-width:600px}
+.zm-hero-search input{flex:1;min-width:0;min-height:52px;padding:13px 16px!important;font-size:15.5px!important;border-radius:14px!important;background:rgba(5,10,30,.72)!important}
+.zm-hero-search button{flex:none;min-height:52px;padding:13px 26px!important;border-radius:14px!important;font-size:15.5px}
+.hero-actions{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px!important;margin-top:14px!important;max-width:680px}
+.hero-actions .btn{width:100%;min-height:50px;padding:12px 10px!important}
+.hero .quote{margin-top:16px;font-size:15px}
+.zm-hero-points{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;margin-top:16px;max-width:680px}
+.zm-hero-points div{padding:13px 14px!important;border-radius:16px;background:rgba(5,10,30,.58)!important}
+.zm-hero-points b{font-size:15px}
+.zm-hero-points span{font-size:12.5px;line-height:1.7}
+.home-teachers .teacher-directory-card{padding:14px!important}
+.home-teachers .teacher-directory-photo img{height:min(360px,52vw)!important;border-radius:18px!important}
+
+/* marquee + sponsor: one slim strip each */
+.zm-marquee{padding:11px 0!important}
+.zm-marquee-track{font-size:15.5px;gap:38px}
+.zm-sponsor-strip{gap:16px;padding:20px 24px;border-radius:22px}
+.zm-sponsor-badge{width:56px;height:56px;font-size:28px;border-radius:16px}
+.zm-sponsor-strip h2{font-size:21px!important;margin:0!important}
+.zm-sponsor-strip p{font-size:14px}
+
+/* fields / subjects / basics / why / stats: dense, even rhythm */
+.zm-fields{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.zm-field{padding:20px!important;border-radius:20px}
+.zm-field .zm-field-ic{width:46px;height:46px;border-radius:14px;font-size:22px;margin-bottom:10px}
+.zm-subjects{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:26px}
+.zm-subject{border-radius:22px}
+.zm-subject-head{height:190px!important;display:block!important;background:#0a1230!important}
+.zm-subject-img{display:block;width:100%;height:100%;object-fit:cover}
+.zm-subject-head .zm-grade{z-index:2;background:rgba(5,10,30,.72)!important;backdrop-filter:blur(4px)}
+.zm-subject-body{padding:18px 20px 20px;gap:8px}
+.zm-subject-body h3{font-size:20px!important}
+.zm-subject-body p{font-size:14px;line-height:1.85}
+.zm-chips span{padding:4px 11px;font-size:12px}
+.stage-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important}
+.zm-basics{grid-template-columns:repeat(4,minmax(0,1fr));border-radius:22px}
+.zm-basic{padding:22px 20px}
+.zm-basic b{font-size:24px;margin-bottom:6px;direction:ltr;unicode-bidi:isolate;text-align:right}
+.zm-basic h3{font-size:16.5px}
+.zm-basic p{font-size:13.5px;line-height:1.85}
+.cards,.why-grid,.steps,.stats-grid,.teacher-directory-grid,.zm-game,.zm-stats,.zm-parent-summary,.apps-grid{gap:14px!important}
+.why-card .ic,.card .icon{width:46px!important;height:46px!important;border-radius:14px!important;margin-bottom:10px}
+.stats-strip{padding-block:26px!important}
+.stat-item b{font-size:17px}
+.zm-lab-visual{min-height:300px;padding:28px}
+.zm-lab-card{padding:26px}
+.zm-road{gap:14px}
+.zm-road-step{padding:22px 16px}
+.cta{margin-bottom:56px;padding:48px 28px!important;border-radius:28px}
+footer{padding-block:28px!important}
+
+/* dashboards / portals: no sideways shift, compact summary cards */
+.zm-shell,.zm-main,.app,.admin-shell,.teacher-shell{max-width:100%;min-width:0}
+.zm-game-card{padding:18px!important}
+.zm-game-card b{font-size:21px}
+.zm-parent-summary .zm-game-card b{font-size:19px}
+.zm-welcome{padding:24px!important;border-radius:22px!important}
+.panel,.app .panel{padding:22px!important;border-radius:22px!important}
+table{font-size:14px}
+
+/* floating theme button + network banner never cover the header */
+.zm26-theme{top:auto!important;bottom:calc(18px + env(safe-area-inset-bottom,0px))!important;
+  inset-inline-end:14px!important;z-index:75!important;padding:10px 16px!important;font-size:13.5px;
+  background:rgba(13,23,60,.92)!important;color:#f6d67c!important;border:1px solid rgba(232,185,62,.5)!important;
+  box-shadow:0 14px 34px rgba(0,0,0,.4)}
+#zm-net-banner{top:auto!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important;
+  inset-inline:12px!important;max-width:640px;margin-inline:auto;padding:9px 12px!important;
+  border-radius:14px!important;font-size:12.5px!important;z-index:90!important}
+
+/* light mode hero keeps the brain art with a light veil */
+html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero{
+  background:linear-gradient(270deg,rgba(248,250,255,.96) 10%,rgba(248,250,255,.86) 48%,rgba(248,250,255,.45) 80%,rgba(248,250,255,.7)),
+   url("./hero-brain.svg") left center/cover no-repeat,#f8faff!important}
+html[data-zm-mode="light"] .zm-hero-points div,body[data-theme="light"] .zm-hero-points div,body.light .zm-hero-points div{background:rgba(255,255,255,.88)!important}
+html[data-zm-mode="light"] .zm26-theme,body[data-theme="light"] .zm26-theme,body.light .zm26-theme{
+  background:#fff!important;color:#8a6a24!important;border-color:rgba(169,130,61,.55)!important}
+html[data-zm-mode="light"] .zm-subject-head,body[data-theme="light"] .zm-subject-head,body.light .zm-subject-head{background:#eef3ff!important}
+
+@media(max-width:1100px){
+  :root{--zm26-section:46px}
+  .zm-fields,.zm-basics,.stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .cards,.why-grid,.steps,.stats-grid,.teacher-directory-grid,.zm-game{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .hero-grid{grid-template-columns:1fr!important}
+  .home-teachers{max-width:560px}
+}
+@media(max-width:820px){
+  :root{--zm26-gap:12px;--zm26-pad:16px;--zm26-section:38px}
+  .container{width:calc(100% - 32px)!important}
+  section{padding-block:var(--zm26-section)}
+  .section-head{margin-bottom:22px!important}
+  .section-head h2{font-size:25px!important}
+  .section-head p{font-size:14.5px!important}
+  header .brand img{width:40px!important;height:40px!important}
+  .hero{padding:34px 0 34px!important;
+    background:linear-gradient(180deg,rgba(5,10,30,.82),rgba(5,10,30,.94) 72%,#050a1e),
+     url("./hero-brain.svg") center top/cover no-repeat,#050a1e!important}
+  html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero{
+    background:linear-gradient(180deg,rgba(248,250,255,.88),rgba(248,250,255,.97) 72%,#f8faff),
+     url("./hero-brain.svg") center top/cover no-repeat,#f8faff!important}
+  .hero h1{font-size:clamp(31px,9vw,38px)!important}
+  .hero p{font-size:15px!important}
+  .zm-hero-search{margin-top:18px}
+  .zm-hero-search button{padding:13px 20px!important}
+  .hero-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .hero-actions .btn:first-child{grid-column:1/-1}
+  .hero-actions .btn{flex:none!important;min-height:50px}
+  .zm-hero-points{gap:8px!important}
+  .zm-hero-points div{padding:11px 10px!important}
+  .zm-hero-points b{font-size:13.5px}
+  .zm-hero-points span{font-size:11.5px}
+  .zm-fields,.zm-basics,.why-grid,.stats-grid,.cards,.steps{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .zm-field,.zm-basic,.why-card,.stat-item,.card,.step{padding:16px 14px!important}
+  .zm-field h3,.why-card h3,.card h3{font-size:15px!important}
+  .zm-field p,.why-card p,.card p,.zm-basic p{font-size:12.5px!important;line-height:1.8!important}
+  .zm-field .zm-field-ic{width:40px;height:40px;font-size:19px}
+  .zm-subjects{grid-template-columns:1fr!important;gap:16px}
+  .zm-subject-head{height:168px!important}
+  .zm-subject-body{padding:16px 18px 18px}
+  .stage-grid{grid-template-columns:1fr!important}
+  .zm-road{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px}
+  .zm-game,.zm-stats,.zm-parent-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .zm-game-card{padding:16px 12px!important}
+  .zm-sponsor-strip{padding:18px;gap:12px}
+  .zm-sponsor-strip .btn{width:100%}
+  .cta{margin-bottom:40px;padding:36px 18px!important}
+  .zm-apps-hero{padding:30px 0 24px;gap:24px}
+  .zm-apps-hero h1{font-size:clamp(30px,9vw,40px)!important}
+  /* one bottom nav only, content clears it */
+  body.zm-has-bottom-nav{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
+  .zm-bottom-nav{padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px))!important;gap:2px;
+    box-shadow:0 -12px 34px rgba(0,0,0,.35)}
+  .zm-bottom-nav a{font-size:11.5px;padding:7px 2px!important;border-radius:12px;min-width:0;white-space:nowrap}
+  .zm-bottom-nav a span{font-size:18px}
+  .zm26-theme{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+  #zm-net-banner{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+  .zm-shell{grid-template-columns:minmax(0,1fr)!important;gap:14px!important}
+  .zm-topbar{padding:12px 14px!important;border-radius:18px!important}
+  .panel,.app .panel{padding:18px!important}
+}
+
+/* header fit + search row + hidden stays hidden */
+[hidden]{display:none!important}
+header .nav{display:flex;align-items:center;gap:10px;flex-wrap:nowrap}
+header .brand{flex:none}
+header .brand span{font-size:16px;white-space:nowrap}
+header .links{display:flex;flex-wrap:nowrap;gap:2px;margin-inline:auto}
+header .links a{padding:8px 8px;font-size:13.5px}
+header .btn{min-height:44px;padding:10px 15px!important;font-size:13.5px!important;white-space:nowrap;flex:none}
+header .theme-toggle{flex:none;white-space:nowrap}
+@media(max-width:1500px){header .theme-label{display:none}}
+@media(max-width:1240px){header .links a:nth-child(n+7){display:none}}
+.zm-hero-search button{width:auto!important}
+.hero{background:linear-gradient(to left,rgba(5,10,30,.96) 0%,rgba(5,10,30,.84) 44%,rgba(5,10,30,.22) 76%,rgba(5,10,30,.45) 100%),
+  url("./hero-brain.svg") 18% center/cover no-repeat,#050a1e!important}
+html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero{
+  background:linear-gradient(to left,rgba(248,250,255,.97) 0%,rgba(248,250,255,.90) 44%,rgba(248,250,255,.42) 76%,rgba(248,250,255,.68) 100%),
+   url("./hero-brain.svg") 18% center/cover no-repeat,#f8faff!important}
+@media(max-width:820px){
+  header .nav{gap:8px}
+  .hero{background:linear-gradient(180deg,rgba(5,10,30,.74),rgba(5,10,30,.94) 68%,#050a1e),
+    url("./hero-brain.svg") 72% top/cover no-repeat,#050a1e!important}
+  html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero{
+    background:linear-gradient(180deg,rgba(248,250,255,.84),rgba(248,250,255,.97) 68%,#f8faff),
+     url("./hero-brain.svg") 72% top/cover no-repeat,#f8faff!important}
+}
+header .links a{white-space:nowrap;flex:none}
+@media(max-width:1500px){header .links a:nth-child(3),header .links a:nth-child(4),header .links a:nth-child(5){display:none}}
+@media(max-width:820px){
+  header .links{display:none!important}
+  header .links.show{display:flex!important;flex-direction:column;align-items:stretch;position:absolute;top:calc(100% + 7px);right:4%;left:4%;
+    padding:12px;background:rgba(10,18,48,.98);border:1px solid var(--zm26-line);border-radius:16px;box-shadow:var(--zm26-shadow);z-index:65}
+  header .links.show a{display:block!important;padding:11px 12px;font-size:15px}
+  header .nav>.btn{display:none!important}
+}
+@media(min-width:821px){
+  .hero{background:linear-gradient(to left,rgba(5,10,30,.97) 0%,rgba(5,10,30,.88) 42%,rgba(5,10,30,.30) 72%,rgba(5,10,30,.55) 100%),
+    url("./hero-brain.svg") -6% center/66% auto no-repeat,#050a1e!important}
+  html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero{
+    background:linear-gradient(to left,rgba(248,250,255,.98) 0%,rgba(248,250,255,.92) 42%,rgba(248,250,255,.45) 72%,rgba(248,250,255,.72) 100%),
+     url("./hero-brain.svg") -6% center/66% auto no-repeat,#f8faff!important}
+}
+
+/* auth / portal pages share the navy academy ground, forms breathe */
+html>body{background:radial-gradient(1000px 540px at 88% -8%,rgba(232,185,62,.18),transparent 60%),
+  radial-gradient(900px 620px at 4% 26%,rgba(45,212,191,.14),transparent 58%),
+  linear-gradient(180deg,#050a1e,#07122e 52%,#040a18)!important;color:#f4f6ff!important}
+html[data-zm-mode="light"]>body,html>body[data-theme="light"],html>body.light{
+  background:radial-gradient(1000px 500px at 85% -10%,rgba(232,185,62,.20),transparent 60%),
+  linear-gradient(180deg,#f8faff,#eef3ff)!important;color:#16233f!important}
+.zm26-theme-inline{position:static!important;min-height:42px;padding:9px 14px!important;font-size:13px;
+  background:rgba(13,23,60,.85)!important;color:#f6d67c!important;border:1px solid rgba(232,185,62,.45)!important;border-radius:999px!important}
+.zm26-theme-fixed{position:fixed!important;top:calc(14px + env(safe-area-inset-top,0px))!important;bottom:auto!important;
+  inset-inline-end:14px!important;z-index:75!important;padding:10px 16px!important;font-size:13.5px;
+  background:rgba(13,23,60,.92)!important;color:#f6d67c!important;border:1px solid rgba(232,185,62,.5)!important;
+  border-radius:999px!important;box-shadow:0 14px 34px rgba(0,0,0,.4)}
+html[data-zm-mode="light"] .zm26-theme-inline,body.light .zm26-theme-inline,
+html[data-zm-mode="light"] .zm26-theme-fixed,body.light .zm26-theme-fixed{background:#fff!important;color:#8a6a24!important}
+form{display:grid;gap:12px}
+form label{margin:0!important}
+.auth-card,.login-card,.card form .btn{width:100%}
+@media(min-width:821px){.hero{background-size:cover,72% 100%!important}}
+html[data-zm-mode] body,html>body[class]{background:radial-gradient(1000px 540px at 88% -8%,rgba(232,185,62,.18),transparent 60%),
+  radial-gradient(900px 620px at 4% 26%,rgba(45,212,191,.14),transparent 58%),
+  linear-gradient(180deg,#050a1e,#07122e 52%,#040a18)!important;color:#f4f6ff!important}
+html[data-zm-mode="light"] body,html>body.light[class],html>body[data-theme="light"]{
+  background:radial-gradient(1000px 500px at 85% -10%,rgba(232,185,62,.20),transparent 60%),
+  linear-gradient(180deg,#f8faff,#eef3ff)!important;color:#16233f!important}
+body main.card,body .auth-card,body .login-card{
+  background:linear-gradient(160deg,rgba(19,38,76,.92),rgba(9,20,44,.95))!important;
+  border:1px solid rgba(232,185,62,.35)!important;border-radius:24px!important;color:#f4f6ff!important}
+html[data-zm-mode="light"] body main.card,body.light main.card,body[data-theme="light"] main.card{
+  background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important}
+@media(max-width:820px){
+  .zm26-theme-inline{font-size:0!important;width:44px;height:44px;padding:0!important;display:grid;place-items:center}
+  .zm26-theme-inline::after{content:"☀";font-size:18px;line-height:1}
+}
+
+/* subject pages: hero is a card, not the homepage cinematic hero */
+header.hero{display:block!important;min-height:auto!important;padding:30px 26px!important;margin:14px auto 8px;
+  width:min(1240px,calc(100% - 56px));border-radius:26px;border:1px solid rgba(232,185,62,.35);overflow:hidden}
+header.hero-subject-philosophy{background:linear-gradient(to left,rgba(5,10,30,.96) 0%,rgba(5,10,30,.82) 52%,rgba(5,10,30,.35) 100%),
+  url("./subject-philosophy.svg") left center/cover no-repeat,#050a1e!important}
+header.hero-subject-psychology{background:linear-gradient(to left,rgba(5,10,30,.96) 0%,rgba(5,10,30,.82) 52%,rgba(5,10,30,.35) 100%),
+  url("./subject-psychology.svg") left center/cover no-repeat,#050a1e!important}
+header.hero h1{font-size:clamp(28px,4vw,44px)!important;line-height:1.45!important;margin:12px 0 10px!important;max-width:22ch}
+header.hero .lead{font-size:15.5px!important;line-height:1.95!important;color:#c6d2ee!important;max-width:62ch;margin:0}
+header.hero .eyebrow{display:inline-flex}
+header.hero .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+header.hero .chip{padding:7px 14px;border-radius:999px;border:1px solid rgba(232,185,62,.45);
+  background:rgba(5,10,30,.6);color:#f6d67c;font-size:13px;font-weight:800;white-space:nowrap}
+html[data-zm-mode="light"] header.hero .lead,body.light header.hero .lead{color:#3d4f73!important}
+@media(max-width:820px){
+  header.hero{width:calc(100% - 32px);padding:24px 20px!important}
+  header.hero h1{font-size:29px!important}
+}
+body .panel,body .block,body .unit{background:linear-gradient(160deg,rgba(19,38,76,.88),rgba(9,20,44,.92))!important;
+  border:1px solid rgba(255,255,255,.12)!important;border-radius:20px!important;color:#f4f6ff!important}
+html[data-zm-mode="light"] body .panel,body.light .panel,body[data-theme="light"] .panel{
+  background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important}
+html[data-zm-mode] body main.card #zmLoginIntro,html[data-zm-mode] body main.card #zmRegisterIntro{
+  background:linear-gradient(160deg,rgba(19,38,76,.94),rgba(9,20,44,.96))!important;color:#f4f6ff!important;
+  border:1px solid rgba(232,185,62,.35)!important;border-radius:22px!important}
+html[data-zm-mode="light"] body main.card #zmLoginIntro,html[data-zm-mode="light"] body main.card #zmRegisterIntro{
+  background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important}
+html[data-zm-mode] body main.card,html[data-zm-mode] body main.card .topbar{
+  background:linear-gradient(160deg,rgba(19,38,76,.94),rgba(9,20,44,.96))!important;color:#f4f6ff!important}
+html[data-zm-mode] body main.card input,html[data-zm-mode] body main.card select,html[data-zm-mode] body main.card textarea{
+  background:rgba(9,20,44,.85)!important;color:#f4f6ff!important;border:1px solid rgba(255,255,255,.2)!important}
+html[data-zm-mode="light"] body main.card,html[data-zm-mode="light"] body main.card .topbar,
+html[data-zm-mode="light"] body main.card #zmLoginIntro{
+  background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important}
+html[data-zm-mode="light"] body main.card input,html[data-zm-mode="light"] body main.card select{
+  background:#fff!important;color:#16233f!important;border:1px solid rgba(22,35,63,.25)!important}
