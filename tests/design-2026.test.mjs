@@ -45,7 +45,7 @@ test('design layer carries dark/light and mobile bottom nav', () => {
 
 test('homepage body matches the approved mockup structure', () => {
   const home = read('index.html');
-  for (const marker of ['zm-marquee', 'zm-sponsor-strip', 'id="fields"', 'zm-subjects',
+  for (const marker of ['zm-marquee', 'zm-sponsor-strip', 'zm-subjects',
     'id="basics"', 'zm-basics', 'id="thinking-lab"', 'id="roadmap"', 'zm-hero-search',
     'إعلانات المدرسين', 'الراعي الرسمي للأكاديمية']) {
     assert.ok(home.includes(marker), 'homepage body missing ' + marker);
@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229e'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261229f'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v26'));
+  assert.ok(read('sw.js').includes('zm-academy-v27'));
 });
 
 test('download page is a designed student download page without admin app', () => {

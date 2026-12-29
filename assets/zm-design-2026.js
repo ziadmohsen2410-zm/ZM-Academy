@@ -44,12 +44,10 @@
       sec.setAttribute('aria-label', 'إعلانات المدرسين');
       sec.innerHTML =
         '<div class="container"><div class="section-head"><div class="eyebrow">TEACHER ADS</div>' +
-        '<h2>إعلانات المدرسين</h2><p>مساحات إعلانية لمدرسين الأكاديمية والراعي الرسمي</p></div>' +
+        '<h2>إعلانات المدرسين</h2><p>مساحات إعلانية لمدرسين الأكاديمية</p></div>' +
         '<div class="zm-teacher-ads">' +
         '<div class="zm-teacher-ad"><b>مكانك هنا يا مستر</b><p>اعلن عن مادتك ومواعيدك لطلاب الأكاديمية</p>' +
         '<a class="btn" href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">احجز مساحتك</a></div>' +
-        '<div class="zm-teacher-ad"><b>الراعي الرسمي للأكاديمية</b><p>مساحة الراعي الرسمي وشعار الشريك</p>' +
-        '<a class="btn outline" href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع الإدارة</a></div>' +
         '</div></div>';
       teachers.after(sec);
     }

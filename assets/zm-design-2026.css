@@ -879,3 +879,63 @@ input,select,textarea{font-size:16px!important}
 :focus-visible{outline:3px solid rgba(232,185,62,.85)!important;outline-offset:2px}
 button{min-height:44px}
 .zm26-theme-fixed,.zm26-theme-inline{min-height:44px!important}
+
+/* ===== compact cards 2026-12-29 (Ziad): oversized cards shrink, teachers
+   card much smaller, duplicates removed. Hero card above and sponsor/CTA
+   cards below stay exactly as they were. ===== */
+:root{--zm26-gap:12px;--zm26-pad:16px;--zm26-section:44px}
+.section-head{margin-bottom:20px!important}
+.section-head h2{font-size:clamp(23px,2.6vw,32px)!important}
+.card,.stage-card,.why-card,.step,.stat-item,.faq-item,.tile,.course-card,.zm-game-card,.zm-stat,.stat,.kpi{padding:16px!important;border-radius:18px!important}
+.card h3,.stage-card h3,.why-card h3{font-size:16px!important}
+.card p,.stage-card p,.why-card p,.step p{font-size:13.5px!important;line-height:1.75!important}
+.why-card .ic,.card .icon{width:40px!important;height:40px!important;border-radius:12px!important;margin-bottom:8px}
+.zm-basic{padding:16px 14px}
+.zm-basic b{font-size:20px;margin-bottom:4px}
+.zm-basic h3{font-size:15px}
+.zm-basic p{font-size:12.5px;line-height:1.75}
+.zm-road-step{padding:16px 12px}
+.zm-lab-card{padding:18px}
+.zm-lab-visual{min-height:200px;padding:20px}
+.zm-teacher-ad{padding:18px 16px}
+.zm-teacher-ad b{font-size:17px}
+/* subjects: four across on desktop, image head much shorter */
+.zm-subjects{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.zm-subject{border-radius:18px}
+.zm-subject-head{height:118px!important}
+.zm-subject-body{padding:14px 16px 16px;gap:6px}
+.zm-subject-body h3{font-size:17px!important}
+.zm-subject-body p{font-size:13px;line-height:1.75}
+.zm-chips span{padding:3px 9px;font-size:11.5px}
+.stage-grid{gap:12px!important}
+/* teachers card: small, not a full-width poster */
+.home-teachers{max-width:340px;margin-inline:auto}
+.home-teachers .teacher-directory-card{padding:10px!important;border-radius:18px!important}
+.home-teachers .teacher-directory-photo img{height:min(190px,44vw)!important;border-radius:14px!important}
+.teacher-directory-card{padding:16px 14px!important;border-radius:18px!important}
+.teacher-directory-photo img{width:72px!important;height:72px!important}
+@media(max-width:1100px){
+  .zm-subjects{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .home-teachers{max-width:320px}
+}
+@media(max-width:820px){
+  :root{--zm26-section:32px;--zm26-pad:14px}
+  .section-head{margin-bottom:16px!important}
+  .section-head h2{font-size:22px!important}
+  .zm-field,.zm-basic,.why-card,.stat-item,.card,.step,.stage-card{padding:13px 12px!important}
+  .zm-basic b{font-size:18px}
+  /* subject card becomes a compact row: photo beside text */
+  .zm-subjects{grid-template-columns:1fr!important;gap:12px}
+  .zm-subject{flex-direction:row!important}
+  .zm-subject-head{flex:0 0 34%;height:auto!important;min-height:150px}
+  .zm-subject-head .zm-grade{top:8px;inset-inline-start:8px;padding:4px 9px;font-size:11px}
+  .zm-subject-body{padding:12px 14px;gap:5px;min-width:0}
+  .zm-subject-body h3{font-size:16px!important}
+  .zm-subject-body p{font-size:12.5px;line-height:1.7}
+  .zm-subject-body .btn{min-height:44px;padding:9px 14px!important;font-size:13.5px!important}
+  .stage-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .home-teachers{max-width:280px}
+  .home-teachers .teacher-directory-photo img{height:min(160px,42vw)!important}
+  .zm-road-step{padding:14px 10px}
+  .zm-lab-visual{min-height:150px;padding:16px}
+}
