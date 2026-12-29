@@ -66,7 +66,7 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229j'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261229k'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
