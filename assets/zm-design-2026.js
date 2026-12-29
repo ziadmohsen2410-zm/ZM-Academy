@@ -4,33 +4,170 @@
   'use strict';
   const page = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
 
-  /* Dark / light toggle on pages that do not already have one. */
-  try {
-    const key = 'zm-academy-theme';
-    const saved = localStorage.getItem(key);
-    if (saved === 'light' || saved === 'dark') {
-      document.documentElement.setAttribute('data-zm-mode', saved);
-      document.body.classList.toggle('light', saved === 'light');
-      if (document.body.dataset.theme !== undefined) document.body.dataset.theme = saved;
+/* ===== ZM skins (Ziad decision 2026-12-29) =====
+     Opens on «العظمة» always; light/dark follows the device unless the
+     user picks a mode; the five skins replace free colour customisation
+     inside student/teacher/parent/admin. Public pages stay on العظمة. */
+  const ZM_SKINS = [
+    ['grand', 'العظمة', 'أسود ودهبي فخم', '#0a0906', '#d9a441'],
+    ['mature', 'الشبابي الناضج', 'كحلي وفيروزي هادي', '#0b1220', '#2dd4bf'],
+    ['clean', 'الأبيض النظيف', 'أبيض وزمردي وبرتقالي', '#f6fbf8', '#059669'],
+    ['neon', 'النيون البنفسجي', 'بنفسجي متوهج', '#160a33', '#a78bfa'],
+    ['playful', 'المرح الشبابي', 'أصفر وبينك مرح', '#fff3c4', '#ec4899']
+  ];
+  const ZM_INSIDE = ['student.html', 'teacher.html', 'parent.html', 'admin.html'];
+  const zmStore = {
+    get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} }
+  };
+  const zmMedia = window.matchMedia('(prefers-color-scheme: light)');
+  const zmSkin = () => {
+    if (!ZM_INSIDE.includes(page)) return 'grand';
+    const s = zmStore.get('zm-academy-skin');
+    return ZM_SKINS.some(x => x[0] === s) ? s : 'grand';
+  };
+  const zmModePref = () => {
+    const m = zmStore.get('zm-academy-mode-pref');
+    return (m === 'light' || m === 'dark') ? m : 'auto';
+  };
+  const zmMode = () => zmModePref() === 'auto' ? (zmMedia.matches ? 'light' : 'dark') : zmModePref();
+  let zmApplying = false;
+  function zmApply() {
+    zmApplying = true;
+    const mode = zmMode(), skin = zmSkin(), root = document.documentElement;
+    root.setAttribute('data-zm-skin', skin);
+    root.setAttribute('data-zm-mode', mode);
+    root.setAttribute('data-zm-mode-pref', zmModePref());
+    root.style.colorScheme = mode;
+    if (document.body) {
+      document.body.classList.toggle('light', mode === 'light');
+      document.body.dataset.theme = mode;
+      document.body.dataset.zmMode = mode;
+      document.body.dataset.zmSkin = skin;
     }
-    if (!document.getElementById('themeToggle') && !document.getElementById('themeToggleBtn') && !document.getElementById('themeBtn') && !document.querySelector('.theme-toggle')) {
+    document.querySelectorAll('.theme-label').forEach(el => { el.textContent = mode === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح'; });
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = mode === 'light' ? '#f7f1e3' : '#0a0906';
+    zmApplying = false;
+  }
+  try {
+    zmApply();
+    /* Device mode changes live while the page is open (auto only). */
+    const onDevice = () => { if (zmModePref() === 'auto') zmApply(); };
+    if (zmMedia.addEventListener) zmMedia.addEventListener('change', onDevice);
+    else if (zmMedia.addListener) zmMedia.addListener(onDevice);
+    /* Older per-page theme code must not override the decision. */
+    new MutationObserver(() => {
+      if (zmApplying) return;
+      if (document.documentElement.getAttribute('data-zm-mode') !== zmMode() ||
+          document.documentElement.getAttribute('data-zm-skin') !== zmSkin()) zmApply();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-zm-mode', 'data-zm-skin'] });
+    /* Existing light/dark buttons become a manual mode choice. */
+    document.addEventListener('click', e => {
+      const btn = e.target.closest && e.target.closest('#themeToggle,#themeToggleBtn,#themeBtn,.zm26-theme');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      zmStore.set('zm-academy-mode-pref', zmMode() === 'light' ? 'dark' : 'light');
+      zmApply(); zmPaintPicker();
+    }, true);
+    /* Pages without their own toggle get one (public pages included). */
+    if (!document.getElementById('themeToggle') && !document.getElementById('themeToggleBtn') &&
+        !document.getElementById('themeBtn') && !document.querySelector('.theme-toggle')) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'theme-toggle zm26-theme';
       btn.setAttribute('aria-label', 'تبديل الوضع الداكن والفاتح');
-      btn.textContent = document.documentElement.getAttribute('data-zm-mode') === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
-      btn.style.cssText = 'padding:9px 14px;border-radius:999px;font-weight:800;cursor:pointer';
-      btn.addEventListener('click', () => {
-        const next = document.documentElement.getAttribute('data-zm-mode') === 'light' ? 'dark' : 'light';
-        document.documentElement.setAttribute('data-zm-mode', next);
-        document.body.classList.toggle('light', next === 'light');
-        document.body.dataset.theme = next;
-        btn.textContent = next === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
-        try { localStorage.setItem(key, next); } catch (_) {}
-      });
-      const slot = document.querySelector('.zm-topbar-actions, header .nav, .topbar, .zm-appbar');
+      btn.textContent = zmMode() === 'light' ? 'الوضع الداكن' : 'الوضع الفاتح';
+      btn.style.cssText = 'padding:9px 14px;border-radius:999px;font-weight:800;cursor:pointer;min-height:44px';
+      const slot = document.querySelector('.zm-topbar-actions, header .nav, .topbar, .zm-appbar-actions, .zm-appbar');
       if (slot) { btn.classList.add('zm26-theme-inline'); slot.appendChild(btn); }
       else { btn.classList.add('zm26-theme-fixed'); document.body.appendChild(btn); }
+    }
+  } catch (_) {}
+
+  /* Skin picker inside the four portals — replaces free colouring. */
+  let zmSheet = null;
+  function zmPaintPicker() {
+    if (!zmSheet) return;
+    zmSheet.querySelectorAll('[data-zm-skin-pick]').forEach(b =>
+      b.classList.toggle('is-active', b.dataset.zmSkinPick === zmSkin()));
+    zmSheet.querySelectorAll('[data-zm-mode-pick]').forEach(b =>
+      b.classList.toggle('is-active', b.dataset.zmModePick === zmModePref()));
+  }
+  function zmOpenPicker() {
+    if (!zmSheet) {
+      zmSheet = document.createElement('div');
+      zmSheet.className = 'zm-skin-sheet';
+      zmSheet.id = 'zmSkinSheet';
+      zmSheet.setAttribute('role', 'dialog');
+      zmSheet.setAttribute('aria-label', 'اختيار سمة الأكاديمية');
+      zmSheet.innerHTML =
+        '<div class="zm-skin-card"><div class="zm-skin-head"><h3>سمات الأكاديمية</h3>' +
+        '<button type="button" class="zm-skin-close" aria-label="إغلاق">×</button></div>' +
+        '<p class="zm-skin-note">اختار سمة واحدة، والفاتح والغامق على حسب جهازك أو ثبّته بنفسك.</p>' +
+        '<div class="zm-skin-grid">' +
+        ZM_SKINS.map(s =>
+          '<button type="button" class="zm-skin-option" data-zm-skin-pick="' + s[0] + '">' +
+          '<span class="zm-skin-swatch" style="background:linear-gradient(135deg,' + s[3] + ' 55%,' + s[4] + ')"></span>' +
+          '<b>' + s[1] + '</b><small>' + s[2] + '</small></button>').join('') +
+        '</div><div class="zm-skin-modes" role="group" aria-label="وضع العرض">' +
+        '<button type="button" data-zm-mode-pick="auto">حسب الجهاز</button>' +
+        '<button type="button" data-zm-mode-pick="light">فاتح</button>' +
+        '<button type="button" data-zm-mode-pick="dark">غامق</button></div></div>';
+      document.body.appendChild(zmSheet);
+      zmSheet.addEventListener('click', e => {
+        if (e.target === zmSheet || e.target.closest('.zm-skin-close')) { zmSheet.hidden = true; return; }
+        const skinBtn = e.target.closest('[data-zm-skin-pick]');
+        if (skinBtn) { zmStore.set('zm-academy-skin', skinBtn.dataset.zmSkinPick); zmApply(); zmPaintPicker(); return; }
+        const modeBtn = e.target.closest('[data-zm-mode-pick]');
+        if (modeBtn) { zmStore.set('zm-academy-mode-pref', modeBtn.dataset.zmModePick); zmApply(); zmPaintPicker(); }
+      });
+    }
+    zmSheet.hidden = false;
+    zmPaintPicker();
+  }
+  window.__openZmSkins = zmOpenPicker;
+  try {
+    if (ZM_INSIDE.includes(page)) {
+      const ensureSkinBtn = () => {
+        const slot = document.querySelector('.zm-topbar-actions, .zm-appbar-actions, .topbar');
+        if (slot && !slot.querySelector('.zm-skin-btn')) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'zm-skin-btn';
+          btn.textContent = 'السمات';
+          btn.setAttribute('aria-label', 'اختيار سمة الأكاديمية');
+          btn.addEventListener('click', zmOpenPicker);
+          slot.appendChild(btn);
+        }
+        if (page === 'student.html' && window.__openStudentCustomize !== zmOpenPicker) {
+          window.__openStudentCustomize = zmOpenPicker;
+        }
+      };
+      ensureSkinBtn();
+      /* Portals build their topbar after login; add the button when it appears. */
+      new MutationObserver(ensureSkinBtn).observe(document.body, { childList: true, subtree: true });
+      /* Student free-colour customisation is replaced by the skins. */
+      if (page === 'student.html') {
+        window.__openStudentCustomize = zmOpenPicker;
+        const setBtn = document.getElementById('zmSettingsBtn');
+        if (setBtn) { setBtn.title = 'سمات الأكاديمية'; setBtn.setAttribute('aria-label', 'سمات الأكاديمية'); }
+        const killPalette = () => document.querySelectorAll('.zm-full-palette').forEach(el => {
+          if (el.dataset.zmSkinned) return;
+          el.dataset.zmSkinned = '1';
+          el.innerHTML = '<p class="muted">السمات الخمسة مكان تخصيص الألوان: العظمة، الشبابي الناضج، الأبيض النظيف، النيون البنفسجي، المرح الشبابي.</p>' +
+            '<button type="button" class="zm-skin-open">اختيار السمة</button>';
+          el.querySelector('.zm-skin-open').addEventListener('click', zmOpenPicker);
+        });
+        killPalette();
+        new MutationObserver(killPalette).observe(document.body, { childList: true, subtree: true });
+      }
+      /* Admin free-colour inputs are replaced by the skins too. */
+      if (page === 'admin.html') {
+        document.querySelectorAll('#sec-theme input[type="color"], #sec-homepage input[type="color"]').forEach(inp => {
+          const row = inp.closest('.row'); if (row) row.style.display = 'none';
+        });
+      }
     }
   } catch (_) {}
 

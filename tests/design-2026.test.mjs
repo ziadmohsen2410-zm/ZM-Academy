@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229m'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230a'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v33'));
+  assert.ok(read('sw.js').includes('zm-academy-v34'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -131,5 +131,24 @@ test('teacher card is rounded with a clear circular portrait', () => {
     'border-radius:50%!important', 'transform:scale(1.93)!important',
     'transform-origin:57% 16%!important', '.zm-teacher-ad{border-radius:26px!important}']) {
     assert.ok(tail.includes(marker), 'teacher card pass missing ' + marker);
+  }
+});
+
+test('skins: grand default, device mode, five skins replace free colouring', () => {
+  const css = read('assets/zm-design-2026.css');
+  const js = read('assets/zm-design-2026.js');
+  for (const skin of ['grand', 'mature', 'clean', 'neon', 'playful']) {
+    assert.ok(css.includes('data-zm-skin="' + skin + '"][data-zm-mode="dark"]'), skin + ' dark');
+    assert.ok(css.includes('data-zm-skin="' + skin + '"][data-zm-mode="light"]'), skin + ' light');
+  }
+  for (const name of ['العظمة', 'الشبابي الناضج', 'الأبيض النظيف', 'النيون البنفسجي', 'المرح الشبابي', 'حسب الجهاز']) {
+    assert.ok(js.includes(name), 'picker missing ' + name);
+  }
+  assert.ok(js.includes("matchMedia('(prefers-color-scheme: light)')"), 'mode follows device');
+  assert.ok(js.includes("addEventListener('change', onDevice)"), 'live device mode change');
+  assert.ok(js.includes('__openStudentCustomize = zmOpenPicker'), 'student free colouring replaced');
+  assert.ok(js.includes("page === 'admin.html'"), 'admin free colouring replaced');
+  for (const page of ['index.html', 'student.html', 'teacher.html', 'parent.html', 'admin.html', 'apps.html']) {
+    assert.ok(read(page).includes('ZM skins: open on grand'), page + ' early skin script');
   }
 });
