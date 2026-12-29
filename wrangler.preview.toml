@@ -7,6 +7,8 @@ workers_dev = true
 FCM_ENABLED = "0"
 ALLOWED_ORIGINS = ""
 DEBUG_ERRORS = "0"
+DISABLE_EXAM_AI = "1"
+ALLOW_BACKUP_RESTORE = "1"
 
 [[d1_databases]]
 binding = "DB"
