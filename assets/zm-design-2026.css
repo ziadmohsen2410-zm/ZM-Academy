@@ -364,3 +364,69 @@ html[data-zm-mode="light"] .zm-sidebar,body[data-theme="light"] .zm-sidebar{back
   .cta{width:calc(100% - 40px);margin-bottom:68px;padding:48px 20px!important;border-radius:28px}
   .zm-shell{grid-template-columns:1fr!important}
 }
+
+/* ===== final parity pass: approved mockup wins over older themes ===== */
+body{background:radial-gradient(1000px 540px at 88% -8%,rgba(232,185,62,.20),transparent 60%),radial-gradient(900px 620px at 4% 26%,rgba(45,212,191,.16),transparent 58%),linear-gradient(180deg,#050a1e,#07122e 52%,#040a18)!important;color:#f4f6ff!important}
+header{background:rgba(5,10,30,.92)!important;border-bottom:1px solid rgba(255,255,255,.12)!important}
+header .brand img{border-radius:14px!important;border:1px solid rgba(232,185,62,.45)!important;background:#0a1230!important;object-fit:contain!important}
+header .brand small{color:#2dd4bf!important}
+header .menu{background:rgba(13,23,60,.8)!important;color:#f6d67c!important;border:1px solid rgba(255,255,255,.16)!important;border-radius:14px!important}
+header .theme-toggle{background:rgba(13,23,60,.8)!important;color:#f6d67c!important;border:1px solid rgba(255,255,255,.16)!important}
+.btn,button.primary{border-radius:16px!important;background:linear-gradient(120deg,#e8b93e,#f6d67c)!important;color:#231a02!important}
+.btn.outline,button.ghost,button.secondary{background:rgba(13,23,60,.62)!important;color:#f4f6ff!important;border:1px solid rgba(255,255,255,.18)!important}
+.hero{background:linear-gradient(180deg,rgba(5,10,30,.42),rgba(5,10,30,.90) 82%,#050a1e),radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.30),transparent 60%),radial-gradient(820px 560px at 8% 30%,rgba(45,212,191,.20),transparent 58%),url("./hero-mark-dark.jpg") center/cover no-repeat,#050a1e!important}
+.hero-grid{grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr)!important;align-items:center!important}
+.hero-copy{text-align:right}
+.hero h1{color:#fff!important}
+.hero-actions{justify-content:flex-start!important}
+.home-teachers .teacher-directory-grid{grid-template-columns:1fr!important}
+.home-teachers .teacher-directory-card{padding:18px!important;background:linear-gradient(165deg,rgba(17,30,74,.94),rgba(9,20,44,.96))!important}
+.home-teachers .teacher-directory-photo img{width:100%!important;height:min(430px,58vw)!important;border-radius:22px!important;object-fit:cover!important;border:1px solid rgba(232,185,62,.4)!important}
+.section-head{text-align:right!important;margin-inline:0!important}
+.section-head p{color:#aab4d6!important}
+.card,.stage-card,.stat-item,.step,.faq-item,.sponsored-card,.tile,.panel,.item,.course-card,.why-card,.teacher-directory-card{background:linear-gradient(160deg,rgba(19,38,76,.88),rgba(9,20,44,.92))!important;border:1px solid rgba(255,255,255,.12)!important;color:#f4f6ff!important}
+.zm-paid-ads{width:min(1180px,calc(100% - 40px))!important;margin:34px auto!important}
+.zm-paid-ads-inner{border-radius:26px!important;padding:18px!important;background:linear-gradient(120deg,rgba(232,185,62,.14),rgba(45,212,191,.10))!important;border:1px solid rgba(232,185,62,.35)!important}
+/* inside pages: student / parent / teacher / admin */
+.zm-shell,.app,.admin-shell,.teacher-shell{background:transparent!important}
+.zm-sidebar,.sidebar,.admin-sidebar{background:linear-gradient(180deg,#0d173c,#08122e)!important;border:1px solid rgba(255,255,255,.12)!important;color:#f4f6ff!important}
+.zm-topbar,.topbar,.admin-topbar{background:rgba(8,18,46,.92)!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:22px!important;color:#f4f6ff!important}
+.zm-stat,.stat,.kpi{background:linear-gradient(160deg,rgba(19,38,76,.9),rgba(9,20,44,.94))!important;border:1px solid rgba(255,255,255,.12)!important;border-radius:22px!important;color:#f4f6ff!important}
+table{background:rgba(9,20,44,.72)!important;color:#f4f6ff!important;border-radius:18px;overflow:hidden}
+th{background:rgba(232,185,62,.14)!important;color:#f6d67c!important}
+td,th{border-color:rgba(255,255,255,.10)!important}
+input,select,textarea{background:rgba(9,20,44,.78)!important;color:#f4f6ff!important;border:1px solid rgba(255,255,255,.18)!important}
+input::placeholder,textarea::placeholder{color:#8fa0c8!important}
+/* download page */
+body.zm-apps-page{background:radial-gradient(900px 500px at 85% -10%,rgba(232,185,62,.24),transparent 60%),radial-gradient(820px 560px at 5% 30%,rgba(45,212,191,.18),transparent 58%),linear-gradient(180deg,#050a1e,#07122e 55%,#040a18)!important;color:#f4f6ff!important;padding:0!important}
+.zm-apps-wrap{width:min(1280px,calc(100% - 44px));margin:0 auto;padding:28px 0 70px}
+.zm-apps-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(280px,.75fr);gap:44px;align-items:center;padding:54px 0 44px}
+.zm-apps-hero h1{font-size:clamp(38px,5.4vw,68px)!important;line-height:1.45!important;margin:14px 0!important}
+.zm-apps-hero h1 .gold{color:#e8b93e}.zm-apps-hero h1 .teal{color:#2dd4bf}
+.zm-apps-hero .lead{font-size:18px!important;color:#aab4d6!important;max-width:62ch}
+.zm-phone{width:min(320px,82vw);margin:auto;border:10px solid #101c44;border-radius:44px;background:linear-gradient(180deg,#0d173c,#050a1e);box-shadow:0 34px 80px rgba(0,0,0,.5);padding:24px 20px;text-align:center}
+.zm-phone img{width:92px;height:92px;object-fit:contain;border-radius:24px}
+.zm-phone b{display:block;font-size:24px;margin:14px 0 6px}.zm-phone span{color:#aab4d6;line-height:1.9}
+.zm-phone .zm-phone-btn{margin-top:20px;padding:14px;border-radius:16px;background:linear-gradient(120deg,#e8b93e,#f6d67c);color:#231a02;font-weight:900}
+.apps-grid{gap:20px!important}
+.app-card{background:linear-gradient(160deg,rgba(19,38,76,.92),rgba(9,20,44,.95))!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:28px!important;padding:28px!important;color:#f4f6ff!important;box-shadow:0 24px 60px rgba(0,0,0,.34)}
+.app-card h2{font-size:23px!important}.app-card p{font-size:15px!important;color:#aab4d6!important}
+.app-card-icon{width:62px!important;height:62px!important;border-radius:20px!important;background:rgba(232,185,62,.16)!important;color:#e8b93e!important}
+.app-card:nth-child(2) .app-card-icon{background:rgba(45,212,191,.16)!important;color:#2dd4bf!important}
+.app-card:nth-child(3) .app-card-icon{background:rgba(167,139,250,.18)!important;color:#a78bfa!important}
+.note{background:rgba(13,23,60,.72)!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:22px!important;color:#aab4d6!important;padding:20px!important}
+@media(max-width:1100px){header .links a:nth-child(n+6){display:none}header .btn.outline{display:none}}
+@media(max-width:820px){
+ .hero-grid{grid-template-columns:1fr!important}
+ .hero{padding:42px 0 44px!important}
+ .hero-actions .btn{flex:1 1 46%!important;padding:14px 10px!important}
+ .hero-actions .btn:first-child{flex-basis:100%!important}
+ header .theme-label{display:none}
+ header .brand span{font-size:16px}
+ .zm-apps-wrap{width:calc(100% - 36px)}
+ .zm-apps-hero{grid-template-columns:1fr;padding:36px 0 30px}
+ .zm-phone{order:2}
+}
+html[data-zm-mode="light"] body,body[data-theme="light"],body.light{background:radial-gradient(1000px 500px at 85% -10%,rgba(232,185,62,.22),transparent 60%),linear-gradient(180deg,#f7f9ff,#eef3ff)!important;color:#16233f!important}
+html[data-zm-mode="light"] :is(.card,.stage-card,.panel,.item,.app-card,.zm-stat),body[data-theme="light"] :is(.card,.stage-card,.panel,.item,.app-card,.zm-stat){background:linear-gradient(160deg,#fff,#f4f8ff)!important;color:#16233f!important}
+html[data-zm-mode="light"] .hero h1,body[data-theme="light"] .hero h1{color:#16233f!important}

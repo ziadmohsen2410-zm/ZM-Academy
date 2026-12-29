@@ -63,3 +63,23 @@ test('design css carries the mockup body metrics and accent colours', () => {
     assert.ok(css.includes(marker), 'css missing ' + marker);
   }
 });
+
+test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
+  const home = read('index.html');
+  assert.ok(home.includes('zm-design-2026.css?v=20261229b'));
+  assert.ok(!home.includes('zm-design-2026.css?v=2"'));
+  assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
+  assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
+  const hero = home.slice(home.indexOf('<section class="hero"'));
+  assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
+  assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
+  assert.ok(read('sw.js').includes('zm-academy-v24'));
+});
+
+test('download page is a designed student download page without admin app', () => {
+  const apps = read('apps.html');
+  assert.ok(apps.includes('zm-apps-hero'));
+  assert.ok(apps.includes('./downloads/zm-academy-student.apk'));
+  assert.ok(apps.includes('ZM AI'));
+  assert.ok(!apps.includes('zm-academy-admin.apk'));
+});
