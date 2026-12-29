@@ -179,8 +179,14 @@
     }
   } catch (_) {}
 
-  /* Parent portal: simple summary strip at the top of the dashboard. */
+  /* Parent portal: summary strip + internal bar only after login.
+     Before login the parent sees the login first, nothing internal. */
   try {
+    if (page === 'parent.html') {
+      const guest = () => { try { return !localStorage.getItem('zm_parent_token'); } catch (_) { return true; } };
+      const paintGuest = () => document.body.classList.toggle('zm-parent-guest', guest());
+      paintGuest(); setInterval(paintGuest, 800);
+    }
     if (page === 'parent.html' && !document.querySelector('.zm-parent-summary')) {
       const main = document.querySelector('.zm-main');
       const title = main?.querySelector('.zm-page-title')?.closest('div');
