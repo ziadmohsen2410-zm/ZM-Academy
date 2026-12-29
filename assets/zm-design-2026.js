@@ -13,7 +13,7 @@
       document.body.classList.toggle('light', saved === 'light');
       if (document.body.dataset.theme !== undefined) document.body.dataset.theme = saved;
     }
-    if (!document.getElementById('themeToggle') && !document.querySelector('.theme-toggle')) {
+    if (!document.getElementById('themeToggle') && !document.getElementById('themeToggleBtn') && !document.getElementById('themeBtn') && !document.querySelector('.theme-toggle')) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'theme-toggle zm26-theme';
