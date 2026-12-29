@@ -709,25 +709,21 @@ test("material creation form uploads supported files and stores the returned fil
   assert.ok(worker.includes("Maximum file size is 50 MB."));
 });
 
-test("backup export covers core account and teacher data while clearly declaring exclusions and truncation", () => {
+test("backup export is complete, checksum-verified and restorable while declaring exclusions", () => {
   const worker = read("worker.js");
-  assert.ok(worker.includes("'students','student_accounts','student_devices','student_subjects','subjects','materials','orders'"));
-  assert.ok(worker.includes("'teacher_assignments','teacher_content_submissions'"));
-  assert.ok(worker.includes("sensitiveColumn=/password|token|secret|credential|api[_-]?key|private[_-]?key/i"));
-  assert.ok(worker.includes("version:3"));
-  assert.ok(worker.includes("maxRowsPerTable+1"));
-  assert.ok(worker.includes("truncated_tables"));
-  assert.ok(worker.includes("not a complete restorable backup"));
+  assert.ok(worker.includes("format: 'zm-academy-restorable-backup'"));
+  assert.ok(worker.includes("version: 4"));
+  assert.ok(worker.includes("restorable: true"));
+  assert.ok(worker.includes("backup.checksum = await backupChecksum(backup)"));
+  assert.ok(worker.includes("refusing a truncated backup"));
+  assert.ok(worker.includes("path==='/api/admin/platform/backup/restore'"));
   assert.ok(worker.includes("out.storage_manifest=storageManifest"));
   assert.ok(worker.includes("githubContentsUrl(folder)"));
-  assert.ok(worker.includes("Storage manifest lists file metadata only"));
   assert.ok(worker.includes("may_be_truncated"));
-  assert.ok(worker.includes("separate GitHub Storage repository"));
+  assert.ok(worker.includes("separate storage repository"));
   assert.ok(worker.includes("'admin_sessions','student_sessions','parent_sessions'"));
-  assert.ok(!worker.includes("'admin_sessions',\n        'student_sessions'"));
+  assert.ok(worker.includes("'app_secrets','video_secrets'"));
   const admin = read("admin.html");
-  assert.ok(admin.includes("تنزيل نسخة بيانات JSON"));
-  assert.ok(admin.includes("لا يُعد نسخة كاملة قابلة للاستعادة"));
   assert.ok(admin.includes("backup.storage_manifest?.file_count"));
   assert.ok(admin.includes("حالة فهرس الملفات"));
 });

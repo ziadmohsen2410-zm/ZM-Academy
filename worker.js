@@ -235,6 +235,207 @@ async function sha256(value) {
   return toBase64Url(new Uint8Array(digest));
 }
 
+// A restorable database backup is deliberately different from a reporting export: it keeps
+// password hashes and every application table, proves completeness with a checksum, and
+// refuses to label a truncated or unavailable table as a backup. Live sessions, reset/rate
+// state, push/FCM device tokens and secret tables are excluded because restoring them would
+// either resurrect credentials or leak secrets; users simply sign in/register devices again.
+const BACKUP_EXCLUDED_TABLES = new Set([
+  'admin_sessions','student_sessions','parent_sessions','api_rate_limits',
+  'password_reset_requests','backup_runs','app_secrets','video_secrets',
+  'fcm_tokens','push_subscriptions','d1_migrations','cron_runs','sqlite_sequence'
+]);
+const BACKUP_MAX_BYTES = 25 * 1024 * 1024;
+function backupIdentifier(name) {
+  const value = String(name || '');
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(value)) throw new Error('Invalid backup table or column name: ' + value);
+  return '"' + value + '"';
+}
+function backupCanonical(value) {
+  if (Array.isArray(value)) return '[' + value.map(backupCanonical).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + backupCanonical(value[key])).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+async function backupChecksum(backup) {
+  return sha256(backupCanonical({
+    format: backup.format,
+    version: backup.version,
+    schema: backup.schema,
+    tables: backup.tables,
+    row_counts: backup.row_counts,
+    excluded_tables: backup.excluded_tables
+  }));
+}
+function assertBackupValue(table, column, value) {
+  if (value === null || typeof value === 'string' || typeof value === 'number') return;
+  throw new Error(`Backup cannot represent ${table}.${column} (${typeof value}); refusing a partial backup.`);
+}
+async function createDatabaseBackup(env, exportedAt = new Date().toISOString()) {
+  const schemaRows = await env.DB.prepare(
+    "SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  ).all();
+  const schema = {};
+  const tables = {};
+  const rowCounts = {};
+  for (const row of schemaRows.results || []) {
+    const table = String(row.name || '');
+    if (BACKUP_EXCLUDED_TABLES.has(table)) continue;
+    backupIdentifier(table);
+    if (!row.sql) throw new Error('Backup schema is unavailable for table: ' + table);
+    const columnsResult = await env.DB.prepare(`PRAGMA table_info(${backupIdentifier(table)})`).all();
+    const columns = (columnsResult.results || []).map(column => String(column.name));
+    if (!columns.length) throw new Error('Backup columns are unavailable for table: ' + table);
+    columns.forEach(backupIdentifier);
+    const result = await env.DB.prepare(
+      `SELECT ${columns.map(backupIdentifier).join(',')} FROM ${backupIdentifier(table)}`
+    ).all();
+    const rows = result.results || [];
+    for (const record of rows) {
+      for (const column of columns) assertBackupValue(table, column, record[column]);
+    }
+    schema[table] = String(row.sql);
+    tables[table] = rows;
+    rowCounts[table] = rows.length;
+  }
+  const backup = {
+    format: 'zm-academy-restorable-backup',
+    version: 4,
+    exported_at: exportedAt,
+    database_export_status: 'complete',
+    restorable: true,
+    schema,
+    tables,
+    row_counts: rowCounts,
+    truncated_tables: [],
+    unavailable_tables: [],
+    excluded_tables: [...BACKUP_EXCLUDED_TABLES].sort(),
+    warnings: [
+      'This is a complete restorable database backup. Keep it private: it contains account password hashes and personal data.',
+      'Live sessions, password-reset tokens, rate-limit state, push/FCM device tokens, secret tables and backup history are intentionally excluded.',
+      'External PDFs, videos, uploaded media, and GitHub Storage objects are listed in storage_manifest only; their contents remain in the separate storage repository.'
+    ]
+  };
+  backup.checksum = await backupChecksum(backup);
+  const bytes = new TextEncoder().encode(JSON.stringify(backup)).length;
+  if (bytes > BACKUP_MAX_BYTES) {
+    throw new Error(`Backup is ${bytes} bytes, above the ${BACKUP_MAX_BYTES}-byte safe response limit; refusing a truncated backup.`);
+  }
+  backup.byte_size = bytes;
+  return backup;
+}
+async function validateDatabaseBackup(backup) {
+  if (!backup || backup.format !== 'zm-academy-restorable-backup' || backup.version !== 4 || backup.restorable !== true) {
+    throw new Error('Unsupported or non-restorable backup format.');
+  }
+  if (!backup.schema || !backup.tables || !backup.row_counts || typeof backup.checksum !== 'string') {
+    throw new Error('Backup is missing schema, tables, row counts, or checksum.');
+  }
+  const schemaTables = Object.keys(backup.schema).sort();
+  const dataTables = Object.keys(backup.tables).sort();
+  if (JSON.stringify(schemaTables) !== JSON.stringify(dataTables)) throw new Error('Backup schema and table data do not match.');
+  for (const table of dataTables) {
+    backupIdentifier(table);
+    if (BACKUP_EXCLUDED_TABLES.has(table)) throw new Error('Backup contains an excluded table: ' + table);
+    const sql = String(backup.schema[table] || '').trim();
+    const match = sql.match(/^CREATE TABLE(?: IF NOT EXISTS)?\s+"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(/i);
+    if (!match || match[1] !== table || sql.slice(0, -1).includes(';')) throw new Error('Unsafe or invalid schema for table: ' + table);
+    const rows = backup.tables[table];
+    if (!Array.isArray(rows) || backup.row_counts[table] !== rows.length) throw new Error('Backup row count mismatch for table: ' + table);
+    for (const row of rows) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('Invalid backup row in table: ' + table);
+      for (const [column, value] of Object.entries(row)) {
+        backupIdentifier(column);
+        assertBackupValue(table, column, value);
+      }
+    }
+  }
+  const expected = await backupChecksum(backup);
+  if (expected !== backup.checksum) throw new Error('Backup checksum mismatch; refusing to restore a changed or damaged file.');
+  return backup;
+}
+async function restoreDatabaseBackup(env, backup) {
+  await validateDatabaseBackup(backup);
+  const tableNames = Object.keys(backup.tables).sort();
+  const currentRows = await env.DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+  ).all();
+  const currentTables = new Set((currentRows.results || []).map(row => String(row.name)));
+  const dependencies = new Map();
+  // Validate/create schema before deleting anything. A missing table is recreated only from
+  // the checksum-verified CREATE TABLE statement for that exact table.
+  for (const table of tableNames) {
+    if (!currentTables.has(table)) {
+      const sql = String(backup.schema[table]).trim().replace(/;$/, '');
+      await env.DB.prepare(sql.replace(/^CREATE TABLE/i, 'CREATE TABLE IF NOT EXISTS')).run();
+      currentTables.add(table);
+    }
+    const columnsResult = await env.DB.prepare(`PRAGMA table_info(${backupIdentifier(table)})`).all();
+    const columns = columnsResult.results || [];
+    const currentColumns = new Set(columns.map(column => String(column.name)));
+    const backupColumns = new Set();
+    for (const row of backup.tables[table]) Object.keys(row).forEach(column => backupColumns.add(column));
+    for (const column of backupColumns) {
+      if (!currentColumns.has(column)) throw new Error(`Restore schema mismatch: ${table}.${column} is missing.`);
+    }
+    for (const column of columns) {
+      if (!backupColumns.has(String(column.name)) && Number(column.notnull) === 1 && column.dflt_value === null && Number(column.pk) === 0) {
+        throw new Error(`Restore schema mismatch: ${table}.${column.name} is required but absent from the backup.`);
+      }
+    }
+    const fkRows = await env.DB.prepare(`PRAGMA foreign_key_list(${backupIdentifier(table)})`).all();
+    dependencies.set(table, [...new Set((fkRows.results || []).map(row => String(row.table)).filter(name => tableNames.includes(name) && name !== table))]);
+  }
+  const ordered = [];
+  const visiting = new Set();
+  const visited = new Set();
+  const visit = (table) => {
+    if (visited.has(table) || visiting.has(table)) return;
+    visiting.add(table);
+    for (const dependency of dependencies.get(table) || []) visit(dependency);
+    visiting.delete(table);
+    visited.add(table);
+    ordered.push(table);
+  };
+  tableNames.forEach(visit);
+
+  const statements = [env.DB.prepare('PRAGMA defer_foreign_keys=ON')];
+  for (const table of ['admin_sessions','student_sessions','parent_sessions','password_reset_requests','api_rate_limits','fcm_tokens','push_subscriptions']) {
+    if (currentTables.has(table)) statements.push(env.DB.prepare(`DELETE FROM ${backupIdentifier(table)}`));
+  }
+  for (const table of [...ordered].reverse()) statements.push(env.DB.prepare(`DELETE FROM ${backupIdentifier(table)}`));
+  for (const table of ordered) {
+    const rows = backup.tables[table];
+    if (!rows.length) continue;
+    const columns = Object.keys(rows[0]);
+    const rowsPerStatement = Math.max(1, Math.floor(90 / Math.max(1, columns.length)));
+    for (let start = 0; start < rows.length; start += rowsPerStatement) {
+      const chunk = rows.slice(start, start + rowsPerStatement);
+      const placeholders = chunk.map(() => '(' + columns.map(() => '?').join(',') + ')').join(',');
+      const values = [];
+      for (const row of chunk) for (const column of columns) values.push(row[column] ?? null);
+      statements.push(env.DB.prepare(
+        `INSERT INTO ${backupIdentifier(table)} (${columns.map(backupIdentifier).join(',')}) VALUES ${placeholders}`
+      ).bind(...values));
+    }
+  }
+  // D1 batch is transactional for each submitted batch. Chunking keeps large restores within
+  // request limits; production restore remains separately gated by ALLOW_BACKUP_RESTORE.
+  for (let start = 0; start < statements.length; start += 50) {
+    await env.DB.batch(statements.slice(start, start + 50));
+  }
+  const restoredCounts = {};
+  for (const table of tableNames) {
+    const row = await env.DB.prepare(`SELECT COUNT(*) AS c FROM ${backupIdentifier(table)}`).first();
+    restoredCounts[table] = Number(row?.c || 0);
+    if (restoredCounts[table] !== backup.row_counts[table]) throw new Error('Restore verification failed for table: ' + table);
+  }
+  const fkCheck = await env.DB.prepare('PRAGMA foreign_key_check').all();
+  if ((fkCheck.results || []).length) throw new Error('Restore verification failed: foreign key violations remain.');
+  return { restored_tables: tableNames.length, row_counts: restoredCounts };
+}
+
 async function passwordHash(
   password,
   salt = crypto.getRandomValues(new Uint8Array(16))
@@ -8603,56 +8804,12 @@ if (method === "POST" && rejectPasswordMatch) {
       }
     }
 
-    // Backup export (JSON). This is a data export, not yet a full restorable system backup.
+    // Restorable database backup (JSON). Unlike the old reporting export, this includes
+    // every application table and password hashes, has no silent row cap, and carries a
+    // checksum. Secret/session/device-token tables are excluded by createDatabaseBackup.
     if (method==='GET' && path==='/api/admin/platform/backup/export') {
       if (!hasPerm(admin.role,'backups')) return reply(request, env,{success:false,error:'Forbidden'},403);
-      const tables=[
-        'students','student_accounts','student_devices','student_subjects','subjects','materials','orders',
-        'student_preferences','student_material_progress','student_favorites',
-        'student_activity_days','student_hidden_purchases','student_photos','student_subject_orders','student_public_profiles',
-        'archived_subjects','archived_materials',
-        'platform_settings','roles','role_permissions','admin_user_roles','admin_users','page_drafts',
-        'page_published','page_versions','homepage_settings','parents','parent_student_links',
-        'notifications','notification_reads','ads','ad_events','attendance_sessions','attendance_records','exams',
-        'exam_questions','exam_attempts','teacher_assignments','teacher_content_submissions',
-        'academy_posts','academy_post_likes','academy_post_comments','academy_teacher_profiles','academy_teacher_messages',
-        'audit_logs','ai_logs'
-      ];
-      const maxRowsPerTable=5000;
-      const out={
-        format:'zm-academy-database-export',
-        version:3,
-        exported_at:nowIso(),
-        database_export_status:'partial',
-        max_rows_per_table:maxRowsPerTable,
-        tables:{},
-        row_counts:{},
-        truncated_tables:[],
-        unavailable_tables:[],
-        excluded_tables:['admin_sessions','student_sessions','parent_sessions','api_rate_limits','password_reset_requests','backup_runs'],
-        warnings:[
-          'This file is a database data export, not a complete restorable backup.',
-          'Live sessions, password-reset tokens, rate-limit state, and backup history are intentionally excluded.',
-          'External PDFs, videos, uploaded media, and GitHub Storage objects are not included.'
-        ]
-      };
-      const sensitiveColumn=/password|token|secret|credential|api[_-]?key|private[_-]?key/i;
-      for (const t of tables) {
-        try {
-          const r=await env.DB.prepare(`SELECT * FROM ${t} ORDER BY 1 DESC LIMIT ?`).bind(maxRowsPerTable+1).all();
-          const rows=r.results||[];
-          if(rows.length>maxRowsPerTable) out.truncated_tables.push(t);
-          const safeRows=rows.slice(0,maxRowsPerTable).map(row=>Object.fromEntries(
-            Object.entries(row).filter(([key])=>!sensitiveColumn.test(key))
-          ));
-          out.tables[t]=safeRows;
-          out.row_counts[t]=safeRows.length;
-        } catch {
-          out.tables[t]=[];
-          out.row_counts[t]=0;
-          out.unavailable_tables.push(t);
-        }
-      }
+      const out=await createDatabaseBackup(env, nowIso());
       // Inventory external storage files without downloading or exposing their contents.
       // The manifest is an index only; the actual files remain in the separate GitHub Storage repository.
       const storageManifest={
@@ -8698,14 +8855,25 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       storageManifest.file_count=storageManifest.files.length;
       out.storage_manifest=storageManifest;
-      out.warnings.push('Storage manifest lists file metadata only; actual file contents remain in the separate storage repository.');
       if(storageManifest.status!=='complete') out.warnings.push('External storage inventory is incomplete or not configured; inspect storage_manifest.warnings.');
-      if(out.truncated_tables.length) out.warnings.push('One or more tables exceeded the per-table row limit; this export is truncated.');
-      if(out.unavailable_tables.length) out.warnings.push('Some tables were unavailable in this installation and were exported as empty arrays.');
-      const details={version:out.version,tables:Object.keys(out.tables),truncated_tables:out.truncated_tables,unavailable_tables:out.unavailable_tables,media_included:false,restorable:false};
+      const details={version:out.version,tables:Object.keys(out.tables),row_counts:out.row_counts,checksum:out.checksum,byte_size:out.byte_size,media_included:false,restorable:true,storage_manifest_status:storageManifest.status};
       await env.DB.prepare(`INSERT INTO backup_runs(type,status,details_json,created_by) VALUES('export',?,?,?)`)
-        .bind(out.truncated_tables.length||out.unavailable_tables.length?'partial':'success',JSON.stringify(details),admin.username).run();
+        .bind(storageManifest.status==='complete'?'success':'partial',JSON.stringify(details),admin.username).run();
       return reply(request, env,{success:true,backup:out});
+    }
+    // Restore is intentionally not enabled by the production config. Preview sets
+    // ALLOW_BACKUP_RESTORE=1 so the round trip can be exercised against isolated data;
+    // enabling it on production is a separate owner decision because restore replaces data.
+    if (method==='POST' && path==='/api/admin/platform/backup/restore') {
+      if (admin.role!=='super_admin' || !hasPerm(admin.role,'backups')) return reply(request, env,{success:false,error:'Forbidden'},403);
+      if (env.ALLOW_BACKUP_RESTORE!=='1') return reply(request, env,{success:false,error:'Backup restore is not enabled in this environment.'},403);
+      const b=await readBody(request);
+      if (b?.confirm!=='RESTORE') return reply(request, env,{success:false,error:'Type RESTORE to confirm backup restoration.'},400);
+      const result=await restoreDatabaseBackup(env,b.backup);
+      await env.DB.prepare(`INSERT INTO backup_runs(type,status,details_json,created_by) VALUES('restore','success',?,?)`)
+        .bind(JSON.stringify({checksum:b.backup.checksum,...result}),admin.username).run().catch(()=>{});
+      await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'backup.restore',entity_type:'database',entity_id:b.backup.checksum,details_json:result,ip,user_agent:ua});
+      return reply(request, env,{success:true,...result});
     }
 
     // Analytics CSV
@@ -10389,6 +10557,10 @@ async function generateExamQuestions(env, subjectName, grade, topic, count, part
   return {ok:true,questions:collected.slice(0,wanted),requested:wanted,delivered:Math.min(collected.length,wanted),topicUnit};
 }
 async function generateExamJson(env, subjectName, grade, topic, count, parts, missingLabels, blueprint, forcedType, opts){
+  // Preview is a deterministic smoke environment, not a model test. Its Worker can retain
+  // secrets from an earlier deploy, so explicitly disabling generation prevents a 90-second
+  // provider budget from colliding with the smoke test's 30-second request timeout.
+  if (env.DISABLE_EXAM_AI === '1') return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const requested=aiProvider(env,undefined);
   if(!requested.key) return {ok:false,status:503,error:'المساعد غير متاح حاليًا. جرّب بعد قليل.'};
   const alternate=aiProvider(env,requested.name==='nvidia'?'gemini':'nvidia');
@@ -11131,7 +11303,7 @@ async function videoSectionPayload(env, studentId, materialId){
   return sections;
 }
 
-export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, jwkRawPublic, fcmSignedJwt };
+export { encryptWebPushPayload, vapidAuthorization, b64urlBytes, b64urlToBytes, jwkRawPublic, fcmSignedJwt, createDatabaseBackup, validateDatabaseBackup, restoreDatabaseBackup };
 
 // One place that turns a broadcast row into deliveries, so a manual send, a scheduled send
 // and "send now" all resolve the audience and push the same way.
