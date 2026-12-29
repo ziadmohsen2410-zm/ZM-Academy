@@ -42,3 +42,24 @@ test('design layer carries dark/light and mobile bottom nav', () => {
   assert.ok(css.includes('.zm-bottom-nav'));
   assert.ok(css.includes('overflow-x:clip'));
 });
+
+test('homepage body matches the approved mockup structure', () => {
+  const home = read('index.html');
+  for (const marker of ['zm-marquee', 'zm-sponsor-strip', 'id="fields"', 'zm-subjects',
+    'id="basics"', 'zm-basics', 'id="thinking-lab"', 'id="roadmap"', 'zm-hero-search',
+    'إعلانات المدرسين', 'الراعي الرسمي للأكاديمية']) {
+    assert.ok(home.includes(marker), 'homepage body missing ' + marker);
+  }
+  const phil = home.indexOf('الفلسفة والمنطق');
+  const psych = home.indexOf('علم النفس والاجتماع');
+  assert.ok(phil > -1 && psych > phil, 'philosophy/logic must come before psychology/sociology');
+  assert.ok(!home.includes('المادة الأولى'), 'no first-subject label');
+});
+
+test('design css carries the mockup body metrics and accent colours', () => {
+  const css = read('assets/zm-design-2026.css');
+  for (const marker of ['#2dd4bf', '#a78bfa', '#fb7185', 'padding-block:110px',
+    'repeat(4,minmax(0,1fr))', '.zm-subject-head', '.zm-basics', '.zm-lab', '.zm-road', '.zm-game']) {
+    assert.ok(css.includes(marker), 'css missing ' + marker);
+  }
+});
