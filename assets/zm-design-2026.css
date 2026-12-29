@@ -985,3 +985,54 @@ body :is(.badge,.chip,.tag){padding:4px 10px!important;border-radius:999px;font-
   body table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
   body :is(th,td){padding:9px 10px!important;white-space:normal}
 }
+
+/* ===== portals + light exceptions 2026-12-29 (Ziad): bottom bar inside
+   only, dark cards stay readable in light mode, every portal tidied.
+   Presentation only: no auth, security or permission logic touched. ===== */
+/* dark surfaces inside light mode keep light text */
+html[data-zm-mode="light"] .zm-lab-visual,body[data-theme="light"] .zm-lab-visual,body.light .zm-lab-visual{
+  background:linear-gradient(180deg,rgba(5,10,30,.45),rgba(5,10,30,.94)),url("./hero-mark-dark.jpg") center/cover!important;color:#fff!important}
+html[data-zm-mode="light"] .zm-lab-visual h3,body[data-theme="light"] .zm-lab-visual h3,body.light .zm-lab-visual h3{
+  color:#fff!important;text-shadow:0 2px 14px rgba(0,0,0,.65)}
+html[data-zm-mode="light"] .zm-lab-visual p,body[data-theme="light"] .zm-lab-visual p,body.light .zm-lab-visual p{
+  color:#e6ecff!important;text-shadow:0 1px 10px rgba(0,0,0,.65)}
+html[data-zm-mode="light"] header.hero h1,body[data-theme="light"] header.hero h1,body.light header.hero h1{color:#fff!important}
+html[data-zm-mode="light"] header.hero .lead,body[data-theme="light"] header.hero .lead,body.light header.hero .lead{color:#dbe4ff!important}
+html[data-zm-mode="light"] header.hero .eyebrow,body[data-theme="light"] header.hero .eyebrow,body.light header.hero .eyebrow{color:#f6d67c!important}
+html[data-zm-mode="light"] .zm-grade,body[data-theme="light"] .zm-grade,body.light .zm-grade{color:#fff!important}
+@media(max-width:820px){
+  html[data-zm-mode="light"] header .links.show,body[data-theme="light"] header .links.show,body.light header .links.show{
+    background:rgba(255,255,255,.98)!important;border-color:rgba(169,130,61,.4)!important}
+}
+/* public pages have no bottom bar now: floating controls sit low again,
+   and only lift above the internal bar inside student/parent dashboards */
+@media(max-width:820px){
+  .zm26-theme{bottom:calc(18px + env(safe-area-inset-bottom,0px))!important}
+  #zm-net-banner{bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+  body:has(> .zm-bottom-nav) .zm26-theme{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+  body:has(> .zm-bottom-nav) #zm-net-banner{bottom:calc(92px + env(safe-area-inset-bottom,0px))!important}
+  body:not(:has(> .zm-bottom-nav)){padding-bottom:0!important}
+}
+/* auth + portal entry cards: one tidy column, every word in rhythm */
+body main.card,body main.panel{width:min(560px,calc(100% - 32px))!important;margin:26px auto!important;padding:22px!important}
+body main.card .topbar,body main.panel .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+body main.card h1,body main.panel h1{font-size:clamp(24px,4.5vw,32px)!important;margin:14px 0 6px!important;text-align:center}
+body main.card .sub,body main.panel .sub{text-align:center}
+body main.card #langToggle,body main.panel #langToggle{min-width:52px;min-height:44px!important}
+body main.card form,body main.panel form{gap:12px}
+body main.card label,body main.panel label{font-weight:800}
+body main.card .auth-links,body main.panel .auth-links{display:grid;gap:10px;margin-top:14px}
+body main.card .auth-links a,body main.panel .auth-links a{display:flex;align-items:center;justify-content:center;min-height:48px;text-align:center}
+/* teacher + admin entry: card centred, no clipped return link */
+body .card.login{width:min(560px,calc(100% - 32px));margin:26px auto;padding:22px!important}
+body .card.login a{display:inline-flex;align-items:center;min-height:44px}
+body main.main{max-width:1280px;margin-inline:auto}
+/* dashboards: summary/game cards even columns, nothing half-empty */
+@media(max-width:820px){
+  .zm-parent-summary .zm-game-card:last-child{grid-column:1/-1}
+  .zm-game-card{padding:14px 10px!important}
+  .zm-topbar{flex-wrap:wrap;gap:10px}
+  .zm-topbar-actions{flex-wrap:wrap;gap:8px}
+  body .zm-shell{gap:14px!important}
+  body .zm-main{min-width:0;padding:14px!important}
+}

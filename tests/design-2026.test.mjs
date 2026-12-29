@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229g'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261229h'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v28'));
+  assert.ok(read('sw.js').includes('zm-academy-v29'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -85,9 +85,10 @@ test('download page is a designed student download page without admin app', () =
   assert.ok(!apps.includes('class="note"'), 'download page has no bottom note section');
   assert.ok(!apps.includes('class="foot"'), 'download page has no bottom links section');
   const js = read('assets/zm-design-2026.js');
-  assert.ok(js.includes("'index.html'"), 'homepage gets the single mobile bottom nav');
-  assert.ok(js.includes("'apps.html'"), 'download page shares the single mobile bottom nav');
+  assert.ok(!js.includes("nav.className = 'zm-bottom-nav'"), 'no bottom bar injected on public/download pages');
   assert.ok(!js.includes('zm-portal-bar'), 'no repeated portal column under the hero');
+  assert.ok(read('student.html').includes('zm-bottom-nav'), 'student dashboard keeps its internal bottom bar');
+  assert.ok(read('parent.html').includes('zm-bottom-nav'), 'parent dashboard keeps its internal bottom bar');
 });
 
 test('light mode text stays readable over the dark parity layer', () => {
@@ -110,7 +111,15 @@ test('subject cards use subject photos, never letter heads', () => {
     assert.ok(home.includes(img), 'homepage missing ' + img);
   }
   const js = read('assets/zm-design-2026.js');
-  for (const label of ['الرئيسية', 'المواد', 'المدرسين', 'ولي الأمر', 'دخول الطالب']) {
-    assert.ok(js.includes(label), 'bottom nav missing ' + label);
+  assert.ok(!js.includes('دخول الطالب'), 'public bottom nav labels are gone from the design layer');
+});
+
+test('light mode dark cards stay readable, portals tidied', () => {
+  const css = read('assets/zm-design-2026.css');
+  const tail = css.slice(css.indexOf('/* ===== portals + light exceptions'));
+  for (const marker of ['.zm-lab-visual h3', 'header.hero h1', 'body main.card',
+    '.zm-parent-summary .zm-game-card:last-child', 'body:has(> .zm-bottom-nav)']) {
+    assert.ok(tail.includes(marker), 'portal/light pass missing ' + marker);
   }
+  assert.ok(tail.includes('color:#fff!important'), 'dark card text stays white in light mode');
 });

@@ -53,27 +53,9 @@
     }
   }
 
-  /* Mobile bottom navigation on public pages (desktop keeps the top bar). */
-  const publicPages = ['', 'index.html', 'welcome.html', 'teachers.html', 'apps.html',
-    'login.html', 'register.html',
-    'philosophy-logic-1sec.html', 'psychology-sociology-2sec.html'];
-  if (publicPages.includes(page) && !document.querySelector('.zm-bottom-nav')) {
-    const nav = document.createElement('nav');
-    nav.className = 'zm-bottom-nav';
-    nav.setAttribute('aria-label', 'التنقل الرئيسي');
-    const items = [
-      ['./index.html', '⌂', 'الرئيسية', page === 'index.html' || page === ''],
-      ['./index.html#subjects', '▤', 'المواد', page.includes('philosophy') || page.includes('psychology')],
-      ['./teachers.html', '♟', 'المدرسين', page === 'teachers.html'],
-      ['./parent.html', '◎', 'ولي الأمر', false],
-      ['./login.html', '◉', 'دخول الطالب', page === 'login.html' || page === 'register.html']
-    ];
-    nav.innerHTML = items.map(([href, icon, label, active]) =>
-      '<a href="' + href + '"' + (active ? ' class="active" aria-current="page"' : '') +
-      '><span aria-hidden="true">' + icon + '</span>' + label + '</a>').join('');
-    document.body.appendChild(nav);
-    document.body.classList.add('zm-has-bottom-nav');
-  }
+  /* No bottom navigation on public pages or the download page (Ziad):
+     the bottom bar lives inside only, in the student/parent dashboards,
+     which carry their own internal bar in their HTML. */
 
   /* Assistant lives inside only (student dashboard / admin control panel):
      strip any public assistant link, and keep the approved original academy
