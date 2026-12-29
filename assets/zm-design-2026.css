@@ -866,3 +866,16 @@ html[data-zm-mode="light"] body main.card #zmLoginIntro{
   background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important}
 html[data-zm-mode="light"] body main.card input,html[data-zm-mode="light"] body main.card select{
   background:#fff!important;color:#16233f!important;border:1px solid rgba(22,35,63,.25)!important}
+
+/* usability: every touch target at least 44px, clear tap areas */
+header .menu,header .theme-toggle,.icon-btn{min-width:44px!important;min-height:44px!important;
+  display:inline-grid!important;place-items:center}
+header .brand{min-height:44px;display:inline-flex;align-items:center}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:6px 8px}
+.auth-links a,.card a:not(.btn){min-height:44px}
+a[href*="wa.me"]{display:inline-flex;align-items:center;min-height:44px;padding-block:6px}
+.zm-bottom-nav a{min-height:52px;justify-content:center}
+input,select,textarea{font-size:16px!important}
+:focus-visible{outline:3px solid rgba(232,185,62,.85)!important;outline-offset:2px}
+button{min-height:44px}
+.zm26-theme-fixed,.zm26-theme-inline{min-height:44px!important}
