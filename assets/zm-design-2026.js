@@ -44,7 +44,6 @@
         '<a href="./teachers.html">المدرسين</a>' +
         '<a href="./teacher.html">دخول المدرس</a>' +
         '<a href="./parent.html">ولي الأمر</a>' +
-        '<a href="./assistant.html">المساعد الذكي</a>' +
         '<a href="./register.html">تسجيل طالب جديد</a>' +
         '<a href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع الدكتور</a>';
       hero.appendChild(bar);
@@ -69,7 +68,7 @@
 
   /* Mobile bottom navigation on public pages (desktop keeps the top bar). */
   const publicPages = ['index.html', '', 'apps.html', 'welcome.html',
-    'philosophy-logic-1sec.html', 'psychology-sociology-2sec.html', 'assistant.html'];
+    'philosophy-logic-1sec.html', 'psychology-sociology-2sec.html'];
   if (publicPages.includes(page) && !document.querySelector('.zm-bottom-nav')) {
     const nav = document.createElement('nav');
     nav.className = 'zm-bottom-nav';
@@ -78,7 +77,7 @@
       ['./index.html', '⌂', 'الرئيسية', page === 'index.html' || page === ''],
       ['./index.html#subjects', '▤', 'المواد', false],
       ['./index.html#teachers', '♟', 'المدرسين', false],
-      ['./assistant.html', '✦', 'المساعد', page === 'assistant.html'],
+      ['./parent.html', '◎', 'ولي الأمر', false],
       ['./login.html', '◉', 'دخول الطالب', false]
     ];
     nav.innerHTML = items.map(([href, icon, label, active]) =>
@@ -87,4 +86,34 @@
     document.body.appendChild(nav);
     document.body.classList.add('zm-has-bottom-nav');
   }
+
+  /* Assistant lives inside only (student dashboard / admin control panel):
+     strip any public assistant link, and keep the approved original academy
+     logo everywhere (never an older logo from saved homepage settings). */
+  try {
+    const inside = ['student.html', 'admin.html', 'assistant.html', 'teacher.html', 'parent.html'];
+    if (!inside.includes(page)) {
+      document.querySelectorAll('a[href*="assistant.html"]').forEach(a => a.remove());
+    }
+    const LOGO = './assets/brand-logo.png?v=2026';
+    const fixLogo = img => {
+      const src = img.getAttribute('src') || '';
+      if ((img.closest('.brand, .brand-link, .zm-side-brand, .ai-side, .ai-head, .ai-welcome') || img.classList.contains('logo-large') || src.includes('brand-logo')) && !src.includes('brand-logo.png?v=2026')) {
+        img.src = LOGO;
+      }
+    };
+    document.querySelectorAll('img').forEach(fixLogo);
+    new MutationObserver(muts => muts.forEach(m => {
+      if (m.type === 'attributes' && m.target.tagName === 'IMG') fixLogo(m.target);
+      m.addedNodes && m.addedNodes.forEach(n => {
+        if (n.nodeType !== 1) return;
+        if (!inside.includes(page)) {
+          if (n.tagName === 'A' && (n.getAttribute('href') || '').includes('assistant.html')) n.remove();
+          n.querySelectorAll && n.querySelectorAll('a[href*="assistant.html"]').forEach(a => a.remove());
+        }
+        if (n.tagName === 'IMG') fixLogo(n);
+        n.querySelectorAll && n.querySelectorAll('img').forEach(fixLogo);
+      });
+    })).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+  } catch (_) {}
 })();

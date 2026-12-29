@@ -94,7 +94,7 @@ text('.hero-copy>p',h.description);const links=document.querySelectorAll('.hero-
 const a=s.about||{};if(a.title)text('#about h2',a.title);if(a.description){const p=document.querySelector('#about .about-copy p');if(p)p.textContent=a.description;}
 const an=s.announcement||{};if(an.enabled&&an.text){let n=document.getElementById('zmPublishedAnnouncement');if(!n){n=document.createElement('aside');n.id='zmPublishedAnnouncement';n.style.cssText='max-width:1100px;margin:24px auto;padding:18px 22px;border:1px solid var(--zm-primary);border-radius:var(--zm-radius);background:var(--zm-surface);color:var(--zm-text);width:92%;';const target=document.querySelector('main');if(target)target.prepend(n);}n.textContent=an.text;const announcementUrl=safeUrl(an.url);if(an.buttonText&&announcementUrl){const link=document.createElement('a');link.href=announcementUrl;link.textContent=' '+an.buttonText;link.style.color='var(--zm-primary)';n.append(link);}}else document.getElementById('zmPublishedAnnouncement')?.remove();
 const sections=s.sections||{};for(const [key,id] of Object.entries({subjects:'subjects',curriculum:'curriculum',library:'library',about:'about',join:'join'})){const node=document.getElementById(id);if(node&&typeof sections[key]==='boolean')node.hidden=!sections[key];}
-const logoUrl=safeUrl(b.logoUrl),heroImageUrl=safeUrl(b.heroImageUrl);if(logoUrl){document.querySelectorAll('.brand img,.logo-large').forEach(n=>n.src=logoUrl);}if(heroImageUrl){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+heroImageUrl.replace(/["\\]/g,'')+'")';}
+const heroImageUrl=safeUrl(b.heroImageUrl);if(heroImageUrl){const hero=document.querySelector('.hero');if(hero)hero.style.backgroundImage='linear-gradient(90deg,rgba(5,8,20,.82),rgba(5,8,20,.48)),url("'+heroImageUrl.replace(/["\\]/g,'')+'")';}
 if(b.whatsapp){document.querySelectorAll('a[href*="wa.me/"]').forEach(n=>{try{const u=new URL(n.href);u.pathname='/'+b.whatsapp.replace(/\D/g,'');n.href=u.href;}catch(e){}})}
 const contactBox=document.getElementById('zmContactLinks')||document.getElementById('zmSocialLinks');
 const whatsappDigits=String(b.whatsapp||'201115336341').replace(/\D/g,'');
@@ -386,6 +386,6 @@ apply(localStorage.getItem('zm_lang')||'ar');})();
 
 <script src="./zm-datetime.js"></script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=1" defer></script>
+<script src="./assets/zm-design-2026.js?v=2" defer></script>
 </body>
 </html>

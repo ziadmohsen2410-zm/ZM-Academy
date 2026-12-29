@@ -15,10 +15,12 @@ test('2026 design layer is loaded on the main pages', () => {
 
 test('homepage keeps every portal entry clear', () => {
   const home = read('index.html');
-  for (const href of ['./teacher.html', './parent.html', './login.html', './register.html', './assistant.html']) {
+  for (const href of ['./teacher.html', './parent.html', './login.html', './register.html', ]) {
     assert.ok(home.includes(href), 'homepage missing ' + href);
   }
   assert.ok(home.includes('طالب جديد · إنشاء حساب'));
+  assert.ok(!home.includes('assistant.html'), 'assistant must not appear outside');
+  assert.ok(!read('assets/zm-design-2026.js').includes('./assistant.html'), 'design layer must not link the assistant outside');
   assert.ok(!home.includes('المادة الأولى أساس الأكاديمية'));
   assert.ok(!home.includes('المادة الأولى · أساس الأكاديمية'));
 });
@@ -29,6 +31,7 @@ test('assistant is a full chat page reusing the student session', () => {
   assert.ok(ai.includes('/api/student/platform/ai'));
   assert.ok(ai.includes('zm_student_token'));
   assert.ok(ai.includes('محادثة جديدة'));
+  assert.ok(ai.includes("location.replace('./login.html')"), 'assistant page redirects to student login when signed out');
 });
 
 test('design layer carries dark/light and mobile bottom nav', () => {

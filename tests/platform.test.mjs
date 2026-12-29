@@ -1472,7 +1472,7 @@ test("dynamic homepage and student-feed URLs reject unsafe schemes", () => {
     assert.ok(page.includes("u.protocol==='https:'"));
     assert.ok(page.includes("safeUrl(h.primaryUrl)"));
     assert.ok(page.includes("safeUrl(an.url)"));
-    assert.ok(page.includes("safeUrl(b.logoUrl)"));
+    assert.ok(!page.includes("b.logoUrl"), "approved original logo must not be overridden by saved settings");
     assert.ok(page.includes("safeUrl(b.heroImageUrl)"));
   }
   assert.ok(feed.includes("p.link_url&&/^https:"));
@@ -1512,7 +1512,8 @@ test("public authentication and welcome pages reject unsafe dynamic homepage URL
     assert.ok(source.includes("const u=safeUrl(h.primaryUrl)"), file + " must validate primary hero links");
     assert.ok(source.includes("const u=safeUrl(h.secondaryUrl)"), file + " must validate secondary hero links");
     assert.ok(source.includes("const announcementUrl=safeUrl(an.url)"), file + " must validate announcement links");
-    assert.ok(source.includes("const logoUrl=safeUrl(b.logoUrl),heroImageUrl=safeUrl(b.heroImageUrl)"), file + " must validate dynamic image URLs");
+    assert.ok(source.includes("const heroImageUrl=safeUrl(b.heroImageUrl)"), file + " must validate dynamic image URLs");
+    assert.ok(!source.includes("b.logoUrl"), file + " must keep the approved original logo, not a saved old logo");
     assert.doesNotMatch(source, /links\[0\]\.href=h\.primaryUrl|links\[1\]\.href=h\.secondaryUrl|link\.href=an\.url/);
   }
   const welcome = read("welcome.html");
