@@ -116,4 +116,115 @@
       });
     })).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
   } catch (_) {}
+
+  /* Homepage hero search: filters the subject cards in place. */
+  try {
+    const form = document.getElementById('zmHeroSearch');
+    if (form) form.addEventListener('submit', e => {
+      e.preventDefault();
+      const q = (document.getElementById('zmHeroSearchInput').value || '').trim();
+      document.querySelectorAll('.zm-subject').forEach(card => {
+        card.hidden = !!q && !(card.dataset.search || '').includes(q) && !card.textContent.includes(q);
+      });
+      document.getElementById('subjects')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  } catch (_) {}
+
+  /* Thinking lab: three quick questions with instant explanation. */
+  try {
+    const labQ = document.getElementById('zmLabQ');
+    if (labQ) {
+      const questions = [
+        { q: 'لو كل الطلاب المجتهدين بينجحوا، وأحمد طالب مجتهد، يبقى أحمد...؟',
+          opts: ['هينجح', 'مش هيذاكر', 'مش معروف'], right: 0,
+          why: 'ده استدلال منطقي: من قاعدة عامة وحالة خاصة بنوصل لنتيجة أكيدة.' },
+        { q: 'إيه أول خطوة صح لما تحس بتوتر قبل الامتحان؟',
+          opts: ['تسيب المذاكرة خالص', 'ترتب أفكارك وتبدأ بأسهل جزء', 'تشرب قهوة كتير'], right: 1,
+          why: 'ترتيب الأفكار بيقلل التوتر، والبداية السهلة بتديلك دفعة تكمل.' },
+        { q: 'الذاكرة بتثبت المعلومة أكتر لما...؟',
+          opts: ['تقراها مرة واحدة بسرعة', 'تربطها بمثال من حياتك وتراجعها', 'تحفظها من غير فهم'], right: 1,
+          why: 'الربط بمثال والمراجعة المتكررة بيحولوا المعلومة لفهم ثابت.' }
+      ];
+      let i = 0, score = 0;
+      const optsEl = document.getElementById('zmLabOpts');
+      const fb = document.getElementById('zmLabFeedback');
+      const next = document.getElementById('zmLabNext');
+      const step = document.getElementById('zmLabStep');
+      const scoreEl = document.getElementById('zmLabScore');
+      const render = () => {
+        const cur = questions[i];
+        step.textContent = 'السؤال ' + (i + 1) + ' من ' + questions.length;
+        scoreEl.textContent = 'النقاط: ' + score;
+        labQ.textContent = cur.q;
+        fb.hidden = true; next.hidden = true;
+        optsEl.innerHTML = '';
+        cur.opts.forEach((text, idx) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = text;
+          b.addEventListener('click', () => {
+            const ok = idx === cur.right;
+            if (ok) score += 10;
+            [...optsEl.children].forEach((c, j) => { c.disabled = true; if (j === cur.right) c.classList.add('right'); });
+            if (!ok) b.classList.add('wrong');
+            fb.textContent = (ok ? 'صح! ' : 'مش دي. ') + cur.why;
+            fb.hidden = false;
+            scoreEl.textContent = 'النقاط: ' + score;
+            next.textContent = i === questions.length - 1 ? 'العب تاني' : 'السؤال اللي بعده';
+            next.hidden = false;
+          });
+          optsEl.appendChild(b);
+        });
+      };
+      next.addEventListener('click', () => { i = (i + 1) % questions.length; if (i === 0) score = 0; render(); });
+      render();
+    }
+  } catch (_) {}
+
+  /* Student dashboard: organised gamified strip from the real progress stat.
+     Points/badges derive from the student's own progress, nothing invented. */
+  try {
+    if (page === 'student.html' && !document.querySelector('.zm-game')) {
+      const anchor = document.querySelector('.zm-stats') || document.querySelector('.zm-welcome');
+      if (anchor) {
+        const strip = document.createElement('div');
+        strip.className = 'zm-game';
+        strip.setAttribute('aria-label', 'نقاطي وسلسلة المذاكرة والشارات');
+        strip.innerHTML =
+          '<div class="zm-game-card"><b id="zmGamePoints">٠</b><span>نقطة من تقدمك الدراسي</span></div>' +
+          '<div class="zm-game-card"><b>🔥</b><span>سلسلة مذاكرة: كمّل درس النهاردة وابدأ سلسلتك</span></div>' +
+          '<div class="zm-game-card"><b id="zmGameGoal">هدف الأسبوع</b><span>خلّص درس واحد على الأقل الأسبوع ده</span></div>' +
+          '<div class="zm-game-card"><b id="zmGameBadge">🏅</b><span id="zmGameBadgeText">شارتك بتظهر مع تقدمك</span></div>';
+        anchor.after(strip);
+        const paint = () => {
+          const pct = parseInt((document.getElementById('statProgress')?.textContent || '0'), 10) || 0;
+          const pts = document.getElementById('zmGamePoints');
+          if (pts) pts.textContent = String(pct * 10);
+          const badge = document.getElementById('zmGameBadgeText');
+          if (badge) badge.textContent = pct >= 75 ? 'شارة المتفوق: قربت تخلص' : pct >= 40 ? 'شارة النشيط: ماشي صح' : pct > 0 ? 'شارة البداية: أول خطوة اتاخدت' : 'شارتك بتظهر مع تقدمك';
+        };
+        paint();
+        const stat = document.getElementById('statProgress');
+        if (stat) new MutationObserver(paint).observe(stat, { childList: true, characterData: true, subtree: true });
+      }
+    }
+  } catch (_) {}
+
+  /* Parent portal: simple summary strip at the top of the dashboard. */
+  try {
+    if (page === 'parent.html' && !document.querySelector('.zm-parent-summary')) {
+      const main = document.querySelector('.zm-main');
+      const title = main?.querySelector('.zm-page-title')?.closest('div');
+      if (main && title) {
+        const strip = document.createElement('div');
+        strip.className = 'zm-parent-summary';
+        strip.setAttribute('aria-label', 'ملخص ابنك');
+        strip.innerHTML =
+          '<div class="zm-game-card"><b>ملخص ابنك</b><span>آخر درجة وآخر حضور وتقدمه، من قسم الملخص تحت</span></div>' +
+          '<div class="zm-game-card"><b>الإشعارات</b><span>تنبيهات النتائج والحضور والدفع توصلك على موبايلك</span></div>' +
+          '<div class="zm-game-card"><b>المتابعة</b><span>اختر الطالب من تحت وشوف ملفه الدراسي كامل</span></div>';
+        title.after(strip);
+      }
+    }
+  } catch (_) {}
+
 })();

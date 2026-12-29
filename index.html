@@ -418,7 +418,7 @@ body[data-theme="light"] .hero{
 <meta name="twitter:image" content="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/brand-logo.png">
 
 <link rel="preconnect" href="https://zm-academy-api.ziadmohsen4567.workers.dev" crossorigin>
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=1">
+<link rel="stylesheet" href="./assets/zm-design-2026.css?v=2">
 </head>
 <body>
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
@@ -445,13 +445,18 @@ body[data-theme="light"] .hero{
 
   <div class="hero-copy">
    <div class="eyebrow">LEARN • THINK • EXCEL</div>
-   <h1>كل موادك ومدرسينك<br>في <span>مكان واحد</span>،<br>افهم قبل ما تحفظ</h1>
+   <h1>كل موادك ومدرسينك<br><span class="zm-line-gold">في مكان واحد</span><br><span class="zm-line-teal">افهم قبل ما تحفظ</span></h1>
    <p>منصة ZM Academy لكل الطلاب والمدرسين: الفلسفة والمنطق وعلم النفس والاجتماع مع الدكتور زياد محسن، وكل المواد والمدرسين للثانوية العامة والبكالوريا وكل المراحل.</p>
 <div class="hero-actions"><a class="btn outline" href="teacher.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3"/><path d="M3.6 19c0-3 2.4-5.2 5.4-5.2s5.4 2.2 5.4 5.2"/><path d="M16.5 6.5h4v7h-4z"/></svg> بوابة المدرس</a><a class="btn outline" href="parent.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><circle cx="16" cy="9" r="2.2"/><path d="M3 19c0-2.8 2.2-4.6 5-4.6s5 1.8 5 4.6"/><path d="M14 19c0-2.2 1.4-3.6 3.2-3.6S20.5 16.8 20.5 19"/></svg> بوابة ولي الأمر</a><a class="btn outline" href="#curriculum">استكشف المنهج</a><a class="btn outline" href="#about">تعرف على الأستاذ</a><button class="btn outline" id="installApp" type="button" hidden>ثبّت الأكاديمية كتطبيق</button></div>
    <div class="quote">«التفكير الجيد بداية كل إجابة عظيمة»</div>
+   <form class="zm-hero-search" id="zmHeroSearch" role="search"><input type="search" id="zmHeroSearchInput" placeholder="ابحث عن مادة أو مدرس..." aria-label="ابحث عن مادة أو مدرس"><button type="submit">ابحث</button></form>
+   <div class="zm-hero-points"><div><b>دروس مرتبة</b><span>كل مادة متقسمة وحدات ودروس واضحة</span></div><div><b>متابعة واختبارات</b><span>تقدمك ونتائجك باينة ليك ولولي أمرك</span></div><div><b>إشعارات فورية</b><span>تنبيهات الدروس والنتائج على موبايلك</span></div></div>
   </div>
  </div>
 </section>
+
+<div class="zm-marquee" aria-hidden="true"><div class="zm-marquee-track"><span>الفلسفة والمنطق</span><span>علم النفس والاجتماع</span><span>رياضيات</span><span>فيزياء</span><span>كيمياء</span><span>أحياء</span><span>لغة عربية</span><span>لغة إنجليزية</span><span>برمجة</span><span>مهارات وتطوير</span><span>الفلسفة والمنطق</span><span>علم النفس والاجتماع</span><span>رياضيات</span><span>فيزياء</span><span>كيمياء</span><span>أحياء</span><span>لغة عربية</span><span>لغة إنجليزية</span><span>برمجة</span><span>مهارات وتطوير</span></div></div>
+<section style="padding-block:44px"><div class="container"><div class="zm-sponsor-strip"><img src="./assets/brand-logo.png?v=2026" alt="لوجو ZM Academy"><div><h2>الراعي الرسمي للأكاديمية</h2><p>مساحة الراعي الرسمي وشعار الشريك، وإعلانات المدرسين تحت في قسمها.</p></div><a class="btn outline" href="https://wa.me/201115336341" target="_blank" rel="noopener noreferrer">تواصل مع الإدارة</a></div></div></section>
 
 <section class="sponsored-home" id="sponsoredHome" aria-label="إعلانات برعاية" hidden>
  <div class="container">
@@ -469,9 +474,31 @@ body[data-theme="light"] .hero{
   </div>
 </section>
 
+<section id="fields">
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">OUR FIELDS</div><h2>مجالات المنصة</h2><p>منصة لكل المدرسين والطلاب، في كل المواد والمراحل.</p></div>
+  <div class="zm-fields">
+   <a class="zm-field" href="#subjects"><span class="zm-field-ic">🧠</span><h3>الفلسفة والمنطق وعلم النفس والاجتماع</h3><p>شرح ومراجعات أولى وتانية ثانوي مع الدكتور زياد محسن.</p></a>
+   <a class="zm-field" href="#subjects"><span class="zm-field-ic">📐</span><h3>رياضيات وعلوم</h3><p>رياضيات وفيزياء وكيمياء وأحياء بمدرسين متخصصين.</p></a>
+   <a class="zm-field" href="#subjects"><span class="zm-field-ic">🌍</span><h3>لغات</h3><p>لغة عربية وإنجليزية ولغات أجنبية لكل المراحل.</p></a>
+   <a class="zm-field" href="#subjects"><span class="zm-field-ic">💻</span><h3>برمجة وتقنية</h3><p>أساسيات البرمجة والمهارات الرقمية خطوة خطوة.</p></a>
+   <a class="zm-field" href="#library"><span class="zm-field-ic">📚</span><h3>مراجعات وبنك أسئلة</h3><p>مراجعات مركزة ونماذج تدريبية وملفات مساعدة.</p></a>
+   <a class="zm-field" href="#curriculum"><span class="zm-field-ic">🏛️</span><h3>المناهج والمراجع</h3><p>مراجع الوزارة الرسمية منظمة حسب الصف والمادة.</p></a>
+   <a class="zm-field" href="#teachers"><span class="zm-field-ic">🎓</span><h3>مدرسين معتمدين</h3><p>اختار مدرسك وتابع معاه دروسك واختباراتك.</p></a>
+   <a class="zm-field" href="./register.html"><span class="zm-field-ic">🏆</span><h3>مهارات وتطوير</h3><p>تفكير وتنظيم مذاكرة ومهارات تنفعك بره المنهج.</p></a>
+  </div>
+ </div>
+</section>
+
 <section id="subjects">
  <div class="container">
   <div class="section-head"><div class="eyebrow">OUR SUBJECTS</div><h2>المسارات التعليمية</h2><p>استكشف المسارات المتاحة حاليًا، مع قابلية الأكاديمية لإضافة تخصصات ومراحل جديدة</p></div>
+  <div class="zm-subjects" id="zmSubjectCards">
+   <article class="zm-subject" data-search="فلسفة منطق زياد محسن أولى ثانوي"><div class="zm-subject-head"><span class="zm-grade">الصف الأول الثانوي</span><span class="zm-big">ف</span></div><div class="zm-subject-body"><h3>الفلسفة والمنطق</h3><p>تفكير إنساني وموقف فلسفي ومبادئ منطق واستدلال، بشرح يخليك تفهم قبل ما تحفظ.</p><div class="zm-chips"><span>الفلسفة</span><span>المنطق</span><span>مراجعة ليلة الامتحان</span></div><span class="zm-subject-teacher">الدكتور زياد محسن</span><a class="btn" href="./philosophy-logic-1sec.html">تفاصيل المادة</a></div></article>
+   <article class="zm-subject" data-search="علم نفس اجتماع زياد محسن تانية ثانوي"><div class="zm-subject-head"><span class="zm-grade">الصف الثاني الثانوي</span><span class="zm-big">ن</span></div><div class="zm-subject-body"><h3>علم النفس والاجتماع</h3><p>دوافع وانفعالات وعمليات معرفية وبناء اجتماعي وتنشئة، بأمثلة من حياتك اليومية.</p><div class="zm-chips"><span>علم النفس</span><span>علم الاجتماع</span><span>مراجعات</span></div><span class="zm-subject-teacher">الدكتور زياد محسن</span><a class="btn" href="./psychology-sociology-2sec.html">تفاصيل المادة</a></div></article>
+   <article class="zm-subject" data-search="رياضيات علوم فيزياء كيمياء أحياء"><div class="zm-subject-head"><span class="zm-grade">كل المراحل</span><span class="zm-big">∑</span></div><div class="zm-subject-body"><h3>رياضيات وعلوم</h3><p>مواد الرياضيات والفيزياء والكيمياء والأحياء تنضم بمدرسيها المتخصصين على المنصة.</p><div class="zm-chips"><span>رياضيات</span><span>فيزياء</span><span>كيمياء</span><span>أحياء</span></div><span class="zm-subject-teacher">مدرسون متخصصون</span><a class="btn outline" href="#teachers">شوف المدرسين</a></div></article>
+   <article class="zm-subject" data-search="لغات عربي إنجليزي برمجة مهارات"><div class="zm-subject-head"><span class="zm-grade">كل المراحل</span><span class="zm-big">A</span></div><div class="zm-subject-body"><h3>لغات وبرمجة ومهارات</h3><p>لغات وبرمجة ومهارات تطوير، بمسارات واضحة من الأساسيات لحد الاحتراف.</p><div class="zm-chips"><span>عربي</span><span>إنجليزي</span><span>برمجة</span></div><span class="zm-subject-teacher">مدرسون متخصصون</span><a class="btn outline" href="#teachers">شوف المدرسين</a></div></article>
+  </div>
   <div class="stage-grid">
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M8 7h7M8 11h7"/></svg></div><h3>المرحلة الابتدائية</h3><p class="stage-empty">لا توجد مواد مضافة لهذه المرحلة بعد.</p></article>
    <article class="stage-card"><div class="stage-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5"/></svg></div><h3>المرحلة الإعدادية</h3><p class="stage-empty">لا توجد مواد مضافة لهذه المرحلة بعد.</p></article>
@@ -494,6 +521,22 @@ body[data-theme="light"] .hero{
       <div class="why-card"><div class="ic"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="12" height="9" rx="1.5"/><path d="M3 17h12"/><rect x="16.5" y="9" width="4.5" height="9" rx="1.2"/></svg></div><h3>يعمل على كل الأجهزة</h3><p>تصميم موبايل أولًا عشان تذاكر بسهولة في أي وقت.</p></div>
     </div>
   </div>
+</section>
+
+<section id="basics">
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">ACADEMY BASICS</div><h2>أساسيات الأكاديمية</h2><p>اللي الأكاديمية مبنية عليه، قبل الشكل والتحفيز.</p></div>
+  <div class="zm-basics">
+   <div class="zm-basic"><b>٠١</b><h3>دخول منفصل</h3><p>حساب للطالب وحساب لولي الأمر وبوابة للمدرس، وكل واحد شايف اللي يهمه بس.</p></div>
+   <div class="zm-basic"><b>٠٢</b><h3>دروس مرتبة</h3><p>كل مادة متقسمة وحدات ودروس بترتيب المنهج الرسمي.</p></div>
+   <div class="zm-basic"><b>٠٣</b><h3>اختبارات ومتابعة</h3><p>تدريبات واختبارات ونتائج وتقدم باين للطالب وولي الأمر.</p></div>
+   <div class="zm-basic"><b>٠٤</b><h3>إشعارات فورية</h3><p>تنبيهات الدروس والنتائج والحضور على موبايلك على طول.</p></div>
+   <div class="zm-basic"><b>٠٥</b><h3>مدرسين معتمدين</h3><p>كل مادة بمدرسها المتخصص، والانضمام بموافقة الإدارة.</p></div>
+   <div class="zm-basic"><b>٠٦</b><h3>مراجعة ليلة الامتحان</h3><p>مراجعات مركزة وبنك أسئلة يجهزك لليلة الامتحان.</p></div>
+   <div class="zm-basic"><b>٠٧</b><h3>مساعد ذكي جوه حسابك</h3><p>يشرح ويختبرك في أي مادة، من جوه لوحة الطالب بس.</p></div>
+   <div class="zm-basic"><b>٠٨</b><h3>أمان وخصوصية</h3><p>دخول وحسابات وحماية محتوى بصلاحيات واضحة لكل دور.</p></div>
+  </div>
+ </div>
 </section>
 
 <section class="about" id="about">
@@ -545,6 +588,35 @@ body[data-theme="light"] .hero{
  <div class="container">
   <div class="section-head"><div class="eyebrow">HOW TO START</div><h2>ابدأ في ثلاث خطوات</h2></div>
   <div class="steps"><div class="step"><b>01</b><h3>اختر صفك</h3><p>حدد المرحلة والمادة الدراسية المناسبة لك.</p></div><div class="step"><b>02</b><h3>تواصل وسجّل</h3><p>تواصل مع الأكاديمية لمعرفة طريقة الانضمام والمحتوى المتاح.</p></div><div class="step"><b>03</b><h3>ابدأ التعلم</h3><p>تابع الدروس والمراجعات وداوم على حل التدريبات.</p></div></div>
+ </div>
+</section>
+
+<section class="zm-lab" id="thinking-lab">
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">THINKING LAB</div><h2>مختبر التفكير</h2><p>جرّب بنفسك: سؤال صغير وشرح فوري، زي ما هتذاكر جوه الأكاديمية.</p></div>
+  <div class="zm-lab-grid">
+   <div class="zm-lab-visual"><h3>فكّر قبل ما تجاوب</h3><p>ثلاثة أسئلة سريعة في المنطق وعلم النفس، ونقطة على كل إجابة صح.</p></div>
+   <div class="zm-lab-card" id="zmLabCard">
+    <div class="zm-lab-meta"><span id="zmLabStep">السؤال ١ من ٣</span><span id="zmLabScore">النقاط: ٠</span></div>
+    <p class="zm-lab-q" id="zmLabQ"></p>
+    <div class="zm-lab-opts" id="zmLabOpts"></div>
+    <div class="zm-lab-feedback" id="zmLabFeedback" hidden></div>
+    <button class="btn" id="zmLabNext" type="button" hidden style="margin-top:16px">السؤال اللي بعده</button>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section id="roadmap">
+ <div class="container">
+  <div class="section-head"><div class="eyebrow">YOUR ROADMAP</div><h2>خريطة طريقك لحد ليلة الامتحان</h2><p>خمس خطوات واضحة من أول يوم لحد ما تدخل الامتحان واثق.</p></div>
+  <div class="zm-road">
+   <div class="zm-road-step"><b>١</b><h3>سجّل واختار موادك</h3><p>اعمل حسابك واختار صفك وموادك ومدرسينك.</p></div>
+   <div class="zm-road-step"><b>٢</b><h3>ذاكر درس درس</h3><p>دروس مرتبة بالوحدات، وعلّم على اللي خلصته.</p></div>
+   <div class="zm-road-step"><b>٣</b><h3>اختبر نفسك</h3><p>تدريبات واختبارات بعد كل درس وشرح فوري.</p></div>
+   <div class="zm-road-step"><b>٤</b><h3>راجع وصحح</h3><p>شوف أخطاءك وراجعها مع المساعد والمدرس.</p></div>
+   <div class="zm-road-step"><b>٥</b><h3>ليلة الامتحان</h3><p>مراجعة مركزة وبنك أسئلة، وادخل واثق.</p></div>
+  </div>
  </div>
 </section>
 
@@ -717,6 +789,6 @@ grid.innerHTML=teachers.map(t=>{const photo=photoUrl(t.photo_url);return '<artic
 </script>
 <script src="./zm-datetime.js"></script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=2" defer></script>
+<script src="./assets/zm-design-2026.js?v=3" defer></script>
 </body>
 </html>
