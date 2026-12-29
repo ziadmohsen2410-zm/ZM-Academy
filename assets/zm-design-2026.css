@@ -1563,3 +1563,28 @@ html[data-zm-mode="light"] body:has(> .app) #nav button.active,body[data-theme="
   background:#fff3d6!important;color:#8a6a24!important;-webkit-text-fill-color:#8a6a24!important}
 html[data-zm-mode="light"] body:has(> .app) #tNotifBell,body[data-theme="light"]:has(> .app) #tNotifBell{
   background:#fff!important;color:#8a6a24!important;-webkit-text-fill-color:#8a6a24!important}
+
+/* teacher card: rounded card + clear circular portrait (Ziad, 2026-12-29) */
+.teacher-directory-card{border-radius:30px!important;overflow:hidden!important}
+.teacher-directory-photo{width:168px!important;height:168px!important;max-width:72vw!important;
+  aspect-ratio:1!important;margin:16px auto 4px!important;padding:0!important;overflow:hidden!important;
+  border-radius:50%!important;border:3px solid var(--zm26-gold)!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.35)!important;background:#0a142c!important}
+.teacher-directory-photo img,.home-teachers .teacher-directory-photo img{
+  width:100%!important;height:100%!important;max-width:none!important;aspect-ratio:1!important;
+  border-radius:50%!important;object-fit:cover!important;object-position:57% 6%!important;
+  transform:scale(1.93)!important;transform-origin:57% 16%!important;
+  border:0!important;image-rendering:auto!important;filter:none!important;opacity:1!important}
+.home-teachers{max-width:360px!important}
+.home-teachers .teacher-directory-card{padding:16px 14px!important}
+.zm-teacher-ad{border-radius:26px!important}
+.teacher img{width:96px!important;height:96px!important;border-radius:50%!important;
+  object-fit:cover!important;object-position:57% 6%!important;border:2px solid var(--zm26-gold)!important;
+  filter:none!important;opacity:1!important}
+@media(max-width:820px){
+  .teacher-directory-photo{width:152px!important;height:152px!important}
+  .home-teachers{max-width:320px!important}
+}
+.home-teachers .teacher-directory-card{border-radius:30px!important}
+#teachers .teacher-directory-photo{width:128px!important;height:128px!important}
+@media(max-width:820px){#teachers .teacher-directory-photo{width:116px!important;height:116px!important}}

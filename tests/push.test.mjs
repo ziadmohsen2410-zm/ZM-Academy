@@ -148,7 +148,7 @@ test("the service worker shows notifications and opens the app on tap", () => {
   assert.match(sw, /showNotification\(title, options\)/);
   assert.match(sw, /addEventListener\('notificationclick'/);
   assert.match(sw, /openWindow\(target\)/);
-  assert.match(sw, /zm-academy-v32/);
+  assert.match(sw, /zm-academy-v33/);
 });
 
 test("the student app offers a one-tap opt-in", () => {
