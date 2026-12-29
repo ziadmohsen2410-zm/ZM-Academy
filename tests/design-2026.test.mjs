@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+
+const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+
+test('2026 design layer is loaded on the main pages', () => {
+  for (const page of ['index.html', 'student.html', 'teacher.html', 'parent.html', 'admin.html', 'login.html', 'register.html', 'apps.html']) {
+    const html = read(page);
+    assert.ok(html.includes('assets/zm-design-2026.css'), page + ' missing design css');
+    assert.ok(html.includes('assets/zm-design-2026.js'), page + ' missing design js');
+    assert.ok(html.includes('brand-logo'), page + ' missing original academy logo');
+  }
+});
+
+test('homepage keeps every portal entry clear', () => {
+  const home = read('index.html');
+  for (const href of ['./teacher.html', './parent.html', './login.html', './register.html', './assistant.html']) {
+    assert.ok(home.includes(href), 'homepage missing ' + href);
+  }
+  assert.ok(home.includes('طالب جديد · إنشاء حساب'));
+  assert.ok(!home.includes('المادة الأولى أساس الأكاديمية'));
+  assert.ok(!home.includes('المادة الأولى · أساس الأكاديمية'));
+});
+
+test('assistant is a full chat page reusing the student session', () => {
+  assert.ok(existsSync(new URL('../assistant.html', import.meta.url)));
+  const ai = read('assistant.html');
+  assert.ok(ai.includes('/api/student/platform/ai'));
+  assert.ok(ai.includes('zm_student_token'));
+  assert.ok(ai.includes('محادثة جديدة'));
+});
+
+test('design layer carries dark/light and mobile bottom nav', () => {
+  const css = read('assets/zm-design-2026.css');
+  assert.ok(css.includes('#050a1e'));
+  assert.ok(css.includes('#e8b93e'));
+  assert.ok(css.includes('data-zm-mode="light"'));
+  assert.ok(css.includes('.zm-bottom-nav'));
+  assert.ok(css.includes('overflow-x:clip'));
+});
