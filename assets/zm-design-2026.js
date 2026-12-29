@@ -67,7 +67,7 @@
   }
 
   /* Mobile bottom navigation on public pages (desktop keeps the top bar). */
-  const publicPages = ['index.html', '', 'apps.html', 'welcome.html',
+  const publicPages = ['welcome.html',
     'philosophy-logic-1sec.html', 'psychology-sociology-2sec.html'];
   if (publicPages.includes(page) && !document.querySelector('.zm-bottom-nav')) {
     const nav = document.createElement('nav');

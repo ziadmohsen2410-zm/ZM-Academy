@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261229b'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261229c'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v24'));
+  assert.ok(read('sw.js').includes('zm-academy-v25'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -82,4 +82,19 @@ test('download page is a designed student download page without admin app', () =
   assert.ok(apps.includes('./downloads/zm-academy-student.apk'));
   assert.ok(apps.includes('ZM AI'));
   assert.ok(!apps.includes('zm-academy-admin.apk'));
+  assert.ok(!apps.includes('class="note"'), 'download page has no bottom note section');
+  assert.ok(!apps.includes('class="foot"'), 'download page has no bottom links section');
+  const js = read('assets/zm-design-2026.js');
+  assert.ok(!js.includes("'apps.html'"), 'download page gets no bottom nav column');
+  assert.ok(!js.includes("['index.html'"), 'homepage gets no repeated bottom column');
+});
+
+test('light mode text stays readable over the dark parity layer', () => {
+  const css = read('assets/zm-design-2026.css');
+  const light = css.slice(css.indexOf('/* light mode readability pass'));
+  for (const marker of ['body.light header', 'body.light .zm-apps-hero .lead',
+    'body.light table', 'body.light :is(input,select,textarea)', 'body.light .zm-bottom-nav a',
+    'color:#16233f!important', 'color:#3d4f73!important']) {
+    assert.ok(light.includes(marker), 'light mode missing ' + marker);
+  }
 });
