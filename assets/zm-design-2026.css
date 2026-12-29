@@ -939,3 +939,49 @@ button{min-height:44px}
   .zm-road-step{padding:14px 10px}
   .zm-lab-visual{min-height:150px;padding:16px}
 }
+
+/* ===== dashboards 2026-12-29 (Ziad): student / parent / teacher / admin
+   on the new navy-gold-teal design, usability + column rhythm + every word
+   tidy. Admin stays separate with its own sections. Presentation only. */
+:root{
+  --bg:#050a1e!important;--bg2:#0a1230!important;--surface:#0d173c!important;
+  --surface2:#101f4a!important;--surface3:#0a1230!important;--text:#f4f6ff!important;
+  --muted:#aab4d6!important;--primary:#e8b93e!important;--secondary:#2dd4bf!important;
+  --blue:#e8b93e!important;--purple:#a78bfa!important;--cyan:#2dd4bf!important;
+  --border:rgba(255,255,255,.12)!important;--line:rgba(255,255,255,.12)!important;
+  --s:#0d173c!important;--s2:#101f4a!important;--t:#f4f6ff!important;--m:#aab4d6!important;
+  --p:#e8b93e!important;--q:#2dd4bf!important;--radius:18px!important;
+  --shadow:0 18px 44px rgba(0,0,0,.34)!important;
+}
+html[data-zm-mode="light"],body[data-theme="light"],body.light{
+  --bg:#f4f8ff!important;--bg2:#eef3ff!important;--surface:#ffffff!important;
+  --surface2:#f4f8ff!important;--surface3:#eef3ff!important;--text:#16233f!important;
+  --muted:#4c5d80!important;--border:rgba(22,35,63,.14)!important;--line:rgba(22,35,63,.14)!important;
+  --s:#ffffff!important;--s2:#f4f8ff!important;--t:#16233f!important;--m:#4c5d80!important;
+}
+/* every word: readable rhythm, nothing clipped or overflowing its column */
+body :is(h1,h2,h3,h4){line-height:1.45!important;overflow-wrap:break-word}
+body :is(p,li,small,.muted,td,th,label){line-height:1.8!important;overflow-wrap:break-word}
+body .muted{color:var(--muted)!important}
+body :is(.card,.panel,.item,.tile,.zm-dash-tile){min-width:0}
+body :is(.card,.panel){padding:16px!important;border-radius:18px!important}
+body .item{padding:12px 14px!important;border-radius:14px!important}
+body .grid{gap:12px!important}
+body table{width:100%;border-collapse:collapse;font-size:13.5px}
+body :is(th,td){padding:10px 12px!important;text-align:start;vertical-align:top}
+body th{color:var(--zm26-gold)!important;font-weight:800}
+html[data-zm-mode="light"] body th,body.light th,body[data-theme="light"] th{color:#8a6a24!important}
+body :is(input,select,textarea){min-height:44px;font-size:16px!important;border-radius:12px!important;padding:10px 14px!important;max-width:100%}
+body :is(button,.btn,.ghost,.secondary,.icon-btn,.menu-btn){min-height:44px}
+body :is(.zm-side-nav a,.sidebar a,.admin-sidebar a,nav a){min-height:44px;display:flex;align-items:center;gap:8px;padding:10px 14px!important;border-radius:12px}
+body .zm-dash-tile{min-height:64px!important;font-size:12px!important;border-radius:16px!important;background:var(--surface2)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+body .zm-dash-tile svg{color:var(--zm26-gold)!important}
+body .zm-stat{padding:16px!important;border-radius:18px!important}
+body :is(.badge,.chip,.tag){padding:4px 10px!important;border-radius:999px;font-size:12px;line-height:1.6}
+@media(max-width:820px){
+  body .grid{grid-template-columns:1fr!important}
+  body .zm-dash-tiles{gap:8px!important}
+  body :is(.card,.panel){padding:14px!important}
+  body table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  body :is(th,td){padding:9px 10px!important;white-space:normal}
+}
