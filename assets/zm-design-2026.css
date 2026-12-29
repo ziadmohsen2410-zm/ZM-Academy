@@ -407,7 +407,7 @@ body.zm-apps-page{background:radial-gradient(900px 500px at 85% -10%,rgba(232,18
 .zm-phone{width:min(320px,82vw);margin:auto;border:10px solid #101c44;border-radius:44px;background:linear-gradient(180deg,#0d173c,#050a1e);box-shadow:0 34px 80px rgba(0,0,0,.5);padding:24px 20px;text-align:center}
 .zm-phone img{width:92px;height:92px;object-fit:contain;border-radius:24px}
 .zm-phone b{display:block;font-size:24px;margin:14px 0 6px}.zm-phone span{color:#aab4d6;line-height:1.9}
-.zm-phone .zm-phone-btn{margin-top:20px;padding:14px;border-radius:16px;background:linear-gradient(120deg,#e8b93e,#f6d67c);color:#231a02;font-weight:900}
+.zm-phone .zm-phone-btn{display:block;text-decoration:none;text-align:center;margin-top:20px;padding:14px;border-radius:16px;background:linear-gradient(120deg,#e8b93e,#f6d67c);color:#231a02;font-weight:900}
 .apps-grid{gap:20px!important}
 .app-card{background:linear-gradient(160deg,rgba(19,38,76,.92),rgba(9,20,44,.95))!important;border:1px solid rgba(255,255,255,.13)!important;border-radius:28px!important;padding:28px!important;color:#f4f6ff!important;box-shadow:0 24px 60px rgba(0,0,0,.34)}
 .app-card h2{font-size:23px!important}.app-card p{font-size:15px!important;color:#aab4d6!important}
@@ -1036,3 +1036,48 @@ body main.main{max-width:1280px;margin-inline:auto}
   body .zm-shell{gap:14px!important}
   body .zm-main{min-width:0;padding:14px!important}
 }
+
+/* ===== review as Ziad 2026-12-29: clear faults found by looking, fixed
+   without waiting to be pointed at. Presentation only. ===== */
+/* desktop header: no clipped/overlapping nav, no useless hamburger */
+@media(min-width:821px){header .menu{display:none!important}}
+@media(max-width:1450px) and (min-width:821px){header .links a:nth-child(n+6){display:none!important}}
+@media(max-width:1150px) and (min-width:821px){header .links a:nth-child(n+3){display:none!important}header .nav>.btn.outline:first-of-type{display:none!important}}
+/* light mode: hero eyebrow pill readable, muted words not washed out */
+html[data-zm-mode="light"] .hero .eyebrow,body[data-theme="light"] .hero .eyebrow,body.light .hero .eyebrow{
+  background:rgba(255,255,255,.85)!important;color:#8a6a24!important;border-color:rgba(169,130,61,.55)!important}
+html[data-zm-mode="light"],body[data-theme="light"],body.light{--zm26-muted:#42557a!important}
+html[data-zm-mode="light"] :is(.card p,.stage-card p,.why-card p,.zm-hero-points span,.section-head p),
+body[data-theme="light"] :is(.card p,.stage-card p,.why-card p,.zm-hero-points span,.section-head p),
+body.light :is(.card p,.stage-card p,.why-card p,.zm-hero-points span,.section-head p){color:#42557a!important}
+/* subject pages in light mode: dark hero card stays dark with light words,
+   content blocks go light with dark words (was white-on-light / dark-on-dark) */
+html[data-zm-mode="light"] header.hero-subject-philosophy,body[data-theme="light"] header.hero-subject-philosophy,body.light header.hero-subject-philosophy{
+  background:linear-gradient(to left,rgba(5,10,30,.96) 0%,rgba(5,10,30,.86) 55%,rgba(5,10,30,.45) 100%),
+  url("./subject-philosophy.svg") left center/cover no-repeat,#050a1e!important;color:#fff!important}
+html[data-zm-mode="light"] header.hero-subject-psychology,body[data-theme="light"] header.hero-subject-psychology,body.light header.hero-subject-psychology{
+  background:linear-gradient(to left,rgba(5,10,30,.96) 0%,rgba(5,10,30,.86) 55%,rgba(5,10,30,.45) 100%),
+  url("./subject-psychology.svg") left center/cover no-repeat,#050a1e!important;color:#fff!important}
+html[data-zm-mode="light"] header.hero-subject-philosophy :is(h1,.lead),html[data-zm-mode="light"] header.hero-subject-psychology :is(h1,.lead),
+body.light header.hero-subject-philosophy :is(h1,.lead),body.light header.hero-subject-psychology :is(h1,.lead){color:#fff!important}
+html[data-zm-mode="light"] header.hero-subject-philosophy .lead,html[data-zm-mode="light"] header.hero-subject-psychology .lead,
+body.light header.hero-subject-philosophy .lead,body.light header.hero-subject-psychology .lead{color:#dbe4ff!important}
+html[data-zm-mode="light"] header.hero .eyebrow,body.light header.hero .eyebrow{
+  background:rgba(5,10,30,.65)!important;color:#f6d67c!important;border-color:rgba(232,185,62,.5)!important}
+html[data-zm-mode="light"] body :is(.block,.unit),body.light :is(.block,.unit),body[data-theme="light"] :is(.block,.unit){
+  background:linear-gradient(160deg,#ffffff,#f4f8ff)!important;color:#16233f!important;border-color:rgba(22,35,63,.14)!important}
+html[data-zm-mode="light"] body :is(.block,.unit) :is(h2,h3,p,li),body.light :is(.block,.unit) :is(h2,h3,p,li){
+  color:#16233f!important}
+/* internal bottom bar: whole labels, never clipped */
+.zm-bottom-nav a{min-width:0!important;padding:6px 2px!important}
+.zm-bottom-nav a span{font-size:12.5px!important;line-height:1.35!important;white-space:nowrap!important;font-weight:800}
+/* parent portal before login: no internal bar, no summary cards */
+body.zm-parent-guest .zm-bottom-nav,body.zm-parent-guest .zm-parent-summary{display:none!important}
+/* login / register: brand shown once, not twice */
+body main.card>h1{display:none!important}
+body main.panel>.brand{display:none!important}
+/* teacher entry button: dark words on the gold gradient, readable */
+body .card.login button[type="submit"],body .card.login .btn{background:linear-gradient(115deg,#e7ca88,#c9a24b)!important;color:#17130b!important}
+body.zm-parent-guest #pageRefresh{display:none!important}
+/* teacher services/assistant launcher lives inside, after login only */
+body:has(#appView.hidden) #zmPlatBtn,body:has(#appView.hidden) #zmPlat{display:none!important}
