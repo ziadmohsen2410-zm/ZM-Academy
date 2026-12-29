@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مساعد ZM الذكي | ZM Academy</title>
+<meta name="theme-color" content="#050a1e">
+<link rel="icon" href="./assets/brand-logo.png">
+<link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
+<link rel="stylesheet" href="./assets/zm-design-2026.css?v=1">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif}
+.ai-shell{display:grid;grid-template-columns:302px 1fr;min-height:100dvh}
+.ai-side{border-inline-end:1px solid var(--zm26-line);padding:18px;display:flex;flex-direction:column;gap:12px;background:rgba(10,18,48,.55)}
+.ai-side .brand{display:flex;align-items:center;gap:10px;color:inherit;text-decoration:none;font-weight:900}
+.ai-side .brand img{width:48px;height:48px;object-fit:contain;border-radius:12px}
+.ai-main{display:flex;flex-direction:column;min-width:0;min-height:100dvh}
+.ai-head{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--zm26-line);position:sticky;top:0;background:rgba(5,10,30,.92);z-index:5}
+.ai-head img{width:44px;height:44px;object-fit:contain;border-radius:12px}
+.ai-head .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--zm26-teal);margin-inline-start:6px}
+.ai-thread{flex:1;overflow:auto;width:min(860px,100%);margin:0 auto;padding:26px 18px;display:flex;flex-direction:column;gap:14px}
+.ai-welcome{text-align:center;margin:auto 0}
+.ai-welcome img{width:96px;height:96px;object-fit:contain}
+.ai-welcome h1{font-size:clamp(26px,4vw,40px);margin:12px 0 8px}
+.ai-suggest{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:22px;text-align:start}
+.ai-suggest button{padding:16px;border-radius:18px;border:1px solid var(--zm26-line);background:rgba(13,23,60,.7);color:inherit;font:inherit;font-weight:800;cursor:pointer;text-align:start}
+.ai-suggest button:hover{border-color:var(--zm26-gold)}
+.bubble{max-width:82%;padding:13px 16px;border-radius:20px;line-height:1.9;white-space:pre-wrap;word-break:break-word}
+.bubble.user{align-self:flex-start;background:#16265c;border:1px solid var(--zm26-line)}
+.bubble.assistant{align-self:flex-end;background:rgba(13,23,60,.55);border:1px solid rgba(232,185,62,.25)}
+.ai-composer{width:min(860px,100%);margin:0 auto;padding:12px 18px calc(16px + env(safe-area-inset-bottom,0px))}
+.ai-box{display:flex;gap:10px;align-items:flex-end;border:1px solid var(--zm26-line);border-radius:28px;padding:10px;background:rgba(13,23,60,.75)}
+.ai-box:focus-within{border-color:var(--zm26-gold)}
+.ai-box textarea{flex:1;border:0!important;background:transparent!important;color:inherit;font:inherit;resize:none;max-height:160px;padding:10px}
+.ai-box textarea:focus{box-shadow:none!important}
+.ai-send{width:48px;height:48px;border-radius:50%!important;flex:none;font-size:20px}
+.ai-note{text-align:center;color:var(--zm26-muted);font-size:12.5px;margin-top:8px}
+.ai-chat-item{width:100%;text-align:start;padding:11px 13px;border-radius:14px;border:1px solid transparent;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.ai-chat-item:hover,.ai-chat-item.active{border-color:var(--zm26-gold);background:rgba(232,185,62,.08)}
+.ai-menu{display:none}
+@media(max-width:860px){
+ .ai-shell{grid-template-columns:1fr}
+ .ai-side{position:fixed;inset-inline-start:0;top:0;bottom:0;width:min(320px,86vw);z-index:90;background:#0a1230;transform:translateX(105%);transition:transform .25s}
+ [dir="rtl"] .ai-side{transform:translateX(105%)}
+ .ai-side.open{transform:none;box-shadow:0 0 60px rgba(0,0,0,.5)}
+ .ai-menu{display:inline-flex}
+ .bubble{max-width:94%}
+}
+html[data-zm-mode="light"] .ai-head{background:rgba(255,255,255,.94)}
+html[data-zm-mode="light"] .ai-side{background:#fff}
+html[data-zm-mode="light"] .ai-box,html[data-zm-mode="light"] .ai-suggest button{background:#fff;color:#101a3d}
+html[data-zm-mode="light"] .bubble.user{background:#e7edff}
+html[data-zm-mode="light"] .bubble.assistant{background:#fff}
+</style>
+</head>
+<body>
+<div class="ai-shell">
+  <aside class="ai-side" id="aiSide" aria-label="محادثات المساعد">
+    <a class="brand" href="./index.html"><img src="./assets/brand-logo.png" alt="شعار أكاديمية زياد محسن"><span>ZM Academy</span></a>
+    <button class="btn" id="aiNew" type="button">محادثة جديدة</button>
+    <input id="aiSearch" type="search" placeholder="ابحث في محادثاتك…" aria-label="ابحث في محادثاتك">
+    <div id="aiChats" aria-live="polite"><p class="ai-note">محادثاتك المحفوظة هتظهر هنا</p></div>
+    <a class="btn outline" href="./student.html">رجوع للوحة الطالب</a>
+  </aside>
+  <main class="ai-main">
+    <header class="ai-head">
+      <button class="btn outline ai-menu" id="aiMenu" type="button" aria-label="فتح المحادثات">☰</button>
+      <img src="./assets/brand-logo.png" alt="شعار أكاديمية زياد محسن">
+      <div><strong>مساعد ZM الذكي</strong><span class="dot" aria-hidden="true"></span><div class="ai-note" style="text-align:start;margin:0">جاهز يساعدك في أي مادة</div></div>
+    </header>
+    <section class="ai-thread" id="aiThread" aria-live="polite">
+      <div class="ai-welcome" id="aiWelcome">
+        <img src="./assets/brand-logo.png" alt="">
+        <h1>أهلًا بيك، اسألني في أي مادة وأي درس</h1>
+        <p>أشرح لك الفكرة بمثال من حياتك، وأختبرك بسؤال صغير بعدها، لحد ما تبقى فاهم مش حافظ.</p>
+        <div class="ai-suggest">
+          <button type="button" data-q="اختبرني في المنطق بسؤال واحد وصحح لي">اختبرني في المنطق</button>
+          <button type="button" data-q="اشرح لي درسًا من علم النفس والاجتماع ببساطة">اشرح علم النفس والاجتماع</button>
+          <button type="button" data-q="اشرح لي درس رياضيات خطوة خطوة وبعدها سؤال اختبار">اشرح لي درس رياضيات</button>
+          <button type="button" data-q="اعمل لي خطة مذاكرة لأسبوع">اعمل خطة مذاكرة</button>
+        </div>
+      </div>
+    </section>
+    <div class="ai-composer">
+      <form class="ai-box" id="aiForm">
+        <textarea id="aiPrompt" rows="2" placeholder="اسأل المساعد في أي درس…" aria-label="اسأل المساعد في أي درس"></textarea>
+        <button class="btn ai-send" id="aiSend" type="submit" aria-label="إرسال">↑</button>
+      </form>
+      <p class="ai-note">المساعد بيشرح ويدرّبك، وراجع إجابته دايمًا مع دروسك في الأكاديمية</p>
+    </div>
+  </main>
+</div>
+<script>
+(() => {
+  'use strict';
+  const API = new URLSearchParams(location.search).get('api') === 'preview'
+    ? 'https://zm-academy-api-preview.ziadmohsen4567.workers.dev'
+    : 'https://zm-academy-api.ziadmohsen4567.workers.dev';
+  const token = () => { try { return localStorage.getItem('zm_student_token') || ''; } catch (_) { return ''; } };
+  if (!token()) { location.replace('./login.html'); return; }
+  const $ = s => document.querySelector(s);
+  const thread = $('#aiThread');
+  let convId = null;
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const md = s => esc(s).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>');
+  function bubble(role, text) {
+    const w = $('#aiWelcome'); if (w) w.remove();
+    const d = document.createElement('div');
+    d.className = 'bubble ' + role;
+    if (role === 'assistant') d.innerHTML = md(text); else d.textContent = text;
+    thread.appendChild(d);
+    thread.scrollTop = thread.scrollHeight;
+    return d;
+  }
+  async function api(path) {
+    const r = await fetch(API + path, { headers: { Authorization: 'Bearer ' + token() } });
+    if (r.status === 401) { try { localStorage.removeItem('zm_student_token'); } catch (_) {} location.replace('./login.html'); throw Error('انتهت جلسة الدخول.'); }
+    const d = await r.json().catch(() => null);
+    if (!r.ok || !d || d.success === false) throw Error((d && d.error) || 'تعذر تحميل المحادثات.');
+    return d;
+  }
+  async function loadChats() {
+    try {
+      const d = await api('/api/student/platform/ai/conversations');
+      const rows = d.conversations || d.items || [];
+      const host = $('#aiChats');
+      host.innerHTML = rows.length ? '' : '<p class="ai-note">لسه مفيش محادثات محفوظة</p>';
+      rows.forEach(c => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'ai-chat-item' + (Number(c.id) === convId ? ' active' : '');
+        b.textContent = c.title || c.first_prompt || ('محادثة ' + c.id);
+        b.onclick = () => openChat(c.id);
+        host.appendChild(b);
+      });
+    } catch (e) { $('#aiChats').innerHTML = '<p class="ai-note">' + esc(e.message) + '</p>'; }
+  }
+  async function openChat(id) {
+    try {
+      const d = await api('/api/student/platform/ai/conversations/' + Number(id));
+      convId = Number(id);
+      thread.innerHTML = '';
+      (d.messages || []).forEach(m => bubble(m.role === 'user' ? 'user' : 'assistant', String(m.content || '')));
+      $('#aiSide').classList.remove('open');
+      loadChats();
+    } catch (e) { bubble('assistant', e.message); }
+  }
+  async function ask(prompt) {
+    bubble('user', prompt);
+    const out = bubble('assistant', 'جارٍ التفكير…');
+    let text = '';
+    try {
+      const body = { prompt, stream: true };
+      if (convId) body.conversation_id = convId;
+      const r = await fetch(API + '/api/student/platform/ai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token() },
+        body: JSON.stringify(body)
+      });
+      if (r.status === 401) { try { localStorage.removeItem('zm_student_token'); } catch (_) {} location.replace('./login.html'); return; }
+      const cid = Number(r.headers.get('x-ai-conversation') || 0);
+      if (cid) convId = cid;
+      const ct = r.headers.get('content-type') || '';
+      if (!r.ok || ct.indexOf('text/event-stream') === -1) {
+        const d = await r.json().catch(() => ({}));
+        throw Error(d.error || 'تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.');
+      }
+      const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = '';
+      for (;;) {
+        const step = await reader.read(); if (step.done) break;
+        buf += dec.decode(step.value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+          if (line.indexOf('data:') !== 0) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          let d = null; try { d = JSON.parse(payload); } catch (_) { continue; }
+          const delta = d && d.choices && d.choices[0] && d.choices[0].delta && d.choices[0].delta.content;
+          if (delta) { text += delta; out.innerHTML = md(text); thread.scrollTop = thread.scrollHeight; }
+          else if (d && d.error) throw Error('تعذر إكمال الطلب من المساعد الآن. جرّب تاني بعد شوية.');
+        }
+      }
+      if (!text) out.textContent = 'لم يرجع المساعد نصًا. جرّب صياغة أخرى.';
+      loadChats();
+    } catch (e) {
+      out.textContent = text ? text + '\n\n' + e.message : e.message;
+    }
+  }
+  $('#aiForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const f = $('#aiPrompt'); const q = f.value.trim(); if (!q) return;
+    f.value = ''; ask(q);
+  });
+  document.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => ask(b.dataset.q)));
+  $('#aiNew').addEventListener('click', () => { convId = null; location.reload(); });
+  $('#aiMenu').addEventListener('click', () => $('#aiSide').classList.toggle('open'));
+  $('#aiSearch').addEventListener('input', ev => {
+    const q = ev.target.value.trim();
+    document.querySelectorAll('.ai-chat-item').forEach(b => { b.style.display = !q || b.textContent.includes(q) ? '' : 'none'; });
+  });
+  loadChats();
+})();
+</script>
+<script src="./assets/zm-design-2026.js?v=1" defer></script>
+</body>
+</html>
