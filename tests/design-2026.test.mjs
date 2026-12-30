@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230h'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230i'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v41'));
+  assert.ok(read('sw.js').includes('zm-academy-v42'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -197,4 +197,22 @@ test('curriculum art is lesson-level, all grades/subjects, rich images on demand
   const css = read('assets/zm-design-2026.css');
   assert.ok(css.includes('.zm-curr-has-photo'), 'rich photo layer styled');
   assert.ok(css.includes('data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after'), 'light readability veil');
+});
+
+test('rich lesson art covers every grade and subject, no skeleton fallback', () => {
+  const js = read('assets/zm-design-2026.js');
+  assert.ok(!js.includes('skeleton: true'), 'no skeleton subjects remain');
+  assert.ok(js.includes('ZM_BANKS') && js.includes('zmBuildEntry'), 'lesson banks build every entry');
+  const families = ['arabic', 'math', 'english', 'religion', 'multi', 'science', 'social',
+    'ict', 'vocational', 'physics', 'chemistry', 'biology', 'history', 'geography',
+    'secondlang', 'geology', 'philosophy', 'psychology'];
+  for (const family of families) {
+    for (const term of [1, 2]) {
+      const key = family + '-t' + term;
+      const img = read('assets/curr/img-' + key + '.js');
+      assert.ok(img.includes("ZM_CURR_IMG['" + key + "']"), key + ' image file');
+      assert.ok(img.includes('data:image/webp;base64,'), key + ' compressed webp');
+      assert.ok(img.length < 160000, key + ' stays light for phones');
+    }
+  }
 });
