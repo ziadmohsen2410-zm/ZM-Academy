@@ -1770,10 +1770,18 @@ html[data-zm-mode="light"] .zm-curr-bg{opacity:.24}
 .zm-curr-bg svg:nth-child(1){top:4%;inset-inline-start:-6%}
 .zm-curr-bg svg:nth-child(2){top:38%;inset-inline-end:-10%;width:min(48vw,320px);opacity:.7}
 .zm-curr-bg svg:nth-child(3){bottom:-4%;inset-inline-start:22%;width:min(40vw,260px);opacity:.5}
-.zm-curr-chip{position:fixed;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom) + 168px);z-index:60;display:flex;align-items:center;gap:8px;justify-content:space-between;background:var(--zm-surface,#12100c);color:var(--zm-text,#f7f0dd);border:1px solid var(--zm-line,rgba(217,164,65,.35));border-radius:14px;padding:9px 12px;font-size:12.5px;box-shadow:var(--zm-shadow,0 14px 34px rgba(0,0,0,.35))}
+.zm-curr-chip{position:fixed;inset-inline:12px;bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:60;display:flex;align-items:center;gap:8px;justify-content:space-between;background:var(--zm-surface,#12100c);color:var(--zm-text,#f7f0dd);border:1px solid var(--zm-line,rgba(217,164,65,.35));border-radius:14px;padding:9px 12px;font-size:12.5px;box-shadow:var(--zm-shadow,0 14px 34px rgba(0,0,0,.35))}
 .zm-curr-chip[hidden]{display:none}
 .zm-curr-chip button{background:none;border:0;color:inherit;font-size:18px;cursor:pointer;min-width:36px;min-height:36px}
 @media(min-width:900px){.zm-curr-chip{inset-inline:18px auto;max-width:420px;bottom:18px}}
+/* Rich lesson photo: full-bleed curriculum image under a readability
+   veil, so text stays clear in light and dark and content is never
+   covered (fixed layer, pointer-events none, behind everything). */
+.zm-curr-bg.zm-curr-has-photo{opacity:1;background-size:cover;background-repeat:no-repeat}
+.zm-curr-bg.zm-curr-has-photo svg{display:none}
+.zm-curr-bg.zm-curr-has-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,6,16,.60),rgba(4,6,16,.48) 45%,rgba(4,6,16,.68))}
+html[data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after{background:linear-gradient(180deg,rgba(250,247,238,.66),rgba(250,247,238,.56) 45%,rgba(250,247,238,.72))}
+@media(prefers-reduced-motion:reduce){.zm-curr-bg{transition:none}}
 
 /* ===== Inside polish (Ziad 2026-12-30): ad slot, assistant button,
    duplicate desktop titles, collapsible teacher sections ===== */

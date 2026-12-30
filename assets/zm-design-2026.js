@@ -341,13 +341,26 @@
   } catch (_) {}
 
 
-  /* ===== Curriculum background art (Ziad decision 2026-12-30) =====
-     The background drawings come from the student's own curriculum:
-     grade + subject + term. One curriculum table below is the single
-     source; the admin panel can override the term and the unit lists
+  /* ===== Curriculum lesson art (Ziad decisions 2026-12-30) =====
+     The rich background image changes with every LESSON, in every
+     subject, from grade 1 primary to grade 3 secondary (Egyptian
+     system). One curriculum table is the single source:
+       grade -> subject -> term -> unit -> lessons[]
+     Each lesson carries its own rich image key + focus point, so the
+     background moves lesson by lesson (daily rotation picks today's
+     lesson; the library switches with the term automatically).
+     Annual review: ZM_CURR_META.schoolYear is checked every year
+     against the ministry curriculum changes and the table updated;
+     the admin panel can also override term/units/lessons at any time
      (saved in the existing public theme setting, no server change).
-     Daily rotation: each day the background moves to that day's unit. */
+     Coverage today: philosophy/logic 1sec, psychology/sociology 2sec
+     and science 4prim are filled at lesson level with rich images.
+     Every other grade/subject already exists in the table with its
+     terms and unit slots and falls back to line art until its rich
+     lesson images are filled in (admin editor or table update). */
   try {
+    const ZM_CURR_META = { schoolYear: '2026/2027', reviewed: '2026-12-30',
+      annualReview: 'كل سنة دراسية جديدة تتراجع تغيرات المناهج ويتعدّل الجدول' };
     const ZM_ART = {
       socrates: '<circle cx="50" cy="30" r="13"/><path d="M38 40q12 16 24 0l-3 22q-9 7-18 0z"/><path d="M30 78h40M36 78V62M64 78V62"/>',
       columns: '<path d="M14 22h72M20 22v44M38 22v44M56 22v44M74 22v44M12 74h76M18 14h64"/>',
@@ -366,22 +379,110 @@
       moon: '<path d="M66 14a38 38 0 1 0 20 52A30 30 0 0 1 66 14z"/><circle cx="76" cy="24" r="3" fill="currentColor"/>',
       magnet: '<path d="M30 16v34a20 20 0 0 0 40 0V16M30 16h16v20H30zM54 16h16v20H54z"/>',
       circuit: '<circle cx="24" cy="76" r="7"/><circle cx="76" cy="76" r="7"/><path d="M24 69V30h22l6-10 8 20 6-10h10v39M44 76h12"/>',
-      heat: '<path d="M50 12q16 22 16 38a16 16 0 1 1-32 0q0-8 6-16 2 6 6 8-2-16 4-30z"/>'
+      heat: '<path d="M50 12q16 22 16 38a16 16 0 1 1-32 0q0-8 6-16 2 6 6 8-2-16 4-30z"/>',
+      book: '<path d="M50 24q-14-10-32-8v58q18-2 32 8 14-10 32-8V16q-18-2-32 8zM50 24v58"/>',
+      globe: '<circle cx="50" cy="50" r="36"/><path d="M14 50h72M50 14q16 18 0 72M50 14q-16 18 0 72"/>',
+      flask: '<path d="M42 14h16M46 14v24L28 76a6 6 0 0 0 6 8h32a6 6 0 0 0 6-8L54 38V14"/><path d="M36 60h28"/>',
+      atom: '<circle cx="50" cy="50" r="5" fill="currentColor"/><ellipse cx="50" cy="50" rx="38" ry="15"/><ellipse cx="50" cy="50" rx="38" ry="15" transform="rotate(60 50 50)"/><ellipse cx="50" cy="50" rx="38" ry="15" transform="rotate(120 50 50)"/>',
+      pyramid: '<path d="M50 16L92 82H8zM50 16L38 82M50 16l14 66"/>',
+      ruler: '<path d="M14 70L70 14l16 16L30 86zM30 62l8 8M42 50l8 8M54 38l8 8"/>'
     };
+    /* Lesson = [title, richImageKey|null, focusPosition, lineArtKey].
+       A null image means the lesson slot exists and its rich image is
+       still being filled; line art shows meanwhile, never a blank. */
+    const L = (t, img, pos, art) => ({ t, img: img || null, pos: pos || '50% 50%', art: art || 'question' });
     const ZM_CURRICULUM = [
-      { id: 'philosophy-1sec', grade: ['الأول الثانوي', 'اول ثانوي', 'أولى ثانوي', '1 ثانوي'], page: 'philosophy-logic-1sec.html',
-        subject: 'الفلسفة والمنطق — الصف الأول الثانوي',
-        terms: { 1: [['سقراط والتساؤل الفلسفي', 'socrates'], ['الأعمدة اليونانية ونشأة الفلسفة', 'columns'], ['علامة السؤال وطبيعة التفكير الفلسفي', 'question'], ['المنطق ودوائر الاستدلال', 'venn']],
-                 2: [['شجرة الحياة والأخلاق البيئية', 'tree'], ['الأخلاق البيوطبية والحمض النووي', 'dna'], ['دوائر المنطق الرياضي', 'venn'], ['الذكاء الاصطناعي والشريحة الذكية', 'chip']] } },
-      { id: 'psychology-2sec', grade: ['الثاني الثانوي', 'تاني ثانوي', 'تانية ثانوي', '2 ثانوي'], page: 'psychology-sociology-2sec.html',
-        subject: 'علم النفس والاجتماع — الصف الثاني الثانوي',
-        terms: { 1: [['العقل وعملياته المعرفية', 'brain'], ['الإنسان والمجتمع', 'people'], ['موجات الانفعال والدافعية', 'wave']],
-                 2: [['الشخصية ونموها', 'brain'], ['الجماعات والتفاعل الاجتماعي', 'people'], ['التوافق النفسي والاجتماعي', 'wave']] } },
-      { id: 'science-4prim', grade: ['الرابع الابتدائي', 'رابع ابتدائي', 'رابعة ابتدائي', '4 ابتدائي'], page: '',
-        subject: 'العلوم — الصف الرابع الابتدائي',
-        terms: { 1: [['الطبيعة والفراشة', 'butterfly'], ['النباتات وضوء الشمس', 'sun'], ['النيل والبيئة', 'nile']],
-                 2: [['القمر والفضاء', 'moon'], ['المغناطيس', 'magnet'], ['الدوائر الكهربائية', 'circuit'], ['الحرارة والطاقة', 'heat']] } }
+      /* ===== Filled at lesson level with rich images ===== */
+      { id: 'philosophy-1sec', grade: 'sec1', page: 'philosophy-logic-1sec.html', subject: 'الفلسفة والمنطق',
+        terms: {
+          1: [ { unit: 'نشأة الفلسفة والتساؤل', lessons: [
+                 L('سقراط والتساؤل الفلسفي', 'philosophy-t1', '38% 55%', 'socrates'),
+                 L('الأعمدة اليونانية ونشأة الفلسفة', 'philosophy-t1', '12% 45%', 'columns'),
+                 L('علامة السؤال وطبيعة التفكير الفلسفي', 'philosophy-t1', '72% 32%', 'question') ] },
+               { unit: 'المنطق والاستدلال', lessons: [
+                 L('المنطق ودوائر الاستدلال', 'philosophy-logic', '50% 38%', 'venn'),
+                 L('ميزان المنطق والقضايا', 'philosophy-logic', '30% 62%', 'venn'),
+                 L('سلّم الاستدلال والبرهان', 'philosophy-logic', '78% 55%', 'columns') ] } ],
+          2: [ { unit: 'الأخلاق والبيئة', lessons: [
+                 L('شجرة الحياة والأخلاق البيئية', 'philosophy-ethics', '78% 40%', 'tree'),
+                 L('الأخلاق البيوطبية والحمض النووي', 'philosophy-ethics', '22% 52%', 'dna'),
+                 L('مفترق الطرق والقرار الأخلاقي', 'philosophy-ethics', '50% 68%', 'people') ] },
+               { unit: 'المنطق الرياضي والذكاء الاصطناعي', lessons: [
+                 L('دوائر المنطق الرياضي', 'philosophy-t2', '76% 48%', 'venn'),
+                 L('الذكاء الاصطناعي والشريحة الذكية', 'philosophy-t2', '72% 38%', 'chip'),
+                 L('شجرة الحياة والتفكير في المستقبل', 'philosophy-t2', '24% 55%', 'tree') ] } ]
+        } },
+      { id: 'psychology-2sec', grade: 'sec2', page: 'psychology-sociology-2sec.html', subject: 'علم النفس والاجتماع',
+        terms: {
+          1: [ { unit: 'علم النفس وعالم الطالب الداخلي', lessons: [
+                 L('العقل وعملياته المعرفية', 'psychology-t1', '30% 48%', 'brain'),
+                 L('الإدراك والذاكرة والانفعالات', 'psychology-t1', '55% 42%', 'wave'),
+                 L('التعلّم وجرس بافلوف والمتاهة', 'psychology-t1', '68% 72%', 'brain') ] },
+               { unit: 'الإنسان والمجتمع', lessons: [
+                 L('الإنسان والمجتمع والجماعات', 'psychology-t1', '72% 50%', 'people'),
+                 L('التفاعل الاجتماعي والتوافق', 'psychology-t1', '82% 40%', 'people') ] } ],
+          2: [ { unit: 'علم الاجتماع وابن خلدون', lessons: [
+                 L('ابن خلدون ونشأة علم الاجتماع', 'psychology-t2', '26% 45%', 'people'),
+                 L('المدينة والسوق والحياة الاجتماعية', 'psychology-t2', '55% 68%', 'people'),
+                 L('العولمة وكرة العالم المتصل', 'psychology-t2', '72% 32%', 'globe') ] },
+               { unit: 'الشخصية والتوافق', lessons: [
+                 L('الشخصية ونموها', 'psychology-t1', '26% 62%', 'brain'),
+                 L('التوافق النفسي والاجتماعي', 'psychology-t2', '50% 82%', 'wave') ] } ]
+        } },
+      { id: 'science-4prim', grade: 'prim4', page: '', subject: 'العلوم',
+        terms: {
+          1: [ { unit: 'الطبيعة والكائنات الحية', lessons: [
+                 L('الفراشة ودورة الحياة', 'science4-t1', '16% 55%', 'butterfly'),
+                 L('النباتات وضوء الشمس', 'science4-t1', '66% 72%', 'sun'),
+                 L('النيل والبيئة والطاقة', 'science4-t1', '78% 42%', 'nile') ] } ],
+          2: [ { unit: 'الفضاء والطاقة', lessons: [
+                 L('القمر والفضاء', 'science4-t2', '76% 16%', 'moon'),
+                 L('المغناطيس', 'science4-t2', '24% 62%', 'magnet'),
+                 L('الدوائر الكهربائية والمصباح', 'science4-t2', '48% 70%', 'circuit'),
+                 L('الحرارة والترمومتر', 'science4-t2', '72% 66%', 'heat') ] } ]
+        } }
     ];
+    /* ===== Every grade/subject in the Egyptian system =====
+       Structure is complete (grade -> subject -> both terms -> unit
+       slots); lesson titles/images fill in per subject over time and
+       from the admin editor. Nothing here invents lesson names. */
+    const ZM_GRADES = [
+      ['prim1', 'الصف الأول الابتدائي', ['أولى ابتدائي', 'اول ابتدائي', '1 ابتدائي']],
+      ['prim2', 'الصف الثاني الابتدائي', ['تانية ابتدائي', 'تاني ابتدائي', '2 ابتدائي']],
+      ['prim3', 'الصف الثالث الابتدائي', ['تالتة ابتدائي', 'تالت ابتدائي', '3 ابتدائي']],
+      ['prim4', 'الصف الرابع الابتدائي', ['رابعة ابتدائي', 'رابع ابتدائي', '4 ابتدائي']],
+      ['prim5', 'الصف الخامس الابتدائي', ['خامسة ابتدائي', 'خامس ابتدائي', '5 ابتدائي']],
+      ['prim6', 'الصف السادس الابتدائي', ['ساتة ابتدائي', 'سادس ابتدائي', '6 ابتدائي']],
+      ['prep1', 'الصف الأول الإعدادي', ['أولى إعدادي', 'اول اعدادي', '1 إعدادي']],
+      ['prep2', 'الصف الثاني الإعدادي', ['تانية إعدادي', 'تاني اعدادي', '2 إعدادي']],
+      ['prep3', 'الصف الثالث الإعدادي', ['تالتة إعدادي', 'تالت اعدادي', '3 إعدادي']],
+      ['sec1', 'الصف الأول الثانوي', ['أولى ثانوي', 'اول ثانوي', '1 ثانوي']],
+      ['sec2', 'الصف الثاني الثانوي', ['تانية ثانوي', 'تاني ثانوي', '2 ثانوي']],
+      ['sec3', 'الصف الثالث الثانوي', ['تالتة ثانوي', 'تالت ثانوي', '3 ثانوي']]
+    ];
+    const ZM_SUBJECTS = {
+      earlyPrim: [['اللغة العربية', 'book'], ['الرياضيات', 'ruler'], ['اللغة الإنجليزية', 'globe'], ['متعدد التخصصات', 'leaf'], ['التربية الدينية', 'book']],
+      latePrim: [['اللغة العربية', 'book'], ['الرياضيات', 'ruler'], ['اللغة الإنجليزية', 'globe'], ['العلوم', 'flask'], ['الدراسات الاجتماعية', 'pyramid'], ['التربية الدينية', 'book'], ['تكنولوجيا المعلومات', 'chip'], ['المهارات المهنية', 'people']],
+      prep: [['اللغة العربية', 'book'], ['الرياضيات', 'ruler'], ['اللغة الإنجليزية', 'globe'], ['العلوم', 'flask'], ['الدراسات الاجتماعية', 'pyramid'], ['التربية الدينية', 'book'], ['الحاسب الآلي', 'chip']],
+      sec1: [['اللغة العربية', 'book'], ['اللغة الإنجليزية', 'globe'], ['الرياضيات', 'ruler'], ['الفيزياء', 'atom'], ['الكيمياء', 'flask'], ['الأحياء', 'leaf'], ['التاريخ', 'pyramid'], ['الجغرافيا', 'globe'], ['الفلسفة والمنطق', 'columns'], ['اللغة الثانية', 'globe'], ['التربية الدينية', 'book']],
+      sec2: [['اللغة العربية', 'book'], ['اللغة الإنجليزية', 'globe'], ['الرياضيات', 'ruler'], ['الفيزياء', 'atom'], ['الكيمياء', 'flask'], ['الأحياء', 'leaf'], ['التاريخ', 'pyramid'], ['الجغرافيا', 'globe'], ['علم النفس والاجتماع', 'brain'], ['الفلسفة والمنطق', 'columns'], ['اللغة الثانية', 'globe'], ['التربية الدينية', 'book']],
+      sec3: [['اللغة العربية', 'book'], ['اللغة الإنجليزية', 'globe'], ['الفيزياء', 'atom'], ['الكيمياء', 'flask'], ['الأحياء', 'leaf'], ['الجيولوجيا وعلوم البيئة', 'tree'], ['الرياضيات', 'ruler'], ['التاريخ', 'pyramid'], ['الجغرافيا', 'globe'], ['الفلسفة والمنطق', 'columns'], ['علم النفس والاجتماع', 'brain'], ['اللغة الثانية', 'globe'], ['التربية الدينية', 'book']]
+    };
+    const zmStageOf = g => g.startsWith('prim') ? (['prim1', 'prim2', 'prim3'].includes(g) ? 'earlyPrim' : 'latePrim')
+      : g.startsWith('prep') ? 'prep' : g;
+    const zmGradeName = g => (ZM_GRADES.find(x => x[0] === g) || [])[1] || '';
+    /* Build the full table; detailed entries above win over skeletons. */
+    const zmDetailed = new Map(ZM_CURRICULUM.map(e => [e.grade + '|' + e.subject, e]));
+    const ZM_TABLE = [];
+    for (const [grade] of ZM_GRADES) {
+      for (const [subject, art] of ZM_SUBJECTS[zmStageOf(grade)]) {
+        const hit = zmDetailed.get(grade + '|' + subject);
+        if (hit) { ZM_TABLE.push(hit); continue; }
+        ZM_TABLE.push({ id: grade + '-' + subject, grade, page: '', subject, skeleton: true,
+          terms: { 1: [{ unit: 'وحدات الترم الأول', lessons: [L('درس النهاردة في ' + subject, null, '50% 50%', art)] }],
+                   2: [{ unit: 'وحدات الترم الثاني', lessons: [L('درس النهاردة في ' + subject, null, '50% 50%', art)] }] } });
+      }
+    }
     let zmCurrOverride = null;
     const zmTerm = () => {
       const o = zmCurrOverride && Number(zmCurrOverride.term);
@@ -389,23 +490,50 @@
       const m = new Date().getMonth() + 1;
       return (m >= 9 || m <= 1) ? 1 : 2;
     };
-    const zmUnits = entry => {
+    /* Admin override shape (existing setting): {term, units:{entryId:
+       {1:[[lessonTitle, artKey],...]}}} — lesson-level rows; the old
+       unit rows keep working because a row is just a lesson now. */
+    const zmLessons = entry => {
       const o = zmCurrOverride && zmCurrOverride.units && zmCurrOverride.units[entry.id];
-      const list = (o && (o[zmTerm()] || o[String(zmTerm())])) || entry.terms[zmTerm()];
-      return (Array.isArray(list) && list.length) ? list : entry.terms[1];
+      const rows = o && (o[zmTerm()] || o[String(zmTerm())]);
+      if (Array.isArray(rows) && rows.length) {
+        return rows.map(r => Array.isArray(r)
+          ? { unit: 'من تعديل الأدمن', lesson: L(r[0], r[2] || null, r[3] || '50% 50%', r[1]) }
+          : { unit: 'من تعديل الأدمن', lesson: L(String(r), null) });
+      }
+      const out = [];
+      for (const u of (entry.terms[zmTerm()] || entry.terms[1] || []))
+        for (const lesson of u.lessons) out.push({ unit: u.unit, lesson });
+      return out.length ? out : [{ unit: '', lesson: L('درس النهاردة', null) }];
     };
-    const zmDayUnit = entry => {
-      const units = zmUnits(entry);
+    const zmDayLesson = entry => {
+      const list = zmLessons(entry);
       const now = new Date();
       const day = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 864e5);
-      const u = units[day % units.length];
-      return Array.isArray(u) ? { title: u[0], art: u[1] } : { title: String(u), art: 'question' };
+      return list[day % list.length];
     };
-    let zmCurrLayer = null, zmCurrChip = null, zmCurrEntry = null;
+    /* Rich images load on demand only (one compressed file per image),
+       so the phone never pays for images it is not showing. */
+    const zmImgCache = {};
+    const zmLoadImg = key => {
+      if (!key) return Promise.resolve(null);
+      if (window.ZM_CURR_IMG && window.ZM_CURR_IMG[key]) return Promise.resolve(window.ZM_CURR_IMG[key]);
+      if (zmImgCache[key]) return zmImgCache[key];
+      zmImgCache[key] = new Promise(resolve => {
+        const s = document.createElement('script');
+        s.src = 'assets/curr/img-' + key + '.js?v=20261230h';
+        s.onload = () => resolve((window.ZM_CURR_IMG || {})[key] || null);
+        s.onerror = () => resolve(null);
+        document.head.appendChild(s);
+      });
+      return zmImgCache[key];
+    };
+    let zmCurrLayer = null, zmCurrChip = null, zmCurrEntry = null, zmPaintSeq = 0;
     function zmPaintCurriculum(entry) {
       if (!entry) return;
       zmCurrEntry = entry;
-      const unit = zmDayUnit(entry);
+      const seq = ++zmPaintSeq;
+      const { unit, lesson } = zmDayLesson(entry);
       if (!zmCurrLayer) {
         zmCurrLayer = document.createElement('div');
         zmCurrLayer.className = 'zm-curr-bg';
@@ -416,32 +544,55 @@
         document.body.appendChild(zmCurrChip);
       }
       const svg = '<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
-        (ZM_ART[unit.art] || ZM_ART.question) + '</svg>';
+        (ZM_ART[lesson.art] || ZM_ART.question) + '</svg>';
+      /* Line art paints instantly; the rich lesson image replaces it
+         when loaded, under a readability veil (see .zm-curr-photo). */
       zmCurrLayer.innerHTML = svg + svg + svg;
-      zmCurrLayer.dataset.unit = unit.title;
-      zmCurrChip.innerHTML = '<span>رسمة النهاردة من منهجك: <b></b></span>' +
+      zmCurrLayer.classList.remove('zm-curr-has-photo');
+      zmCurrLayer.style.backgroundImage = '';
+      zmCurrLayer.dataset.lesson = lesson.t;
+      zmCurrLayer.dataset.unit = unit;
+      zmCurrChip.innerHTML = '<span>صورة درس النهاردة من منهجك: <b></b></span>' +
         '<button type="button" aria-label="إخفاء">×</button>';
-      zmCurrChip.querySelector('b').textContent = unit.title + ' · ' + entry.subject + ' · الترم ' + (zmTerm() === 1 ? 'الأول' : 'الثاني');
+      zmCurrChip.querySelector('b').textContent = lesson.t + ' · ' + unit + ' · ' +
+        entry.subject + ' — ' + zmGradeName(entry.grade) + ' · الترم ' + (zmTerm() === 1 ? 'الأول' : 'الثاني');
       zmCurrChip.querySelector('button').addEventListener('click', () => { zmCurrChip.hidden = true; });
       zmCurrChip.hidden = false;
       document.documentElement.dataset.zmCurriculum = entry.id;
+      zmLoadImg(lesson.img).then(src => {
+        if (!src || seq !== zmPaintSeq) return;
+        zmCurrLayer.style.backgroundImage = 'url("' + src + '")';
+        zmCurrLayer.style.backgroundPosition = lesson.pos;
+        zmCurrLayer.classList.add('zm-curr-has-photo');
+      });
     }
-    const zmEntryForPage = () => ZM_CURRICULUM.find(e => e.page === page) || null;
-    const zmEntryForGradeText = text => ZM_CURRICULUM.find(e => e.grade.some(g => (text || '').includes(g))) || null;
+    const zmEntryForPage = () => ZM_TABLE.find(e => e.page && e.page === page) || null;
+    const zmGradeFromText = text => {
+      const t = text || '';
+      const hit = ZM_GRADES.find(([, name, aliases]) => t.includes(name) || aliases.some(a => t.includes(a)));
+      return hit ? hit[0] : null;
+    };
+    const zmEntryForGrade = grade => {
+      const rows = ZM_TABLE.filter(e => e.grade === grade);
+      /* Prefer a subject already filled with rich lesson images. */
+      return rows.find(e => !e.skeleton) || rows[0] || null;
+    };
     function zmStartCurriculum() {
       const byPage = zmEntryForPage();
       if (byPage) { zmPaintCurriculum(byPage); return; }
-      if (page !== 'student.html') return;
+      if (page !== 'student.html' && page !== 'materials.html') return;
       const read = () => {
         const line = document.getElementById('gradeRequestCurrent');
-        const entry = zmEntryForGradeText(line && line.textContent);
+        const grade = zmGradeFromText(line && line.textContent) ||
+          zmGradeFromText(document.body && document.body.textContent.slice(0, 4000));
+        const entry = grade && zmEntryForGrade(grade);
         if (entry && (!zmCurrEntry || entry.id !== zmCurrEntry.id)) zmPaintCurriculum(entry);
       };
       read();
       new MutationObserver(read).observe(document.body, { childList: true, subtree: true, characterData: true });
     }
     zmStartCurriculum();
-    /* Admin override (term + unit lists) from the existing public setting. */
+    /* Admin override (term + lesson lists) from the existing setting. */
     fetch('https://zm-academy-api.ziadmohsen4567.workers.dev/api/public/settings', { cache: 'no-store' })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
@@ -450,6 +601,11 @@
       }).catch(() => {});
     /* Daily rotation while the page stays open across midnight. */
     setInterval(() => { if (zmCurrEntry) zmPaintCurriculum(zmCurrEntry); }, 3600e3);
+    /* Exposed for the admin editor + checks; read-only summary. */
+    window.ZM_CURRICULUM_INFO = { meta: ZM_CURR_META, grades: ZM_GRADES.length,
+      subjects: ZM_TABLE.length,
+      richLessons: ZM_TABLE.reduce((n, e) => n + [1, 2].reduce((m, t) =>
+        m + (e.terms[t] || []).reduce((k, u) => k + u.lessons.filter(x => x.img).length, 0), 0), 0) };
 
     /* Admin editor: update the curriculum table from the control panel. */
     if (page === 'admin.html') {
@@ -459,12 +615,12 @@
         const card = document.createElement('div');
         card.className = 'card';
         card.id = 'zmCurrEditor';
-        card.innerHTML = '<h3>رسومات المنهج في الخلفية</h3>' +
-          '<p class="muted small">الخلفية بتتغير على حسب صف الطالب ومادته وترمه، وكل يوم تتبدل لوحدة اليوم من جدول المنهج. من هنا تثبّت الترم أو تعدّل وحدات أي مادة لو المنهج اتغيّر، والحفظ بيوصّل لكل الطلاب.</p>' +
+        card.innerHTML = '<h3>صور دروس المنهج في الخلفية</h3>' +
+          '<p class="muted small">الصورة الغنية بتتغير مع كل درس، في جميع المواد من أولى ابتدائي لتالتة ثانوي، وكل يوم تتبدل لدرس اليوم من جدول المنهج. الجدول بيتراجع كل سنة دراسية مع تغيرات المناهج (السنة الحالية ' + ZM_CURR_META.schoolYear + '، آخر مراجعة ' + ZM_CURR_META.reviewed + '). من هنا تثبّت الترم أو تعدّل دروس أي مادة، والحفظ بيوصّل لكل الطلاب.</p>' +
           '<label>الترم الحالي</label><select id="zmCurrTerm"><option value="0">تلقائي على حسب التاريخ</option><option value="1">الترم الأول</option><option value="2">الترم الثاني</option></select>' +
-          '<label>تعديل الوحدات (اختياري)</label><textarea id="zmCurrUnits" rows="6" dir="ltr" placeholder=\'{"philosophy-1sec":{"1":[["سقراط والتساؤل الفلسفي","socrates"]]}}\'></textarea>' +
-          '<p class="muted small">الصيغة: رقم المادة ثم الترم ثم قائمة [اسم الوحدة، اسم الرسمة]. الرسومات المتاحة: ' + Object.keys(ZM_ART).join('، ') + '. سيبها فاضية للجدول الافتراضي.</p>' +
-          '<div class="row" style="margin-top:10px"><button type="button" id="zmCurrSave">حفظ رسومات المنهج</button></div>' +
+          '<label>تعديل الدروس (اختياري)</label><textarea id="zmCurrUnits" rows="6" dir="ltr" placeholder=\'{"philosophy-1sec":{"1":[["سقراط والتساؤل الفلسفي","socrates","philosophy-t1","38% 55%"]]}}\'></textarea>' +
+          '<p class="muted small">الصيغة: رقم المادة ثم الترم ثم قائمة دروس [اسم الدرس، اسم الرسمة الخطية، مفتاح الصورة الغنية، موضع التركيز]. أرقام المواد: philosophy-1sec، psychology-2sec، science-4prim، أو أي صف ومادة بصيغة prim1-اللغة العربية. الصور الغنية المتاحة: philosophy-t1، philosophy-t2، philosophy-logic، philosophy-ethics، psychology-t1، psychology-t2، science4-t1، science4-t2. سيبها فاضية للجدول الافتراضي.</p>' +
+          '<div class="row" style="margin-top:10px"><button type="button" id="zmCurrSave">حفظ صور دروس المنهج</button></div>' +
           '<p class="small" id="zmCurrState" aria-live="polite"></p>';
         sec.appendChild(card);
         card.querySelector('#zmCurrSave').addEventListener('click', async () => {
@@ -476,7 +632,7 @@
             const cur = await window.api('/api/admin/platform/settings');
             const theme = { ...((cur.settings && cur.settings.theme) || {}), curriculum: { term, units } };
             await window.api('/api/admin/platform/settings', { method: 'PUT', body: JSON.stringify({ theme }) });
-            state.textContent = 'اتحفظت، والرسومات هتتحدث عند الطلاب مع أول فتح.';
+            state.textContent = 'اتحفظت، وصور الدروس هتتحدث عند الطلاب مع أول فتح.';
           } catch (e) { state.textContent = 'ما اتحفظتش: ' + (e.message || e); }
         });
       };
@@ -484,7 +640,6 @@
       new MutationObserver(mount).observe(document.body, { childList: true, subtree: true });
     }
   } catch (_) {}
-
 
   /* ===== Inside polish (Ziad 2026-12-30) ===== */
   try {
