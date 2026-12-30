@@ -1780,8 +1780,8 @@ html[data-zm-mode="light"] .zm-curr-bg{opacity:.24}
    covered (fixed layer, pointer-events none, behind everything). */
 .zm-curr-bg.zm-curr-has-photo{opacity:1;background-size:cover;background-repeat:no-repeat}
 .zm-curr-bg.zm-curr-has-photo svg{display:none}
-.zm-curr-bg.zm-curr-has-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,6,16,.60),rgba(4,6,16,.48) 45%,rgba(4,6,16,.68))}
-html[data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after{background:linear-gradient(180deg,rgba(250,247,238,.66),rgba(250,247,238,.56) 45%,rgba(250,247,238,.72))}
+.zm-curr-bg.zm-curr-has-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,6,16,.52),rgba(4,6,16,.40) 45%,rgba(4,6,16,.60))}
+html[data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after{background:linear-gradient(180deg,rgba(250,247,238,.54),rgba(250,247,238,.44) 45%,rgba(250,247,238,.62))}
 @media(prefers-reduced-motion:reduce){.zm-curr-bg{transition:none}}
 
 /* ===== Inside polish (Ziad 2026-12-30): ad slot, assistant button,
@@ -1961,3 +1961,23 @@ html[data-zm-skin="playful"] :is(.zm-bottom-nav,.bottom-nav){bottom:calc(16px + 
 html[data-zm-skin="neon"] :is(.zm-shell,.app,main,.zm-main){background:transparent!important}
 html[data-zm-skin="grand"] .zm-skin-head{padding-inline:26px!important}
 html[data-zm-skin="grand"] .zm-skin-note{padding-inline:18px!important;text-align:center}
+
+/* ===== User backgrounds (Ziad 2026-12-30): picker + photo layer =====
+   The photo lives in an inner layer so each lesson can visibly zoom
+   into its focus point; the readability veil stays above it. */
+.zm-curr-bg .zm-curr-img{position:absolute;inset:-4%;background-size:cover;background-repeat:no-repeat;transition:transform .6s ease}
+.zm-curr-bg.zm-curr-has-photo::after{z-index:1}
+.zm-bg-head{margin:20px 0 4px;font-size:18px}
+.zm-bg-modes{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px}
+.zm-bg-modes button,.zm-bg-upload,.zm-bg-actions button{min-height:48px;padding:10px 16px;border-radius:14px;cursor:pointer;font-weight:800;background:var(--zm-surface2,#1a1712)!important;color:var(--zm-text,#f7f0dd)!important;-webkit-text-fill-color:var(--zm-text,#f7f0dd)!important;border:2px solid var(--zm-line,rgba(217,164,65,.35))!important;display:inline-flex;align-items:center}
+.zm-bg-modes button.is-active{border-color:var(--zm-primary,#d9a441)!important;outline:2px solid var(--zm-primary,#d9a441)}
+.zm-bg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px}
+.zm-bg-option{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:right;padding:10px;border-radius:16px;cursor:pointer;background:var(--zm-surface2,#1a1712)!important;color:var(--zm-text,#f7f0dd)!important;-webkit-text-fill-color:var(--zm-text,#f7f0dd)!important;border:2px solid var(--zm-line,rgba(217,164,65,.35))!important;min-height:88px}
+.zm-bg-option.is-active{border-color:var(--zm-primary,#d9a441)!important;outline:2px solid var(--zm-primary,#d9a441)}
+.zm-bg-swatch{display:block;width:100%;height:38px;border-radius:10px}
+.zm-bg-explore{margin-top:16px}
+.zm-bg-selects{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.zm-bg-selects select{min-height:48px;border-radius:12px;padding:8px 10px;font-size:16px;background:var(--zm-surface2,#1a1712);color:var(--zm-text,#f7f0dd);border:1px solid var(--zm-line,rgba(217,164,65,.35));width:100%}
+.zm-bg-actions{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:520px){.zm-bg-selects{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.zm-curr-bg .zm-curr-img{transition:none}}

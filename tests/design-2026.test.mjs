@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230i'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230j'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v42'));
+  assert.ok(read('sw.js').includes('zm-academy-v43'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -214,5 +214,19 @@ test('rich lesson art covers every grade and subject, no skeleton fallback', () 
       assert.ok(img.includes('data:image/webp;base64,'), key + ' compressed webp');
       assert.ok(img.length < 160000, key + ' stays light for phones');
     }
+  }
+});
+
+test('user backgrounds: picker, presets, own photo, none, saved choice (Ziad 2026-12-30)', () => {
+  const js = read('assets/zm-design-2026.js');
+  for (const marker of ['ZM_BG_PRESETS', 'zmBgPref', 'zmPaintBackground', 'zmBgPicker',
+    'خلفية البوابة', 'صورة منهج الدرس', 'من غير خلفية', 'صورتي أنا',
+    'zm-academy-bg', 'zm-academy-bg-custom', 'درس النهاردة تلقائي',
+    'اعرض الدرس ده', 'never uploaded']) {
+    assert.ok(js.includes(marker), 'user background missing ' + marker);
+  }
+  const css = read('assets/zm-design-2026.css');
+  for (const marker of ['.zm-bg-grid', '.zm-bg-option', '.zm-curr-img']) {
+    assert.ok(css.includes(marker), 'user background css missing ' + marker);
   }
 });
