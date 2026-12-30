@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230g'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230h'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v40'));
+  assert.ok(read('sw.js').includes('zm-academy-v41'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -156,8 +156,8 @@ test('skins: grand default, device mode, five skins replace free colouring', () 
 test('curriculum background art: grade+subject+term table, daily rotation, admin editor', () => {
   const js = read('assets/zm-design-2026.js');
   for (const marker of ['ZM_CURRICULUM', 'philosophy-1sec', 'psychology-2sec', 'science-4prim',
-    'سقراط والتساؤل الفلسفي', 'شجرة الحياة والأخلاق البيئية', 'zmDayUnit', 'zmCurrEditor',
-    'رسمة النهاردة من منهجك', '/api/public/settings']) {
+    'سقراط والتساؤل الفلسفي', 'شجرة الحياة والأخلاق البيئية', 'zmDayLesson', 'zmCurrEditor',
+    'صورة درس النهاردة من منهجك', '/api/public/settings']) {
     assert.ok(js.includes(marker), 'curriculum js missing ' + marker);
   }
   const css = read('assets/zm-design-2026.css');
@@ -177,4 +177,24 @@ test('each skin changes the shape itself, not colours only (Ziad 2026-12-30)', (
     'html[data-zm-skin="playful"]', 'rotate(-1.3deg)', 'border:3px solid var(--zm-line)', // tilted stickers
     'data-zm-skin-pick="grand"', 'data-zm-skin-pick="playful"', // picker options carry each shape
   ]) assert.ok(shapes.includes(marker), 'skin shape missing ' + marker);
+});
+
+test('curriculum art is lesson-level, all grades/subjects, rich images on demand', () => {
+  const js = read('assets/zm-design-2026.js');
+  for (const marker of ['ZM_CURR_META', 'schoolYear', 'annualReview', 'ZM_GRADES', 'ZM_TABLE',
+    "'prim1'", "'prim6'", "'prep3'", "'sec3'", 'zmDayLesson', 'zmLoadImg',
+    'assets/curr/img-', 'صورة درس النهاردة من منهجك', 'ابن خلدون ونشأة علم الاجتماع',
+    'التعلّم وجرس بافلوف والمتاهة', 'ميزان المنطق والقضايا']) {
+    assert.ok(js.includes(marker), 'lesson curriculum missing ' + marker);
+  }
+  for (const key of ['philosophy-t1', 'philosophy-t2', 'philosophy-logic', 'philosophy-ethics',
+    'psychology-t1', 'psychology-t2', 'science4-t1', 'science4-t2']) {
+    const img = read('assets/curr/img-' + key + '.js');
+    assert.ok(img.includes("ZM_CURR_IMG['" + key + "']"), key + ' image file');
+    assert.ok(img.includes('data:image/webp;base64,'), key + ' compressed webp');
+    assert.ok(img.length < 160000, key + ' stays light for phones');
+  }
+  const css = read('assets/zm-design-2026.css');
+  assert.ok(css.includes('.zm-curr-has-photo'), 'rich photo layer styled');
+  assert.ok(css.includes('data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after'), 'light readability veil');
 });
