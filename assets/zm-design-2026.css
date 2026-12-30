@@ -1668,3 +1668,38 @@ html[data-zm-skin] body .zm-skin-close{background:var(--zm-surface2)!important;c
 #zmSkinSheet .zm-skin-modes button{background:var(--zm-surface2)!important;color:var(--zm-text)!important;-webkit-text-fill-color:var(--zm-text)!important}
 #zmSkinSheet .zm-skin-modes button.is-active{background:linear-gradient(120deg,var(--zm-primary),var(--zm-primary2))!important;color:var(--zm-on-primary)!important;-webkit-text-fill-color:var(--zm-on-primary)!important}
 #zmSkinSheet .zm-skin-close{background:var(--zm-surface2)!important;color:var(--zm-text)!important;-webkit-text-fill-color:var(--zm-text)!important}
+
+/* ===== inside-portal review 2026-12-30: skin reaches every bar/tile,
+   bottom-bar words complete on phone, appbar title never clipped ===== */
+html[data-zm-skin] :is(.mobile-bar,.bottom-nav){
+  background:var(--zm-surface)!important;color:var(--zm-text)!important;
+  border-color:var(--zm-line)!important}
+html[data-zm-skin] .bottom-nav :is(a,button){
+  background:transparent!important;color:var(--zm-muted)!important;
+  -webkit-text-fill-color:var(--zm-muted)!important;border-color:transparent!important}
+html[data-zm-skin] .bottom-nav :is(a,button).active{
+  background:var(--zm-surface2)!important;color:var(--zm-primary)!important;
+  -webkit-text-fill-color:var(--zm-primary)!important}
+html[data-zm-skin] body:has(.zm-shell) .zm-dash-tile{
+  background:var(--zm-surface2)!important;color:var(--zm-text)!important;
+  border:1px solid var(--zm-line)!important}
+html[data-zm-skin] body:has(.zm-shell) .zm-dash-tile span{color:var(--zm-muted)!important}
+@media(max-width:820px){
+  .zm-bottom-nav{gap:2px!important;padding-inline:4px!important}
+  .zm-bottom-nav a{min-width:0!important;font-size:10.5px!important;padding:6px 1px!important;
+    white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35!important}
+  .bottom-nav :is(a,button){min-width:0!important;font-size:10.5px!important;padding:6px 1px!important;
+    white-space:normal!important;overflow:visible!important;text-overflow:clip!important;line-height:1.35!important}
+  .zm-appbar{flex-wrap:wrap!important;row-gap:6px!important}
+  .zm-appbar-text{flex:1 1 150px!important;min-width:150px!important}
+  .zm-appbar-title,.zm-appbar-desc{white-space:normal!important;overflow:visible!important;text-overflow:clip!important}
+  .zm-appbar-actions{flex-wrap:wrap!important}
+}
+@media(max-width:820px){
+  .zm-bottom-nav a span,.bottom-nav :is(a,button) span{
+    font-size:9.5px!important;white-space:normal!important;overflow:visible!important;
+    text-overflow:clip!important;line-height:1.3!important}
+}
+@media(max-width:820px){
+  body:has(.zm-shell) .zm-bottom-nav a span{font-size:9.5px!important}
+}
