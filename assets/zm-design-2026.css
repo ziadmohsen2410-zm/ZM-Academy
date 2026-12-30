@@ -1773,3 +1773,33 @@ html[data-zm-mode="light"] .zm-curr-bg{opacity:.24}
 .zm-curr-chip[hidden]{display:none}
 .zm-curr-chip button{background:none;border:0;color:inherit;font-size:18px;cursor:pointer;min-width:36px;min-height:36px}
 @media(min-width:900px){.zm-curr-chip{inset-inline:18px auto;max-width:420px;bottom:18px}}
+
+/* ===== Inside polish (Ziad 2026-12-30): ad slot, assistant button,
+   duplicate desktop titles, collapsible teacher sections ===== */
+/* Paid ad: reasonable banner, never a giant empty box. If the ad image
+   fails to load the media area is removed by the design script, so the
+   card collapses to its text instead of pushing content down. */
+.zm-paid-ads{width:min(640px,calc(100% - 24px))!important;margin:10px auto 14px!important}
+.zm-paid-ads-inner{padding:10px 12px!important}
+.zm-paid-media{aspect-ratio:auto!important;height:clamp(104px,26vw,168px)!important}
+.zm-paid-ad.zm-ad-size-lg .zm-paid-media{height:clamp(150px,38vw,220px)!important}
+.zm-paid-ad.zm-ad-size-sm .zm-paid-media{height:104px!important}
+.zm-paid-media:empty{display:none!important}
+/* Assistant floating button: smaller, and it tucks away while scrolling
+   so it never covers logout / roster / other important buttons. */
+#zmPlatBtn,#zmRoleAiBtn{transition:transform .25s ease,opacity .25s ease!important}
+#zmPlatBtn.zm-fab-tucked,#zmRoleAiBtn.zm-fab-tucked{transform:translateX(-22px) scale(.78)!important;opacity:.45!important}
+@media(prefers-reduced-motion:reduce){#zmPlatBtn,#zmRoleAiBtn{transition:none!important}}
+/* Desktop: the top bar already carries the portal title, so the repeated
+   page title inside the content is removed; its description stays. */
+@media(min-width:900px){
+  body.zm-student-dashboard .zm-page-title,
+  body.zm-parent-portal .zm-page-title{display:none!important}
+}
+/* Teacher sections: each opens/closes on its own, page stays short. */
+section.card>.zm-sec-toggle{float:inline-end;width:auto!important;min-width:64px!important;min-height:40px!important;border-radius:12px!important;
+  border:1px solid var(--zm-line,rgba(217,164,65,.35))!important;background:transparent!important;
+  color:inherit!important;font-weight:800;cursor:pointer;padding:6px 14px!important;margin:0 0 8px 8px;box-shadow:none!important}
+section.zm-sec-collapsed>*:not(h2):not(h3):not(.zm-sec-toggle){display:none!important}
+section.zm-sec-collapsed{padding-block:14px!important}
+section.zm-sec-collapsed>h2,section.zm-sec-collapsed>h3{margin-block:4px!important}
