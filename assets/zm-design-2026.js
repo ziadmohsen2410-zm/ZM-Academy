@@ -9,11 +9,11 @@
      user picks a mode; the five skins replace free colour customisation
      inside student/teacher/parent/admin. Public pages stay on العظمة. */
   const ZM_SKINS = [
-    ['grand', 'العظمة', 'أسود ودهبي فخم', '#0a0906', '#d9a441'],
-    ['mature', 'الشبابي الناضج', 'كحلي وفيروزي هادي', '#0b1220', '#2dd4bf'],
-    ['clean', 'الأبيض النظيف', 'أبيض وزمردي وبرتقالي', '#f6fbf8', '#059669'],
-    ['neon', 'النيون البنفسجي', 'بنفسجي متوهج', '#160a33', '#a78bfa'],
-    ['playful', 'المرح الشبابي', 'أصفر وبينك مرح', '#fff3c4', '#ec4899']
+    ['grand', 'العظمة', 'قوس معبد وكروت مقوّسة', '#0a0906', '#d9a441'],
+    ['mature', 'الشبابي الناضج', 'بلاطات بينتو وشريط عائم', '#0b1220', '#2dd4bf'],
+    ['clean', 'الأبيض النظيف', 'قائمة بسطور فاصلة', '#f6fbf8', '#059669'],
+    ['neon', 'النيون البنفسجي', 'زوايا مقصوصة وشبكة مضيئة', '#160a33', '#a78bfa'],
+    ['playful', 'المرح الشبابي', 'ملصقات مائلة بحدود تقيلة', '#fff3c4', '#ec4899']
   ];
   const ZM_INSIDE = ['student.html', 'teacher.html', 'parent.html', 'admin.html'];
   const zmStore = {

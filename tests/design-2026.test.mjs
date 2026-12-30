@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230f'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230g'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v39'));
+  assert.ok(read('sw.js').includes('zm-academy-v40'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -163,4 +163,18 @@ test('curriculum background art: grade+subject+term table, daily rotation, admin
   const css = read('assets/zm-design-2026.css');
   assert.ok(css.includes('.zm-curr-bg'), 'curriculum background layer styled');
   assert.ok(css.includes('.zm-curr-chip'), 'curriculum chip styled');
+});
+
+test('each skin changes the shape itself, not colours only (Ziad 2026-12-30)', () => {
+  const css = read('assets/zm-design-2026.css');
+  const shapes = css.slice(css.indexOf('Skin SHAPES'));
+  for (const marker of [
+    'html[data-zm-skin="grand"]', '999px 999px 28px 28px', "'Amiri'",
+    'repeating-linear-gradient(90deg', // grand column bottom bar
+    'html[data-zm-skin="mature"]', 'grid-column:1/-1', 'border-radius:999px', // bento + floating bar
+    'html[data-zm-skin="clean"]', 'border-bottom:1px solid var(--zm-line)', 'box-shadow:none', // divider list
+    'html[data-zm-skin="neon"]', 'clip-path:polygon(18px 0', 'translateY(14px)', "'Changa'", // clipped + staggered
+    'html[data-zm-skin="playful"]', 'rotate(-1.3deg)', 'border:3px solid var(--zm-line)', // tilted stickers
+    'data-zm-skin-pick="grand"', 'data-zm-skin-pick="playful"', // picker options carry each shape
+  ]) assert.ok(shapes.includes(marker), 'skin shape missing ' + marker);
 });

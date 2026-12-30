@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Baloo+Bhaijaan+2:wght@500;700;800&family=Changa:wght@500;700;800&family=El+Messiri:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
 /* ZM Academy — 2026 design layer (approved mockup: cinematic navy/gold,
    structured dashboards, gamified motivation). Presentation only:
    no auth, security, screenshot-protection or permission logic lives here. */
@@ -1803,3 +1804,151 @@ section.card>.zm-sec-toggle{float:inline-end;width:auto!important;min-width:64px
 section.zm-sec-collapsed>*:not(h2):not(h3):not(.zm-sec-toggle){display:none!important}
 section.zm-sec-collapsed{padding-block:14px!important}
 section.zm-sec-collapsed>h2,section.zm-sec-collapsed>h3{margin-block:4px!important}
+
+/* ===== Skin SHAPES (Ziad 2026-12-30): each skin changes the shape
+   itself — layout, cards, headings font, bottom bar — not colours only.
+   Grand opens always; light/dark follows the device; inside the user
+   chooses. Presentation only: same data, system, security, permissions. */
+html[data-zm-skin="grand"] :is(h1,h2,.zm-page-title,.zm-appbar-title,.section-head h2,.zm-skin-head h3){font-family:'Amiri','Cairo',serif!important}
+html[data-zm-skin="mature"] :is(h1,h2,.zm-page-title,.zm-appbar-title,.section-head h2,.zm-skin-head h3){font-family:'El Messiri','Cairo',sans-serif!important}
+html[data-zm-skin="clean"] body,html[data-zm-skin="clean"] :is(h1,h2,h3,.zm-page-title,.zm-appbar-title){font-family:'IBM Plex Sans Arabic','Cairo',sans-serif!important}
+html[data-zm-skin="neon"] :is(h1,h2,.zm-page-title,.zm-appbar-title,.section-head h2,.zm-skin-head h3){font-family:'Changa','Cairo',sans-serif!important;letter-spacing:.4px}
+html[data-zm-skin="playful"] :is(h1,h2,.zm-page-title,.zm-appbar-title,.section-head h2,.zm-skin-head h3){font-family:'Baloo Bhaijaan 2','Cairo',sans-serif!important}
+
+/* --- العظمة: symmetric temple arch, arched double-frame cards,
+       column bottom bar --- */
+html[data-zm-skin="grand"] :is(.hero,.zm-apps-hero,.zm-welcome){
+  text-align:center!important;border:1px solid var(--zm-line)!important;
+  border-radius:999px 999px 28px 28px/220px 220px 28px 28px!important;
+  box-shadow:inset 0 0 0 6px var(--zm-bg),inset 0 0 0 7px var(--zm-line),var(--zm-shadow)!important;
+  padding-inline:clamp(14px,5vw,64px)!important}
+html[data-zm-skin="grand"] :is(.hero-copy,.zm-apps-hero>div:first-child){margin-inline:auto!important;text-align:center!important}
+html[data-zm-skin="grand"] :is(.hero p,.zm-apps-hero .lead){margin-inline:auto!important}
+html[data-zm-skin="grand"] :is(.card,.panel,.tile,.course-card,.auth-card,.item,.notice,.profile,.stage-card,.stat-item,.step,.faq-item,.sponsored-card,.zm-game-card,.zm-subject,.zm-teacher-ad,.teacher-directory-card,.app-card,.zm-summary-card,.zm-dash-tile,.zm-lab-card,.why-card,.pending-item,.zm-stat){
+  border-radius:120px 120px 20px 20px/64px 64px 20px 20px!important;
+  box-shadow:inset 0 0 0 5px var(--zm-surface),inset 0 0 0 6px var(--zm-line),var(--zm-shadow)!important;
+  text-align:center}
+html[data-zm-skin="grand"] :is(.zm-basics article){border-radius:90px 90px 16px 16px/48px 48px 16px 16px!important;text-align:center}
+html[data-zm-skin="grand"] :is(.zm-bottom-nav,.bottom-nav){
+  border-top:3px double var(--zm-primary)!important;
+  background:repeating-linear-gradient(90deg,var(--zm-surface) 0 34px,var(--zm-surface2) 34px 38px)!important}
+html[data-zm-skin="grand"] :is(.zm-bottom-nav,.bottom-nav) :is(a,button){border-radius:60px 60px 8px 8px/30px 30px 8px 8px!important}
+html[data-zm-skin="grand"] :is(button,.btn):not(.zm-skin-option){border-radius:80px 80px 14px 14px/36px 36px 14px 14px!important}
+html[data-zm-skin="grand"] .zm-skin-card{border-radius:160px 160px 26px 26px/90px 90px 26px 26px!important;
+  box-shadow:inset 0 0 0 6px var(--zm-surface),inset 0 0 0 7px var(--zm-line),var(--zm-shadow)!important}
+
+/* --- الشبابي الناضج: split hero, bento tiles (first tile wide),
+       floating bottom bar --- */
+html[data-zm-skin="mature"] :is(.hero-grid,.zm-apps-hero){grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:center!important}
+html[data-zm-skin="mature"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.zm-basics,.cards,.why-grid,.stage-grid,.steps,.apps-grid,.zm-teacher-ads){
+  grid-template-columns:repeat(2,minmax(0,1fr))!important}
+html[data-zm-skin="mature"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.cards,.why-grid,.stage-grid,.apps-grid)>:first-child{grid-column:1/-1!important}
+@media(min-width:900px){
+  html[data-zm-skin="mature"] :is(.zm-game,.zm-stats,.stats-grid,.zm-subjects,.zm-basics,.cards,.why-grid,.stage-grid,.steps){grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  html[data-zm-skin="mature"] :is(.zm-game,.zm-stats,.stats-grid,.zm-subjects,.cards,.why-grid,.stage-grid)>:first-child{grid-column:span 2!important}
+  html[data-zm-skin="mature"] .apps-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+html[data-zm-skin="mature"] .zm-dash-tiles{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+html[data-zm-skin="mature"] .zm-dash-tile:first-child{grid-column:span 2!important;max-width:none!important}
+html[data-zm-skin="mature"] :is(.card,.panel,.tile,.course-card,.auth-card,.item,.stage-card,.stat-item,.step,.zm-game-card,.zm-subject,.app-card,.zm-dash-tile,.zm-lab-card,.why-card,.zm-stat,.teacher-directory-card){
+  border-radius:26px 26px 26px 6px!important}
+html[data-zm-skin="mature"] :is(.zm-bottom-nav,.bottom-nav){
+  inset-inline:14px!important;bottom:calc(12px + env(safe-area-inset-bottom,0px))!important;
+  border:1px solid var(--zm-line)!important;border-radius:999px!important;
+  box-shadow:0 18px 44px rgba(0,0,0,.35)!important;overflow:hidden}
+html[data-zm-skin="mature"] .zm-skin-card{border-radius:30px 30px 30px 8px!important}
+
+/* --- الأبيض النظيف: divider list rows, no cards, no shadow,
+       flat bottom bar --- */
+html[data-zm-skin="clean"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.zm-basics,.cards,.why-grid,.stage-grid,.steps,.apps-grid,.zm-teacher-ads,.teacher-directory-grid,.zm-lab-grid,.about-grid){
+  grid-template-columns:1fr!important;gap:0!important}
+html[data-zm-skin="clean"] :is(.card,.panel,.tile,.course-card,.auth-card,.item,.notice,.profile,.stage-card,.stat-item,.step,.faq-item,.sponsored-card,.zm-game-card,.zm-subject,.zm-basics article,.zm-teacher-ad,.teacher-directory-card,.app-card,.zm-summary-card,.zm-lab-card,.why-card,.pending-item,.zm-stat){
+  background:transparent!important;border:0!important;border-bottom:1px solid var(--zm-line)!important;
+  border-radius:0!important;box-shadow:none!important;text-align:start}
+html[data-zm-skin="clean"] .zm-dash-tiles{display:grid!important;grid-template-columns:1fr!important;gap:0!important}
+html[data-zm-skin="clean"] .zm-dash-tile{flex:none!important;max-width:none!important;flex-direction:row!important;
+  justify-content:flex-start!important;gap:12px!important;background:transparent!important;border:0!important;
+  border-bottom:1px solid var(--zm-line)!important;border-radius:0!important;box-shadow:none!important;
+  min-height:52px!important;padding:10px 6px!important;text-align:start!important}
+html[data-zm-skin="clean"] :is(.hero,.zm-apps-hero,.zm-welcome){text-align:start!important;box-shadow:none!important}
+html[data-zm-skin="clean"] :is(button,.btn):not(.zm-skin-option){border-radius:10px!important;box-shadow:none!important}
+html[data-zm-skin="clean"] :is(.zm-bottom-nav,.bottom-nav){border-top:1px solid var(--zm-line)!important;box-shadow:none!important;border-radius:0!important}
+html[data-zm-skin="clean"] :is(.zm-bottom-nav,.bottom-nav) :is(a,button){border-radius:0!important}
+html[data-zm-skin="clean"] .zm-skin-card{border-radius:14px!important;box-shadow:none!important}
+html[data-zm-skin="clean"] .zm-skin-option{border-radius:0!important;border:0!important;border-bottom:1px solid var(--zm-line)!important;background:transparent!important;min-height:64px!important}
+html[data-zm-skin="clean"] .zm-skin-grid{grid-template-columns:1fr!important;gap:0!important}
+html[data-zm-skin="clean"] .zm-skin-swatch{width:44px!important;height:14px!important;border-radius:4px!important}
+
+/* --- النيون البنفسجي: clipped corners, staggered tiles,
+       glowing grid background --- */
+html[data-zm-skin="neon"] body{
+  background:
+    linear-gradient(color-mix(in srgb,var(--zm-primary) 14%,transparent) 1px,transparent 1px),
+    linear-gradient(90deg,color-mix(in srgb,var(--zm-primary) 14%,transparent) 1px,transparent 1px),
+    linear-gradient(160deg,var(--zm-bg),var(--zm-bg2))!important;
+  background-size:34px 34px,34px 34px,auto!important}
+html[data-zm-skin="neon"] :is(.card,.panel,.tile,.course-card,.auth-card,.item,.notice,.profile,.stage-card,.stat-item,.step,.faq-item,.sponsored-card,.zm-game-card,.zm-subject,.zm-basics article,.zm-teacher-ad,.teacher-directory-card,.app-card,.zm-summary-card,.zm-dash-tile,.zm-lab-card,.why-card,.pending-item,.zm-stat,.hero,.zm-apps-hero,.zm-welcome){
+  border-radius:0!important;
+  clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)}
+html[data-zm-skin="neon"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.cards,.why-grid,.stage-grid,.apps-grid)>:nth-child(even){transform:translateY(14px)}
+html[data-zm-skin="neon"] .zm-dash-tiles{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
+html[data-zm-skin="neon"] .zm-dash-tile{max-width:none!important}
+html[data-zm-skin="neon"] .zm-dash-tile:nth-child(even){transform:translateY(10px)}
+html[data-zm-skin="neon"] :is(button,.btn):not(.zm-skin-option){border-radius:0!important;
+  clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+html[data-zm-skin="neon"] :is(.zm-bottom-nav,.bottom-nav){
+  border-top:1px solid var(--zm-primary)!important;
+  box-shadow:0 -6px 30px color-mix(in srgb,var(--zm-primary) 45%,transparent)!important}
+html[data-zm-skin="neon"] .zm-skin-card{border-radius:0!important;
+  clip-path:polygon(26px 0,100% 0,100% calc(100% - 26px),calc(100% - 26px) 100%,0 100%,0 26px)}
+
+/* --- المرح الشبابي: tilted stickers, thick borders, hard shadow --- */
+html[data-zm-skin="playful"] :is(.card,.panel,.tile,.course-card,.auth-card,.item,.notice,.profile,.stage-card,.stat-item,.step,.faq-item,.sponsored-card,.zm-game-card,.zm-subject,.zm-basics article,.zm-teacher-ad,.teacher-directory-card,.app-card,.zm-summary-card,.zm-dash-tile,.zm-lab-card,.why-card,.pending-item,.zm-stat){
+  border:3px solid var(--zm-line)!important;border-radius:20px!important;
+  box-shadow:6px 6px 0 var(--zm-line)!important}
+html[data-zm-skin="playful"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.cards,.why-grid,.stage-grid,.apps-grid,.zm-teacher-ads)>:nth-child(odd){transform:rotate(-1.3deg)}
+html[data-zm-skin="playful"] :is(.zm-game,.zm-parent-summary,.zm-stats,.stats-grid,.zm-subjects,.cards,.why-grid,.stage-grid,.apps-grid,.zm-teacher-ads)>:nth-child(even){transform:rotate(1.3deg)}
+html[data-zm-skin="playful"] .zm-dash-tile:nth-child(odd){transform:rotate(-2deg)}
+html[data-zm-skin="playful"] .zm-dash-tile:nth-child(even){transform:rotate(2deg)}
+html[data-zm-skin="playful"] :is(.hero h1,.zm-apps-hero h1,.zm-page-title){transform:rotate(-1deg)}
+html[data-zm-skin="playful"] :is(button,.btn):not(.zm-skin-option){border:3px solid var(--zm-line)!important;
+  border-radius:16px!important;box-shadow:4px 4px 0 var(--zm-line)!important}
+html[data-zm-skin="playful"] :is(.zm-bottom-nav,.bottom-nav){
+  inset-inline:10px!important;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;
+  border:3px solid var(--zm-line)!important;border-radius:22px!important;
+  box-shadow:5px 5px 0 var(--zm-line)!important;transform:rotate(-.5deg)}
+html[data-zm-skin="playful"] .zm-skin-card{border:3px solid var(--zm-line)!important;border-radius:24px!important;
+  box-shadow:8px 8px 0 var(--zm-line)!important;transform:rotate(-.6deg)}
+
+/* Picker options carry each skin's own shape, whatever skin is active */
+#zmSkinSheet .zm-skin-option[data-zm-skin-pick="grand"]{border-radius:90px 90px 16px 16px/48px 48px 16px 16px!important;font-family:'Amiri','Cairo',serif!important;text-align:center!important;align-items:center!important}
+#zmSkinSheet .zm-skin-option[data-zm-skin-pick="mature"]{border-radius:24px 24px 24px 6px!important;font-family:'El Messiri','Cairo',sans-serif!important}
+#zmSkinSheet .zm-skin-option[data-zm-skin-pick="clean"]{border-radius:0!important;border:0!important;border-bottom:1px solid var(--zm-line)!important;background:transparent!important;box-shadow:none!important;font-family:'IBM Plex Sans Arabic','Cairo',sans-serif!important}
+#zmSkinSheet .zm-skin-option[data-zm-skin-pick="neon"]{border-radius:0!important;font-family:'Changa','Cairo',sans-serif!important;
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+#zmSkinSheet .zm-skin-option[data-zm-skin-pick="playful"]{border:3px solid var(--zm-line)!important;border-radius:18px!important;
+  box-shadow:5px 5px 0 var(--zm-line)!important;transform:rotate(-1.2deg);font-family:'Baloo Bhaijaan 2','Cairo',sans-serif!important}
+@media(prefers-reduced-motion:reduce){
+  html[data-zm-skin="playful"] :is(.zm-game,.zm-stats,.zm-subjects,.cards,.apps-grid)>*,
+  html[data-zm-skin="neon"] :is(.zm-game,.zm-stats,.zm-subjects,.cards,.apps-grid)>*{transform:none}
+}
+
+/* Skin shapes follow-up: announcement banner + paid-ad slot + picker
+   head follow the same shape; nothing clipped by the arch/tilt. */
+html[data-zm-skin="grand"] :is(#zmPublishedAnnouncement,.zm-paid-ads,.zm-welcome){
+  border-radius:120px 120px 20px 20px/64px 64px 20px 20px!important;text-align:center!important;
+  box-shadow:inset 0 0 0 5px var(--zm-surface),inset 0 0 0 6px var(--zm-line),var(--zm-shadow)!important}
+html[data-zm-skin="mature"] :is(#zmPublishedAnnouncement,.zm-paid-ads,.zm-welcome){border-radius:26px 26px 26px 6px!important}
+html[data-zm-skin="clean"] :is(#zmPublishedAnnouncement,.zm-paid-ads,.zm-welcome){
+  background:transparent!important;border:0!important;border-bottom:1px solid var(--zm-line)!important;
+  border-radius:0!important;box-shadow:none!important}
+html[data-zm-skin="neon"] :is(#zmPublishedAnnouncement,.zm-paid-ads,.zm-welcome){
+  border-radius:0!important;clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px)}
+html[data-zm-skin="playful"] :is(#zmPublishedAnnouncement,.zm-paid-ads,.zm-welcome){
+  border:3px solid var(--zm-line)!important;border-radius:20px!important;
+  box-shadow:6px 6px 0 var(--zm-line)!important;transform:rotate(-.8deg)}
+html[data-zm-skin="grand"] .zm-skin-card{padding-top:44px!important}
+html[data-zm-skin="playful"] :is(.zm-bottom-nav,.bottom-nav){bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+html[data-zm-skin="neon"] :is(.zm-shell,.app,main,.zm-main){background:transparent!important}
+html[data-zm-skin="grand"] .zm-skin-head{padding-inline:26px!important}
+html[data-zm-skin="grand"] .zm-skin-note{padding-inline:18px!important;text-align:center}
