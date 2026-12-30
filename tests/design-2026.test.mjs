@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230c'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261230d'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v36'));
+  assert.ok(read('sw.js').includes('zm-academy-v37'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -151,4 +151,16 @@ test('skins: grand default, device mode, five skins replace free colouring', () 
   for (const page of ['index.html', 'student.html', 'teacher.html', 'parent.html', 'admin.html', 'apps.html']) {
     assert.ok(read(page).includes('ZM skins: open on grand'), page + ' early skin script');
   }
+});
+
+test('curriculum background art: grade+subject+term table, daily rotation, admin editor', () => {
+  const js = read('assets/zm-design-2026.js');
+  for (const marker of ['ZM_CURRICULUM', 'philosophy-1sec', 'psychology-2sec', 'science-4prim',
+    'سقراط والتساؤل الفلسفي', 'شجرة الحياة والأخلاق البيئية', 'zmDayUnit', 'zmCurrEditor',
+    'رسمة النهاردة من منهجك', '/api/public/settings']) {
+    assert.ok(js.includes(marker), 'curriculum js missing ' + marker);
+  }
+  const css = read('assets/zm-design-2026.css');
+  assert.ok(css.includes('.zm-curr-bg'), 'curriculum background layer styled');
+  assert.ok(css.includes('.zm-curr-chip'), 'curriculum chip styled');
 });
