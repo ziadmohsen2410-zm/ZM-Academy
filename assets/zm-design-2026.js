@@ -485,4 +485,75 @@
     }
   } catch (_) {}
 
+
+  /* ===== Inside polish (Ziad 2026-12-30) ===== */
+  try {
+    /* Paid ad: a broken ad image must not leave a giant empty black box.
+       Remove the media area; the card becomes a compact text banner.
+       No ad at all keeps the slot hidden (existing loader behaviour). */
+    const fixAds = () => {
+      document.querySelectorAll('.zm-paid-media').forEach(media => {
+        const drop = () => { const list = media.closest('#zm-paid-ads-list'); media.remove(); if (list) list.style.height = 'auto'; };
+        const els = media.querySelectorAll('img,video');
+        if (!els.length) { drop(); return; }
+        els.forEach(el => {
+          if (!el.dataset.zmAdWatch) { el.dataset.zmAdWatch = '1'; el.addEventListener('error', drop);
+            if (el.tagName === 'IMG') setTimeout(() => { if (!el.naturalWidth) drop(); }, 4000); }
+          if (el.tagName === 'IMG' && el.complete && el.naturalWidth === 0 && el.src) drop();
+        });
+      });
+    };
+    fixAds();
+    new MutationObserver(fixAds).observe(document.body, { childList: true, subtree: true });
+
+    /* Assistant floating button tucks away while scrolling down and
+       returns when scrolling stops or goes up, so it never sits over
+       important buttons during a scroll. */
+    let lastY = window.scrollY, tuckTimer = null;
+    const fabs = () => document.querySelectorAll('#zmPlatBtn,#zmRoleAiBtn');
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (y > lastY + 4 && y > 120) fabs().forEach(b => b.classList.add('zm-fab-tucked'));
+      else if (y < lastY - 4) fabs().forEach(b => b.classList.remove('zm-fab-tucked'));
+      lastY = y;
+      clearTimeout(tuckTimer);
+      tuckTimer = setTimeout(() => fabs().forEach(b => b.classList.remove('zm-fab-tucked')), 900);
+    }, { passive: true });
+
+    /* Teacher portal: every section opens/closes on its own. On the
+       phone only the roster section starts open, so the page is short
+       and smooth; nothing is removed. Bottom/side nav opens its section. */
+    if (page === 'teacher.html') {
+      const ids = ['portal', 'contentBox', 'examBox', 'tVideoBox', 'attendanceBox', 'cardRequestBox', 'profileBox', 'tAiCard'];
+      const phone = window.matchMedia('(max-width:760px)').matches;
+      const paintToggle = sec => {
+        const btn = sec.querySelector('.zm-sec-toggle');
+        if (!btn) return;
+        const closed = sec.classList.contains('zm-sec-collapsed');
+        btn.textContent = closed ? 'عرض ▾' : 'إخفاء ▴';
+        btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+      };
+      ids.forEach(id => {
+        const sec = document.getElementById(id);
+        if (!sec || sec.querySelector('.zm-sec-toggle')) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'zm-sec-toggle';
+        btn.setAttribute('aria-label', 'فتح أو إغلاق القسم');
+        btn.addEventListener('click', () => { sec.classList.toggle('zm-sec-collapsed'); paintToggle(sec); });
+        sec.prepend(btn);
+        if (phone && id !== 'portal') sec.classList.add('zm-sec-collapsed');
+        paintToggle(sec);
+      });
+      document.addEventListener('click', e => {
+        const nav = e.target.closest && e.target.closest('[data-goto]');
+        if (!nav) return;
+        const sec = document.getElementById(nav.dataset.goto);
+        if (sec && sec.classList.contains('zm-sec-collapsed')) {
+          sec.classList.remove('zm-sec-collapsed'); paintToggle(sec);
+        }
+      }, true);
+    }
+  } catch (_) {}
+
 })();
