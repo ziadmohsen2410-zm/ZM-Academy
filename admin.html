@@ -8,7 +8,6 @@
 <title>ZM Academy | لوحة التحكم</title>
 <link rel="icon" type="image/png" href="./assets/brand-logo.png">
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
 :root{color-scheme:dark;--bg:#070606;--bg2:#0B0A09;--surface:#111110;--surface2:#1A1917;--surface3:#141312;--text:#F7F3E8;--muted:#A9A296;--primary:#D9A441;--secondary:#B0791B;--ok:#27c499;--warn:#f4b84b;--danger:#e85d75;--line:rgba(217,164,65,.28);--radius:18px;--shadow:0 18px 50px rgba(0,0,0,.28);--font:'Cairo',Tahoma,Arial,sans-serif}body[data-theme='light']{color-scheme:light;--bg:#FBFAF6;--bg2:#F7F2E4;--surface:#fff;--surface2:#F7F2E4;--surface3:#F1EADA;--text:#26211A;--muted:#6B6152;--line:rgba(176,121,27,.28);--shadow:0 12px 32px rgba(176,121,27,.10)}body[data-theme='light'] .sidebar,body[data-theme='light'] .mobile-bar,body[data-theme='light'] .bottom-nav{background:linear-gradient(180deg,#fff,#F7F2E4);border-color:var(--line)}body[data-theme='light'] .card,body[data-theme='light'] .login{background:linear-gradient(145deg,#fff,#F7F2E4);border-color:var(--line)}body[data-theme='light'] .topbar{background:rgba(255,255,255,.88)}body[data-theme='light'] .item{background:#FFFDF8}body[data-theme='light'] th{color:#3A342A;background:#F7F2E4}body[data-theme='light'] td{border-color:#E6DCC6}body[data-theme='light'] label,body[data-theme='light'] .card h3{color:#3A342A}body[data-theme='light'] input,body[data-theme='light'] select,body[data-theme='light'] textarea{background:#fff;color:#26211A;border-color:#E6DCC6}body[data-theme='light'] .nav button{color:#6B6152}body[data-theme='light'] .nav button.active,body[data-theme='light'] .nav button:hover{color:#8A6A12;background:#F1EADA}body[data-theme='light'] .msg.err{color:#9e2442}body[data-theme='light'] .msg.ok{color:#087a5c}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 10% 0,rgba(217,164,65,.12),transparent 30%),radial-gradient(ellipse at 90% 10%,rgba(217,164,65,.14),transparent 30%),var(--bg);color:var(--text);font-family:var(--font)}body{overflow-x:hidden}
@@ -285,8 +284,8 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
 @media(min-width:641px){.sheet{align-items:center;padding:24px}.sheet-panel{border-radius:18px;max-height:86vh}}
 
 </style>
-<link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
+<link rel="preload" as="style" href="./assets/zm-future-theme.css?v=22" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-future-theme.css?v=22"></noscript>
+<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231e" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231e"></noscript>
 </head>
 <body>
 <div id="loginView" class="login-wrap">
@@ -1035,7 +1034,7 @@ async function login(){
   if(!username||!password) return showLoginMsg('أدخل اسم المستخدم وكلمة المرور');
   $('#loginBtn').disabled=true;
   try{
-    const data = await api('/api/admin/login',{method:'POST',body:JSON.stringify({username,password})});
+    const data = await api('/api/admin/login',{timeout:15000,method:'POST',body:JSON.stringify({username,password})});
     state.token=data.token;
     const remembered=await saveAdminToken(state.token);
     await boot();
@@ -1050,6 +1049,20 @@ async function logout(){
   $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden');
 }
 async function boot(){
+  // Open instantly from the cached profile when a saved session exists;
+  // the server check below still runs and a refused session returns to
+  // the login screen. Data itself always comes from the authenticated API.
+  try{
+    const quickToken=localStorage.getItem(tokenKey)||sessionStorage.getItem(tokenKey)||readAdminCookie();
+    const quickProfile=quickToken?readCachedAdminProfile():null;
+    if(quickToken&&quickProfile&&$('#appView').classList.contains('hidden')){
+      state.token=quickToken; state.admin=quickProfile;
+      $('#adminIdentity').textContent=(quickProfile.display_name||quickProfile.username||'الإدارة')+(quickProfile.role?' ('+quickProfile.role+')':'');
+      $('#loginView').classList.add('hidden');
+      $('#appView').classList.remove('hidden');
+      buildNav(); setSection(state.section);
+    }
+  }catch{}
   const candidates=await readSavedAdminTokens();
   if(!candidates.length){
     state.token='';
@@ -1064,15 +1077,17 @@ async function boot(){
   for(const candidate of candidates){
     state.token=candidate;
     try{
-      const me=await api('/api/admin/platform/me');
+      const me=await api('/api/admin/platform/me',{timeout:8000});
       state.admin=me.admin||me;
-      await saveAdminToken(candidate);
       saveCachedAdminProfile(state.admin);
       markAdminSessionReady();
       $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
       $('#loginView').classList.add('hidden');
       $('#appView').classList.remove('hidden');
-      buildNav();checkHealth();await applySiteTheme();setSection(state.section);openUserFromQuery();
+      buildNav();checkHealth();setSection(state.section);openUserFromQuery();
+      // Saving the token copy and the site theme must never delay the panel.
+      saveAdminToken(candidate).catch(()=>{});
+      applySiteTheme().catch(()=>{});
       return;
     }catch(e){
       if(e.status===401||e.status===403){lastAuthError=e;continue;}
@@ -1082,7 +1097,7 @@ async function boot(){
         $('#adminIdentity').textContent=(state.admin.display_name||state.admin.username||'الإدارة')+(state.admin.role?' ('+state.admin.role+')':'');
         $('#loginView').classList.add('hidden');
         $('#appView').classList.remove('hidden');
-        buildNav();await applySiteTheme();checkHealth();
+        buildNav();applySiteTheme().catch(()=>{});checkHealth();
         showMsg('تعذر الاتصال بالخادم مؤقتًا. لم يتم تسجيل خروجك؛ تم الاحتفاظ بجلسة الإدارة، وستعود المزامنة عند رجوع الاتصال.');
         setSection(state.section);
         return;
@@ -2838,6 +2853,6 @@ window.ZM_WEB_BUILD='2026-12-20.1829';
   window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
 })();
 </script>
-<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231e" defer></script>
 </body>
 </html>

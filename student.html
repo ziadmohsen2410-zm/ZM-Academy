@@ -13,7 +13,6 @@
 <title>لوحة الطالب | ZM Academy</title>
 
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=Montserrat:wght@600;700;800&display=swap');
 
 *{box-sizing:border-box}
 :root{
@@ -618,7 +617,7 @@ Promise.all([fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json()
 @media(max-width:980px){.zm-shell{grid-template-columns:1fr}.zm-sidebar{display:none}.zm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.zm-bottom-nav{display:flex}main{padding-bottom:90px}}
 @media(max-width:640px){.zm-welcome{flex-direction:column;align-items:stretch}.zm-stats{grid-template-columns:1fr 1fr}.zm-topbar{flex-direction:column;align-items:stretch}}
 </style>
-<link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
+<link rel="preload" as="style" href="./assets/zm-future-theme.css?v=22" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-future-theme.css?v=22"></noscript>
 <style id="zm-contact-actions">.contact-pill{transition:transform .18s,filter .18s}.contact-pill:hover{transform:translateY(-2px);filter:brightness(1.1)}.contact-whatsapp{border-color:rgba(37,211,102,.55)!important}.contact-facebook{border-color:rgba(28,27,26,.65)!important}#zmContactLinks{margin-top:14px}</style>
 
 <style id="zm-student-full-palette">
@@ -844,7 +843,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 #gradeRequestBox .grade-request-state[data-tone="no"]{color:#ffb1c5}
 </style>
 <link rel="stylesheet" href="./portal-theme.css?v=2026-12-20.1829">
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
+<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231e" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231e"></noscript>
 </head>
 
 <body class="zm-student-dashboard">
@@ -1813,6 +1812,10 @@ async function openPdf(materialId,title,resumePage=1){
  $("completePdfBtn").textContent=prog?.completed_at ? 'مكتمل ✓' : 'تحديد كمكتمل';
  viewerMessage.textContent="جارٍ تحميل المذكرة...";
  pages.replaceChildren();
+ // Start the viewer library now, in parallel with the download below:
+ // waiting for the whole file first and only then fetching pdf.js
+ // (320KB + 1MB worker) made every first open crawl.
+ ensurePdfJs().catch(()=>{});
 
  try{
   const viewUrl=API+"/api/student/materials/"+encodeURIComponent(id)+"/view";
@@ -3568,7 +3571,7 @@ window.ZM_WEB_BUILD='2026-12-20.1829';
 })();
 </script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231e" defer></script>
 <script>window.addEventListener('load',()=>setTimeout(()=>{
 const el=document.getElementById('studentInfo'); if(el) el.textContent='الصف الدراسي: الصف الأول الثانوي';
 (window.__zmLoadCurriculum?window.__zmLoadCurriculum().then(()=>window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground()):window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground());

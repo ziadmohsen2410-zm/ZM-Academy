@@ -94,3 +94,15 @@ test('the admin assistant works on the blueprint pairs and names the ones withou
   assert.match(lastSystem, /الفيزياء — الصف الثاني الثانوي/);
   assert.match(lastSystem, /ما تخترعش أرقام/);
 });
+
+test('a 1st-secondary student never gets 2nd-secondary psychology in scope (Ziad 2026-12-31)', async () => {
+  db.exec(`INSERT INTO academy_teacher_profiles(id,display_name,subject,grade) VALUES (11,'مدرس علم النفس','علم النفس وعلم الاجتماع','الصف الثاني الثانوي')`);
+  db.exec(`INSERT INTO student_teacher_requests(student_id,teacher_profile_id,status) VALUES (1,11,'approved')`);
+  lastSystem = '';
+  const res = await call('S1', 'POST', '/api/student/platform/ai', { prompt: 'عندي مواد ايه واشرح لي علم النفس' });
+  assert.equal(res.status, 200);
+  assert.match(lastSystem, /الفلسفة والمنطق/);
+  assert.doesNotMatch(lastSystem.split('التزم بخطط')[0], /علم النفس/);
+  assert.match(lastSystem, /وزارة التربية والتعليم/);
+  assert.match(lastSystem, /مش من منهج صفه/);
+});

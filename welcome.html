@@ -13,7 +13,6 @@
 <meta name="theme-color" content="#0b1020">
 <title>بوابة ZM Academy</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at top,#26334c,#0b1020 65%);color:#f5f6fa;font-family:Arial,Tahoma,sans-serif}
@@ -91,7 +90,7 @@ const social={facebook:'https://www.facebook.com/share/1KcMypwfXc/',youtube:b.yo
 fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success)apply(d.settings)}).catch(()=>{});
 })();
 </script>
-<style>@supports(padding:env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top,0px)}}</style><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
+<style>@supports(padding:env(safe-area-inset-top)){body{padding-top:env(safe-area-inset-top,0px)}}</style><link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231e" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231e"></noscript>
 </head>
 <body>
 <div class="card">
@@ -104,6 +103,6 @@ fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d
 <small>معًا نحو تفكير أعمق ومستقبل أفضل</small>
 </div>
 <script src="./zm-datetime.js"></script>
-<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231e" defer></script>
 </body>
 </html>

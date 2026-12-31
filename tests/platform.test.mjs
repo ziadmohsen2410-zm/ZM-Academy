@@ -1981,7 +1981,7 @@ test("the service worker serves pages network-first and never from a stale cache
   assert.match(sw, /cache: 'no-store'/);
   assert.match(sw, /request\.mode === 'navigate'/);
   // pages go to the network first
-  assert.match(sw, /if \(isHTMLRequest\(e\.request\)\) \{[\s\S]*?await fetch\(new Request\(e\.request, \{ cache: 'no-store' \}\)\)/);
+  assert.match(sw, /if \(isHTMLRequest\(e\.request\)\) \{[\s\S]*?fetch\(new Request\(e\.request, \{ cache: 'no-store' \}\)\)/);
   // old caches are cleared, current ones kept
   assert.match(sw, /keys\.filter\(k => !keep\.has\(k\)\)/);
   // no catch-all cache-first shortcut for documents

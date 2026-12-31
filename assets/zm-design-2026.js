@@ -178,7 +178,8 @@
       };
       ensureSkinBtn();
       /* Portals build their topbar after login; add the button when it appears. */
-      new MutationObserver(ensureSkinBtn).observe(document.body, { childList: true, subtree: true });
+      let zmSkinBtnTimer = null;
+      new MutationObserver(() => { if (zmSkinBtnTimer) return; zmSkinBtnTimer = setTimeout(() => { zmSkinBtnTimer = null; ensureSkinBtn(); }, 400); }).observe(document.body, { childList: true, subtree: true });
       /* Student free-colour customisation is replaced by the skins. */
       if (page === 'student.html') {
         window.__openStudentCustomize = zmOpenPicker;
@@ -192,7 +193,8 @@
           el.querySelector('.zm-skin-open').addEventListener('click', zmOpenPicker);
         });
         killPalette();
-        new MutationObserver(killPalette).observe(document.body, { childList: true, subtree: true });
+        let zmPaletteTimer = null;
+        new MutationObserver(() => { if (zmPaletteTimer) return; zmPaletteTimer = setTimeout(() => { zmPaletteTimer = null; killPalette(); }, 400); }).observe(document.body, { childList: true, subtree: true });
       }
       /* Admin free-colour inputs are replaced by the skins too. */
       if (page === 'admin.html') {
@@ -392,8 +394,14 @@
   };
   window.__zmLoadCurriculum = zmLoadCurriculum;
   if (ZM_INSIDE.includes(page) || page === 'materials.html' ||
-      page === 'philosophy-logic-1sec.html' || page === 'psychology-sociology-2sec.html')
-    zmAfterPaint(zmLoadCurriculum);
+      page === 'philosophy-logic-1sec.html' || page === 'psychology-sociology-2sec.html') {
+    // Buttons and content first: the background table + image must not
+    // compete with the portal's own data on a slow phone connection.
+    const zmBgLater = () => setTimeout(() => zmAfterPaint(zmLoadCurriculum), 1500);
+    if (document.readyState === 'complete') zmBgLater();
+    else window.addEventListener('load', zmBgLater, { once: true });
+    setTimeout(zmLoadCurriculum, 6000);
+  }
 
   /* ===== Inside polish (Ziad 2026-12-30) ===== */
   try {
