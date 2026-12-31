@@ -1781,7 +1781,7 @@ html[data-zm-mode="light"] .zm-curr-bg{opacity:.24}
    covered (fixed layer, pointer-events none, behind everything). */
 .zm-curr-bg.zm-curr-has-photo{opacity:1;background-size:cover;background-repeat:no-repeat}
 .zm-curr-bg.zm-curr-has-photo svg{display:none}
-.zm-curr-bg.zm-curr-has-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,6,16,.52),rgba(4,6,16,.40) 45%,rgba(4,6,16,.60))}
+.zm-curr-bg.zm-curr-has-photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,6,16,.70),rgba(4,6,16,.60) 45%,rgba(4,6,16,.76))}
 html[data-zm-mode="light"] .zm-curr-bg.zm-curr-has-photo::after{background:linear-gradient(180deg,rgba(250,247,238,.54),rgba(250,247,238,.44) 45%,rgba(250,247,238,.62))}
 @media(prefers-reduced-motion:reduce){.zm-curr-bg{transition:none}}
 
@@ -1999,3 +1999,13 @@ html[data-zm-skin="grand"] .zm-skin-note{padding-inline:18px!important;text-alig
   -webkit-mask-image:linear-gradient(to left,transparent 0,#000 22%);
   mask-image:linear-gradient(to left,transparent 0,#000 22%)}
 @media(max-width:640px){.zm-curr-bg .zm-curr-half{width:62%}}
+
+/* Background layer fix (Ziad 2026-12-31): the fixed curriculum/role
+   photo must paint UNDER portal content in every portal. It was
+   position:fixed with z-index:0, which paints above ordinary static
+   content, so in dark mode the admin leadership photo covered the
+   whole dashboard. Keep the photo at z-index:0 and lift every other
+   top-level body child above it; fixed bars keep their own higher
+   stacking from their class rules. */
+:where(body>*:not(.zm-curr-bg)){position:relative;z-index:1}
+.zm-curr-bg{z-index:0!important}
