@@ -77,8 +77,20 @@ test("print button files a request with the academy; the student never downloads
   assert.match(admin, /إتمام الطباعة/);
   assert.match(admin, /\/api\/admin\/platform\/print-requests/);
   assert.match(admin, /\/api\/admin\/materials\/'\+encodeURIComponent\(req\.material_id\)\+'\/download/);
-  assert.match(admin, /navigator\.share\(shareData\)/);
-  assert.match(admin, /files:\[file\]/);
+  assert.match(admin, /navigator\.share\(\{files:\[prep\.file\]\}\)/, 'the file is shared alone, with no text for WhatsApp to keep instead of the attachment');
+  assert.ok(!admin.includes('shareData'), 'no combined text+file share remains');
+  assert.match(admin, /ابعت الملف نفسه على واتساب/);
+  assert.match(admin, /افتح محادثة المكتبة بالرسالة/);
+  assert.match(admin, /preparedPrintFiles/, 'the file is prepared first, then sent from a fresh tap');
+  // Printing is its own menu section, outside settings, with no duplicate inside.
+  assert.match(admin, /id="sec-printing"/);
+  assert.match(admin, /\['printing','الطباعة','طلبات الطباعة وإعداد المكتبة'\]/);
+  const settingsSection = admin.slice(admin.indexOf('id="sec-settings"'), admin.indexOf('id="sec-media"'));
+  assert.ok(!settingsSection.includes('printSettingsCard'), 'print settings are not duplicated inside settings');
+  assert.ok(!settingsSection.includes('printRequestsCard'), 'print requests are not duplicated inside settings');
+  const printingSection = admin.slice(admin.indexOf('id="sec-printing"'), admin.indexOf('id="sec-settings"'));
+  assert.ok(printingSection.includes('printSettingsCard') && printingSection.includes('printRequestsCard'), 'printing section holds the library setup and the requests');
+  assert.match(admin, /new File\(\[blob\]/);
   const msgStart = admin.indexOf("function buildLibraryPrintMessage");
   const msg = admin.slice(msgStart, admin.indexOf("async function loadPrintRequests", msgStart));
   assert.match(msg, /'ZM Academy'/);

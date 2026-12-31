@@ -91,3 +91,11 @@ test('admin lists the request and completing it updates status and notifies the 
   const note = db.prepare(`SELECT * FROM user_notifications WHERE user_type='student' AND title='طلب الطباعة اتبعت للمكتبة'`).get();
   assert.ok(note, 'student bell carries the completion');
 });
+
+test('saving general settings never wipes the print library setup', async () => {
+  await call('A1', 'PUT', '/api/admin/platform/settings', { general: { academyName: 'ZM Academy' } });
+  const list = await (await call('A1', 'GET', '/api/admin/platform/print-requests')).json();
+  assert.equal(list.settings.printEnabled, true);
+  assert.equal(list.settings.printWhatsapp, '01000000002');
+  assert.equal(list.settings.printLibraryName, 'مكتبة الأكاديمية');
+});
