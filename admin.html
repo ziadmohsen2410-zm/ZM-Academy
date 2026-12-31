@@ -158,6 +158,11 @@ body[data-theme='light']{background:var(--bg)!important;color:var(--text)!import
 .hub-card .list{gap:8px}
 .hub-row{display:flex;align-items:center;gap:10px;width:100%;text-align:right;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.02);color:var(--text);font-weight:700;min-height:56px;box-shadow:none}
 .hub-row:hover,.hub-row:active{background:rgba(217,164,65,.08)}
+.req-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:#D9A441;color:#171207;font-weight:900;font-size:13px;margin-inline-start:8px;vertical-align:middle}
+.req-badge[hidden]{display:none!important}
+#nav button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%}
+#bottomNav button{position:relative}
+#bottomNav .req-badge{position:absolute;top:2px;inset-inline-end:8px;margin:0;min-width:20px;height:20px;font-size:11px}
 .hub-text{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .hub-lbl{font-size:14px;font-weight:800;line-height:1.4;color:var(--text)}
 .hub-desc{font-size:11.5px;font-weight:500;line-height:1.5;color:var(--muted)}
@@ -401,8 +406,11 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
             <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button id="vsSaveToken" type="button">حفظ التوكن</button><span id="vsTokenState" class="muted small">جارٍ قراءة الحالة...</span></div>
           </div>
           <div class="card" style="margin-top:14px"><h3>طلبات فتح مشاهدات إضافية</h3>
-            <p class="muted small">الطالب بياخد 3 مشاهدات لكل جزء. لما يخلصهم بيطلب فتح إضافي، وانت بتحدد عدد المشاهدات اللي تتضاف.</p>
-            <div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الجزء</th><th>السبب</th><th>المستخدم</th><th>إجراء</th></tr></thead><tbody id="videoUnlockTbody"></tbody></table></div>
+            <p class="muted small">الطالب بياخد 3 مشاهدات لكل جزء. لما يخلصهم بيطلب فتح إضافي، وانت بتحدد عدد المشاهدات اللي تتضاف وسعرها. زي شراء المذكرة: لو حطيت سعر، الطالب يدفع محفظة أو كاش ويرفع إثبات الدفع، وموافقتك على الطلب هي مراجعة الدفع وفتح المشاهدات. لو السعر فاضي أو صفر، الطلب من غير دفع لحد ما تحدد سعر.</p>
+            <div class="row"><div><label>سعر المشاهدات الزيادة (جنيه)</label><input id="extraViewsPrice" type="number" min="0" step="any" placeholder="سيبه فاضي أو صفر لو لسه ما حددتش سعر"></div><div><label>عدد المشاهدات الزيادة</label><input id="extraViewsCount" type="number" min="1" max="50" value="3"></div></div>
+            <div class="row" style="margin:10px 0"><button id="saveExtraViewsPriceBtn" type="button">حفظ سعر المشاهدات الزيادة</button></div>
+            <p class="small muted" id="extraViewsPriceState" aria-live="polite"></p>
+            <div class="table-wrap"><table><thead><tr><th>الطالب</th><th>الجزء</th><th>الدفع</th><th>المستخدم</th><th>إجراء</th></tr></thead><tbody id="videoUnlockTbody"></tbody></table></div>
           </div>
         </div>
       </div>
@@ -649,6 +657,8 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
         <label><input type="checkbox" id="printEnabled" style="width:auto;margin-left:8px"> تشغيل زرار طباعة الملفات</label>
         <div class="row"><div><label>رقم واتساب المكتبة</label><input id="printWhatsapp" inputmode="tel" placeholder="01xxxxxxxxx"></div><div><label>اسم المكتبة</label><input id="printLibraryName" placeholder="مكتبة ..."></div></div>
         <label>نص الرسالة (اختياري)</label><input id="printMessage" placeholder="السلام عليكم، عايز أطبع المذكرة دي لو سمحت:">
+        <div class="row"><div><label>سعر الطباعة للطالب (جنيه)</label><input id="printPrice" type="number" min="0" step="any" placeholder="سيبه فاضي أو صفر لو لسه ما حددتش سعر"></div></div>
+        <p class="muted small">زي شراء المذكرة: لو حطيت سعر، الطالب يختار محفظة أو كاش ويرفع إثبات الدفع، وانت تراجع الدفع وتوافق عليه من طلبات الطباعة قبل ما تبعت الملف للمكتبة. لو السعر فاضي أو صفر، الطباعة من غير دفع لحد ما تحدد سعر.</p>
         <div class="row" style="margin-top:10px"><button id="savePrintSettingsBtn" type="button">حفظ إعدادات الطباعة</button></div>
         <p class="small muted" id="printSettingsState" aria-live="polite"></p>
       </div>
@@ -767,7 +777,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     <button data-sec="dashboard" class="active"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V20h11V9.5"/><path d="M10 20v-5h4v5"/></svg></span><span>الرئيسية</span></button>
     <button data-sec="students"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19.5c0-3 2.5-5.4 5.5-5.4s5.5 2.4 5.5 5.4"/><path d="M16.5 5.6a3 3 0 0 1 0 5.8"/><path d="M18 14.4c2 .6 3.5 2.4 3.5 4.6"/></svg></span><span>الطلاب</span></button>
     <button data-sec="content"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/></svg></span><span>المحتوى</span></button>
-    <button data-sec="orders"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>الطلبات</span></button>
+    <button data-sec="orders"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>الطلبات</span><span class="req-badge" data-req-badge="orders-total" hidden>0</span></button>
     <button data-sec="more"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span>الأقسام</span></button>
   </nav>
 </div>
@@ -1024,7 +1034,7 @@ function setSection(key){
   $$('#nav button').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   const meta=sections.find(s=>s[0]===key); if(meta){$('#sectionTitle').textContent=meta[1]; $('#sectionDesc').textContent=meta[2]; $('#mobileTitle').textContent=meta[1]; $('#mobileDesc').textContent=meta[2];}
   updateBackBtn();
-  if(key==='more'){ buildMoreHub(); checkHealth().catch(()=>{}); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
+  if(key==='more'){ buildMoreHub(); loadPendingSummary().catch(()=>{}); checkHealth().catch(()=>{}); $('#moreIdentity').textContent=$('#adminIdentity').textContent; $('#moreHealth').textContent=$('#healthBadge').textContent; $('#moreHealth').className='badge '+($('#healthBadge').className.split(' ').pop()||'warn'); }
   $$('#bottomNav button[data-sec]').forEach(b=>b.classList.toggle('active', b.dataset.sec===key));
   closeSidebar();
   loadSection(key).catch(e=>showMsg(e.message||'خطأ'));
@@ -1035,7 +1045,7 @@ function buildNav(){
     const visibleItems=g.items.filter(([k])=>canSeeSection(k));
     if(!visibleItems.length) return;
     const h=document.createElement('div'); h.textContent=g.label; h.style.cssText='font-size:12px;color:#A9A296;margin:10px 6px 4px;font-weight:700'; nav.appendChild(h);
-    visibleItems.forEach(([k,label])=>{const b=document.createElement('button'); b.className='ghost'; b.textContent=label; b.dataset.sec=k; b.onclick=()=>setSection(k); if(k===state.section)b.classList.add('active'); nav.appendChild(b);});
+    visibleItems.forEach(([k,label])=>{const b=document.createElement('button'); b.className='ghost'; b.innerHTML='<span>'+esc(label)+'</span><span class="req-badge" data-req-badge="'+esc(k)+'" hidden>0</span>'; b.dataset.sec=k; b.onclick=()=>setSection(k); if(k===state.section)b.classList.add('active'); nav.appendChild(b);});
   });
   $$('#bottomNav button[data-sec]').forEach(b=>{if(b.dataset.sec!=='more') b.classList.toggle('hidden',!canSeeSection(b.dataset.sec));});
 }
@@ -2105,6 +2115,15 @@ window.__closeNotifSheet=()=>{ const sheet=$('#notifSheet'); if(sheet) sheet.hid
 window.__readNotif=async(id)=>{ try{ await api('/api/admin/platform/notifications/inbox/'+Number(id)+'/read',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعار'); } };
 window.__deleteNotif=async(id,source)=>{ try{ if(source==='broadcast') return window.__deleteNotification(id); await api('/api/admin/platform/notifications/inbox/delete',{method:'POST',body:JSON.stringify({id:Number(id),source:'bell'})}); await loadNotificationsBell(); renderNotifSheet(); }catch(e){ showMsg(e.message||'تعذر حذف الإشعار'); } };
 window.__readAllNotifications=async()=>{ try{ await api('/api/admin/platform/notifications/inbox/read-all',{method:'POST'}); await loadNotificationsBell(); }catch(e){ showMsg(e.message||'تعذر تحديث الإشعارات'); } };
+function paintRequestBadges(items){
+  const bySection={};
+  (items||[]).forEach(i=>{bySection[i.section]=(bySection[i.section]||0)+Number(i.count||0);});
+  document.querySelectorAll('[data-req-badge]').forEach(el=>{
+    const key=el.getAttribute('data-req-badge');
+    const n=key==='orders-total'?((bySection['orders']||0)+(bySection['printing']||0)):Number(bySection[key]||0);
+    el.textContent=String(n); el.hidden=!(n>0);
+  });
+}
 async function loadPendingSummary(){
   try{
     const d=await api('/api/admin/platform/pending-summary');
@@ -2114,12 +2133,13 @@ async function loadPendingSummary(){
     card.hidden=false;
     const total=$('#pendingTotal'); if(total) total.textContent=String(Number(d.total||0));
     grid.innerHTML=items.map(i=>`<button type="button" class="pending-item" data-zero="${Number(i.count)>0?0:1}" onclick="window.__gotoSection('${esc(i.section)}')"><span>${esc(i.label)}</span><b>${Number(i.count)}</b></button>`).join('');
+    paintRequestBadges(items);
   }catch(e){ /* the dashboard still works without the queue */ }
 }
 window.__gotoSection=(key)=>{ try{ setSection(key); }catch(e){ showMsg('تعذر فتح القسم'); } };
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadNotificationsBell(); });
 setTimeout(()=>{ loadNotificationsBell(); },2000);
-setInterval(()=>{ if(!$('#appView').classList.contains('hidden')) loadNotificationsBell(); },90000);
+setInterval(()=>{ if(!$('#appView').classList.contains('hidden')){ loadNotificationsBell(); loadPendingSummary().catch(()=>{}); } },90000);
 /* build marker: it must be obvious which version is on screen */
 const ADMIN_BUILD_ID='2026-12-20.1829';
 (function(){
@@ -2218,7 +2238,7 @@ function bindAdminThemeToggle(){
   });
 }
 bindAdminThemeToggle();
-async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} if($('#printEnabled')){$('#printEnabled').checked=g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1';$('#printWhatsapp').value=g.printWhatsapp||'';$('#printLibraryName').value=g.printLibraryName||'';$('#printMessage').value=g.printMessage||'';paintPrintSettingsState();} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
+async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} if($('#printEnabled')){$('#printEnabled').checked=g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1';$('#printWhatsapp').value=g.printWhatsapp||'';$('#printLibraryName').value=g.printLibraryName||'';$('#printMessage').value=g.printMessage||'';if($('#printPrice'))$('#printPrice').value=g.printPrice||'';if($('#extraViewsPrice'))$('#extraViewsPrice').value=g.extraViewsPrice||'';if($('#extraViewsCount'))$('#extraViewsCount').value=g.extraViewsCount||3;paintPrintSettingsState();paintExtraViewsPriceState();} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
 async function loadAudit(){ try{ const d=await api('/api/admin/platform/audit?limit=100'); const rows=d.logs||[]; $('#auditTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td><td><div class="small" style="max-width:360px;white-space:pre-wrap">${esc((r.details_json||'').slice(0,300))}</div></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#auditTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
@@ -2270,7 +2290,7 @@ function buildMoreHub(){
     const list=document.createElement('div'); list.className='list';
     items.forEach(([k,label,desc])=>{
       const b=document.createElement('button'); b.type='button'; b.className='hub-row ghost'; b.dataset.sec=k;
-      b.innerHTML='<span class="hub-text"><span class="hub-lbl">'+esc(label)+'</span><span class="hub-desc">'+esc(desc||'')+'</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>';
+      b.innerHTML='<span class="hub-text"><span class="hub-lbl">'+esc(label)+'<span class="req-badge" data-req-badge="'+esc(k)+'" hidden>0</span></span><span class="hub-desc">'+esc(desc||'')+'</span></span><svg class="hub-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 6l-6 6 6 6"/></svg>';
       b.onclick=()=>setSection(k);
       list.appendChild(b);
     });
@@ -2318,7 +2338,7 @@ async function loadSection(key){
   if(key==='grade-requests') return loadGradeRequests('pending');
   if(key==='students') return loadStudents();
   if(key==='attendance') return loadAttendance();
-  if(key==='content'){ await loadSubjects(); return loadMaterials(); }
+  if(key==='content'){ await loadSettings().catch(()=>{}); await loadSubjects(); return loadMaterials(); }
   if(key==='teachers'){ await loadTeacherApplications(); return loadTeacherAccounts(); }
   if(key==='teacher-content') { await Promise.all([loadTeacherJoinRequests(),loadTeacherSubmissions()]); return; }
   if(key==='more') return;
@@ -2572,7 +2592,7 @@ async function loadVideoUnlocks(){
   try{
     const d=await api('/api/admin/platform/video/materials/unlock-requests');
     const rows=d.requests||[];
-    tb.innerHTML=rows.map(r=>'<tr><td>'+esc(r.student_name||r.student_id)+'</td><td>'+esc(r.material_title)+' — '+esc(r.section_title)+'</td><td>'+esc(r.reason||'—')+'</td><td class="small">'+esc((r.views_used==null?'0':r.views_used)+' / '+(r.views_allowed==null?'3':r.views_allowed))+'</td><td class="small"><input type="number" min="1" max="50" value="3" style="width:64px;padding:6px;border-radius:8px" data-unlock-views="'+Number(r.id)+'"> <button class="ghost small" data-unlock-act="approve" data-unlock-id="'+Number(r.id)+'">موافقة</button> <button class="ghost small" data-unlock-act="reject" data-unlock-id="'+Number(r.id)+'">رفض</button></td></tr>').join('')||'<tr><td colspan="5" class="muted">لا توجد طلبات</td></tr>';
+    tb.innerHTML=rows.map(r=>{const price=Number(r.price||0);const pay=price>0?(esc(price)+' جنيه — '+(r.payment_method==='wallet'?'محفظة':'كاش')+(r.payment_reference?' — '+esc(r.payment_reference):'')+(r.payment_proof?' <a href="'+esc(r.payment_proof)+'" target="_blank" rel="noopener">إثبات الدفع</a>':'')+' — '+(r.payment_status==='approved'?'الدفع معتمد':r.payment_status==='rejected'?'الدفع مرفوض':'مستني مراجعة الدفع')):'من غير سعر محدد';return '<tr><td>'+esc(r.student_name||r.student_id)+'</td><td>'+esc(r.material_title)+' — '+esc(r.section_title)+'<div class="small muted">'+esc(r.reason||'')+'</div></td><td class="small">'+pay+'</td><td class="small">'+esc((r.views_used==null?'0':r.views_used)+' / '+(r.views_allowed==null?'3':r.views_allowed))+'</td><td class="small"><input type="number" min="1" max="50" value="'+esc(r.requested_views||3)+'" style="width:64px;padding:6px;border-radius:8px" data-unlock-views="'+Number(r.id)+'"> <button class="ghost small" data-unlock-act="approve" data-unlock-id="'+Number(r.id)+'">'+(price>0?'اعتماد الدفع وفتح المشاهدات':'موافقة')+'</button> <button class="ghost small" data-unlock-act="reject" data-unlock-id="'+Number(r.id)+'">رفض</button></td></tr>';}).join('')||'<tr><td colspan="5" class="muted">لا توجد طلبات</td></tr>';
   }catch(e){ tb.innerHTML='<tr><td colspan="5" class="muted">تعذر التحميل: '+esc(e.message)+'</td></tr>'; }
 }
 document.addEventListener('click',async(e)=>{
@@ -2753,8 +2773,8 @@ if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
   } catch (e) { showMsg(e.message); }
 });
 
-function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim()};}
-function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس رقم مكتبتك فاضي، اكتبه عشان تقدر تبعت لها من طلبات الطباعة.':'الزرار شغال، وطلبات الطلاب هتوصلك في طلبات الطباعة وانت تبعت الملف نفسه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
+function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim(),printPrice:Math.max(0,Number($('#printPrice')?.value)||0)};}
+function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس رقم مكتبتك فاضي، اكتبه عشان تقدر تبعت لها من طلبات الطباعة.':'الزرار شغال، وطلبات الطلاب هتوصلك في طلبات الطباعة وانت تبعت الملف نفسه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+(p.printPrice>0?('، وسعر الطباعة '+p.printPrice+' جنيه يتدفع قبل الإرسال.'):'. لسه ما حددتش سعر طباعة، فالطلبات من غير دفع.'));}
 let printRequestsData=[];
 let printRequestsSettings={};
 function normalizePrintWhatsapp(raw){let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return /^\d{10,15}$/.test(d)?d:'';}
@@ -2782,6 +2802,11 @@ async function loadPrintRequests(){
    const done=r.status==='completed';
    const studentLib=r.library_whatsapp?('<div class="small muted">مكتبة الطالب: '+esc(r.library_name||'مكتبة الطالب')+' — '+esc(r.library_whatsapp)+'</div>'):(r.library_name?'<div class="small muted">مكتبة الطالب: '+esc(r.library_name)+' (من غير رقم)</div>':'');
    const sent=done?('<div class="small muted">اتّبعت لـ'+esc(r.sent_to_name||'المكتبة')+' — '+esc(r.sent_to_whatsapp||'')+' — '+esc(fmtDate(r.completed_at))+'</div>'):'';
+   const payPrice=Number(r.price||0);
+   const payState=r.payment_status==='approved'?'الدفع معتمد':r.payment_status==='rejected'?'الدفع مرفوض':'الدفع مستني مراجعتك';
+   const pay=payPrice>0?('<div class="small muted">سعر الطباعة: '+esc(payPrice)+' جنيه — '+(r.payment_method==='wallet'?'محفظة إلكترونية':'كاش في اليد')+(r.payment_reference?' — رقم العملية: '+esc(r.payment_reference):'')+' — <strong>'+payState+'</strong></div>'
+     +(r.payment_proof?'<div style="margin-top:6px"><img src="'+esc(r.payment_proof)+'" alt="إثبات دفع الطباعة" style="max-width:220px;border-radius:12px;border:1px solid var(--line)"></div>':'')
+     +(r.payment_status!=='approved'?'<div class="row" style="margin-top:8px"><button type="button" class="ok" onclick="window.__reviewPrintPayment('+Number(r.id)+',\'approve\')">اعتماد الدفع</button><button type="button" class="ghost" onclick="window.__reviewPrintPayment('+Number(r.id)+',\'reject\')">رفض الدفع</button></div>':'')):'<div class="small muted">من غير سعر طباعة محدد، فالطلب ده من غير دفع.</div>';
    const target='<label class="small">ابعت لـ <select id="printTarget-'+Number(r.id)+'"><option value="academy">'+esc(printRequestsSettings.printLibraryName||'مكتبتي')+' (مكتبتي)</option>'+(r.library_whatsapp?'<option value="student">'+esc(r.library_name||'مكتبة الطالب')+' (مكتبة الطالب)</option>':'')+'</select></label>';
    return '<div class="item"><div><strong>'+esc(r.material_title||'مذكرة')+'</strong> <span class="badge '+(done?'ok':'warn')+'">'+(done?'تمت الطباعة':'مستني')+'</span></div>'
     +'<div class="small muted">الطالب: '+esc(r.student_name||'-')+' — '+esc(r.student_phone||'-')+(r.subject_name?' — '+esc(r.subject_name):'')+(r.grade?' — '+esc(r.grade):'')+'</div>'
@@ -2790,6 +2815,13 @@ async function loadPrintRequests(){
   }).join(''):'<div class="muted">مفيش طلبات طباعة لسه.</div>';
  }catch(e){ if(stateEl)stateEl.textContent='تعذر تحميل طلبات الطباعة: '+e.message; }
 }
+window.__reviewPrintPayment=async(id,decision)=>{
+ try{
+  await api('/api/admin/platform/print-requests/'+Number(id)+'/payment',{method:'POST',body:JSON.stringify({decision})});
+  showMsg(decision==='approve'?'تم اعتماد دفع الطباعة، تقدر تبعت الملف للمكتبة.':'تم رفض دفع الطباعة.',true);
+  await loadPrintRequests();
+ }catch(e){showMsg(e.message||'تعذر مراجعة الدفع.');}
+};
 const preparedPrintFiles={};
 function printFileSize(bytes){const n=Number(bytes)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' ميجا';if(n>=1024)return Math.round(n/1024)+' كيلوبايت';return n+' بايت';}
 function renderPreparedPrint(id){
@@ -2846,6 +2878,7 @@ window.__completePrintRequest=async(id)=>{
  const libraryName=target==='student'?(req.library_name||'مكتبة الطالب'):(printRequestsSettings.printLibraryName||$('#printLibraryName')?.value||'المكتبة');
  const number=normalizePrintWhatsapp(target==='student'?req.library_whatsapp:(printRequestsSettings.printWhatsapp||$('#printWhatsapp')?.value));
  if(!number){showMsg('اكتب رقم واتساب المكتبة في قسم الطباعة الأول');return;}
+ if(Number(req.price||0)>0&&req.payment_status!=='approved'){showMsg('راجع دفع الطباعة واعتمده الأول قبل ما تبعت الملف للمكتبة.');return;}
  try{
   showMsg('جارٍ تجهيز ملف المذكرة...',true);
   const res=await fetch(API+'/api/admin/materials/'+encodeURIComponent(req.material_id)+'/download',{headers:{Authorization:'Bearer '+state.token}});
@@ -2866,7 +2899,20 @@ window.__completePrintRequest=async(id)=>{
  }catch(e){showMsg(e.message||'تعذر تجهيز ملف المذكرة. جرّب تاني.');}
 };
 document.getElementById('reloadPrintRequestsBtn')?.addEventListener('click',()=>loadPrintRequests());
-['printEnabled','printWhatsapp','printLibraryName','printMessage'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});
+['printEnabled','printWhatsapp','printLibraryName','printMessage','printPrice'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});
+function paintExtraViewsPriceState(){const el=$('#extraViewsPriceState');if(!el)return;const price=Math.max(0,Number($('#extraViewsPrice')?.value)||0);const count=Math.max(1,Math.min(50,Number($('#extraViewsCount')?.value)||3));el.textContent=price>0?('المشاهدات الزيادة: '+count+' مشاهدات بـ'+price+' جنيه، تتدفع قبل ما تتفتح.'):('لسه ما حددتش سعر للمشاهدات الزيادة، فطلبات الفتح من غير دفع. العدد الحالي '+count+' مشاهدات.');}
+['extraViewsPrice','extraViewsCount'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintExtraViewsPriceState);});
+document.getElementById('saveExtraViewsPriceBtn')?.addEventListener('click',async()=>{
+ try{
+  const extraViewsPrice=Math.max(0,Number($('#extraViewsPrice')?.value)||0);
+  const extraViewsCount=Math.max(1,Math.min(50,Number($('#extraViewsCount')?.value)||3));
+  const d=await api('/api/admin/platform/settings');
+  const general={...(d.settings?.general||{}),extraViewsPrice,extraViewsCount};
+  await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})});
+  paintExtraViewsPriceState();
+  showMsg('تم حفظ سعر المشاهدات الزيادة',true);
+ }catch(e){showMsg(e.message);}
+});
 const savePrintBtn=document.getElementById('savePrintSettingsBtn');
 if(savePrintBtn)savePrintBtn.addEventListener('click',async()=>{
  try{
