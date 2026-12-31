@@ -1981,3 +1981,20 @@ html[data-zm-skin="grand"] .zm-skin-note{padding-inline:18px!important;text-alig
 .zm-bg-actions{display:flex;flex-wrap:wrap;gap:10px}
 @media(max-width:520px){.zm-bg-selects{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.zm-curr-bg .zm-curr-img{transition:none}}
+
+/* Role backgrounds: two rich images side by side (teacher with two
+   subjects; parent + his child's lesson), readable veil on top. */
+.zm-curr-bg .zm-curr-half{inset:0;width:56%}
+.zm-curr-bg .zm-curr-half-a{inset-inline-start:0;inset-inline-end:auto;
+  -webkit-mask-image:linear-gradient(to left,transparent 0,#000 22%);
+  mask-image:linear-gradient(to left,transparent 0,#000 22%)}
+.zm-curr-bg .zm-curr-half-b{inset-inline-end:0;inset-inline-start:auto;
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 22%);
+  mask-image:linear-gradient(to right,transparent 0,#000 22%)}
+[dir="rtl"] .zm-curr-bg .zm-curr-half-a{
+  -webkit-mask-image:linear-gradient(to right,transparent 0,#000 22%);
+  mask-image:linear-gradient(to right,transparent 0,#000 22%)}
+[dir="rtl"] .zm-curr-bg .zm-curr-half-b{
+  -webkit-mask-image:linear-gradient(to left,transparent 0,#000 22%);
+  mask-image:linear-gradient(to left,transparent 0,#000 22%)}
+@media(max-width:640px){.zm-curr-bg .zm-curr-half{width:62%}}

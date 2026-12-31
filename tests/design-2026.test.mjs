@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261230j'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261231a'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v43'));
+  assert.ok(read('sw.js').includes('zm-academy-v44'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -229,4 +229,20 @@ test('user backgrounds: picker, presets, own photo, none, saved choice (Ziad 202
   for (const marker of ['.zm-bg-grid', '.zm-bg-option', '.zm-curr-img']) {
     assert.ok(css.includes(marker), 'user background css missing ' + marker);
   }
+});
+
+test('role backgrounds: teacher subject, parent, admin (Ziad 2026-12-31)', () => {
+  const js = read('assets/zm-design-2026.js');
+  for (const marker of ['zmPaintTeacher', 'zmPaintParent', 'zmPaintAdmin',
+    'zmTeacherEntries', 'خلفية موادك النهاردة', 'متابعة ابنك النهاردة',
+    'لوحة قيادة المنصة', 'role-parent', 'role-admin', 'zmShowSplit']) {
+    assert.ok(js.includes(marker), 'role background missing ' + marker);
+  }
+  for (const key of ['role-parent', 'role-admin']) {
+    const img = read('assets/curr/img-' + key + '.js');
+    assert.ok(img.includes("ZM_CURR_IMG['" + key + "']"), key + ' image registered');
+    assert.ok(img.length < 160000, key + ' stays light for phones');
+  }
+  const css = read('assets/zm-design-2026.css');
+  assert.ok(css.includes('.zm-curr-half'), 'split role background styled');
 });
