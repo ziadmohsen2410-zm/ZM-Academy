@@ -612,7 +612,7 @@
       if (zmImgCache[key]) return zmImgCache[key];
       zmImgCache[key] = new Promise(resolve => {
         const s = document.createElement('script');
-        s.src = 'assets/curr/img-' + key + '.js?v=20261230j';
+        s.src = 'assets/curr/img-' + key + '.js?v=20261231a';
         s.onload = () => resolve((window.ZM_CURR_IMG || {})[key] || null);
         s.onerror = () => resolve(null);
         document.head.appendChild(s);
@@ -637,7 +637,9 @@
       ['history-t1', 'التاريخ والحضارة', 'linear-gradient(135deg,#2a1a08,#f59e0b)'],
       ['geography-t1', 'الجغرافيا والأرض', 'linear-gradient(135deg,#082f2e,#22d3ee)'],
       ['ict-t1', 'التكنولوجيا', 'linear-gradient(135deg,#160a33,#a78bfa)'],
-      ['psychology-t1', 'علم النفس', 'linear-gradient(135deg,#2a0a2e,#ec4899)']
+      ['psychology-t1', 'علم النفس', 'linear-gradient(135deg,#2a0a2e,#ec4899)'],
+      ['role-parent', 'ولي الأمر ومتابعة ابنه', 'linear-gradient(135deg,#1a1408,#f59e0b)'],
+      ['role-admin', 'قيادة المنصة', 'linear-gradient(135deg,#050505,#d9a441)']
     ];
     const zmBgPref = () => {
       try { const v = JSON.parse(zmStore.get('zm-academy-bg') || 'null');
@@ -699,6 +701,180 @@
         zmShowPhoto(src, lesson.pos, zoom);
       });
     }
+
+    /* ===== Role backgrounds (Ziad 2026-12-31) =====
+       Every portal background fits its owner: the teacher gets his
+       own subject(s) (philosophy+psychology combined, maths, science,
+       Arabic, English...), the parent feels like a parent following
+       his child, and the admin gets the grand leadership hall. The
+       student keeps his curriculum lesson. The user can still pick
+       any background himself in the skins sheet. */
+    const zmRole = page === 'teacher.html' ? 'teacher'
+      : page === 'parent.html' ? 'parent'
+      : page === 'admin.html' ? 'admin'
+      : page === 'student.html' ? 'student' : '';
+    const zmNorm = t => String(t || '').replace(/[إأآ]/g, 'ا').replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي').replace(/ال(?=[\u0621-\u064A])/g, '').replace(/\s+/g, ' ').trim();
+    const ZM_SUBJECT_KEYS = [
+      ['philosophy', /فلسف|منطق/], ['psychology', /علم نفس|اجتماع/],
+      ['math', /رياض/], ['science', /علوم|علمي/], ['arabic', /عربي/],
+      ['english', /انجليز|إنجليز/], ['physics', /فيزياء/], ['chemistry', /كيمياء/],
+      ['biology', /احياء|أحياء/], ['history', /تاريخ/], ['geography', /جغرافيا/],
+      ['religion', /دين|اسلامي|إسلامي/], ['ict', /حاسب|تكنولوجيا|كمبيوتر/],
+      ['social', /دراسات/], ['geology', /جيولوجيا/], ['vocational', /مهارات|مهني/],
+      ['multi', /متعدد/], ['secondlang', /لغه ثانيه|فرنس|المان|ايطال|اسبان/]
+    ];
+    const zmFamilyOf = subject => {
+      const hit = ZM_SUBJECT_KEYS.find(([, re]) => re.test(subject || ''));
+      return hit ? hit[0] : (ZM_FAMILY[subject] || null);
+    };
+    const zmEntryFor = (gradeText, subjectText) => {
+      const family = zmFamilyOf(subjectText);
+      if (!family) return null;
+      const grade = zmGradeFromText(gradeText);
+      return ZM_TABLE.find(e => e.grade === grade && (e.family === family ||
+          zmFamilyOf(e.subject) === family)) ||
+        ZM_TABLE.find(e => e.family === family || zmFamilyOf(e.subject) === family) || null;
+    };
+    /* Teacher assignments live in the portal selects; read every
+       grade/subject pair without changing what he sees. */
+    let zmTeacherCache = { key: '', at: 0, entries: [] };
+    const zmTeacherEntries = () => {
+      const gradeSel = document.getElementById('grade');
+      const subjSel = document.getElementById('subject');
+      const portal = document.getElementById('portal');
+      if (!gradeSel || !subjSel || !portal || portal.classList.contains('hidden')) return [];
+      /* Cache: reading every assignment rewrites the subject select,
+         which would retrigger the mutation observer forever. */
+      const cacheKey = [...gradeSel.options].map(o => o.value).join('|') + '#' +
+        [...subjSel.options].map(o => o.textContent).join('|');
+      if (cacheKey === zmTeacherCache.key && Date.now() - zmTeacherCache.at < 60000)
+        return zmTeacherCache.entries;
+      const grades = [...new Set([...gradeSel.options].map(o => o.value || o.textContent))].filter(Boolean);
+      const pairs = [];
+      const keepGrade = gradeSel.value;
+      for (const g of grades) {
+        if (gradeSel.value !== g && typeof window.fillSubjects === 'function') {
+          gradeSel.value = g; window.fillSubjects();
+        }
+        for (const o of subjSel.options) {
+          const subject = (o.textContent || o.value || '').trim();
+          if (subject) pairs.push([g, subject]);
+        }
+      }
+      if (gradeSel.value !== keepGrade && typeof window.fillSubjects === 'function') {
+        gradeSel.value = keepGrade; window.fillSubjects();
+      }
+      const seen = new Set(); const out = [];
+      for (const [g, subject] of pairs) {
+        const entry = zmEntryFor(g, subject);
+        if (entry && !seen.has(entry.id)) { seen.add(entry.id); out.push(entry); }
+      }
+      zmTeacherCache = { key: cacheKey, at: Date.now(), entries: out };
+      return out;
+    };
+    const zmChildGrade = () => {
+      const list = document.getElementById('childrenList');
+      const details = document.getElementById('childDetails');
+      return zmGradeFromText(list && list.textContent) ||
+        zmGradeFromText(details && details.textContent);
+    };
+    const zmChip = (label, bold) => {
+      zmEnsureLayer();
+      zmCurrChip.innerHTML = '<span></span><button type="button" aria-label="إخفاء">×</button>';
+      const span = zmCurrChip.querySelector('span');
+      span.textContent = label + ' ';
+      const b = document.createElement('b'); b.textContent = bold; span.appendChild(b);
+      zmCurrChip.querySelector('button').addEventListener('click', () => { zmCurrChip.hidden = true; });
+      zmCurrChip.hidden = false;
+    };
+    /* Two rich images side by side (teacher with two subjects, or
+       parent + his child's lesson), each framed on its lesson. */
+    const zmShowSplit = (a, b) => {
+      const layer = zmEnsureLayer();
+      layer.innerHTML = '<div class="zm-curr-img zm-curr-half zm-curr-half-a"></div>' +
+        '<div class="zm-curr-img zm-curr-half zm-curr-half-b"></div>';
+      const [ia, ib] = layer.children;
+      ia.style.backgroundImage = 'url("' + a.src + '")';
+      ia.style.backgroundPosition = a.pos || '50% 50%';
+      ib.style.backgroundImage = 'url("' + b.src + '")';
+      ib.style.backgroundPosition = b.pos || '50% 50%';
+      layer.classList.add('zm-curr-has-photo');
+    };
+    const zmPaintTeacher = () => {
+      const entries = zmTeacherEntries();
+      if (!entries.length) { zmPaintCurriculum(zmDetectEntry()); return; }
+      const day = zmDayIndex();
+      const first = entries[day % entries.length];
+      const second = entries.length > 1 ? entries[(day + 1) % entries.length] : null;
+      zmCurrEntry = first;
+      const seq = ++zmPaintSeq;
+      const picked = zmDayLesson(first);
+      document.documentElement.dataset.zmCurriculum = first.id;
+      document.documentElement.dataset.zmRoleBackground = 'teacher:' +
+        entries.map(e => e.subject).join('+');
+      zmChip(entries.length > 1 ? 'خلفية موادك النهاردة:' : 'خلفية مادتك النهاردة:',
+        entries.map(e => e.subject).join(' و') + ' · درس ' + picked.lesson.t +
+        ' — ' + zmGradeName(first.grade) + ' · الترم ' + (zmTerm() === 1 ? 'الأول' : 'الثاني'));
+      const layer = zmEnsureLayer();
+      layer.dataset.entry = first.id; layer.dataset.lesson = picked.lesson.t;
+      if (!second) {
+        zmLoadImg(picked.lesson.img).then(src => {
+          if (src && seq === zmPaintSeq) zmShowPhoto(src, picked.lesson.pos, 1.18);
+        });
+        return;
+      }
+      const picked2 = zmDayLesson(second);
+      Promise.all([zmLoadImg(picked.lesson.img), zmLoadImg(picked2.lesson.img)])
+        .then(([sa, sb]) => {
+          if (seq !== zmPaintSeq) return;
+          if (sa && sb) zmShowSplit({ src: sa, pos: picked.lesson.pos },
+            { src: sb, pos: picked2.lesson.pos });
+          else if (sa) zmShowPhoto(sa, picked.lesson.pos, 1.18);
+        });
+    };
+    const zmPaintParent = () => {
+      const grade = zmChildGrade();
+      const entry = grade ? zmEntryForGrade(grade) : null;
+      const seq = ++zmPaintSeq;
+      document.documentElement.dataset.zmRoleBackground = 'parent';
+      if (entry) {
+        zmCurrEntry = entry;
+        const picked = zmDayLesson(entry);
+        document.documentElement.dataset.zmCurriculum = entry.id;
+        zmChip('متابعة ابنك النهاردة:', picked.lesson.t + ' · ' + entry.subject +
+          ' — ' + zmGradeName(entry.grade) + ' · الترم ' + (zmTerm() === 1 ? 'الأول' : 'الثاني'));
+        Promise.all([zmLoadImg('role-parent'), zmLoadImg(picked.lesson.img)])
+          .then(([parent, lesson]) => {
+            if (seq !== zmPaintSeq) return;
+            if (parent && lesson) zmShowSplit({ src: parent, pos: '62% 50%' },
+              { src: lesson, pos: picked.lesson.pos });
+            else if (parent) zmShowPhoto(parent, '62% 50%', 1.05);
+          });
+      } else {
+        zmChip('بوابة ولي الأمر:', 'متابعة ابنك وتقدمه أول بأول');
+        zmLoadImg('role-parent').then(src => {
+          if (src && seq === zmPaintSeq) zmShowPhoto(src, '62% 50%', 1.05);
+        });
+      }
+    };
+    const zmPaintAdmin = () => {
+      const seq = ++zmPaintSeq;
+      document.documentElement.dataset.zmRoleBackground = 'admin';
+      zmChip('لوحة قيادة المنصة:', 'العظمة · إدارة ZM Academy');
+      const spots = ['50% 42%', '38% 50%', '62% 50%', '50% 58%'];
+      zmLoadImg('role-admin').then(src => {
+        if (src && seq === zmPaintSeq)
+          zmShowPhoto(src, spots[zmDayIndex() % spots.length], 1.08);
+      });
+    };
+    const zmRoleSignature = () => {
+      if (zmRole === 'teacher') return 't:' + zmTeacherEntries().map(e => e.id).join(',');
+      if (zmRole === 'parent') return 'p:' + (zmChildGrade() || '');
+      if (zmRole === 'admin') return 'a';
+      const entry = zmDetectEntry();
+      return 's:' + (entry ? entry.id : '');
+    };
     const zmEntryForPage = () => ZM_TABLE.find(e => e.page && e.page === page) || null;
     const zmGradeFromText = text => {
       const t = text || '';
@@ -763,6 +939,9 @@
           return;
         }
       }
+      if (zmRole === 'teacher') { zmPaintTeacher(); return; }
+      if (zmRole === 'parent') { zmPaintParent(); return; }
+      if (zmRole === 'admin') { zmPaintAdmin(); return; }
       zmPaintCurriculum(zmDetectEntry());
     }
     function zmStartCurriculum() {
@@ -770,12 +949,17 @@
       zmPaintBackground();
       /* Grade/subject text arrives after login; repaint when the
          detected entry actually changes (auto curriculum mode only). */
-      let lastId = zmCurrEntry && zmCurrEntry.id;
+      let lastSig = zmRoleSignature();
+      let repainting = false;
       new MutationObserver(() => {
+        if (repainting) return;
         const pref = zmBgPref();
         if (pref.mode !== 'curr' || pref.pin) return;
-        const entry = zmDetectEntry();
-        if (entry && entry.id !== lastId) { lastId = entry.id; zmPaintCurriculum(entry); }
+        const sig = zmRoleSignature();
+        if (sig && sig !== lastSig) {
+          lastSig = sig; repainting = true;
+          try { zmPaintBackground(); } finally { repainting = false; }
+        }
       }).observe(document.body, { childList: true, subtree: true, characterData: true });
     }
     zmStartCurriculum();
@@ -796,7 +980,7 @@
       richLessons: zmAllLessons.filter(x => x.lesson.img).length,
       richSubjects: ZM_TABLE.filter(e => [1, 2].every(t =>
         (e.terms[t] || []).some(u => u.lessons.some(x => x.img)))).length,
-      table: ZM_TABLE, paint: zmPaintCurriculum, paintBackground: zmPaintBackground, bgPref: zmBgPref };
+      table: ZM_TABLE, role: zmRole, teacherEntries: zmTeacherEntries, roleSignature: zmRoleSignature, paint: zmPaintCurriculum, paintBackground: zmPaintBackground, bgPref: zmBgPref };
 
 
     /* Background picker inside the skins sheet: curriculum lesson,
@@ -810,7 +994,9 @@
         '<h4 class="zm-bg-head">خلفية البوابة</h4>' +
         '<p class="zm-skin-note">اختار خلفيتك بنفسك، واختيارك بيتحفظ ويفضل ثابت لحد ما تغيّره.</p>' +
         '<div class="zm-bg-modes" role="group" aria-label="نوع الخلفية">' +
-        '<button type="button" data-zm-bg-mode="curr">صورة منهج الدرس</button>' +
+        '<button type="button" data-zm-bg-mode="curr">' +
+        (zmRole === 'teacher' ? 'خلفية مادتي' : zmRole === 'parent' ? 'متابعة ابني'
+          : zmRole === 'admin' ? 'قيادة المنصة' : 'صورة منهج الدرس') + '</button>' +
         '<button type="button" data-zm-bg-mode="none">من غير خلفية</button>' +
         '<label class="zm-bg-upload">صورتي أنا<input type="file" accept="image/*" hidden></label></div>' +
         '<div class="zm-bg-grid">' + ZM_BG_PRESETS.map(pr =>
