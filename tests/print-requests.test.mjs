@@ -169,3 +169,38 @@ test('pending summary counts every request type for the external menu counters',
   assert.ok(byKey['print-requests'].count >= 1);
   assert.equal(byKey['print-requests'].section, 'printing');
 });
+
+test('admin can delete an old print request', async () => {
+  const row = db.prepare(`INSERT INTO print_requests(student_id,material_id,material_title,status) VALUES (1,21,'طلب قديم','completed')`).run();
+  const id = Number(row.lastInsertRowid);
+  const res = await call('A1', 'DELETE', `/api/admin/platform/print-requests/${id}`);
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal(db.prepare(`SELECT id FROM print_requests WHERE id=?`).get(id), undefined);
+  const again = await call('A1', 'DELETE', `/api/admin/platform/print-requests/${id}`);
+  assert.equal(again.status, 404);
+});
+
+test('admin print UI: delete button, background prefetch, guaranteed download-first send', () => {
+  const admin = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+  assert.ok(admin.includes('حذف الطلب'));
+  assert.ok(admin.includes('__deletePrintRequest'));
+  assert.ok(admin.includes('prefetchPrintFiles'));
+  assert.ok(admin.includes('١- نزّل الملف عندي'));
+  assert.ok(admin.includes('٢- افتح محادثة المكتبة بالرسالة'));
+  assert.ok(admin.includes('علامة المشبك'));
+  assert.ok(admin.indexOf('١- نزّل الملف عندي') < admin.indexOf('أو شارك الملف مباشرة'));
+});
+
+test('every writing field lifts above the phone keyboard in all portals', () => {
+  const js = fs.readFileSync(new URL('../assets/zm-design-2026.js', import.meta.url), 'utf8');
+  const css = fs.readFileSync(new URL('../assets/zm-design-2026.css', import.meta.url), 'utf8');
+  assert.ok(js.includes('interactive-widget=resizes-content'));
+  assert.ok(js.includes('visualViewport'));
+  assert.ok(js.includes('focusin'));
+  assert.ok(css.includes('scroll-margin-bottom:46vh'));
+  assert.ok(css.includes('--zm-kb-h'));
+  for (const page of ['admin.html', 'student.html', 'teacher.html', 'parent.html', 'assistant.html']) {
+    const html = fs.readFileSync(new URL('../' + page, import.meta.url), 'utf8');
+    assert.ok(html.includes('zm-design-2026.js?v=20261231h'), page + ' loads the keyboard layer');
+  }
+});

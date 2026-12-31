@@ -2009,3 +2009,13 @@ html[data-zm-skin="grand"] .zm-skin-note{padding-inline:18px!important;text-alig
    stacking from their class rules. */
 :where(body>*:not(.zm-curr-bg)){position:relative;z-index:1}
 .zm-curr-bg{z-index:0!important}
+
+/* Keyboard (Ziad 2026-12-31): writing fields keep clear space below
+   them so the page can lift them above the phone keyboard, fixed
+   bottom bars ride above it, and assistant composers stay visible. */
+input:not([type="hidden"]),textarea,select,[contenteditable="true"]{
+  scroll-margin-bottom:46vh;scroll-margin-top:90px}
+html.zm-kb-open body{padding-bottom:var(--zm-kb-h,0px)}
+html.zm-kb-open .zm-bottom-nav,html.zm-kb-open .bottom-nav,
+html.zm-kb-open .zm-appbar-bottom{bottom:var(--zm-kb-h,0px)!important}
+html.zm-kb-open .ai-composer{padding-bottom:calc(16px + var(--zm-kb-h,0px))}

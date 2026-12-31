@@ -477,4 +477,69 @@
     }
   } catch (_) {}
 
+
+  /* ===== Keyboard: every writing field rises above the phone keyboard
+     (Ziad 2026-12-31) — admin, student, parent, teacher, assistant,
+     search, messages, settings. Nothing stays hidden under it. ===== */
+  try {
+    const meta = document.querySelector('meta[name="viewport"]');
+    if (meta && !meta.content.includes('interactive-widget')) {
+      meta.content = meta.content + ', interactive-widget=resizes-content';
+    }
+    const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, [contenteditable="true"]';
+    let focusedField = null, kbTimer = null;
+    const liftField = () => {
+      if (!focusedField || !document.contains(focusedField)) return;
+      const vv = window.visualViewport;
+      const viewH = vv ? vv.height : window.innerHeight;
+      const rect = focusedField.getBoundingClientRect();
+      const margin = 24;
+      if (rect.bottom > viewH - margin) {
+        window.scrollBy({ top: rect.bottom - (viewH - margin), behavior: 'smooth' });
+        /* Inner scrollers (assistant panel, sheets) need their own lift. */
+        let node = focusedField.parentElement;
+        while (node && node !== document.body) {
+          if (node.scrollHeight > node.clientHeight + 4 &&
+              /(auto|scroll)/.test(getComputedStyle(node).overflowY)) {
+            const nr = node.getBoundingClientRect();
+            const limit = Math.min(nr.bottom, viewH - margin);
+            if (rect.bottom > limit) node.scrollTop += rect.bottom - limit;
+          }
+          node = node.parentElement;
+        }
+      } else if (rect.top < 70) {
+        focusedField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+    const scheduleLift = () => {
+      clearTimeout(kbTimer);
+      kbTimer = setTimeout(liftField, 320);
+      setTimeout(liftField, 650);
+    };
+    document.addEventListener('focusin', e => {
+      if (e.target.matches && e.target.matches(EDITABLE)) {
+        focusedField = e.target;
+        document.documentElement.classList.add('zm-kb-open');
+        scheduleLift();
+      }
+    });
+    document.addEventListener('focusout', e => {
+      if (e.target === focusedField) {
+        focusedField = null;
+        document.documentElement.classList.remove('zm-kb-open');
+        document.documentElement.style.removeProperty('--zm-kb-h');
+      }
+    });
+    if (window.visualViewport) {
+      const onViewport = () => {
+        const kbH = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
+        document.documentElement.style.setProperty('--zm-kb-h', kbH + 'px');
+        document.documentElement.classList.toggle('zm-kb-open', kbH > 80 && !!focusedField);
+        if (focusedField) scheduleLift();
+      };
+      window.visualViewport.addEventListener('resize', onViewport, { passive: true });
+      window.visualViewport.addEventListener('scroll', onViewport, { passive: true });
+    }
+  } catch (_) {}
+
 })();

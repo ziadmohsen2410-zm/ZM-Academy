@@ -290,7 +290,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
 
 </style>
 <link rel="preload" as="style" href="./assets/zm-future-theme.css?v=22" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-future-theme.css?v=22"></noscript>
-<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231g" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231g"></noscript>
+<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231h" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231h"></noscript>
 </head>
 <body>
 <div id="loginView" class="login-wrap">
@@ -664,7 +664,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       </div>
       <div class="card" id="printRequestsCard">
         <h3>طلبات الطباعة</h3>
-        <p class="muted small">طلبات الطلاب بتظهر هنا وبيوصلك إشعار بيها. دوس «إتمام الطباعة» واختار المكتبة، فالملف هيتجهز عندك الأول ويظهر اسمه وحجمه، وبعدين تدوس «ابعت الملف نفسه على واتساب» وتختار واتساب ثم محادثة المكتبة، وبعدها تفتح محادثة المكتبة بالرسالة الجاهزة. واتساب ما يقدرش يرفق ملف لمحادثة رقم معين لوحده، فالملف والرسالة خطوتين، ولو المشاركة مش متاحة على جهازك نزّل الملف عندك وارفقه بنفسك في محادثة المكتبة.</p>
+        <p class="muted small">طلبات الطلاب بتظهر هنا وبيوصلك إشعار بيها. الملف بيتجهز في الخلفية أول ما تفتح القسم عشان دوسة «إتمام الطباعة» تستجيب فورًا. الطريقة المضمونة: دوس «١- نزّل الملف عندي» وبعدين «٢- افتح محادثة المكتبة» وفي واتساب دوس علامة المشبك واختار «مستند» والملف من التنزيلات وابعت، وبعدين ابعت الرسالة الجاهزة. واتساب ما يقدرش يرفق ملف لمحادثة رقم معين لوحده، فالمشاركة المباشرة اختيار إضافي ومش مضمونة على كل جهاز. أي طلب قديم له زرار «حذف الطلب».</p>
         <div class="row" style="margin-top:10px"><button id="reloadPrintRequestsBtn" type="button" class="ghost">تحديث طلبات الطباعة</button></div>
         <p class="small muted" id="printRequestsState" aria-live="polite"></p>
         <div id="printRequestsList"></div>
@@ -2810,9 +2810,10 @@ async function loadPrintRequests(){
    const target='<label class="small">ابعت لـ <select id="printTarget-'+Number(r.id)+'"><option value="academy">'+esc(printRequestsSettings.printLibraryName||'مكتبتي')+' (مكتبتي)</option>'+(r.library_whatsapp?'<option value="student">'+esc(r.library_name||'مكتبة الطالب')+' (مكتبة الطالب)</option>':'')+'</select></label>';
    return '<div class="item"><div><strong>'+esc(r.material_title||'مذكرة')+'</strong> <span class="badge '+(done?'ok':'warn')+'">'+(done?'تمت الطباعة':'مستني')+'</span></div>'
     +'<div class="small muted">الطالب: '+esc(r.student_name||'-')+' — '+esc(r.student_phone||'-')+(r.subject_name?' — '+esc(r.subject_name):'')+(r.grade?' — '+esc(r.grade):'')+'</div>'
-    +'<div class="small muted">وقت الطلب: '+esc(fmtDate(r.created_at))+'</div>'+studentLib+sent
-    +'<div class="row" style="margin-top:8px;align-items:center">'+target+'<button type="button" onclick="window.__completePrintRequest('+Number(r.id)+')">'+(done?'إعادة إرسال الملف':'إتمام الطباعة')+'</button></div><div id="printPrepared-'+Number(r.id)+'"></div></div>';
+    +'<div class="small muted">وقت الطلب: '+esc(fmtDate(r.created_at))+'</div>'+studentLib+sent+pay
+    +'<div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">'+target+'<button type="button" id="printCompleteBtn-'+Number(r.id)+'" onclick="window.__completePrintRequest('+Number(r.id)+')">'+(done?'إعادة إرسال الملف':'إتمام الطباعة')+'</button><button type="button" class="danger" onclick="window.__deletePrintRequest('+Number(r.id)+')">حذف الطلب</button></div><div id="printPrepared-'+Number(r.id)+'"></div></div>';
   }).join(''):'<div class="muted">مفيش طلبات طباعة لسه.</div>';
+  prefetchPrintFiles();
  }catch(e){ if(stateEl)stateEl.textContent='تعذر تحميل طلبات الطباعة: '+e.message; }
 }
 window.__reviewPrintPayment=async(id,decision)=>{
@@ -2822,22 +2823,73 @@ window.__reviewPrintPayment=async(id,decision)=>{
   await loadPrintRequests();
  }catch(e){showMsg(e.message||'تعذر مراجعة الدفع.');}
 };
+window.__deletePrintRequest=async(id)=>{
+ const req=printRequestsData.find(r=>Number(r.id)===Number(id));
+ if(!confirm('حذف طلب طباعة «'+((req&&req.material_title)||'المذكرة')+'» نهائيًا؟'))return;
+ try{
+  await api('/api/admin/platform/print-requests/'+Number(id),{method:'DELETE'});
+  delete preparedPrintFiles[Number(id)];
+  showMsg('تم حذف طلب الطباعة.',true);
+  await loadPrintRequests();
+  if(typeof loadPendingSummary==='function')loadPendingSummary();
+ }catch(e){showMsg(e.message||'تعذر حذف طلب الطباعة.');}
+};
 const preparedPrintFiles={};
+const printFileCache=new Map();
+async function fetchPrintFile(req){
+ const key=Number(req.material_id);
+ if(printFileCache.has(key))return printFileCache.get(key);
+ const job=(async()=>{
+  const res=await fetch(API+'/api/admin/materials/'+encodeURIComponent(req.material_id)+'/download',{headers:{Authorization:'Bearer '+state.token}});
+  if(!res.ok)throw new Error('تعذر تجهيز ملف المذكرة من المنصة.');
+  const blob=await res.blob();
+  if(!blob||!blob.size)throw new Error('ملف المذكرة وصل فاضي من المنصة، جرّب تاني.');
+  const mime=(blob.type||'').split(';')[0].trim().toLowerCase();
+  const disposition=res.headers.get('content-disposition')||'';
+  const nameMatch=disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  const serverExt=nameMatch?decodeURIComponent(nameMatch[1]).split('.').pop().toLowerCase():'';
+  const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}[mime]||serverExt||'pdf';
+  const type=mime&&mime!=='application/octet-stream'?mime:({'pdf':'application/pdf','jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp'}[ext]||'application/pdf');
+  const safeTitle=String(req.material_title||'مذكرة').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'مذكرة';
+  return new File([blob],'ZM Academy - '+safeTitle+'.'+ext,{type});
+ })();
+ printFileCache.set(key,job);
+ try{const file=await job;printFileCache.set(key,file);return file;}
+ catch(e){printFileCache.delete(key);throw e;}
+}
+let printPrefetchRunning=false;
+function prefetchPrintFiles(){
+ if(printPrefetchRunning)return;
+ const eligible=printRequestsData.filter(r=>!(Number(r.price||0)>0&&r.payment_status!=='approved')).slice(0,10);
+ if(!eligible.length)return;
+ printPrefetchRunning=true;
+ const run=async()=>{
+  for(const req of eligible){
+   try{
+    await fetchPrintFile(req);
+    const btn=document.getElementById('printCompleteBtn-'+Number(req.id));
+    if(btn&&!btn.dataset.fileReady){btn.dataset.fileReady='1';btn.textContent=(req.status==='completed'?'إعادة إرسال الملف':'إتمام الطباعة')+' — الملف جاهز';}
+   }catch(_){}
+  }
+  printPrefetchRunning=false;
+ };
+ setTimeout(run,50);
+}
 function printFileSize(bytes){const n=Number(bytes)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' ميجا';if(n>=1024)return Math.round(n/1024)+' كيلوبايت';return n+' بايت';}
 function renderPreparedPrint(id){
  const box=document.getElementById('printPrepared-'+Number(id));const prep=preparedPrintFiles[Number(id)];if(!box||!prep)return;
  const canShareFile=!!(navigator.canShare&&navigator.canShare({files:[prep.file]}));
  box.innerHTML='<div class="item" style="margin-top:10px;border:1px solid rgba(39,196,153,.45)">'
-  +'<div><strong>الملف جاهز للإرسال</strong></div>'
+  +'<div><strong>الملف جاهز للإرسال — الطريقة المضمونة</strong></div>'
   +'<div class="small muted">'+esc(prep.file.name)+' — '+esc(prep.file.type||'ملف')+' — '+esc(printFileSize(prep.file.size))+'</div>'
-  +'<p class="small muted" style="margin:8px 0">١- دوس «ابعت الملف نفسه على واتساب» واختار واتساب، وبعدين محادثة '+esc(prep.libraryName)+' على رقم '+esc(prep.number)+'، وابعت الملف المرفق.<br>٢- ارجع ودوس «افتح محادثة المكتبة بالرسالة» وابعت الرسالة الجاهزة.<br>٣- دوس «خلصت، حدّث حالة الطلب».</p>'
-  +(canShareFile?'':'<p class="small" style="margin:8px 0">المشاركة المباشرة مش متاحة على الجهاز ده، فدوس «نزّل الملف عندي وافتح محادثة المكتبة»، وبعدين في واتساب دوس علامة المشبك واختار «مستند» والملف من التنزيلات وابعت.</p>')
+  +'<p class="small muted" style="margin:8px 0">١- دوس «نزّل الملف عندي».<br>٢- دوس «افتح محادثة المكتبة» على رقم '+esc(prep.number)+'، وابعت الرسالة الجاهزة.<br>٣- في واتساب دوس علامة المشبك واختار «مستند» وبعدين الملف «'+esc(prep.file.name)+'» من التنزيلات وابعت، كده الملف نفسه يوصل مرفق.<br>٤- ارجع ودوس «خلصت، حدّث حالة الطلب».</p>'
   +'<div class="row" style="margin-top:8px;flex-wrap:wrap">'
-  +(canShareFile?'<button type="button" onclick="window.__sharePreparedPrintFile('+Number(id)+')">ابعت الملف نفسه على واتساب</button>':'')
-  +'<button type="button" class="ghost" onclick="window.__openPrintLibraryChat('+Number(id)+')">افتح محادثة المكتبة بالرسالة</button>'
-  +'<button type="button" class="ghost" onclick="window.__downloadPreparedPrintFile('+Number(id)+')">نزّل الملف عندي وافتح محادثة المكتبة</button>'
+  +'<button type="button" onclick="window.__downloadPreparedPrintFile('+Number(id)+')">١- نزّل الملف عندي</button>'
+  +'<button type="button" onclick="window.__openPrintLibraryChat('+Number(id)+')">٢- افتح محادثة المكتبة بالرسالة</button>'
+  +(canShareFile?'<button type="button" class="ghost" onclick="window.__sharePreparedPrintFile('+Number(id)+')">أو شارك الملف مباشرة (مش مضمونة)</button>':'')
   +'<button type="button" class="ok" onclick="window.__finishPrintRequest('+Number(id)+')">خلصت، حدّث حالة الطلب</button>'
   +'</div></div>';
+ box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 window.__sharePreparedPrintFile=async(id)=>{
  const prep=preparedPrintFiles[Number(id)];if(!prep){showMsg('جهّز الملف الأول بدوسة «إتمام الطباعة»');return;}
@@ -2860,8 +2912,7 @@ window.__openPrintLibraryChat=(id)=>{
 window.__downloadPreparedPrintFile=(id)=>{
  const prep=preparedPrintFiles[Number(id)];if(!prep)return;
  const url=URL.createObjectURL(prep.file);const a=document.createElement('a');a.href=url;a.download=prep.file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- window.__openPrintLibraryChat(id);
- showMsg('نزل الملف عندك وفتحنا محادثة '+prep.libraryName+' على رقمها. في واتساب دوس علامة المشبك واختار «مستند» والملف «'+prep.file.name+'» من التنزيلات وابعت، وبعدين حدّث حالة الطلب.',true);
+ showMsg('نزل الملف عندك: «'+prep.file.name+'». دلوقتي دوس «٢- افتح محادثة المكتبة»، وفي واتساب دوس علامة المشبك واختار «مستند» والملف من التنزيلات وابعت.',true);
 };
 window.__finishPrintRequest=async(id)=>{
  const prep=preparedPrintFiles[Number(id)];if(!prep)return;
@@ -2879,23 +2930,15 @@ window.__completePrintRequest=async(id)=>{
  const number=normalizePrintWhatsapp(target==='student'?req.library_whatsapp:(printRequestsSettings.printWhatsapp||$('#printWhatsapp')?.value));
  if(!number){showMsg('اكتب رقم واتساب المكتبة في قسم الطباعة الأول');return;}
  if(Number(req.price||0)>0&&req.payment_status!=='approved'){showMsg('راجع دفع الطباعة واعتمده الأول قبل ما تبعت الملف للمكتبة.');return;}
+ const started=performance.now();
+ const wasReady=printFileCache.get(Number(req.material_id)) instanceof File;
  try{
-  showMsg('جارٍ تجهيز ملف المذكرة...',true);
-  const res=await fetch(API+'/api/admin/materials/'+encodeURIComponent(req.material_id)+'/download',{headers:{Authorization:'Bearer '+state.token}});
-  if(!res.ok)throw new Error('تعذر تجهيز ملف المذكرة من المنصة.');
-  const blob=await res.blob();
-  if(!blob||!blob.size)throw new Error('ملف المذكرة وصل فاضي من المنصة، جرّب تاني.');
-  const mime=(blob.type||'').split(';')[0].trim().toLowerCase();
-  const disposition=res.headers.get('content-disposition')||'';
-  const nameMatch=disposition.match(/filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?/i);
-  const serverExt=nameMatch?decodeURIComponent(nameMatch[1]).split('.').pop().toLowerCase():'';
-  const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/vnd.openxmlformats-officedocument.wordprocessingml.document':'docx','application/vnd.openxmlformats-officedocument.presentationml.presentation':'pptx'}[mime]||serverExt||'pdf';
-  const type=mime&&mime!=='application/octet-stream'?mime:({'pdf':'application/pdf','jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp'}[ext]||'application/pdf');
-  const safeTitle=String(req.material_title||'مذكرة').replace(/[\\/:*?\"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'مذكرة';
-  const file=new File([blob],'ZM Academy - '+safeTitle+'.'+ext,{type});
+  if(!wasReady)showMsg('جارٍ تجهيز ملف المذكرة...',true);
+  const file=await fetchPrintFile(req);
   preparedPrintFiles[Number(id)]={file,message:buildLibraryPrintMessage(req,libraryName),number,libraryName};
   renderPreparedPrint(id);
-  showMsg('الملف جاهز: '+file.name+' ('+printFileSize(file.size)+'). دوس «ابعت الملف نفسه على واتساب».',true);
+  const ms=Math.max(1,Math.round(performance.now()-started));
+  showMsg('الملف جاهز في '+ms+' مللي ثانية: '+file.name+' ('+printFileSize(file.size)+'). دوس «١- نزّل الملف عندي».',true);
  }catch(e){showMsg(e.message||'تعذر تجهيز ملف المذكرة. جرّب تاني.');}
 };
 document.getElementById('reloadPrintRequestsBtn')?.addEventListener('click',()=>loadPrintRequests());
@@ -3022,6 +3065,6 @@ window.ZM_WEB_BUILD='2026-12-20.1829';
   window.addEventListener('load',()=>setTimeout(zmCheckForNewBuild,3000));
 })();
 </script>
-<script src="./assets/zm-design-2026.js?v=20261231g" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231h" defer></script>
 </body>
 </html>
