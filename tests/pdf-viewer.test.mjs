@@ -71,16 +71,19 @@ test("print button files a request with the academy; the student never downloads
   assert.match(worker, /path === "\/api\/student\/print-requests"/);
   assert.match(worker, /title:'طلب طباعة جديد'/);
   assert.match(worker, /'طلب طباعة جديد'/);
-  // Admin side: requests list, complete sends the file itself from the
-  // admin device with the ZM Academy message and the do-not-forward note.
+  // Admin side: complete mints a one-time server link and opens WhatsApp to
+  // the library with the ZM Academy message; no download on admin/student.
   assert.match(admin, /طلبات الطباعة/);
   assert.match(admin, /إتمام الطباعة/);
   assert.match(admin, /\/api\/admin\/platform\/print-requests/);
   assert.match(admin, /\/api\/admin\/materials\/'\+encodeURIComponent\(req\.material_id\)\+'\/download/);
-  assert.match(admin, /navigator\.share\(\{files:\[prep\.file\]\}\)/, 'the file is shared alone, with no text for WhatsApp to keep instead of the attachment');
+  assert.match(admin, /navigator\.share\(\{files:\[file\]\}\)/, 'backup share is file-only');
   assert.ok(!admin.includes('shareData'), 'no combined text+file share remains');
-  assert.match(admin, /١- نزّل الملف عندي/);
-  assert.match(admin, /افتح محادثة المكتبة بالرسالة/);
+  assert.match(admin, /نزّل الملف عندي \(احتياطي\)/);
+  assert.match(admin, /افتح محادثة المكتبة بالرسالة والرابط/);
+  assert.match(admin, /\/send-link/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS print_file_links/);
+  assert.match(worker, /\/api\/print-file\//);
   assert.match(admin, /preparedPrintFiles/, 'the file is prepared first, then sent from a fresh tap');
   // Printing is its own menu section, outside settings, with no duplicate inside.
   assert.match(admin, /id="sec-printing"/);
@@ -98,6 +101,6 @@ test("print button files a request with the academy; the student never downloads
   assert.match(msg, /رقم تليفون الطالب: /);
   assert.match(msg, /المذكرة: /);
   assert.match(msg, /المكتبة: /);
-  assert.match(msg, /الملف نفسه مرفق مع الرسالة دي للطباعة\./);
+  assert.match(msg, /رابط ملف الطباعة من السيرفر/);
   assert.match(msg, /يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة\./);
 });
