@@ -79,7 +79,7 @@ test("print button files a request with the academy; the student never downloads
   assert.match(admin, /\/api\/admin\/materials\/'\+encodeURIComponent\(req\.material_id\)\+'\/download/);
   assert.match(admin, /navigator\.share\(\{files:\[prep\.file\]\}\)/, 'the file is shared alone, with no text for WhatsApp to keep instead of the attachment');
   assert.ok(!admin.includes('shareData'), 'no combined text+file share remains');
-  assert.match(admin, /ابعت الملف نفسه على واتساب/);
+  assert.match(admin, /١- نزّل الملف عندي/);
   assert.match(admin, /افتح محادثة المكتبة بالرسالة/);
   assert.match(admin, /preparedPrintFiles/, 'the file is prepared first, then sent from a fresh tap');
   // Printing is its own menu section, outside settings, with no duplicate inside.

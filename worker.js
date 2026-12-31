@@ -7506,7 +7506,7 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Settings
-    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment)$/.test(path)) {
+    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+$/.test(path) || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment)$/.test(path)) {
       if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
       await ensurePrintRequests(env);
       if (method==='GET' && path==='/api/admin/platform/print-requests') {
@@ -7521,6 +7521,15 @@ if (method === "POST" && rejectPasswordMatch) {
             printMessage:String(general?.printMessage||''), printPrice:Math.max(0,Number(general?.printPrice)||0),
             extraViewsPrice:Math.max(0,Number(general?.extraViewsPrice)||0),
             extraViewsCount:Math.max(1,Math.min(50,Number(general?.extraViewsCount)||3))}});
+      }
+      const deleteMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)$/);
+      if (method==='DELETE' && deleteMatch) {
+        const row = await env.DB.prepare(`SELECT id,student_name,material_title,status FROM print_requests WHERE id=?`)
+          .bind(Number(deleteMatch[1])).first();
+        if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        await env.DB.prepare(`DELETE FROM print_requests WHERE id=?`).bind(row.id).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.delete',entity_type:'print_request',entity_id:row.id,details_json:{material_title:clean(row.material_title,120),status:row.status},ip,user_agent:ua});
+        return reply(request, env, {success:true,deleted:true});
       }
       const paymentMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/payment$/);
       if (method==='POST' && paymentMatch) {
