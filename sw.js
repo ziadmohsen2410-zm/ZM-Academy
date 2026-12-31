@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'zm-academy-v60';
+const CACHE_NAME = 'zm-academy-v61';
 const HTML_CACHE = 'zm-academy-html-v36';
 
 self.addEventListener('install', e => { self.skipWaiting(); });

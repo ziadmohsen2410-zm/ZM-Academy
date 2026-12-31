@@ -126,7 +126,13 @@ async function submitTeacherContent(){
  const isFree=$('contentPricing').value==='free',price=isFree?0:Number($('contentPrice').value);
  if(!isFree&&(!Number.isFinite(price)||price<1||price>1000000)){msg.textContent='أدخل سعرًا صحيحًا من 1 إلى 1,000,000 جنيه أو اختر مجاني.';msg.className='error';return;}
  form.append('subject_id',$('contentSubject').value);form.append('grade',$('contentGrade').value);form.append('title',$('contentTitle').value.trim());form.append('content_type',type);form.append('price',String(price));form.append('is_free',isFree?'1':'0');
- if(type==='pdf'||type==='image'){const f=$('contentFile').files[0];if(!f){msg.textContent='اختر الملف أولًا.';msg.className='error';return;}form.append('file',f);}
+ if(type==='pdf'||type==='image'){const f=$('contentFile').files[0];if(!f){msg.textContent='اختر الملف أولًا.';msg.className='error';return;}form.append('file',f);
+  try{msg.textContent='جارٍ تصغير نسخة الطباعة تلقائيًا...';
+   if(!window.ZMPrintOptimize)await new Promise((resolve,reject)=>{const sc=document.createElement('script');sc.src='assets/zm-print-optimize.js?v=20270101a';sc.onload=resolve;sc.onerror=reject;document.head.appendChild(sc);});
+   const copy=await window.ZMPrintOptimize.makePrintCopy(f,(f.name.split('.').pop()||'').toLowerCase());
+   if(copy)form.append('print_file',new File([copy.blob],'print-copy.'+copy.ext,{type:copy.ext==='pdf'?'application/pdf':'image/jpeg'}));
+   msg.textContent='جارٍ إرسال المحتوى...';
+  }catch(e){msg.textContent='جارٍ إرسال المحتوى...';}}
  else {form.append('external_url',$('contentUrl').value.trim());}
  try{const r=await fetch(API+'/api/admin/platform/teacher-portal/content',{method:'POST',headers:{Authorization:'Bearer '+token},body:form});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'تعذر إرسال المحتوى');msg.textContent='تم إرسال المحتوى إلى الأدمن للمراجعة.';msg.className='ok';$('contentTitle').value='';$('contentUrl').value='';$('contentFile').value='';$('contentPrice').value='10';await loadMySubmissions();}
  catch(e){msg.textContent=e.message;msg.className='error';}

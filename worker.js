@@ -564,6 +564,21 @@ async function ensurePrintRequests(env){
   // admin's or the student's phone first.
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS print_file_links (id INTEGER PRIMARY KEY AUTOINCREMENT,print_request_id INTEGER NOT NULL,material_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,created_by TEXT NOT NULL DEFAULT '',sent_to_name TEXT NOT NULL DEFAULT '',sent_to_whatsapp TEXT NOT NULL DEFAULT '',expires_at INTEGER NOT NULL,used_at INTEGER,used_ip TEXT NOT NULL DEFAULT '',used_ua_hash TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_print_file_links_request ON print_file_links(print_request_id,id DESC)`).run();
+  // Small auto-compressed print copy of a material (prepared automatically
+  // when the note is uploaded or a print request arrives). The original
+  // file_key stays untouched for students; only the one-time library print
+  // link serves this copy, so the whole file arrives in seconds.
+  await ensureMaterialPrintColumns(env);
+}
+async function ensureMaterialPrintColumns(env){
+  try {
+    await ensureServiceColumn(env, 'materials', 'print_file_key', 'TEXT');
+    await ensureServiceColumn(env, 'materials', 'print_file_size', 'INTEGER');
+  } catch (e) { /* materials table not created yet on a fresh database */ }
+}
+function cleanPrintKey(value){
+  const key = clean(value, 500);
+  return /^(materials|media)\/[A-Za-z0-9._\/-]+\.(pdf|jpg|jpeg)$/i.test(key) && !key.includes('..') ? key : null;
 }
 const PRINT_LINK_TTL_SECONDS = 2 * 60 * 60;
 function printLinkEscape(value){
@@ -810,7 +825,7 @@ async function servePrintFileLink(request, env, token){
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(
     `SELECT l.id,l.print_request_id,l.material_id,l.sent_to_name,l.expires_at,l.used_at,l.used_ip,l.used_ua_hash,
-            r.student_name,r.material_title,r.subject_name,r.grade,m.title AS material_db_title,m.file_key
+            r.student_name,r.material_title,r.subject_name,r.grade,m.title AS material_db_title,m.file_key,m.print_file_key
      FROM print_file_links l
      JOIN print_requests r ON r.id=l.print_request_id
      JOIN materials m ON m.id=l.material_id
@@ -833,12 +848,12 @@ async function servePrintFileLink(request, env, token){
     }
     if (request.method === 'HEAD') return new Response(null, {status:200, headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
     const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
-    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح صفحة الطباعة فقط', preloadPdf: (clean(row.file_key,500).toLowerCase().endsWith('.pdf')),
+    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح صفحة الطباعة فقط', preloadPdf: (clean(row.print_file_key || row.file_key,500).toLowerCase().endsWith('.pdf')),
       body:`<p><strong>${printLinkEscape(title)}</strong>${row.subject_name ? `<br>${printLinkEscape(row.subject_name)}${row.grade ? ' — ' + printLinkEscape(row.grade) : ''}` : ''}</p><p>الطالب: ${printLinkEscape(row.student_name || '-')}</p><p>الرابط مرة واحدة بس: أول دخول بيقفله نهائيًا، ولو اتبعت لحد تاني مش هيفتح عنده. الصفحة للطباعة فقط ومفيهاش تنزيل للملف.</p><p class="warn">يرجى عدم إرسال الملف لأحد.</p>`});
   }
   if (request.method !== 'POST') return printLinkPage({title:'رابط الطباعة', status:405, body:'<p>طريقة فتح غير صالحة.</p>'});
   const wantsBytes = request.headers.get('X-ZM-Print-Bytes') === '1';
-  const fileKeyEarly = clean(row.file_key, 500);
+  const fileKeyEarly = clean(row.print_file_key || row.file_key, 500);
   const extEarly = fileKeyEarly.toLowerCase().split('.').pop() || '';
   if (!wantsBytes) {
     // The library's button press opens the print-only page. The page itself
@@ -879,7 +894,7 @@ async function servePrintFileLink(request, env, token){
     }
     newlyClaimed = true;
   }
-  const fileKey = clean(row.file_key, 500);
+  const fileKey = clean(row.print_file_key || row.file_key, 500);
   const releaseClaim = async () => {
     if (newlyClaimed) await env.DB.prepare(`UPDATE print_file_links SET used_at=NULL,used_ip='',used_ua_hash='' WHERE id=? AND used_at=?`).bind(row.id, now).run().catch(() => {});
   };
@@ -4000,14 +4015,23 @@ if (method === "POST" && rejectPasswordMatch) {
 
       const newFileKey = clean(body?.file_key, 500);
       const fileKey = newFileKey || existing.file_key || null;
+      await ensureMaterialPrintColumns(env);
+      // A replaced file invalidates the old compressed print copy unless a
+      // fresh one was prepared with this upload.
+      const printKey = cleanPrintKey(body?.print_file_key);
+      const printSize = printKey ? (Math.max(0, Math.floor(Number(body?.print_file_size) || 0)) || null) : null;
 
       await env.DB.prepare(
         `UPDATE materials
          SET subject_id = ?, title = ?, type = ?, price = ?,
-             is_free = ?, file_key = ?
+             is_free = ?, file_key = ?,
+             print_file_key = CASE WHEN ? IS NOT NULL THEN ? WHEN ? IS NOT NULL THEN NULL ELSE print_file_key END,
+             print_file_size = CASE WHEN ? IS NOT NULL THEN ? WHEN ? IS NOT NULL THEN NULL ELSE print_file_size END
          WHERE id = ?`
       )
-        .bind(subjectId, title, type, price, isFree, fileKey, id)
+        .bind(subjectId, title, type, price, isFree, fileKey,
+          printKey, printKey, newFileKey || null,
+          printKey, printSize, newFileKey || null, id)
         .run();
 
       return reply(request, env, {
@@ -4065,10 +4089,12 @@ if (method === "POST" && rejectPasswordMatch) {
         );
       }
 
+      await ensureMaterialPrintColumns(env);
+      const createPrintKey = cleanPrintKey(body?.print_file_key);
       const result = await env.DB.prepare(
         `INSERT INTO materials
-         (subject_id, title, type, price, is_free, file_key)
-         VALUES (?, ?, ?, ?, ?, ?)`
+         (subject_id, title, type, price, is_free, file_key, print_file_key, print_file_size)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           subjectId,
@@ -4076,7 +4102,9 @@ if (method === "POST" && rejectPasswordMatch) {
           type,
           price,
           isFree,
-          clean(body?.file_key, 500) || null
+          clean(body?.file_key, 500) || null,
+          createPrintKey,
+          createPrintKey ? (Math.max(0, Math.floor(Number(body?.print_file_size) || 0)) || null) : null
         )
         .run();
 
@@ -7243,6 +7271,9 @@ if (method === "POST" && rejectPasswordMatch) {
       )`).run();
       await ensureColumn(env,'materials','external_url','TEXT');
       await ensureColumn(env,'materials','file_key','TEXT');
+      await ensureMaterialPrintColumns(env);
+      await ensureColumn(env,'teacher_content_submissions','print_file_key','TEXT');
+      await ensureColumn(env,'teacher_content_submissions','print_file_size','INTEGER');
       const teacherSubmissionColumns=await env.DB.prepare('PRAGMA table_info(teacher_content_submissions)').all();
       if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='price')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN price REAL NOT NULL DEFAULT 0').run();
       if(!(teacherSubmissionColumns.results||[]).some(c=>c.name==='is_free')) await env.DB.prepare('ALTER TABLE teacher_content_submissions ADD COLUMN is_free INTEGER NOT NULL DEFAULT 0').run();
@@ -7308,7 +7339,7 @@ if (method === "POST" && rejectPasswordMatch) {
             const assignment=await env.DB.prepare(`SELECT id FROM teacher_assignments WHERE teacher_admin_id=? AND ${arabicNormSql('grade')}=${arabicNormSql('?')} AND ${arabicNormSql('subject')}=${arabicNormSql('?')}`)
               .bind(admin.id,subject.grade,subject.name).first();
             if(!assignment)return reply(request,env,{success:false,error:'هذه المادة ليست ضمن إسنادات حسابك.'},403);
-            let fileKey=null,externalUrl=null;
+            let fileKey=null,externalUrl=null,printFileKey=null,printFileSize=null;
             if(contentType==='pdf'||contentType==='image'){
               const file=form.get('file');
               if(!file||typeof file.arrayBuffer!=='function'||file.size<1||file.size>MAX_FILE_SIZE)
@@ -7321,13 +7352,28 @@ if (method === "POST" && rejectPasswordMatch) {
               const isWebp=contentType==='image'&&bytes.length>=12&&head.slice(0,4)==='RIFF'&&head.slice(8,12)==='WEBP';
               if(!(isPDF||isJpeg||isPng||isWebp))return reply(request,env,{success:false,error:'صيغة الملف لا تطابق النوع المحدد. استخدم PDF أو JPG أو PNG أو WEBP.'},400);
               fileKey=await uploadToGitHub(env,bytes,file.name||('teacher-'+contentType),isPDF?'application/pdf':isJpeg?'image/jpeg':isPng?'image/png':'image/webp');
+              // Optional auto-compressed print copy prepared on the
+              // teacher's device at upload; never blocks the submission.
+              const printPart=form.get('print_file');
+              if(printPart&&typeof printPart.arrayBuffer==='function'&&printPart.size>0&&printPart.size<bytes.length){
+                try{
+                  const printBytes=new Uint8Array(await printPart.arrayBuffer());
+                  const printHead=new TextDecoder().decode(printBytes.slice(0,12));
+                  const printIsPdf=printHead.startsWith('%PDF-');
+                  const printIsJpeg=printBytes.length>=3&&printBytes[0]===0xff&&printBytes[1]===0xd8&&printBytes[2]===0xff;
+                  if(printIsPdf||printIsJpeg){
+                    printFileKey=await uploadToGitHub(env,printBytes,'print-copy.'+(printIsPdf?'pdf':'jpg'),printIsPdf?'application/pdf':'image/jpeg');
+                    printFileSize=printBytes.length;
+                  }
+                }catch(e){ printFileKey=null; printFileSize=null; }
+              }
             } else {
               externalUrl=clean(String(form.get('external_url')||''),1000);
               if(!/^https:\/\//i.test(externalUrl))return reply(request,env,{success:false,error:'أدخل رابطًا آمنًا يبدأ بـ https://'},400);
             }
             const result=await env.DB.prepare(`INSERT INTO teacher_content_submissions
-              (teacher_admin_id,subject_id,title,content_type,file_key,external_url,price,is_free,status)
-              VALUES(?,?,?,?,?,?,?,?,'pending')`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,proposedPrice,proposedIsFree).run();
+              (teacher_admin_id,subject_id,title,content_type,file_key,external_url,price,is_free,status,print_file_key,print_file_size)
+              VALUES(?,?,?,?,?,?,?,?,'pending',?,?)`).bind(admin.id,subjectId,title,contentType,fileKey,externalUrl,proposedPrice,proposedIsFree,printFileKey,printFileSize).run();
             await logAudit(env,{actor_type:'teacher',actor_id:admin.id,actor_label:admin.username,action:'teacher.content.submit',entity_type:'teacher_content_submission',entity_id:result.meta?.last_row_id,details_json:{subject_id:subjectId,content_type:contentType},ip,user_agent:ua});
             await notifyAdmins(env,{title:'محتوى جديد بانتظار المراجعة',body:`أرسل المدرس «${clean(admin.username,60)}» محتوى بعنوان «${clean(title,120)}» للمراجعة.`,type:'content',link:'teacher-content',dedupe:`submission:${result.meta?.last_row_id}:pending`},'content',ctx);
             return reply(request,env,{success:true,id:result.meta?.last_row_id,status:'pending',message:'تم إرسال المحتوى للمراجعة، ولن يظهر للطلاب قبل موافقة الإدارة.'},201);
@@ -7438,8 +7484,9 @@ if (method === "POST" && rejectPasswordMatch) {
           const price=body?.price==null?Number(submission.price||0):Number(body.price),isFree=body?.is_free==null?Number(submission.is_free||0):(body.is_free===false||Number(body.is_free)===0?0:1);
           if(!Number.isFinite(price)||price<0||price>MAX_PRICE)return reply(request,env,{success:false,error:'السعر غير صالح.'},400);
           const materialType=submission.content_type==='pdf'?'pdf':submission.content_type==='image'?'lesson':submission.content_type==='video'?'video':'link';
-          const created=await env.DB.prepare(`INSERT INTO materials(subject_id,title,type,price,is_free,file_key,external_url,teacher_admin_id)
-            VALUES(?,?,?,?,?,?,?,?)`).bind(submission.subject_id,submission.title,materialType,price,isFree,submission.file_key,submission.external_url,submission.teacher_admin_id).run();
+          await ensureMaterialPrintColumns(env);
+          const created=await env.DB.prepare(`INSERT INTO materials(subject_id,title,type,price,is_free,file_key,external_url,teacher_admin_id,print_file_key,print_file_size)
+            VALUES(?,?,?,?,?,?,?,?,?,?)`).bind(submission.subject_id,submission.title,materialType,price,isFree,submission.file_key,submission.external_url,submission.teacher_admin_id,cleanPrintKey(submission.print_file_key),submission.print_file_size||null).run();
           await env.DB.prepare(`UPDATE teacher_content_submissions SET status='approved',review_note=?,reviewed_by=?,reviewed_at=datetime('now'),material_id=? WHERE id=?`)
             .bind(note||null,admin.id,Number(created.meta?.last_row_id||0),id).run();
           const materialId=Number(created.meta?.last_row_id||0);
@@ -7893,13 +7940,15 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Settings
-    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+$/.test(path) || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment|send-link)$/.test(path)) {
+    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+$/.test(path) || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment|send-link|prepare-print)$/.test(path)) {
       if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
       await ensurePrintRequests(env);
       if (method==='GET' && path==='/api/admin/platform/print-requests') {
         const rows = await env.DB.prepare(
-          `SELECT id,student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp,status,created_at,completed_at,completed_by,sent_to_name,sent_to_whatsapp,price,payment_method,payment_reference,payment_proof,payment_status
-           FROM print_requests ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, id DESC LIMIT 100`
+          `SELECT r.id,r.student_id,r.material_id,r.student_name,r.student_phone,r.material_title,r.subject_name,r.grade,r.library_name,r.library_whatsapp,r.status,r.created_at,r.completed_at,r.completed_by,r.sent_to_name,r.sent_to_whatsapp,r.price,r.payment_method,r.payment_reference,r.payment_proof,r.payment_status,
+                  m.file_key AS material_file_key, m.print_file_key AS print_file_key, m.print_file_size AS print_file_size
+           FROM print_requests r LEFT JOIN materials m ON m.id=r.material_id
+           ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 100`
         ).all();
         const general = await getSetting(env,'general');
         return reply(request, env, {success:true, requests: rows.results || [],
@@ -7936,6 +7985,26 @@ if (method === "POST" && rejectPasswordMatch) {
         },ctx);
         return reply(request, env, {success:true,payment_status:next});
       }
+      const preparePrintMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/prepare-print$/);
+      if (method==='POST' && preparePrintMatch) {
+        // The admin panel auto-prepares the small print copy in the
+        // background when a request arrives (nothing is saved on the
+        // admin's device); here it only registers the uploaded copy.
+        const body = await readBody(request);
+        const printKey = clean(body?.print_file_key, 500);
+        const printSize = Math.max(0, Math.floor(Number(body?.print_file_size) || 0));
+        if (!/^(materials|media)\/[A-Za-z0-9._\/-]+\.(pdf|jpg|jpeg)$/i.test(printKey) || printKey.includes('..')) {
+          return reply(request, env, {success:false,error:'نسخة الطباعة المضغوطة غير صالحة.'},400);
+        }
+        const row = await env.DB.prepare(
+          `SELECT r.id,r.material_id,m.file_key FROM print_requests r JOIN materials m ON m.id=r.material_id WHERE r.id=?`
+        ).bind(Number(preparePrintMatch[1])).first();
+        if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        await env.DB.prepare(`UPDATE materials SET print_file_key=?,print_file_size=? WHERE id=?`)
+          .bind(printKey, printSize || null, row.material_id).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.prepare_print_copy',entity_type:'material',entity_id:row.material_id,details_json:{print_file_size:printSize},ip,user_agent:ua});
+        return reply(request, env, {success:true,print_file_key:printKey,print_file_size:printSize});
+      }
       const sendLinkMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/send-link$/);
       if (method==='POST' && sendLinkMatch) {
         const body = await readBody(request);
@@ -7945,7 +8014,7 @@ if (method === "POST" && rejectPasswordMatch) {
           return reply(request, env, {success:false,error:'رقم واتساب المكتبة مش مظبوط.'},400);
         }
         const row = await env.DB.prepare(
-          `SELECT r.id,r.student_id,r.material_id,r.student_name,r.student_phone,r.material_title,r.subject_name,r.grade,r.price,r.payment_status,m.title AS material_db_title,m.file_key,m.teacher_admin_id
+          `SELECT r.id,r.student_id,r.material_id,r.student_name,r.student_phone,r.material_title,r.subject_name,r.grade,r.price,r.payment_status,m.title AS material_db_title,m.file_key,m.print_file_key,m.print_file_size,m.teacher_admin_id
            FROM print_requests r JOIN materials m ON m.id=r.material_id WHERE r.id=?`
         ).bind(Number(sendLinkMatch[1])).first();
         if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
@@ -7964,7 +8033,7 @@ if (method === "POST" && rejectPasswordMatch) {
           `INSERT INTO print_file_links(print_request_id,material_id,token_hash,created_by,sent_to_name,sent_to_whatsapp,expires_at) VALUES(?,?,?,?,?,?,?)`
         ).bind(row.id, row.material_id, await sha256(token), admin.username, sentName, sentWhatsapp, expiresAt).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.send_link',entity_type:'print_request',entity_id:row.id,details_json:{sent_to_name:sentName,teacher_uploaded:row.teacher_admin_id!=null},ip,user_agent:ua});
-        return reply(request, env, {success:true,url:`${new URL(request.url).origin}/api/print-file/${token}`,expires_at:expiresAt,expires_in_seconds:PRINT_LINK_TTL_SECONDS});
+        return reply(request, env, {success:true,url:`${new URL(request.url).origin}/api/print-file/${token}`,expires_at:expiresAt,expires_in_seconds:PRINT_LINK_TTL_SECONDS,print_optimized:!!clean(row.print_file_key,500),print_file_size:Number(row.print_file_size||0)});
       }
       const completeMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/complete$/);
       if (method==='POST' && completeMatch) {
