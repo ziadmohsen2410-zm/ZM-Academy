@@ -612,7 +612,7 @@
       if (zmImgCache[key]) return zmImgCache[key];
       zmImgCache[key] = new Promise(resolve => {
         const s = document.createElement('script');
-        s.src = 'assets/curr/img-' + key + '.js?v=20261231a';
+        s.src = 'assets/curr/img-' + key + '.js?v=20261231b';
         s.onload = () => resolve((window.ZM_CURR_IMG || {})[key] || null);
         s.onerror = () => resolve(null);
         document.head.appendChild(s);

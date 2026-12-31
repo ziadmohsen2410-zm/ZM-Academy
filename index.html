@@ -418,7 +418,7 @@ body[data-theme="light"] .hero{
 <meta name="twitter:image" content="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/brand-logo.png">
 
 <link rel="preconnect" href="https://zm-academy-api.ziadmohsen4567.workers.dev" crossorigin>
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231a">
+<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231b">
 </head>
 <body>
 <header>
@@ -767,11 +767,11 @@ const hero=document.getElementById('heroTeacherGallery');
 if(hero)hero.innerHTML=teachers.slice(0,4).map(t=>{const photo=photoUrl(t.photo_url);return '<article class="teacher-directory-card'+(photo?'':' no-photo')+'">'+(photo?'<div class="teacher-directory-photo"><img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="صورة '+esc(t.display_name)+'"></div>':'')+'<div class="teacher-directory-info"><h3>'+esc(t.display_name)+'</h3><p>'+esc(t.subject||'مدرس معتمد')+'</p><p>'+esc(t.grade||'')+'</p></div></article>'}).join('')||'<div class="hero-teacher-empty">سيظهر المدرسون هنا بعد اعتماد ملفاتهم.</div>';
 if(!teachers.length){grid.innerHTML='<div class="teacher-directory-empty">سيظهر المدرسون المعتمدون هنا فور إضافتهم إلى دليل الأكاديمية.</div>';return;}
 grid.innerHTML=teachers.map(t=>{const photo=photoUrl(t.photo_url);return '<article class="teacher-directory-card'+(photo?'':' no-photo')+'">'+(photo?'<div class="teacher-directory-photo"><img loading="lazy" decoding="async" src="'+esc(photo)+'" alt="صورة '+esc(t.display_name)+'"></div>':'')+'<div class="teacher-directory-info"><h3>'+esc(t.display_name)+'</h3><p>'+esc(t.subject||'مدرس معتمد')+'</p><p>'+esc(t.grade||'')+'</p></div></article>'}).join('');
-}).catch(()=>{grid.innerHTML='<div class="teacher-directory-empty">تعذر تحميل دليل المدرسين الآن. حاول مرة أخرى لاحقًا.</div>'});
+}).catch(()=>{const hero=document.getElementById('heroTeacherGallery');if(hero)hero.innerHTML='<div class="hero-teacher-empty">سيظهر المدرسون هنا بعد اعتماد ملفاتهم.</div>';grid.innerHTML='<div class="teacher-directory-empty">تعذر تحميل دليل المدرسين الآن. حاول مرة أخرى لاحقًا.</div>'});
 })();
 </script>
 <script src="./zm-datetime.js"></script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231a" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231b" defer></script>
 </body>
 </html>
