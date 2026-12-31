@@ -656,6 +656,15 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
         <div class="row" style="margin-top:10px"><button id="saveAdSizeBtn" type="button">حفظ الحجم الافتراضي</button></div>
         <style>.ad-size-btn[aria-pressed="true"]{background:linear-gradient(120deg,var(--primary),var(--secondary))!important;color:#fff!important;border-color:transparent!important;font-weight:900}</style>
       </div>
+      <div class="card" id="printSettingsCard">
+        <h3>طباعة الملفات</h3>
+        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. لما يدوسه يفتح واتساب على رقم المكتبة اللي تكتبه هنا، برسالة جاهزة فيها اسم المذكرة ورابطها واسم الطالب، والمكتبة تطبعها له. لو الرقم فاضي أو الزرار مقفول، الزرار مش هيظهر للطالب خالص.</p>
+        <label><input type="checkbox" id="printEnabled" style="width:auto;margin-left:8px"> تشغيل زرار طباعة الملفات</label>
+        <div class="row"><div><label>رقم واتساب المكتبة</label><input id="printWhatsapp" inputmode="tel" placeholder="01xxxxxxxxx"></div><div><label>اسم المكتبة</label><input id="printLibraryName" placeholder="مكتبة ..."></div></div>
+        <label>نص الرسالة (اختياري)</label><input id="printMessage" placeholder="السلام عليكم، عايز أطبع المذكرة دي لو سمحت:">
+        <div class="row" style="margin-top:10px"><button id="savePrintSettingsBtn" type="button">حفظ إعدادات الطباعة</button></div>
+        <p class="small muted" id="printSettingsState" aria-live="polite"></p>
+      </div>
       <div class="card"><h3>إعدادات المنصة</h3>
         <label>اسم الأكاديمية</label><input id="setName">
         <label>الوصف</label><textarea id="setDesc"></textarea>
@@ -2183,7 +2192,7 @@ function bindAdminThemeToggle(){
   });
 }
 bindAdminThemeToggle();
-async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
+async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} if($('#printEnabled')){$('#printEnabled').checked=g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1';$('#printWhatsapp').value=g.printWhatsapp||'';$('#printLibraryName').value=g.printLibraryName||'';$('#printMessage').value=g.printMessage||'';paintPrintSettingsState();} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
 async function loadAudit(){ try{ const d=await api('/api/admin/platform/audit?limit=100'); const rows=d.logs||[]; $('#auditTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td><td><div class="small" style="max-width:360px;white-space:pre-wrap">${esc((r.details_json||'').slice(0,300))}</div></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#auditTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
@@ -2703,7 +2712,8 @@ const adSizeGeneral = () => ({
   timezone: $('#setTz').value.trim() || 'Africa/Cairo',
   maintenance: $('#setMaint').checked,
   maintenanceMessage: $('#setMaintMsg').value.trim(),
-  adSize: window.__adDefaultSize || 'md'
+  adSize: window.__adDefaultSize || 'md',
+  ...(typeof printSettingsFields==='function'?printSettingsFields():{})
 });
 document.querySelectorAll('#adSizeRow .ad-size-btn').forEach(btn => {
   btn.addEventListener('click', () => window.__paintAdSize(btn.dataset.adSize));
@@ -2715,8 +2725,24 @@ if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
     showMsg('تم حفظ الحجم الافتراضي', true);
   } catch (e) { showMsg(e.message); }
 });
+
+function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim()};}
+function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول ومش ظاهر للطلاب.':(!digits?'الزرار شغال بس الرقم فاضي، فمش هيظهر للطالب لحد ما تكتب رقم المكتبة.':'الزرار شغال وهيودي الطالب لواتساب '+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
+['printEnabled','printWhatsapp','printLibraryName','printMessage'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});
+const savePrintBtn=document.getElementById('savePrintSettingsBtn');
+if(savePrintBtn)savePrintBtn.addEventListener('click',async()=>{
+ try{
+  const p=printSettingsFields();
+  if(p.printEnabled&&p.printWhatsapp.replace(/\D/g,'').length<10){showMsg('اكتب رقم واتساب المكتبة صح قبل ما تشغّل الزرار');return;}
+  const d=await api('/api/admin/platform/settings');
+  const general={...(d.settings?.general||{}),...p};
+  await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})});
+  paintPrintSettingsState();
+  showMsg('تم حفظ إعدادات الطباعة',true);
+ }catch(e){showMsg(e.message);}
+});
 $('#saveThemeBtn').onclick=async()=>{ try{ const theme={mode:$('#themeMode').value,template:$('#themeTemplate').value,primary:$('#themePrimary').value,secondary:$('#themeSecondary').value,background:$('#themeBg').value,surface:$('#themeSurface').value,radius:$('#themeRadius').value}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({theme})}); applyAdminTheme(theme); showMsg('تم حفظ الثيم وتطبيقه',true); previewTheme(); }catch(e){ showMsg(e.message); } };
-$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim(),adSize:(window.__adDefaultSize||'md')}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
+$('#saveSettingsBtn').onclick=async()=>{ try{ const general={academyName:$('#setName').value.trim(),description:$('#setDesc').value.trim(),supportPhone:$('#setPhone').value.trim(),whatsapp:$('#setWhatsapp').value.trim(),supportEmail:$('#setEmail').value.trim(),timezone:$('#setTz').value.trim()||'Africa/Cairo',maintenance:$('#setMaint').checked,maintenanceMessage:$('#setMaintMsg').value.trim(),adSize:(window.__adDefaultSize||'md'),...printSettingsFields()}; await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})}); showMsg('تم حفظ الإعدادات',true); }catch(e){ showMsg(e.message); } };
 $('#aiMode').addEventListener('change',()=>{if($('#aiMode').value!=='builder')$('#applyAiHomepageBtn').style.display='none';});
 $('#runAiBtn').onclick=async()=>{ const prompt=$('#aiPrompt').value.trim(); if(!prompt) return showMsg('اكتب الطلب أولًا'); const mode=$('#aiMode').value; const out=$('#aiResult'); $('#runAiBtn').disabled=true; $('#applyAiHomepageBtn').style.display='none'; out.textContent='جارٍ التنفيذ...'; try{ const text=await aiAskAdmin(prompt,mode,out); if(mode==='builder'&&text) $('#applyAiHomepageBtn').style.display='inline-block'; }catch(e){ if(e.detail) console.error('ai_error_detail',e.detail); out.textContent='خطأ: '+(e.message||'تعذر تنفيذ الطلب')+(e.status?' ['+e.status+']':''); } finally{ $('#runAiBtn').disabled=false; } };
 async function aiAskAdmin(prompt,mode,out){
