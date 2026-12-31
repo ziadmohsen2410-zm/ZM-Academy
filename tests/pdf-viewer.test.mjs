@@ -42,3 +42,17 @@ test("academy footer line sits in a reserved strip under every page and image", 
   assert.match(body, /footerBand/, "the strip stays clear of stamps");
   assert.ok(html.includes("imageBox.append(image,createPersonalWatermark())"));
 });
+
+test("print button sends the note to the admin-set library WhatsApp", () => {
+  const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+  assert.match(html, /id="printPdfBtn"[^>]*hidden/);
+  assert.ok(html.indexOf('id="printPdfBtn"') < html.indexOf('id="completePdfBtn"'), "print sits in the top toolbar row");
+  assert.match(html, /printEnabled/);
+  assert.match(html, /printWhatsapp/);
+  assert.match(html, /https:\/\/wa\.me\//);
+  assert.match(html, /normalizeWhatsappNumber/);
+  assert.match(admin, /طباعة الملفات/);
+  assert.match(admin, /id="printWhatsapp"/);
+  assert.match(admin, /id="printLibraryName"/);
+  assert.match(admin, /id="savePrintSettingsBtn"/);
+});
