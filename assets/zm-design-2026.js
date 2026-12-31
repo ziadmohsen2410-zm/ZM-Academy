@@ -479,67 +479,105 @@
 
 
   /* ===== Keyboard: every writing field rises above the phone keyboard
-     (Ziad 2026-12-31) — admin, student, parent, teacher, assistant,
-     search, messages, settings. Nothing stays hidden under it. ===== */
+     (Ziad 2026-12-31, re-fixed same day: the first version only did a
+     delayed smooth scroll and added interactive-widget after load, so
+     on his phone the field stayed hidden). Now: the meta ships in the
+     HTML, the visual-viewport height is published as --zm-vv-h so
+     full-height shells (assistant) shrink with the keyboard, fixed
+     bottom bars/composers translate up by --zm-kb-h, and the focused
+     field is scrolled instantly (not smooth) into the visible strip
+     on focus, on every viewport change, and on a short poll while the
+     keyboard animates. Admin, student, parent, teacher, assistant,
+     search, messages, settings. ===== */
   try {
-    const meta = document.querySelector('meta[name="viewport"]');
-    if (meta && !meta.content.includes('interactive-widget')) {
-      meta.content = meta.content + ', interactive-widget=resizes-content';
-    }
-    const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]), textarea, select, [contenteditable="true"]';
-    let focusedField = null, kbTimer = null;
+    const EDITABLE = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"], [contenteditable=""]';
+    const rootEl = document.documentElement;
+    let focusedField = null, pollTimer = null, baseH = window.innerHeight;
+    const vv = () => window.visualViewport || null;
+    const measure = () => {
+      const v = vv();
+      const viewH = v ? v.height : window.innerHeight;
+      const viewTop = v ? (v.offsetTop || 0) : 0;
+      if (!focusedField) baseH = Math.max(baseH, window.innerHeight, viewH + viewTop);
+      const kbH = Math.max(0, Math.round(baseH - viewH - viewTop));
+      rootEl.style.setProperty('--zm-vv-h', Math.round(viewH) + 'px');
+      rootEl.style.setProperty('--zm-kb-h', kbH + 'px');
+      rootEl.classList.toggle('zm-kb-open', !!focusedField && kbH > 60);
+      return { viewH, viewTop, kbH };
+    };
     const liftField = () => {
       if (!focusedField || !document.contains(focusedField)) return;
-      const vv = window.visualViewport;
-      const viewH = vv ? vv.height : window.innerHeight;
-      const rect = focusedField.getBoundingClientRect();
-      const margin = 24;
-      if (rect.bottom > viewH - margin) {
-        window.scrollBy({ top: rect.bottom - (viewH - margin), behavior: 'smooth' });
-        /* Inner scrollers (assistant panel, sheets) need their own lift. */
-        let node = focusedField.parentElement;
-        while (node && node !== document.body) {
-          if (node.scrollHeight > node.clientHeight + 4 &&
-              /(auto|scroll)/.test(getComputedStyle(node).overflowY)) {
-            const nr = node.getBoundingClientRect();
-            const limit = Math.min(nr.bottom, viewH - margin);
-            if (rect.bottom > limit) node.scrollTop += rect.bottom - limit;
-          }
-          node = node.parentElement;
+      const { viewH, viewTop } = measure();
+      const bar = document.querySelector('.zm-bottom-nav,.bottom-nav,.zm-appbar-bottom');
+      const barH = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().height : 0;
+      const visibleBottom = viewTop + viewH - 16 - barH;
+      const visibleTop = viewTop + 8;
+      let rect = focusedField.getBoundingClientRect();
+      /* Inner scrollers first (assistant thread, sheets, modals). */
+      let node = focusedField.parentElement;
+      while (node && node !== document.body) {
+        const cs = getComputedStyle(node);
+        if (node.scrollHeight > node.clientHeight + 4 && /(auto|scroll)/.test(cs.overflowY)) {
+          const nr = node.getBoundingClientRect();
+          const limit = Math.min(nr.bottom, visibleBottom);
+          if (rect.bottom > limit) { node.scrollTop += rect.bottom - limit; rect = focusedField.getBoundingClientRect(); }
+          if (rect.top < Math.max(nr.top, visibleTop)) { node.scrollTop -= Math.max(nr.top, visibleTop) - rect.top; rect = focusedField.getBoundingClientRect(); }
         }
-      } else if (rect.top < 70) {
-        focusedField.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        node = node.parentElement;
+      }
+      rect = focusedField.getBoundingClientRect();
+      if (rect.bottom > visibleBottom) {
+        window.scrollBy({ top: rect.bottom - visibleBottom, behavior: 'auto' });
+      } else if (rect.top < visibleTop) {
+        window.scrollBy({ top: rect.top - visibleTop, behavior: 'auto' });
+      }
+      /* Last resort if the page itself cannot scroll far enough
+         (short page, fixed shell): pull the field's card up. */
+      rect = focusedField.getBoundingClientRect();
+      const card = focusedField.closest('.card,.ai-composer,.ai-box,form,section,main') || focusedField;
+      if (rect.bottom > visibleBottom && card !== document.body) {
+        card.style.transform = 'translateY(' + Math.round(visibleBottom - rect.bottom) + 'px)';
+        card.dataset.zmKbLifted = '1';
       }
     };
-    const scheduleLift = () => {
-      clearTimeout(kbTimer);
-      kbTimer = setTimeout(liftField, 320);
-      setTimeout(liftField, 650);
+    const clearLift = () => {
+      document.querySelectorAll('[data-zm-kb-lifted]').forEach(el => {
+        el.style.removeProperty('transform'); delete el.dataset.zmKbLifted;
+      });
     };
-    document.addEventListener('focusin', e => {
+    const startPoll = () => {
+      clearInterval(pollTimer);
+      let ticks = 0;
+      pollTimer = setInterval(() => { liftField(); if (++ticks > 14) clearInterval(pollTimer); }, 90);
+    };
+    const onFocus = e => {
       if (e.target.matches && e.target.matches(EDITABLE)) {
         focusedField = e.target;
-        document.documentElement.classList.add('zm-kb-open');
-        scheduleLift();
+        baseH = Math.max(window.innerHeight, vv() ? vv().height + (vv().offsetTop || 0) : 0);
+        measure();
+        requestAnimationFrame(liftField);
+        startPoll();
       }
-    });
+    };
+    document.addEventListener('focusin', onFocus, true);
+    document.addEventListener('click', onFocus, true);
     document.addEventListener('focusout', e => {
       if (e.target === focusedField) {
         focusedField = null;
-        document.documentElement.classList.remove('zm-kb-open');
-        document.documentElement.style.removeProperty('--zm-kb-h');
+        clearInterval(pollTimer);
+        clearLift();
+        rootEl.classList.remove('zm-kb-open');
+        rootEl.style.setProperty('--zm-kb-h', '0px');
+        rootEl.style.setProperty('--zm-vv-h', Math.round(vv() ? vv().height : window.innerHeight) + 'px');
       }
-    });
+    }, true);
+    const onViewport = () => { measure(); if (focusedField) liftField(); };
     if (window.visualViewport) {
-      const onViewport = () => {
-        const kbH = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
-        document.documentElement.style.setProperty('--zm-kb-h', kbH + 'px');
-        document.documentElement.classList.toggle('zm-kb-open', kbH > 80 && !!focusedField);
-        if (focusedField) scheduleLift();
-      };
       window.visualViewport.addEventListener('resize', onViewport, { passive: true });
       window.visualViewport.addEventListener('scroll', onViewport, { passive: true });
     }
+    window.addEventListener('resize', onViewport, { passive: true });
+    measure();
   } catch (_) {}
 
 })();

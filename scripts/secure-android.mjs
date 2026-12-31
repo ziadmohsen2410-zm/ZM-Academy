@@ -29,6 +29,18 @@ if (!manifest.includes('android.permission.RECORD_AUDIO')) {
   await writeFile(manifestPath, manifest);
 }
 
+// Keyboard (Ziad 2026-12-31): the WebView must resize when the phone
+// keyboard opens, otherwise the writing field stays hidden under it.
+if (!manifest.includes('windowSoftInputMode')) {
+  manifest = manifest.replace(/(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*?)(\/?>)/,
+    '$1 android:windowSoftInputMode="adjustResize"$2');
+  if (!manifest.includes('windowSoftInputMode')) {
+    manifest = manifest.replace(/(<activity\b[^>]*?)(\/?>)/, '$1 android:windowSoftInputMode="adjustResize"$2');
+  }
+  if (!manifest.includes('windowSoftInputMode')) throw new Error('Could not set adjustResize for the phone keyboard.');
+  await writeFile(manifestPath, manifest);
+}
+
 const file = await findMainActivity(javaRoot);
 if (!file) throw new Error('Capacitor MainActivity.java was not found.');
 let source = await readFile(file, 'utf8');

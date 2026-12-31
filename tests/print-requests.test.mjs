@@ -248,13 +248,13 @@ test('admin print UI: server one-time link is primary, download is backup only, 
 test('every writing field lifts above the phone keyboard in all portals', () => {
   const js = fs.readFileSync(new URL('../assets/zm-design-2026.js', import.meta.url), 'utf8');
   const css = fs.readFileSync(new URL('../assets/zm-design-2026.css', import.meta.url), 'utf8');
-  assert.ok(js.includes('interactive-widget=resizes-content'));
+  assert.ok(js.includes('--zm-vv-h'), 'visual viewport height published for the keyboard');
   assert.ok(js.includes('visualViewport'));
   assert.ok(js.includes('focusin'));
-  assert.ok(css.includes('scroll-margin-bottom:46vh'));
+  assert.ok(css.includes('scroll-margin-bottom:calc(var(--zm-kb-h) + 46vh)'));
   assert.ok(css.includes('--zm-kb-h'));
   for (const page of ['admin.html', 'student.html', 'teacher.html', 'parent.html', 'assistant.html']) {
     const html = fs.readFileSync(new URL('../' + page, import.meta.url), 'utf8');
-    assert.ok(html.includes('zm-design-2026.js?v=20261231h'), page + ' loads the keyboard layer');
+    assert.ok(html.includes('zm-design-2026.js?v=20261231i') && html.includes('interactive-widget=resizes-content'), page + ' loads the keyboard layer');
   }
 });
