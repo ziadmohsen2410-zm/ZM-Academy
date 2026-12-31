@@ -653,7 +653,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     <section id="sec-printing" class="section">
       <div class="card" id="printSettingsCard">
         <h3>طباعة الملفات</h3>
-        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. الطالب ما بينزّلش الملف على تليفونه ولا بيبعته بنفسه: لما يدوس الزرار بيوصلك طلب طباعة هنا في قسم «الطباعة»، وانت تدوس «إتمام الطباعة» فتبعت ملف المذكرة نفسه للمكتبة من رقمك باسم الطالب، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية. الرسالة فيها ZM Academy واسم الطالب ورقم تليفونه والمذكرة واسم المكتبة وتنبيه عدم إرسال الملف لأحد ومسحه بعد الطباعة. الطالب يقدر يكتب اسم ورقم مكتبة عنده في الطلب، وانت تختار تبعت لمكتبتك اللي هنا أو لمكتبته. لو الزرار مقفول، بيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة ومش بيبعت حاجة.</p>
+        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. الطالب ما بينزّلش الملف على تليفونه ولا بيبعته بنفسه: لما يدوس الزرار بيوصلك طلب طباعة هنا في قسم «الطباعة»، وانت تدوس «إتمام الطباعة» فيتولّد رابط مؤقت آمن مرة واحدة من السيرفر نفسه، ويتفتح واتساب على رقم المكتبة بالرسالة والرابط، فالمكتبة تفتح وتطبع من السيرفر من غير ما الملف ينزل على جهازك ولا جهاز الطالب، سواء الملف رافعك انت أو مدرس. الرابط ينتهي بعد أول فتح ناجح أو بعد ساعتين. إرسال الملف جوه واتساب من السيرفر لوحده محتاج ربط واتساب أعمال رسمي وممكن يبقى بفلوس، فالرابط المؤقت هو الحل المجاني الشغال. الرسالة فيها ZM Academy واسم الطالب ورقم تليفونه والمذكرة واسم المكتبة وتنبيه عدم إرسال الملف لأحد ومسحه بعد الطباعة. الطالب يقدر يكتب اسم ورقم مكتبة عنده في الطلب، وانت تختار تبعت لمكتبتك اللي هنا أو لمكتبته. لو الزرار مقفول، بيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة ومش بيبعت حاجة.</p>
         <label><input type="checkbox" id="printEnabled" style="width:auto;margin-left:8px"> تشغيل زرار طباعة الملفات</label>
         <div class="row"><div><label>رقم واتساب المكتبة</label><input id="printWhatsapp" inputmode="tel" placeholder="01xxxxxxxxx"></div><div><label>اسم المكتبة</label><input id="printLibraryName" placeholder="مكتبة ..."></div></div>
         <label>نص الرسالة (اختياري)</label><input id="printMessage" placeholder="السلام عليكم، عايز أطبع المذكرة دي لو سمحت:">
@@ -664,7 +664,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       </div>
       <div class="card" id="printRequestsCard">
         <h3>طلبات الطباعة</h3>
-        <p class="muted small">طلبات الطلاب بتظهر هنا وبيوصلك إشعار بيها. الملف بيتجهز في الخلفية أول ما تفتح القسم عشان دوسة «إتمام الطباعة» تستجيب فورًا. الطريقة المضمونة: دوس «١- نزّل الملف عندي» وبعدين «٢- افتح محادثة المكتبة» وفي واتساب دوس علامة المشبك واختار «مستند» والملف من التنزيلات وابعت، وبعدين ابعت الرسالة الجاهزة. واتساب ما يقدرش يرفق ملف لمحادثة رقم معين لوحده، فالمشاركة المباشرة اختيار إضافي ومش مضمونة على كل جهاز. أي طلب قديم له زرار «حذف الطلب».</p>
+        <p class="muted small">طلبات الطلاب بتظهر هنا وبيوصلك إشعار بيها. دوس «إتمام الطباعة» فيتولّد رابط مؤقت آمن مرة واحدة من السيرفر ويتفتح واتساب على رقم المكتبة بالرسالة والرابط، والمكتبة تطبع من السيرفر من غير تنزيل عندك ولا عند الطالب، سواء الملف رافعك انت أو مدرس. الرابط ينتهي بعد أول فتح ناجح أو بعد ساعتين. التنزيل عندك بقى احتياطي بس لو احتجته. أي طلب قديم له زرار «حذف الطلب».</p>
         <div class="row" style="margin-top:10px"><button id="reloadPrintRequestsBtn" type="button" class="ghost">تحديث طلبات الطباعة</button></div>
         <p class="small muted" id="printRequestsState" aria-live="polite"></p>
         <div id="printRequestsList"></div>
@@ -2778,7 +2778,7 @@ function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)retu
 let printRequestsData=[];
 let printRequestsSettings={};
 function normalizePrintWhatsapp(raw){let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return /^\d{10,15}$/.test(d)?d:'';}
-function buildLibraryPrintMessage(req,libraryName){
+function buildLibraryPrintMessage(req,libraryName,printUrl){
  const lines=['ZM Academy'];
  lines.push((printRequestsSettings.printMessage||'').trim()||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
  if(req.student_name)lines.push('الطالب: '+req.student_name);
@@ -2786,7 +2786,7 @@ function buildLibraryPrintMessage(req,libraryName){
  lines.push('المذكرة: '+(req.material_title||'مذكرة'));
  if(req.subject_name)lines.push('المادة: '+req.subject_name+(req.grade?' — '+req.grade:''));
  if(libraryName)lines.push('المكتبة: '+libraryName);
- lines.push('الملف نفسه مرفق مع الرسالة دي للطباعة.');
+ if(printUrl){lines.push('رابط ملف الطباعة من السيرفر (مرة واحدة وينتهي بعد أول فتح أو بعد ساعتين):');lines.push(printUrl);}
  lines.push('يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة.');
  return lines.join('\n');
 }
@@ -2813,7 +2813,6 @@ async function loadPrintRequests(){
     +'<div class="small muted">وقت الطلب: '+esc(fmtDate(r.created_at))+'</div>'+studentLib+sent+pay
     +'<div class="row" style="margin-top:8px;align-items:center;flex-wrap:wrap">'+target+'<button type="button" id="printCompleteBtn-'+Number(r.id)+'" onclick="window.__completePrintRequest('+Number(r.id)+')">'+(done?'إعادة إرسال الملف':'إتمام الطباعة')+'</button><button type="button" class="danger" onclick="window.__deletePrintRequest('+Number(r.id)+')">حذف الطلب</button></div><div id="printPrepared-'+Number(r.id)+'"></div></div>';
   }).join(''):'<div class="muted">مفيش طلبات طباعة لسه.</div>';
-  prefetchPrintFiles();
  }catch(e){ if(stateEl)stateEl.textContent='تعذر تحميل طلبات الطباعة: '+e.message; }
 }
 window.__reviewPrintPayment=async(id,decision)=>{
@@ -2857,62 +2856,55 @@ async function fetchPrintFile(req){
  try{const file=await job;printFileCache.set(key,file);return file;}
  catch(e){printFileCache.delete(key);throw e;}
 }
-let printPrefetchRunning=false;
-function prefetchPrintFiles(){
- if(printPrefetchRunning)return;
- const eligible=printRequestsData.filter(r=>!(Number(r.price||0)>0&&r.payment_status!=='approved')).slice(0,10);
- if(!eligible.length)return;
- printPrefetchRunning=true;
- const run=async()=>{
-  for(const req of eligible){
-   try{
-    await fetchPrintFile(req);
-    const btn=document.getElementById('printCompleteBtn-'+Number(req.id));
-    if(btn&&!btn.dataset.fileReady){btn.dataset.fileReady='1';btn.textContent=(req.status==='completed'?'إعادة إرسال الملف':'إتمام الطباعة')+' — الملف جاهز';}
-   }catch(_){}
-  }
-  printPrefetchRunning=false;
- };
- setTimeout(run,50);
-}
+// No background prefetch: the file must not be pulled onto the admin's phone.
+// It is fetched only if the admin explicitly asks for the backup download.
 function printFileSize(bytes){const n=Number(bytes)||0;if(n>=1048576)return (n/1048576).toFixed(1)+' ميجا';if(n>=1024)return Math.round(n/1024)+' كيلوبايت';return n+' بايت';}
 function renderPreparedPrint(id){
  const box=document.getElementById('printPrepared-'+Number(id));const prep=preparedPrintFiles[Number(id)];if(!box||!prep)return;
- const canShareFile=!!(navigator.canShare&&navigator.canShare({files:[prep.file]}));
+ const mins=Math.max(1,Math.round((Number(prep.expiresAt||0)*1000-Date.now())/60000));
  box.innerHTML='<div class="item" style="margin-top:10px;border:1px solid rgba(39,196,153,.45)">'
-  +'<div><strong>الملف جاهز للإرسال — الطريقة المضمونة</strong></div>'
-  +'<div class="small muted">'+esc(prep.file.name)+' — '+esc(prep.file.type||'ملف')+' — '+esc(printFileSize(prep.file.size))+'</div>'
-  +'<p class="small muted" style="margin:8px 0">١- دوس «نزّل الملف عندي».<br>٢- دوس «افتح محادثة المكتبة» على رقم '+esc(prep.number)+'، وابعت الرسالة الجاهزة.<br>٣- في واتساب دوس علامة المشبك واختار «مستند» وبعدين الملف «'+esc(prep.file.name)+'» من التنزيلات وابعت، كده الملف نفسه يوصل مرفق.<br>٤- ارجع ودوس «خلصت، حدّث حالة الطلب».</p>'
+  +'<div><strong>رابط الطباعة جاهز من السيرفر</strong></div>'
+  +'<div class="small muted">الرابط مرة واحدة وينتهي بعد أول فتح ناجح أو بعد حوالي '+mins+' دقيقة، والملف مش هينزل على جهازك.</div>'
+  +'<p class="small muted" style="margin:8px 0">١- دوس «افتح محادثة المكتبة بالرسالة والرابط» وابعت الرسالة الجاهزة.<br>٢- المكتبة تفتح الرابط وتدوس «افتح الملف للطباعة» فتطبع من السيرفر على طول.<br>٣- ارجع ودوس «خلصت، حدّث حالة الطلب».</p>'
   +'<div class="row" style="margin-top:8px;flex-wrap:wrap">'
-  +'<button type="button" onclick="window.__downloadPreparedPrintFile('+Number(id)+')">١- نزّل الملف عندي</button>'
-  +'<button type="button" onclick="window.__openPrintLibraryChat('+Number(id)+')">٢- افتح محادثة المكتبة بالرسالة</button>'
-  +(canShareFile?'<button type="button" class="ghost" onclick="window.__sharePreparedPrintFile('+Number(id)+')">أو شارك الملف مباشرة (مش مضمونة)</button>':'')
+  +'<button type="button" onclick="window.__openPrintLibraryChat('+Number(id)+')">افتح محادثة المكتبة بالرسالة والرابط</button>'
   +'<button type="button" class="ok" onclick="window.__finishPrintRequest('+Number(id)+')">خلصت، حدّث حالة الطلب</button>'
-  +'</div></div>';
+  +'</div>'
+  +'<details style="margin-top:10px"><summary class="small muted">احتياطي بس: تنزيل الملف عندي أو مشاركته</summary>'
+  +'<div class="row" style="margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" onclick="window.__downloadPreparedPrintFile('+Number(id)+')">نزّل الملف عندي (احتياطي)</button>'
+  +'<button type="button" class="ghost" onclick="window.__sharePreparedPrintFile('+Number(id)+')">شارك الملف مباشرة (مش مضمونة)</button></div></details>'
+  +'</div>';
  box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+async function ensureBackupPrintFile(id){
+ const prep=preparedPrintFiles[Number(id)];if(!prep)throw new Error('جهّز رابط الطباعة الأول بدوسة «إتمام الطباعة»');
+ if(prep.file)return prep.file;
+ const req=printRequestsData.find(r=>Number(r.id)===Number(id));if(!req)throw new Error('طلب الطباعة مش موجود.');
+ prep.file=await fetchPrintFile(req);return prep.file;
+}
 window.__sharePreparedPrintFile=async(id)=>{
- const prep=preparedPrintFiles[Number(id)];if(!prep){showMsg('جهّز الملف الأول بدوسة «إتمام الطباعة»');return;}
  try{
-  // Files only, no text/title: WhatsApp drops the attachment when a share
-  // carries text alongside the file, which is why only the message arrived.
-  // This runs straight from the click with the file already prepared, so
-  // the browser still counts it as the admin's own tap.
-  await navigator.share({files:[prep.file]});
-  showMsg('اتفتحت مشاركة الملف. اتأكد إن الملف المرفق وصل محادثة '+prep.libraryName+'، وبعدين ابعت الرسالة الجاهزة وحدّث حالة الطلب.',true);
+  const file=await ensureBackupPrintFile(id);
+  if(!(navigator.canShare&&navigator.canShare({files:[file]})))throw new Error('unsupported');
+  await navigator.share({files:[file]});
+  showMsg('اتفتحت مشاركة الملف الاحتياطية. الأساسي هو رابط السيرفر اللي في الرسالة.',true);
  }catch(e){
-  if(e&&e.name==='AbortError')showMsg('اتلغت المشاركة، الملف ما اتبعتش وحالة الطلب زي ما هي. دوس «ابعت الملف نفسه» تاني أو نزّله عندك وارفقه بنفسك.');
-  else showMsg('المشاركة ما وصلتش الملف على الجهاز ده. دوس «نزّل الملف عندي وافتح محادثة المكتبة» وارفق الملف من التنزيلات.');
+  if(e&&e.name==='AbortError')showMsg('اتلغت المشاركة، وحالة الطلب زي ما هي. رابط السيرفر لسه هو الأساسي.');
+  else showMsg('المشاركة مش متاحة على الجهاز ده. استخدم رابط السيرفر الأساسي في رسالة المكتبة.');
  }
 };
 window.__openPrintLibraryChat=(id)=>{
  const prep=preparedPrintFiles[Number(id)];if(!prep)return;
  window.open('https://wa.me/'+prep.number+'?text='+encodeURIComponent(prep.message),'_blank','noopener,noreferrer');
 };
-window.__downloadPreparedPrintFile=(id)=>{
- const prep=preparedPrintFiles[Number(id)];if(!prep)return;
- const url=URL.createObjectURL(prep.file);const a=document.createElement('a');a.href=url;a.download=prep.file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- showMsg('نزل الملف عندك: «'+prep.file.name+'». دلوقتي دوس «٢- افتح محادثة المكتبة»، وفي واتساب دوس علامة المشبك واختار «مستند» والملف من التنزيلات وابعت.',true);
+window.__downloadPreparedPrintFile=async(id)=>{
+ try{
+  showMsg('جارٍ تجهيز نسخة احتياطية عندك...',true);
+  const file=await ensureBackupPrintFile(id);
+  const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+  showMsg('لو التنزيل ما ظهرش على الجهاز ده، افتح رابط السيرفر الأساسي من رسالة المكتبة، هو الطريقة المضمونة.',true);
+ }catch(e){showMsg(e.message||'تعذر تجهيز النسخة الاحتياطية. استخدم رابط السيرفر الأساسي.');}
 };
 window.__finishPrintRequest=async(id)=>{
  const prep=preparedPrintFiles[Number(id)];if(!prep)return;
@@ -2931,15 +2923,21 @@ window.__completePrintRequest=async(id)=>{
  if(!number){showMsg('اكتب رقم واتساب المكتبة في قسم الطباعة الأول');return;}
  if(Number(req.price||0)>0&&req.payment_status!=='approved'){showMsg('راجع دفع الطباعة واعتمده الأول قبل ما تبعت الملف للمكتبة.');return;}
  const started=performance.now();
- const wasReady=printFileCache.get(Number(req.material_id)) instanceof File;
+ const chatWindow=window.open('about:blank','_blank');
  try{
-  if(!wasReady)showMsg('جارٍ تجهيز ملف المذكرة...',true);
-  const file=await fetchPrintFile(req);
-  preparedPrintFiles[Number(id)]={file,message:buildLibraryPrintMessage(req,libraryName),number,libraryName};
+  showMsg('جارٍ توليد رابط طباعة مؤقت من السيرفر...',true);
+  const d=await api('/api/admin/platform/print-requests/'+Number(id)+'/send-link',{method:'POST',body:JSON.stringify({sent_to_name:libraryName,sent_to_whatsapp:number})});
+  if(!d.url)throw new Error('السيرفر ما رجّعش رابط الطباعة.');
+  preparedPrintFiles[Number(id)]={printUrl:d.url,expiresAt:Number(d.expires_at||0),message:buildLibraryPrintMessage(req,libraryName,d.url),number,libraryName};
   renderPreparedPrint(id);
+  const waUrl='https://wa.me/'+number+'?text='+encodeURIComponent(preparedPrintFiles[Number(id)].message);
+  if(chatWindow&&!chatWindow.closed)chatWindow.location.href=waUrl;
   const ms=Math.max(1,Math.round(performance.now()-started));
-  showMsg('الملف جاهز في '+ms+' مللي ثانية: '+file.name+' ('+printFileSize(file.size)+'). دوس «١- نزّل الملف عندي».',true);
- }catch(e){showMsg(e.message||'تعذر تجهيز ملف المذكرة. جرّب تاني.');}
+  showMsg('رابط الطباعة جاهز من السيرفر في '+ms+' مللي ثانية واتفتح واتساب على رقم المكتبة. ابعت الرسالة، وبعدين دوس «خلصت، حدّث حالة الطلب».',true);
+ }catch(e){
+  if(chatWindow&&!chatWindow.closed)chatWindow.close();
+  showMsg(e.message||'تعذر توليد رابط الطباعة من السيرفر. جرّب تاني.');
+ }
 };
 document.getElementById('reloadPrintRequestsBtn')?.addEventListener('click',()=>loadPrintRequests());
 ['printEnabled','printWhatsapp','printLibraryName','printMessage','printPrice'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});

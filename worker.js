@@ -558,6 +558,118 @@ async function ensurePrintRequests(env){
   for (const [col, def] of [['price',"REAL NOT NULL DEFAULT 0"],['payment_method',"TEXT NOT NULL DEFAULT ''"],['payment_reference',"TEXT NOT NULL DEFAULT ''"],['payment_proof','TEXT'],['payment_status',"TEXT NOT NULL DEFAULT 'not_required'"]]) {
     await ensureServiceColumn(env, 'print_requests', col, def);
   }
+  // One-time server print links: only the hash of the token is stored. The
+  // file itself stays in storage (whoever uploaded it, admin or teacher) and
+  // is streamed by this Worker to the library; it never has to land on the
+  // admin's or the student's phone first.
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS print_file_links (id INTEGER PRIMARY KEY AUTOINCREMENT,print_request_id INTEGER NOT NULL,material_id INTEGER NOT NULL,token_hash TEXT NOT NULL UNIQUE,created_by TEXT NOT NULL DEFAULT '',sent_to_name TEXT NOT NULL DEFAULT '',sent_to_whatsapp TEXT NOT NULL DEFAULT '',expires_at INTEGER NOT NULL,used_at INTEGER,used_ip TEXT NOT NULL DEFAULT '',used_ua_hash TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL DEFAULT (datetime('now')))`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_print_file_links_request ON print_file_links(print_request_id,id DESC)`).run();
+}
+const PRINT_LINK_TTL_SECONDS = 2 * 60 * 60;
+const PRINT_LINK_GRACE_SECONDS = 15 * 60;
+function printLinkEscape(value){
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function printLinkPage({title, body, status = 200, action = '', button = ''}){
+  const form = action ? `<form method="post" action="${printLinkEscape(action)}"><button type="submit">${printLinkEscape(button || 'افتح ملف الطباعة')}</button></form>` : '';
+  return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${printLinkEscape(title)} — ZM Academy</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a08;color:#f7ead2;font-family:Tahoma,Arial,sans-serif;padding:20px;box-sizing:border-box}.card{max-width:520px;width:100%;background:#171310;border:1px solid #8a6d2f;border-radius:22px;padding:28px;box-sizing:border-box;text-align:center}h1{color:#e8c66a;font-size:26px;margin:0 0 14px}p{line-height:1.9;color:#eadfc8}button{font:inherit;font-weight:bold;width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(110deg,#c9a227,#e8c66a);color:#171310;cursor:pointer}.warn{color:#ffb4a2}</style></head><body><main class="card"><h1>${printLinkEscape(title)}</h1>${body}${form}</main></body></html>`, {
+    status,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+async function servePrintFileLink(request, env, token){
+  await ensurePrintRequests(env);
+  const tokenHash = await sha256(token);
+  const row = await env.DB.prepare(
+    `SELECT l.id,l.print_request_id,l.material_id,l.sent_to_name,l.expires_at,l.used_at,l.used_ip,l.used_ua_hash,
+            r.student_name,r.material_title,r.subject_name,r.grade,m.title AS material_db_title,m.file_key
+     FROM print_file_links l
+     JOIN print_requests r ON r.id=l.print_request_id
+     JOIN materials m ON m.id=l.material_id
+     WHERE l.token_hash=?`
+  ).bind(tokenHash).first();
+  const now = Math.floor(Date.now() / 1000);
+  const ip = clean(request.headers.get('CF-Connecting-IP'), 80) || 'unknown';
+  const uaHash = await sha256(clean(request.headers.get('user-agent'), 300));
+  if (!row || Number(row.expires_at) <= now) {
+    return printLinkPage({title:'رابط الطباعة انتهى', status:410,
+      body:'<p>الرابط ده مؤقت ومرة واحدة، وخلاص انتهى أو مش موجود.</p><p>اطلب من إدارة ZM Academy تبعت رابط طباعة جديد.</p>'});
+  }
+  const usedAt = Number(row.used_at || 0);
+  const sameOpener = usedAt && row.used_ip === ip && row.used_ua_hash === uaHash && now - usedAt <= PRINT_LINK_GRACE_SECONDS;
+  if (request.method === 'GET' || request.method === 'HEAD') {
+    // A plain open (including a WhatsApp preview fetch) never burns the
+    // one-time link; only the library's own button press does.
+    if (usedAt && !sameOpener) {
+      return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
+        body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
+    }
+    if (request.method === 'HEAD') return new Response(null, {status:200, headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
+    const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
+    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح الملف للطباعة',
+      body:`<p><strong>${printLinkEscape(title)}</strong>${row.subject_name ? `<br>${printLinkEscape(row.subject_name)}${row.grade ? ' — ' + printLinkEscape(row.grade) : ''}` : ''}</p><p>الطالب: ${printLinkEscape(row.student_name || '-')}</p><p>الرابط مرة واحدة وينتهي بعد أول فتح ناجح. افتحه واطبع على طول.</p><p class="warn">يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة.</p>`});
+  }
+  if (request.method !== 'POST') return printLinkPage({title:'رابط الطباعة', status:405, body:'<p>طريقة فتح غير صالحة.</p>'});
+  let newlyClaimed = false;
+  if (!usedAt) {
+    const claim = await env.DB.prepare(
+      `UPDATE print_file_links SET used_at=?,used_ip=?,used_ua_hash=? WHERE id=? AND used_at IS NULL AND expires_at>?`
+    ).bind(now, ip, uaHash, row.id, now).run();
+    if (!claim.meta?.changes) {
+      return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
+        body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
+    }
+    newlyClaimed = true;
+  } else if (!sameOpener) {
+    return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
+      body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
+  }
+  const fileKey = clean(row.file_key, 500);
+  const releaseClaim = async () => {
+    if (newlyClaimed) await env.DB.prepare(`UPDATE print_file_links SET used_at=NULL,used_ip='',used_ua_hash='' WHERE id=? AND used_at=?`).bind(row.id, now).run().catch(() => {});
+  };
+  if (!fileKey || !/^(materials|media)\//.test(fileKey) || fileKey.includes('..') || fileKey.includes('\\') || !env.GITHUB_STORAGE_TOKEN) {
+    await releaseClaim();
+    return printLinkPage({title:'الملف مش جاهز', status:503, body:'<p>تعذر تجهيز ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
+  }
+  const ext = fileKey.toLowerCase().split('.').pop() || 'bin';
+  const mime = {'pdf':'application/pdf','jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[ext] || 'application/octet-stream';
+  const upstreamHeaders = githubHeaders(env, 'application/vnd.github.raw');
+  const range = request.headers.get('Range') || '';
+  if (/^bytes=\d*-\d*$/.test(range)) upstreamHeaders.Range = range;
+  let stored;
+  try {
+    stored = await fetch(githubContentsUrl(fileKey), {headers: upstreamHeaders});
+  } catch (error) {
+    await releaseClaim();
+    return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
+  }
+  if (!stored.ok && stored.status !== 206) {
+    await releaseClaim();
+    return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
+  }
+  const safeTitle = String(row.material_title || row.material_db_title || 'مذكرة').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'مذكرة';
+  const headers = {
+    'Content-Type': mime,
+    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent('ZM Academy - ' + safeTitle + '.' + ext)}`,
+    'Cache-Control': 'private, no-store',
+    'Referrer-Policy': 'no-referrer',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  for (const name of ['Content-Range','Content-Length','ETag']) {
+    const value = stored.headers.get(name);
+    if (value) headers[name] = value;
+  }
+  if (stored.status === 206) headers['Accept-Ranges'] = 'bytes';
+  return new Response(stored.body, {status: stored.status === 206 ? 206 : 200, headers});
 }
 // Same payment shape as buying a note: wallet or cash, an optional transfer
 // reference and an optional proof photo, reviewed by the admin before the
@@ -1751,6 +1863,15 @@ async function route(request, env, ctx) {
         500
       );
     }
+  }
+
+  const printFileLinkMatch = path.match(/^\/api\/print-file\/([A-Za-z0-9_-]{32,128})$/);
+  if (printFileLinkMatch && ['GET','HEAD','POST'].includes(method)) {
+    const ip = request.headers.get('CF-Connecting-IP') || '*';
+    if (!(await consumeApiRateLimit(env, request, 'print-file-link', ip, 60, 3600))) {
+      return printLinkPage({title:'محاولات كتير', status:429, body:'<p>استنى شوية وجرّب تاني.</p>'});
+    }
+    return await servePrintFileLink(request, env, printFileLinkMatch[1]);
   }
 
   // Public teacher application: candidates request access; accounts are created only after admin approval.
@@ -7506,7 +7627,7 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Settings
-    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+$/.test(path) || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment)$/.test(path)) {
+    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+$/.test(path) || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment|send-link)$/.test(path)) {
       if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
       await ensurePrintRequests(env);
       if (method==='GET' && path==='/api/admin/platform/print-requests') {
@@ -7548,6 +7669,36 @@ if (method === "POST" && rejectPasswordMatch) {
           type:'print', link:'materials', dedupe:`print-request:${row.id}:payment:${next}:${Date.now()}`
         },ctx);
         return reply(request, env, {success:true,payment_status:next});
+      }
+      const sendLinkMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/send-link$/);
+      if (method==='POST' && sendLinkMatch) {
+        const body = await readBody(request);
+        const sentName = clean(body?.sent_to_name, 120);
+        const sentWhatsapp = clean(body?.sent_to_whatsapp, 30).replace(/\D/g,'');
+        if (!/^\d{10,15}$/.test(sentWhatsapp)) {
+          return reply(request, env, {success:false,error:'رقم واتساب المكتبة مش مظبوط.'},400);
+        }
+        const row = await env.DB.prepare(
+          `SELECT r.id,r.student_id,r.material_id,r.student_name,r.student_phone,r.material_title,r.subject_name,r.grade,r.price,r.payment_status,m.title AS material_db_title,m.file_key,m.teacher_admin_id
+           FROM print_requests r JOIN materials m ON m.id=r.material_id WHERE r.id=?`
+        ).bind(Number(sendLinkMatch[1])).first();
+        if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        if (Number(row.price||0) > 0 && row.payment_status !== 'approved') {
+          return reply(request, env, {success:false,error:'راجع دفع الطباعة واعتمده الأول قبل ما تبعت الملف للمكتبة.'},409);
+        }
+        if (!clean(row.file_key, 500)) {
+          return reply(request, env, {success:false,error:'المذكرة دي من غير ملف مرفوع على السيرفر.'},409);
+        }
+        // A fresh link replaces any still-unused one for this request, so an
+        // old forwarded message cannot keep a second live door open.
+        await env.DB.prepare(`DELETE FROM print_file_links WHERE print_request_id=? AND used_at IS NULL`).bind(row.id).run();
+        const token = randomToken(32);
+        const expiresAt = Math.floor(Date.now() / 1000) + PRINT_LINK_TTL_SECONDS;
+        await env.DB.prepare(
+          `INSERT INTO print_file_links(print_request_id,material_id,token_hash,created_by,sent_to_name,sent_to_whatsapp,expires_at) VALUES(?,?,?,?,?,?,?)`
+        ).bind(row.id, row.material_id, await sha256(token), admin.username, sentName, sentWhatsapp, expiresAt).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.send_link',entity_type:'print_request',entity_id:row.id,details_json:{sent_to_name:sentName,teacher_uploaded:row.teacher_admin_id!=null},ip,user_agent:ua});
+        return reply(request, env, {success:true,url:`${new URL(request.url).origin}/api/print-file/${token}`,expires_at:expiresAt,expires_in_seconds:PRINT_LINK_TTL_SECONDS});
       }
       const completeMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/complete$/);
       if (method==='POST' && completeMatch) {

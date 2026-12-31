@@ -180,15 +180,69 @@ test('admin can delete an old print request', async () => {
   assert.equal(again.status, 404);
 });
 
-test('admin print UI: delete button, background prefetch, guaranteed download-first send', () => {
+test('server print link: teacher-uploaded file, landing does not burn it, one successful open then used', async () => {
+  db.prepare(`INSERT INTO admin_users(id,username,password_hash,role,display_name) VALUES (2,'teacher1','x','teacher','مدرس')`).run();
+  db.exec(`INSERT INTO materials(id,subject_id,title,type,price,is_free,file_key,teacher_admin_id) VALUES (22,11,'مذكرة مدرس','pdf',0,1,'materials/teacher-note.pdf',2)`);
+  const ins = db.prepare(`INSERT INTO print_requests(student_id,material_id,student_name,student_phone,material_title,subject_name,grade,status) VALUES (1,22,'طالب تجريبي','01000000001','مذكرة مدرس','الفلسفة والمنطق','الصف الأول الثانوي','pending')`).run();
+  const reqId = Number(ins.lastInsertRowid);
+  const sent = await call('A1', 'POST', `/api/admin/platform/print-requests/${reqId}/send-link`,
+    { sent_to_name: 'مكتبة الأكاديمية', sent_to_whatsapp: '201000000002' });
+  assert.equal(sent.status, 200, JSON.stringify(await sent.clone().json()));
+  const { url, expires_in_seconds } = await sent.json();
+  assert.match(url, /^https:\/\/academy\.example\/api\/print-file\/[A-Za-z0-9_-]{32,}$/);
+  assert.equal(expires_in_seconds, 7200);
+  const token = url.split('/').pop();
+  const linkRow = db.prepare(`SELECT * FROM print_file_links WHERE print_request_id=?`).get(reqId);
+  assert.ok(linkRow);
+  assert.notEqual(linkRow.token_hash, token, 'only the token hash is stored');
+  assert.equal(linkRow.used_at, null);
+  const open = (method, ua) => worker.fetch(new Request(url, { method, headers: { 'user-agent': ua, 'CF-Connecting-IP': '203.0.113.9' } }), env, ctx);
+  const landing = await open('GET', 'LibraryBrowser/1.0');
+  assert.equal(landing.status, 200);
+  assert.match(await landing.text(), /افتح الملف للطباعة/);
+  assert.equal(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at, null, 'landing/preview must not burn the link');
+  const realFetch = globalThis.fetch;
+  env.GITHUB_STORAGE_TOKEN = 'test-only';
+  globalThis.fetch = async (input, init) => {
+    const target = String(input && input.url ? input.url : input);
+    if (target.includes('api.github.com')) return new Response('%PDF-teacher-note', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    return realFetch(input, init);
+  };
+  try {
+    const file = await open('POST', 'LibraryBrowser/1.0');
+    assert.equal(file.status, 200);
+    assert.match(file.headers.get('content-type') || '', /application\/pdf/);
+    assert.match(decodeURIComponent(file.headers.get('content-disposition') || ''), /ZM Academy - مذكرة مدرس\.pdf/);
+    assert.equal(await file.text(), '%PDF-teacher-note');
+    assert.ok(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at);
+    const other = await open('POST', 'SomeoneElse/2.0');
+    assert.equal(other.status, 410, 'a different opener cannot reuse the link');
+    const landingAfter = await open('GET', 'SomeoneElse/2.0');
+    assert.equal(landingAfter.status, 410);
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.GITHUB_STORAGE_TOKEN;
+  }
+  // An expired unused link is dead too.
+  const sent2 = await call('A1', 'POST', `/api/admin/platform/print-requests/${reqId}/send-link`,
+    { sent_to_name: 'مكتبة الأكاديمية', sent_to_whatsapp: '201000000002' });
+  const { url: url2 } = await sent2.json();
+  db.prepare(`UPDATE print_file_links SET expires_at=? WHERE print_request_id=? AND used_at IS NULL`).run(Math.floor(Date.now()/1000)-1, reqId);
+  const expired = await worker.fetch(new Request(url2, { headers: { 'user-agent': 'LibraryBrowser/1.0' } }), env, ctx);
+  assert.equal(expired.status, 410);
+});
+
+test('admin print UI: server one-time link is primary, download is backup only, no prefetch onto admin phone', () => {
   const admin = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
   assert.ok(admin.includes('حذف الطلب'));
   assert.ok(admin.includes('__deletePrintRequest'));
-  assert.ok(admin.includes('prefetchPrintFiles'));
-  assert.ok(admin.includes('١- نزّل الملف عندي'));
-  assert.ok(admin.includes('٢- افتح محادثة المكتبة بالرسالة'));
-  assert.ok(admin.includes('علامة المشبك'));
-  assert.ok(admin.indexOf('١- نزّل الملف عندي') < admin.indexOf('أو شارك الملف مباشرة'));
+  assert.ok(admin.includes('/send-link'));
+  assert.ok(admin.includes('رابط الطباعة جاهز من السيرفر'));
+  assert.ok(admin.includes('افتح محادثة المكتبة بالرسالة والرابط'));
+  assert.ok(admin.includes('رابط ملف الطباعة من السيرفر (مرة واحدة'));
+  assert.ok(admin.includes('نزّل الملف عندي (احتياطي)'));
+  assert.ok(!admin.includes('prefetchPrintFiles'));
+  assert.ok(admin.indexOf('افتح محادثة المكتبة بالرسالة والرابط') < admin.indexOf('نزّل الملف عندي (احتياطي)'));
 });
 
 test('every writing field lifts above the phone keyboard in all portals', () => {
