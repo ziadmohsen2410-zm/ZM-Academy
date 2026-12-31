@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#070707">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" href="./assets/brand-logo.png">
-<link rel="apple-touch-icon" href="./assets/brand-logo-192.png">
+<link rel="apple-touch-icon" href="./assets/brand-logo.png">
 <title>لوحة الطالب | ZM Academy</title>
 
 <style>
@@ -844,7 +844,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 #gradeRequestBox .grade-request-state[data-tone="no"]{color:#ffb1c5}
 </style>
 <link rel="stylesheet" href="./portal-theme.css?v=2026-12-20.1829">
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231b">
+<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
 </head>
 
 <body class="zm-student-dashboard">
@@ -867,7 +867,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
   <div class="zm-shell">
     <div class="zm-sidebar-overlay" id="zmSidebarOverlay" hidden></div>
     <aside class="zm-sidebar" id="zmSidebar" aria-label="القائمة الجانبية">
-      <div class="zm-side-brand"><img src="./assets/brand-logo.png" alt="ZM"><div><b>ZM Academy</b><small>منصة التعلم</small></div></div>
+      <div class="zm-side-brand"><img src="./assets/brand-logo-192.svg" alt="ZM"><div><b>ZM Academy</b><small>منصة التعلم</small></div></div>
       <nav class="zm-side-nav">
         <a href="./student.html" class="active"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg> الرئيسية</a>
         <a href="./feed.html"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h11a1 1 0 0 1 1 1v14H5a1 1 0 0 1-1-1z"/><path d="M16 9h3a1 1 0 0 1 1 1v8a2 2 0 0 1-2 2h-2"/><path d="M7 9h5M7 12.5h5M7 16h3"/></svg> مجتمع وأخبار الأكاديمية</a>
@@ -1038,7 +1038,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
  </div>
 </div>
 
-<script src="./assets/pdfjs/pdf.min.js"></script>
+<!-- PDF library loads only when a note is opened (perf 2026-12-31). -->
 
 <script>
 "use strict";
@@ -1076,8 +1076,17 @@ let totalStudentSubjects=0;
 
 if(!token)location.replace("./index.html"+(new URLSearchParams(location.search).get("api")==="preview"?"?api=preview":""));
 
-if(window.pdfjsLib){
- pdfjsLib.GlobalWorkerOptions.workerSrc="./assets/pdfjs/pdf.worker.min.js";
+let pdfJsPromise=null;
+function ensurePdfJs(){
+ if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(!pdfJsPromise)pdfJsPromise=new Promise((resolve,reject)=>{
+  const s=document.createElement("script");
+  s.src="./assets/pdfjs/pdf.min.js";
+  s.onload=()=>{try{pdfjsLib.GlobalWorkerOptions.workerSrc="./assets/pdfjs/pdf.worker.min.js";}catch(e){}resolve(window.pdfjsLib);};
+  s.onerror=()=>{pdfJsPromise=null;reject(Error("تعذر تحميل مكتبة PDF."));};
+  document.head.appendChild(s);
+ });
+ return pdfJsPromise;
 }
 
 /* الوضع الليلي والنهاري */
@@ -1877,7 +1886,8 @@ async function openPdf(materialId,title,resumePage=1){
    return;
   }
   if(responseType!=="application/pdf")throw Error("نوع الملف المرتبط غير مدعوم للعرض.");
-  if(!window.pdfjsLib)throw Error("تعذر تحميل مكتبة PDF.");
+  await ensurePdfJs();
+  if(sequence!==pdfOpenSequence)return;
 
   const buffer=await response.arrayBuffer();
   if(sequence!==pdfOpenSequence)return;
@@ -3558,10 +3568,10 @@ window.ZM_WEB_BUILD='2026-12-20.1829';
 })();
 </script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231b" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
 <script>window.addEventListener('load',()=>setTimeout(()=>{
 const el=document.getElementById('studentInfo'); if(el) el.textContent='الصف الدراسي: الصف الأول الثانوي';
-window.ZM_CURRICULUM_INFO.paintBackground();
+(window.__zmLoadCurriculum?window.__zmLoadCurriculum().then(()=>window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground()):window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground());
 },600));</script></body>
 
 </html>

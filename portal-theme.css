@@ -4,7 +4,8 @@
    headings and bottom navigation. Only the data and the tools differ.
    Loaded last so it wins over each page's older, page-specific styling. */
 
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
+/* Fonts load after first paint from zm-design-2026.js (perf 2026-12-31):
+   a CSS @import here blocked buttons/content behind a serial font chain. */
 
 :root,
 body.zm-student-dashboard,

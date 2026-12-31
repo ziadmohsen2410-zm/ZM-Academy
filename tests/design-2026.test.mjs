@@ -66,14 +66,14 @@ test('design css carries the mockup body metrics and accent colours', () => {
 
 test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const home = read('index.html');
-  assert.ok(home.includes('zm-design-2026.css?v=20261231b'));
+  assert.ok(home.includes('zm-design-2026.css?v=20261231d'));
   assert.ok(!home.includes('zm-design-2026.css?v=2"'));
   assert.ok(home.indexOf('<header>') < home.indexOf('zm-paid-ads-slot'), 'paid ads must not precede header');
   assert.ok(home.indexOf('zm-sponsor-strip') < home.indexOf('zm-paid-ads-slot'), 'paid ads below sponsor strip');
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v45'));
+  assert.ok(read('sw.js').includes('zm-academy-v47'));
 });
 
 test('download page is a designed student download page without admin app', () => {
@@ -84,7 +84,7 @@ test('download page is a designed student download page without admin app', () =
   assert.ok(!apps.includes('zm-academy-admin.apk'));
   assert.ok(!apps.includes('class="note"'), 'download page has no bottom note section');
   assert.ok(!apps.includes('class="foot"'), 'download page has no bottom links section');
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   assert.ok(!js.includes("nav.className = 'zm-bottom-nav'"), 'no bottom bar injected on public/download pages');
   assert.ok(!js.includes('zm-portal-bar'), 'no repeated portal column under the hero');
   assert.ok(read('student.html').includes('zm-bottom-nav'), 'student dashboard keeps its internal bottom bar');
@@ -110,7 +110,7 @@ test('subject cards use subject photos, never letter heads', () => {
   for (const img of ['subject-philosophy.svg', 'subject-psychology.svg', 'subject-science.svg', 'subject-languages-code.svg']) {
     assert.ok(home.includes(img), 'homepage missing ' + img);
   }
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   assert.ok(!js.includes('دخول الطالب'), 'public bottom nav labels are gone from the design layer');
 });
 
@@ -136,7 +136,7 @@ test('teacher card is rounded with a clear circular portrait', () => {
 
 test('skins: grand default, device mode, five skins replace free colouring', () => {
   const css = read('assets/zm-design-2026.css');
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   for (const skin of ['grand', 'mature', 'clean', 'neon', 'playful']) {
     assert.ok(css.includes('data-zm-skin="' + skin + '"][data-zm-mode="dark"]'), skin + ' dark');
     assert.ok(css.includes('data-zm-skin="' + skin + '"][data-zm-mode="light"]'), skin + ' light');
@@ -154,7 +154,7 @@ test('skins: grand default, device mode, five skins replace free colouring', () 
 });
 
 test('curriculum background art: grade+subject+term table, daily rotation, admin editor', () => {
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   for (const marker of ['ZM_CURRICULUM', 'philosophy-1sec', 'psychology-2sec', 'science-4prim',
     'سقراط والتساؤل الفلسفي', 'شجرة الحياة والأخلاق البيئية', 'zmDayLesson', 'zmCurrEditor',
     'صورة درس النهاردة من منهجك', '/api/public/settings']) {
@@ -180,7 +180,7 @@ test('each skin changes the shape itself, not colours only (Ziad 2026-12-30)', (
 });
 
 test('curriculum art is lesson-level, all grades/subjects, rich images on demand', () => {
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   for (const marker of ['ZM_CURR_META', 'schoolYear', 'annualReview', 'ZM_GRADES', 'ZM_TABLE',
     "'prim1'", "'prim6'", "'prep3'", "'sec3'", 'zmDayLesson', 'zmLoadImg',
     'assets/curr/img-', 'صورة درس النهاردة من منهجك', 'ابن خلدون ونشأة علم الاجتماع',
@@ -200,7 +200,7 @@ test('curriculum art is lesson-level, all grades/subjects, rich images on demand
 });
 
 test('rich lesson art covers every grade and subject, no skeleton fallback', () => {
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   assert.ok(!js.includes('skeleton: true'), 'no skeleton subjects remain');
   assert.ok(js.includes('ZM_BANKS') && js.includes('zmBuildEntry'), 'lesson banks build every entry');
   const families = ['arabic', 'math', 'english', 'religion', 'multi', 'science', 'social',
@@ -218,7 +218,7 @@ test('rich lesson art covers every grade and subject, no skeleton fallback', () 
 });
 
 test('user backgrounds: picker, presets, own photo, none, saved choice (Ziad 2026-12-30)', () => {
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   for (const marker of ['ZM_BG_PRESETS', 'zmBgPref', 'zmPaintBackground', 'zmBgPicker',
     'خلفية البوابة', 'صورة منهج الدرس', 'من غير خلفية', 'صورتي أنا',
     'zm-academy-bg', 'zm-academy-bg-custom', 'درس النهاردة تلقائي',
@@ -232,7 +232,7 @@ test('user backgrounds: picker, presets, own photo, none, saved choice (Ziad 202
 });
 
 test('role backgrounds: teacher subject, parent, admin (Ziad 2026-12-31)', () => {
-  const js = read('assets/zm-design-2026.js');
+  const js = read('assets/zm-design-2026.js') + read('assets/zm-curriculum-bg.js');
   for (const marker of ['zmPaintTeacher', 'zmPaintParent', 'zmPaintAdmin',
     'zmTeacherEntries', 'خلفية موادك النهاردة', 'متابعة ابنك النهاردة',
     'لوحة قيادة المنصة', 'role-parent', 'role-admin', 'zmShowSplit']) {

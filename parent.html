@@ -25,7 +25,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px s
 @media(max-width:800px){.row,.grid{grid-template-columns:1fr}input,button,select,textarea{min-height:44px;font-size:16px}main{padding:14px}}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #2F80FF;outline-offset:2px}
 </style>
-<link rel="icon" type="image/png" href="./assets/brand-logo.png"><link rel="apple-touch-icon" href="./assets/brand-logo-192.png"><link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
+<link rel="icon" type="image/png" href="./assets/brand-logo.png"><link rel="apple-touch-icon" href="./assets/brand-logo.png"><link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
 <style id="zm-rtable-css">@media(max-width:600px){.rtable{overflow:visible!important}.rtable table{min-width:0!important}.rtable table,.rtable tbody,.rtable tr,.rtable td{display:block!important;width:100%!important;box-sizing:border-box}.rtable thead{display:none!important}.rtable tr{border:1px solid rgba(255,255,255,.12);border-radius:12px;margin:0 0 10px;padding:6px 12px}.rtable td{display:flex!important;justify-content:space-between;align-items:baseline;gap:14px;border:0!important;padding:6px 0!important;text-align:left!important;overflow-wrap:break-word}.rtable td::before{content:attr(data-label);flex:none;font-weight:700;opacity:.75;white-space:nowrap;text-align:right}}</style><link rel="stylesheet" href="./portal-theme.css?v=2026-12-20.1829">
 <style id="zm-parent-switch-lines">
 /* The two switch lines use the portal's own ghost button, so nothing new is introduced.
@@ -40,7 +40,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   body.zm-parent-portal .zm-main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 }
 </style>
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231b">
+<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
 </head>
 <body class="zm-parent-portal">
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
@@ -53,7 +53,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 <div class="zm-shell">
  <div class="zm-sidebar-overlay" id="zmSidebarOverlay" hidden></div>
  <aside class="zm-sidebar" id="zmSidebar" aria-label="أقسام بوابة ولي الأمر">
-  <div class="zm-side-brand"><img src="./assets/brand-logo.png" alt="ZM"><div><b>ZM Academy</b><small>بوابة ولي الأمر</small></div></div>
+  <div class="zm-side-brand"><img src="./assets/brand-logo-192.svg" alt="ZM"><div><b>ZM Academy</b><small>بوابة ولي الأمر</small></div></div>
   <nav class="zm-side-nav">
    <a href="#pAccount" class="active"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.4"/><path d="M5 20v-1.4A5.6 5.6 0 0 1 10.6 13h2.8A5.6 5.6 0 0 1 19 18.6V20"/></svg> الحساب</a>
    <a href="#pChildren"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20v-1.2A5 5 0 0 1 8 14h2a5 5 0 0 1 5 4.8V20"/><path d="M17 8.4l2 2 3.4-3.4"/></svg> الأبناء</a>
@@ -475,11 +475,11 @@ body.zm-role-ai-open #zmRoleAiBtn{display:none}
 })();
 </script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231b" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
 <script>window.addEventListener('load',()=>setTimeout(()=>{
 document.getElementById('childrenList').innerHTML='<div class="item"><strong>طالب تجريبي</strong> <span>(الصف الأول الثانوي)</span></div>';
 document.getElementById('authSec')?.classList.add('hidden');
 document.getElementById('appSec')?.classList.remove('hidden');
-window.ZM_CURRICULUM_INFO.paintBackground();
+(window.__zmLoadCurriculum?window.__zmLoadCurriculum().then(()=>window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground()):window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground());
 },600));</script></body>
 </html>
