@@ -132,7 +132,8 @@ test('a row written before this change is sealed the first time it is read', asy
 test('the student viewer loads pdf.js from the academy, not from a third-party CDN', () => {
   const student = fs.readFileSync(new URL('../student.html', import.meta.url), 'utf8');
   assert.doesNotMatch(student, /cdnjs\.cloudflare\.com/, 'no script may come from a CDN any more');
-  assert.match(student, /<script src="\.\/assets\/pdfjs\/pdf\.min\.js"><\/script>/);
+  assert.doesNotMatch(student, /<script src="\.\/assets\/pdfjs\/pdf\.min\.js"><\/script>/, 'pdf library must not block portal first paint');
+  assert.match(student, /s\.src="\.\/assets\/pdfjs\/pdf\.min\.js"/, 'pdf library loads lazily from the repo when a note opens');
   assert.match(student, /workerSrc="\.\/assets\/pdfjs\/pdf\.worker\.min\.js"/);
   for (const file of ['pdf.min.js', 'pdf.worker.min.js']) {
     const bytes = fs.statSync(new URL('../assets/pdfjs/' + file, import.meta.url)).size;

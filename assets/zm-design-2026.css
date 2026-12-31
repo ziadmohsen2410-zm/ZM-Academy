@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Baloo+Bhaijaan+2:wght@500;700;800&family=Changa:wght@500;700;800&family=El+Messiri:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap');
+/* Fonts load after first paint from zm-design-2026.js (perf 2026-12-31):
+   a CSS @import here blocked buttons/content behind a serial font chain. */
 /* ZM Academy — 2026 design layer (approved mockup: cinematic navy/gold,
    structured dashboards, gamified motivation). Presentation only:
    no auth, security, screenshot-protection or permission logic lives here. */
