@@ -180,7 +180,7 @@ section{padding-block:110px}
    linear-gradient(180deg,rgba(5,10,30,.55),rgba(5,10,30,.88) 78%,var(--zm26-navy)),
    radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.28),transparent 60%),
    radial-gradient(820px 560px at 8% 30%,rgba(45,212,191,.18),transparent 58%),
-   url("./hero-mark-dark.jpg") center/cover no-repeat,
+   url("./hero-mark-dark.svg") center/cover no-repeat,
    linear-gradient(160deg,#0a1230,#050a1e)!important}
 .hero-grid{gap:44px!important}
 .hero h1{font-size:clamp(40px,5.6vw,76px)!important;line-height:1.45!important}
@@ -268,7 +268,7 @@ section{padding-block:110px}
 .zm-lab .section-head p{color:#4c5d80}
 .zm-lab-grid{display:grid;grid-template-columns:1fr 1.2fr;gap:22px;align-items:stretch}
 .zm-lab-visual{border-radius:28px;padding:36px;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;min-height:360px;
-  background:linear-gradient(180deg,rgba(5,10,30,.25),rgba(5,10,30,.88)),url("./hero-mark-dark.jpg") center/cover}
+  background:linear-gradient(180deg,rgba(5,10,30,.25),rgba(5,10,30,.88)),url("./hero-mark-dark.svg") center/cover}
 .zm-lab-visual h3{font-size:30px;margin:0 0 8px;line-height:1.5}
 .zm-lab-visual p{color:#dbe4ff;margin:0}
 .zm-lab-card{background:#fff;border-radius:28px;padding:32px;box-shadow:0 24px 60px rgba(30,50,100,.14)}
@@ -336,7 +336,7 @@ html[data-zm-mode="light"] .zm-hero-points div,body[data-theme="light"] .zm-hero
 html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero{
   background:linear-gradient(180deg,rgba(247,249,255,.45),rgba(247,249,255,.92) 80%,#f7f9ff),
    radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.30),transparent 60%),
-   url("./hero-mark-light.jpg") center/cover no-repeat,#f7f9ff!important}
+   url("./hero-mark-light.svg") center/cover no-repeat,#f7f9ff!important}
 html[data-zm-mode="light"] .zm-marquee,body[data-theme="light"] .zm-marquee{background:#fff}
 html[data-zm-mode="light"] .zm-sidebar,body[data-theme="light"] .zm-sidebar{background:#fff!important}
 
@@ -376,7 +376,7 @@ header .menu{background:rgba(13,23,60,.8)!important;color:#f6d67c!important;bord
 header .theme-toggle{background:rgba(13,23,60,.8)!important;color:#f6d67c!important;border:1px solid rgba(255,255,255,.16)!important}
 .btn,button.primary{border-radius:16px!important;background:linear-gradient(120deg,#e8b93e,#f6d67c)!important;color:#231a02!important}
 .btn.outline,button.ghost,button.secondary{background:rgba(13,23,60,.62)!important;color:#f4f6ff!important;border:1px solid rgba(255,255,255,.18)!important}
-.hero{background:linear-gradient(180deg,rgba(5,10,30,.42),rgba(5,10,30,.90) 82%,#050a1e),radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.30),transparent 60%),radial-gradient(820px 560px at 8% 30%,rgba(45,212,191,.20),transparent 58%),url("./hero-mark-dark.jpg") center/cover no-repeat,#050a1e!important}
+.hero{background:linear-gradient(180deg,rgba(5,10,30,.42),rgba(5,10,30,.90) 82%,#050a1e),radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.30),transparent 60%),radial-gradient(820px 560px at 8% 30%,rgba(45,212,191,.20),transparent 58%),url("./hero-mark-dark.svg") center/cover no-repeat,#050a1e!important}
 .hero-grid{grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr)!important;align-items:center!important}
 .hero-copy{text-align:right}
 .hero h1{color:#fff!important}
@@ -453,7 +453,7 @@ html[data-zm-mode="light"] .hero,body[data-theme="light"] .hero,body.light .hero
   background:linear-gradient(180deg,rgba(248,250,255,.55),rgba(248,250,255,.94) 82%,#f8faff),
    radial-gradient(900px 520px at 82% 8%,rgba(232,185,62,.28),transparent 60%),
    radial-gradient(820px 560px at 8% 30%,rgba(45,212,191,.16),transparent 58%),
-   url("./hero-mark-light.jpg") center/cover no-repeat,#f8faff!important;color:#16233f!important}
+   url("./hero-mark-light.svg") center/cover no-repeat,#f8faff!important;color:#16233f!important}
 html[data-zm-mode="light"] .hero h1 .zm-line-gold,body[data-theme="light"] .hero h1 .zm-line-gold,body.light .hero h1 .zm-line-gold{color:#9a7414!important}
 html[data-zm-mode="light"] .hero h1 .zm-line-teal,body[data-theme="light"] .hero h1 .zm-line-teal,body.light .hero h1 .zm-line-teal{color:#0f766e!important}
 html[data-zm-mode="light"] .hero-teacher-card,body[data-theme="light"] .hero-teacher-card,body.light .hero-teacher-card{
@@ -993,7 +993,7 @@ body :is(.badge,.chip,.tag){padding:4px 10px!important;border-radius:999px;font-
    Presentation only: no auth, security or permission logic touched. ===== */
 /* dark surfaces inside light mode keep light text */
 html[data-zm-mode="light"] .zm-lab-visual,body[data-theme="light"] .zm-lab-visual,body.light .zm-lab-visual{
-  background:linear-gradient(180deg,rgba(5,10,30,.45),rgba(5,10,30,.94)),url("./hero-mark-dark.jpg") center/cover!important;color:#fff!important}
+  background:linear-gradient(180deg,rgba(5,10,30,.45),rgba(5,10,30,.94)),url("./hero-mark-dark.svg") center/cover!important;color:#fff!important}
 html[data-zm-mode="light"] .zm-lab-visual h3,body[data-theme="light"] .zm-lab-visual h3,body.light .zm-lab-visual h3{
   color:#fff!important;text-shadow:0 2px 14px rgba(0,0,0,.65)}
 html[data-zm-mode="light"] .zm-lab-visual p,body[data-theme="light"] .zm-lab-visual p,body.light .zm-lab-visual p{
@@ -1739,7 +1739,7 @@ html[data-zm-skin] .zm-lab-feedback{
   background:var(--zm-surface2)!important;border:1px solid var(--zm-line)!important;
   color:var(--zm-text)!important}
 html[data-zm-skin] .zm-lab-visual{
-  background:linear-gradient(180deg,rgba(5,10,30,.45),rgba(5,10,30,.94)),url("./hero-mark-dark.jpg") center/cover!important;
+  background:linear-gradient(180deg,rgba(5,10,30,.45),rgba(5,10,30,.94)),url("./hero-mark-dark.svg") center/cover!important;
   color:#fff!important}
 html[data-zm-skin] .zm-lab-visual h3{color:#fff!important;text-shadow:0 2px 14px rgba(0,0,0,.65)}
 html[data-zm-skin] .zm-lab-visual p{color:#e6ecff!important;text-shadow:0 1px 10px rgba(0,0,0,.65)}

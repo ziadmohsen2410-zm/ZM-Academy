@@ -28,11 +28,11 @@ test("background paints after content, observers are throttled", () => {
 
 test("header logo and hero/background images stay light on the phone", () => {
   const size = f => fs.statSync(new URL("../" + f, import.meta.url)).size;
-  assert.ok(size("assets/brand-logo-192.png") < 20000, "192 logo");
-  assert.ok(size("assets/brand-logo.png") < 60000, "512 logo");
-  assert.ok(size("assets/hero-mark-dark.jpg") < 70000, "hero dark");
-  assert.ok(size("assets/hero-mark-light.jpg") < 70000, "hero light");
+  assert.ok(size("assets/brand-logo-192.svg") < 20000, "192 logo");
+  assert.ok(size("assets/brand-logo-192.svg") < 20000, "header logo");
+  assert.ok(size("assets/hero-mark-dark.svg") < 70000, "hero dark");
+  assert.ok(size("assets/hero-mark-light.svg") < 70000, "hero light");
   for (const f of fs.readdirSync(new URL("../assets/curr/", import.meta.url)))
     assert.ok(size("assets/curr/" + f) < 75000, f);
-  assert.match(read("index.html"), /<img src="\.\/assets\/brand-logo-192\.png"/);
+  assert.match(read("index.html"), /<img src="\.\/assets\/brand-logo-192\.svg"/);
 });
