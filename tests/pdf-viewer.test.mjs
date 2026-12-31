@@ -43,7 +43,7 @@ test("academy footer line sits in a reserved strip under every page and image", 
   assert.ok(html.includes("imageBox.append(image,createPersonalWatermark())"));
 });
 
-test("print button sends the note to the admin-set library WhatsApp", () => {
+test("print button sends the file itself to the admin-set library WhatsApp, never a link", () => {
   const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
   assert.match(html, /id="printPdfBtn"/);
   assert.ok(html.includes('الطباعة لسه مش مفعّلة'), 'print button visible with not-activated label before admin sets number');
@@ -57,14 +57,31 @@ test("print button sends the note to the admin-set library WhatsApp", () => {
   assert.match(admin, /id="printWhatsapp"/);
   assert.match(admin, /id="printLibraryName"/);
   assert.match(admin, /id="savePrintSettingsBtn"/);
-  const start = html.indexOf("function buildPrintWhatsappUrl()");
-  const body = html.slice(start, html.indexOf('$("printPdfBtn")', start));
+  const start = html.indexOf("function buildPrintMessage()");
+  const body = html.slice(start, html.indexOf("loadPrintConfig();", start));
   assert.match(body, /lines\.push\('ZM Academy'\)/);
-  assert.ok(body.indexOf("'ZM Academy'") < body.indexOf("printConfig.message"), "message starts with ZM Academy");
+  assert.ok(body.indexOf("'ZM Academy'") < body.indexOf("printConfig?.message"), "message starts with ZM Academy");
   assert.match(body, /currentStudent\?\.name/);
   assert.match(body, /currentStudent\?\.phone/);
   assert.match(body, /رقم تليفون الطالب: /);
   assert.match(body, /المذكرة: /);
   assert.match(body, /المكتبة: /);
-  assert.match(body, /رابط المذكرة في الأكاديمية: /);
+  assert.match(body, /الملف نفسه مرفق مع الرسالة دي للطباعة\./);
+  assert.ok(!html.includes("رابط المذكرة في الأكاديمية"), "no academy link is sent to the library");
+  // The file itself travels: device share sheet with the file attached, or
+  // a download plus the library chat on its exact number for attaching.
+  assert.match(body, /navigator\.canShare/);
+  assert.match(body, /navigator\.share\(shareData\)/);
+  assert.match(body, /files:\[file\]/);
+  assert.match(body, /downloadPrintFile\(file\)/);
+  assert.match(body, /window\.open\(buildPrintWhatsappUrl\(\)/);
+  // The bytes come from the on-device copy or the student's own session,
+  // the same permission check as viewing - never a public URL.
+  assert.match(body, /caches\.open\("zm-material-v1"\)/);
+  assert.match(body, /\/api\/student\/materials\/"\+encodeURIComponent\(material\.id\)\+"\/view"/);
+  assert.match(body, /"Authorization":"Bearer "\+token/);
+  assert.match(html, /id="printSheet"/);
+  assert.match(html, /id="printShareBtn"/);
+  assert.match(html, /id="printChatBtn"/);
+  assert.ok(admin.includes("ملف المذكرة نفسه"), "admin explains the file itself is sent");
 });

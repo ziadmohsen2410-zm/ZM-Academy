@@ -815,6 +815,19 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 #pdfViewer #printPdfBtn.is-off{background:linear-gradient(135deg,#3a3a3a,#232323)!important;border:1px dashed rgba(255,255,255,.45)!important;color:#e8e8e8!important;opacity:.92}
 #pdfViewer #printPdfBtn svg{flex:none}
 @media(max-width:380px){#pdfViewer #printPdfBtn{padding:0 8px!important;font-size:12.5px!important}#pdfViewer #completePdfBtn{padding:0 8px!important;font-size:12.5px!important}}
+#printSheet{position:fixed;inset:0;z-index:100000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.62);direction:rtl}
+#printSheet[hidden]{display:none!important}
+.print-sheet-card{width:min(560px,100%);background:#14110d;color:#fff;border:1px solid rgba(212,175,98,.45);border-bottom:0;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:'Cairo',Tahoma,Arial,sans-serif}
+.print-sheet-card h3{margin:0 0 8px;font-size:18px;color:#fff!important}
+.print-sheet-card p{margin:0 0 14px;color:#f3ead2!important;font-size:14px;line-height:1.8}
+.print-sheet-actions{display:grid;gap:10px}
+.print-sheet-actions button{min-height:52px;border-radius:13px;padding:10px 14px;font:800 15px/1.5 'Cairo',Tahoma,Arial,sans-serif;cursor:pointer}
+#printShareBtn{background:linear-gradient(135deg,#1faa55,#128C4B)!important;color:#fff!important;border:1px solid rgba(120,255,180,.5)!important;border-radius:13px!important}
+#printChatBtn{background:#0C0B0A!important;color:#FDFCF9!important;border:1px solid rgba(212,175,98,.7)!important;border-radius:13px!important}
+#printCancelBtn{background:transparent!important;color:#f3ead2!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:13px!important;min-height:44px}
+.print-sheet-actions button:disabled{opacity:.45;cursor:default}
+#printSheetState{margin:12px 0 0;font-size:13px;color:#f2d18a!important;min-height:20px}
+
 </style>
 <style id="zm-dash-tiles-css">
 .zm-dash-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px -8px 14px;padding:0 2px}
@@ -1036,7 +1049,21 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
    <div id="viewerPages" class="viewerPages"></div>
   </div>
  </div>
+
 </div>
+
+<div id="printSheet" hidden role="dialog" aria-modal="true" aria-labelledby="printSheetTitle">
+  <div class="print-sheet-card">
+   <h3 id="printSheetTitle" style="color:#fff!important">اطبع المذكرة عند المكتبة</h3>
+   <p id="printSheetText" style="color:#f3ead2!important">الملف نفسه هيتبعت للمكتبة من واتسابك، مش لينك.</p>
+   <div class="print-sheet-actions">
+    <button id="printShareBtn" type="button">ابعت الملف نفسه على واتساب</button>
+    <button id="printChatBtn" type="button">نزّل الملف وافتح محادثة المكتبة</button>
+    <button id="printCancelBtn" type="button">إلغاء</button>
+   </div>
+   <p id="printSheetState" aria-live="polite" style="color:#f2d18a!important"></p>
+  </div>
+ </div>
 
 <!-- PDF library loads only when a note is opened (perf 2026-12-31). -->
 
@@ -1505,6 +1532,7 @@ function stopPdfViewer(){
 
  activePdfMaterialId=null;
  activePrintMaterial=null;paintPrintButton();
+ $("printSheet")?.setAttribute("hidden","");
  pdfPageItems=[];pdfRenderPage=null;
  updatePdfPageLabel();
  if(activeImageObjectUrl){URL.revokeObjectURL(activeImageObjectUrl);activeImageObjectUrl=null;}
@@ -2241,7 +2269,7 @@ $("pdfViewer")?.addEventListener("touchcancel",stopPdfPinch,{passive:true});
 // (general.printWhatsapp / printLibraryName / printEnabled / printMessage),
 // served to every student through /api/public/settings. No number or
 // switched off in admin => the button stays visible but clearly off,
-// never sending to a wrong number.
+// never sending to a wrong number. The file itself is sent, not a link.
 let printConfig=null;
 let activePrintMaterial=null;
 function normalizeWhatsappNumber(raw){
@@ -2280,28 +2308,137 @@ async function loadPrintConfig(){
  }catch(e){printConfig=null;}
  paintPrintButton();
 }
-function buildPrintWhatsappUrl(){
- const number=normalizeWhatsappNumber(printConfig?.whatsapp);
- if(!number||!activePrintMaterial)return '';
- const title=String(activePrintMaterial.title||'مذكرة').trim();
+function buildPrintMessage(){
+ const title=String(activePrintMaterial?.title||'مذكرة').trim();
  const studentName=String(currentStudent?.name||'').trim();
  const studentPhone=String(currentStudent?.phone||'').trim();
- const link=location.origin+location.pathname+'?material='+encodeURIComponent(activePrintMaterial.id);
  const lines=[];
  lines.push('ZM Academy');
- lines.push(printConfig.message||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
+ lines.push(printConfig?.message||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
  if(studentName)lines.push('الطالب: '+studentName);
  if(studentPhone)lines.push('رقم تليفون الطالب: '+studentPhone);
  lines.push('المذكرة: '+title);
- if(printConfig.libraryName)lines.push('المكتبة: '+printConfig.libraryName);
- lines.push('رابط المذكرة في الأكاديمية: '+link);
- return 'https://wa.me/'+number+'?text='+encodeURIComponent(lines.join('\n'));
+ if(printConfig?.libraryName)lines.push('المكتبة: '+printConfig.libraryName);
+ lines.push('الملف نفسه مرفق مع الرسالة دي للطباعة.');
+ return lines.join('\n');
 }
-$("printPdfBtn")?.addEventListener("click",()=>{
- const url=buildPrintWhatsappUrl();
- if(!url){showMsg('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل');return;}
- window.open(url,'_blank','noopener,noreferrer');
-});
+function buildPrintWhatsappUrl(){
+ const number=normalizeWhatsappNumber(printConfig?.whatsapp);
+ if(!number||!activePrintMaterial)return '';
+ return 'https://wa.me/'+number+'?text='+encodeURIComponent(buildPrintMessage());
+}
+// The note itself, never a link: a library outside the academy cannot open
+// an academy link, so the file the student is already viewing is what gets
+// sent. It comes from the copy kept on this device when the note opened, or
+// is fetched again with the student's own session - same permission check
+// as viewing, nothing public.
+function printFileName(type){
+ const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[type]||'pdf';
+ const title=String(activePrintMaterial?.title||'مذكرة').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'مذكرة';
+ return 'ZM Academy - '+title+'.'+ext;
+}
+async function getActivePrintFile(){
+ const material=activePrintMaterial;
+ if(!material)throw Error('افتح المذكرة الأول.');
+ const viewUrl=API+"/api/student/materials/"+encodeURIComponent(material.id)+"/view";
+ let blob=null;
+ try{
+  if(window.caches){
+   const store=await caches.open("zm-material-v1");
+   const hit=await store.match(viewUrl);
+   if(hit&&hit.ok)blob=await hit.blob();
+  }
+ }catch(e){blob=null;}
+ if(!blob||!blob.size){
+  const response=await fetch(viewUrl,{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+  if(!response.ok)throw Error('تعذر تجهيز ملف المذكرة. جرّب تاني.');
+  blob=await response.blob();
+  try{
+   if(window.caches&&blob.size){
+    const store=await caches.open("zm-material-v1");
+    await store.put(viewUrl,new Response(blob,{headers:{"Content-Type":blob.type||"application/pdf"}}));
+   }
+  }catch(e){}
+ }
+ if(activePrintMaterial!==material)throw Error('المذكرة اتقفلت قبل ما الملف يجهز.');
+ const type=(blob.type||'application/pdf').split(';')[0].toLowerCase();
+ return new File([blob],printFileName(type),{type});
+}
+function setPrintSheetState(text){
+ const el=$("printSheetState");if(el)el.textContent=text||'';
+ const vm=$("viewerMessage");if(vm&&text)vm.textContent=text;
+}
+function setPrintBusy(busy){
+ ['printShareBtn','printChatBtn','printCancelBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=!!busy;});
+ const btn=$("printPdfBtn");
+ if(btn){btn.disabled=!!busy;const label=btn.querySelector('span');if(label&&busy)label.textContent='جارٍ تجهيز الملف...';}
+ if(!busy)paintPrintButton();
+}
+function downloadPrintFile(file){
+ const url=URL.createObjectURL(file);
+ const a=document.createElement('a');
+ a.href=url;a.download=file.name;
+ document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+// WhatsApp links (wa.me) can only carry text - no browser or app link can
+// attach a file to one specific chat. So the file itself travels one of two
+// real ways from the student's own WhatsApp: the device share sheet with
+// the file attached (student picks WhatsApp, then the library chat), or a
+// download plus the library chat opened on its exact number, where the
+// student attaches the downloaded file. Never a link on its own.
+async function sharePrintFile(){
+ if(!printButtonReady())return;
+ setPrintBusy(true);
+ setPrintSheetState('جارٍ تجهيز ملف المذكرة...');
+ try{
+  const file=await getActivePrintFile();
+  const shareData={files:[file],title:'ZM Academy - '+String(activePrintMaterial.title||'مذكرة'),text:buildPrintMessage()};
+  if(!(navigator.canShare&&navigator.canShare(shareData))){
+   downloadPrintFile(file);
+   window.open(buildPrintWhatsappUrl(),'_blank','noopener,noreferrer');
+   setPrintSheetState('المشاركة المباشرة مش متاحة على الجهاز ده، فنزّلنا الملف وفتحنا محادثة المكتبة على رقمها. ارفق الملف من التنزيلات وابعت.');
+   return;
+  }
+  setPrintSheetState('اختار واتساب، وبعدين محادثة '+(printConfig.libraryName||'المكتبة')+' على رقم '+printConfig.whatsapp+'.');
+  await navigator.share(shareData);
+  $("printSheet")?.setAttribute("hidden","");
+  setPrintSheetState('تمام، الملف اتبعت من واتسابك للمكتبة.');
+ }catch(e){
+  if(e&&e.name==='AbortError')setPrintSheetState('اتلغت المشاركة، الملف ما اتبعتش.');
+  else setPrintSheetState((e&&e.message)||'تعذر إرسال الملف. جرّب تاني.');
+ }finally{setPrintBusy(false);}
+}
+async function chatPrintFile(){
+ if(!printButtonReady())return;
+ setPrintBusy(true);
+ setPrintSheetState('جارٍ تجهيز ملف المذكرة...');
+ try{
+  const file=await getActivePrintFile();
+  downloadPrintFile(file);
+  window.open(buildPrintWhatsappUrl(),'_blank','noopener,noreferrer');
+  setPrintSheetState('نزّلنا ملف المذكرة على جهازك وفتحنا محادثة '+(printConfig.libraryName||'المكتبة')+' على رقمها بالظبط. دوس علامة الإرفاق في واتساب، اختار الملف من التنزيلات، وابعت.');
+ }catch(e){
+  setPrintSheetState((e&&e.message)||'تعذر تجهيز الملف. جرّب تاني.');
+ }finally{setPrintBusy(false);}
+}
+function openPrintSheet(){
+ if(!printButtonReady()){
+  showMsg('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل');
+  setPrintSheetState('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل.');
+  return;
+ }
+ const sheet=$("printSheet");if(!sheet)return;
+ const library=printConfig.libraryName||'المكتبة';
+ $("printSheetTitle").textContent='اطبع المذكرة عند '+library;
+ $("printSheetText").textContent='الملف نفسه هيتبعت للمكتبة من واتسابك، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية. ابعته على رقم '+library+': '+printConfig.whatsapp+'.';
+ setPrintSheetState('');
+ sheet.removeAttribute('hidden');
+}
+$("printPdfBtn")?.addEventListener("click",openPrintSheet);
+$("printShareBtn")?.addEventListener("click",sharePrintFile);
+$("printChatBtn")?.addEventListener("click",chatPrintFile);
+$("printCancelBtn")?.addEventListener("click",()=>$("printSheet")?.setAttribute("hidden",""));
 loadPrintConfig();
 
 $("closePdfBtn").addEventListener("click",stopPdfViewer);

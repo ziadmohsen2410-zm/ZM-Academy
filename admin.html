@@ -657,7 +657,7 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       </div>
       <div class="card" id="printSettingsCard">
         <h3>طباعة الملفات</h3>
-        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. لما يدوسه يفتح واتساب على رقم المكتبة اللي تكتبه هنا، برسالة جاهزة فيها اسم المذكرة ورابطها واسم الطالب، والمكتبة تطبعها له. لو الرقم فاضي أو الزرار مقفول، الزرار مش هيظهر للطالب خالص.</p>
+        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. لما يدوسه بيبعت ملف المذكرة نفسه للمكتبة من واتسابه هو، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية، ومعاه رسالة جاهزة فيها ZM Academy واسم الطالب ورقم تليفونه واسم المذكرة واسم المكتبة. الطالب يا يشارك الملف على واتساب ويختار محادثة المكتبة، يا ينزّل الملف وتتفتح محادثة المكتبة على الرقم اللي تكتبه هنا ويرفقه بنفسه. لو الرقم فاضي أو الزرار مقفول، الزرار بيظهر مكتوب عليه إن الطباعة لسه مش مفعّلة ومش بيبعت حاجة.</p>
         <label><input type="checkbox" id="printEnabled" style="width:auto;margin-left:8px"> تشغيل زرار طباعة الملفات</label>
         <div class="row"><div><label>رقم واتساب المكتبة</label><input id="printWhatsapp" inputmode="tel" placeholder="01xxxxxxxxx"></div><div><label>اسم المكتبة</label><input id="printLibraryName" placeholder="مكتبة ..."></div></div>
         <label>نص الرسالة (اختياري)</label><input id="printMessage" placeholder="السلام عليكم، عايز أطبع المذكرة دي لو سمحت:">
@@ -2742,7 +2742,7 @@ if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
 });
 
 function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim()};}
-function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول ومش ظاهر للطلاب.':(!digits?'الزرار شغال بس الرقم فاضي، فمش هيظهر للطالب لحد ما تكتب رقم المكتبة.':'الزرار شغال وهيودي الطالب لواتساب '+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
+function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس الرقم فاضي، فهيظهر للطالب إن الطباعة لسه مش مفعّلة لحد ما تكتب رقم المكتبة.':'الزرار شغال، والطالب هيبعت ملف المذكرة نفسه من واتسابه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
 ['printEnabled','printWhatsapp','printLibraryName','printMessage'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});
 const savePrintBtn=document.getElementById('savePrintSettingsBtn');
 if(savePrintBtn)savePrintBtn.addEventListener('click',async()=>{
