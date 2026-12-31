@@ -45,7 +45,9 @@ test("academy footer line sits in a reserved strip under every page and image", 
 
 test("print button sends the note to the admin-set library WhatsApp", () => {
   const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
-  assert.match(html, /id="printPdfBtn"[^>]*hidden/);
+  assert.match(html, /id="printPdfBtn"/);
+  assert.ok(html.includes('الطباعة لسه مش مفعّلة'), 'print button visible with not-activated label before admin sets number');
+  assert.ok(html.includes('btn.hidden=!activePrintMaterial'), 'print button shown for documents even before activation');
   assert.ok(html.indexOf('id="printPdfBtn"') < html.indexOf('id="completePdfBtn"'), "print sits in the top toolbar row");
   assert.match(html, /printEnabled/);
   assert.match(html, /printWhatsapp/);

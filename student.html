@@ -810,10 +810,11 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 #pdfViewer #closePdfBtn{flex:none!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:84px!important;height:40px!important;min-height:40px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap;color:#fff!important;background:linear-gradient(135deg,#b84b55,#842d3c)!important;border:1px solid rgba(255,170,170,.45)!important}
 #pdfViewer #closePdfBtn svg{flex:none}
 @media(max-width:380px){#pdfViewer .viewerTop .vtBtn{width:36px!important;min-width:36px!important}#pdfViewer .viewerTop .vtValue{min-width:46px;font-size:12px}#pdfViewer #closePdfBtn{min-width:78px!important;padding:0 10px!important}}
-#pdfViewer #printPdfBtn{flex:none!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;min-width:118px!important;height:44px!important;min-height:44px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap;color:#fff!important;background:linear-gradient(135deg,#1faa55,#128C4B)!important;border:1px solid rgba(120,255,180,.5)!important;box-shadow:none!important}
+#pdfViewer #printPdfBtn{flex:1 1 150px!important;min-width:0!important;display:inline-flex!important;align-items:center;justify-content:center;gap:6px;width:auto!important;height:44px!important;min-height:44px!important;padding:0 14px!important;border-radius:12px!important;font:800 14px/1 'Cairo',Tahoma,Arial,sans-serif!important;white-space:nowrap;color:#fff!important;background:linear-gradient(135deg,#1faa55,#128C4B)!important;border:1px solid rgba(120,255,180,.5)!important;box-shadow:none!important}
 #pdfViewer #printPdfBtn[hidden]{display:none!important}
+#pdfViewer #printPdfBtn.is-off{background:linear-gradient(135deg,#3a3a3a,#232323)!important;border:1px dashed rgba(255,255,255,.45)!important;color:#e8e8e8!important;opacity:.92}
 #pdfViewer #printPdfBtn svg{flex:none}
-@media(max-width:380px){#pdfViewer #printPdfBtn{min-width:104px!important;padding:0 9px!important;font-size:13px!important}}
+@media(max-width:380px){#pdfViewer #printPdfBtn{padding:0 8px!important;font-size:12.5px!important}#pdfViewer #completePdfBtn{padding:0 8px!important;font-size:12.5px!important}}
 </style>
 <style id="zm-dash-tiles-css">
 .zm-dash-tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:10px -8px 14px;padding:0 2px}
@@ -843,7 +844,7 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 #gradeRequestBox .grade-request-state[data-tone="no"]{color:#ffb1c5}
 </style>
 <link rel="stylesheet" href="./portal-theme.css?v=2026-12-20.1829">
-<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231f" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231f"></noscript>
+<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231g" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231g"></noscript>
 </head>
 
 <body class="zm-student-dashboard">
@@ -2239,7 +2240,8 @@ $("pdfViewer")?.addEventListener("touchcancel",stopPdfPinch,{passive:true});
 // The admin sets the library WhatsApp number + name in platform settings
 // (general.printWhatsapp / printLibraryName / printEnabled / printMessage),
 // served to every student through /api/public/settings. No number or
-// switched off in admin => the button stays hidden, never a wrong number.
+// switched off in admin => the button stays visible but clearly off,
+// never sending to a wrong number.
 let printConfig=null;
 let activePrintMaterial=null;
 function normalizeWhatsappNumber(raw){
@@ -2253,8 +2255,16 @@ function printButtonReady(){
 }
 function paintPrintButton(){
  const btn=$("printPdfBtn");if(!btn)return;
- btn.hidden=!printButtonReady();
- if(!btn.hidden&&printConfig.libraryName)btn.title='اطبع المذكرة عند '+printConfig.libraryName;
+ // Always visible in the top toolbar for a document/image, even before
+ // the admin sets the library number: show its place and say plainly
+ // that printing is not activated yet instead of hiding it.
+ btn.hidden=!activePrintMaterial;
+ const ready=printButtonReady();
+ btn.classList.toggle('is-off',!ready);
+ btn.setAttribute('aria-disabled',ready?'false':'true');
+ const label=btn.querySelector('span');
+ if(label)label.textContent=ready?'اطبع المذكرة':'الطباعة لسه مش مفعّلة';
+ btn.title=ready?('اطبع المذكرة عند '+(printConfig.libraryName||'المكتبة')):'الطباعة لسه مش مفعّلة من الأدمن';
 }
 async function loadPrintConfig(){
  try{
@@ -2289,7 +2299,7 @@ function buildPrintWhatsappUrl(){
 }
 $("printPdfBtn")?.addEventListener("click",()=>{
  const url=buildPrintWhatsappUrl();
- if(!url){showMsg('الطباعة مش متاحة دلوقتي');return;}
+ if(!url){showMsg('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل');return;}
  window.open(url,'_blank','noopener,noreferrer');
 });
 loadPrintConfig();
@@ -3574,7 +3584,7 @@ window.ZM_WEB_BUILD='2026-12-20.1829';
 })();
 </script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231f" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231g" defer></script>
 <script>window.addEventListener('load',()=>setTimeout(()=>{
 const el=document.getElementById('studentInfo'); if(el) el.textContent='الصف الدراسي: الصف الأول الثانوي';
 (window.__zmLoadCurriculum?window.__zmLoadCurriculum().then(()=>window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground()):window.ZM_CURRICULUM_INFO&&window.ZM_CURRICULUM_INFO.paintBackground());
