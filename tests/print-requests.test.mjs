@@ -199,7 +199,7 @@ test('server print link: teacher-uploaded file, landing does not burn it, one su
   const open = (method, ua) => worker.fetch(new Request(url, { method, headers: { 'user-agent': ua, 'CF-Connecting-IP': '203.0.113.9' } }), env, ctx);
   const landing = await open('GET', 'LibraryBrowser/1.0');
   assert.equal(landing.status, 200);
-  assert.match(await landing.text(), /افتح الملف للطباعة/);
+  assert.match(await landing.text(), /افتح صفحة الطباعة فقط/);
   assert.equal(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at, null, 'landing/preview must not burn the link');
   const realFetch = globalThis.fetch;
   env.GITHUB_STORAGE_TOKEN = 'test-only';
@@ -209,16 +209,31 @@ test('server print link: teacher-uploaded file, landing does not burn it, one su
     return realFetch(input, init);
   };
   try {
-    const file = await open('POST', 'LibraryBrowser/1.0');
+    // Button press opens the print-only page: print button, no download.
+    const page = await open('POST', 'LibraryBrowser/1.0');
+    assert.equal(page.status, 200);
+    const pageHtml = await page.text();
+    assert.match(pageHtml, /طباعة فقط/);
+    assert.match(pageHtml, /id="printBtn"/);
+    assert.match(pageHtml, /afterprint/);
+    assert.ok(!pageHtml.includes('download'), 'print-only page carries no download');
+    assert.equal(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at, null, 'page shell alone does not claim yet');
+    // The page's own byte fetch is the one and only entry.
+    const bytes = () => worker.fetch(new Request(url, { method: 'POST', headers: { 'user-agent': 'LibraryBrowser/1.0', 'CF-Connecting-IP': '203.0.113.9', 'X-ZM-Print-Bytes': '1' } }), env, ctx);
+    const file = await bytes();
     assert.equal(file.status, 200);
-    assert.match(file.headers.get('content-type') || '', /application\/pdf/);
-    assert.match(decodeURIComponent(file.headers.get('content-disposition') || ''), /ZM Academy - مذكرة مدرس\.pdf/);
+    assert.match(file.headers.get('content-type') || '', /application\/octet-stream/);
+    assert.equal(file.headers.get('content-disposition'), 'inline', 'no filename to save');
     assert.equal(await file.text(), '%PDF-teacher-note');
     assert.ok(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at);
+    // Dead forever after that one entry: same browser, another person, landing.
+    assert.equal((await bytes()).status, 410, 'second entry never loads again');
     const other = await open('POST', 'SomeoneElse/2.0');
-    assert.equal(other.status, 410, 'a different opener cannot reuse the link');
+    assert.equal(other.status, 410, 'forwarded link does not open for anyone else');
     const landingAfter = await open('GET', 'SomeoneElse/2.0');
     assert.equal(landingAfter.status, 410);
+    const landingSame = await open('GET', 'LibraryBrowser/1.0');
+    assert.equal(landingSame.status, 410, 'even the first opener cannot re-enter');
   } finally {
     globalThis.fetch = realFetch;
     delete env.GITHUB_STORAGE_TOKEN;
@@ -239,7 +254,7 @@ test('admin print UI: server one-time link is primary, download is backup only, 
   assert.ok(admin.includes('/send-link'));
   assert.ok(admin.includes('رابط الطباعة جاهز من السيرفر'));
   assert.ok(admin.includes('افتح محادثة المكتبة بالرسالة والرابط'));
-  assert.ok(admin.includes('رابط ملف الطباعة من السيرفر (مرة واحدة'));
+  assert.ok(admin.includes('رابط صفحة الطباعة فقط (مرة واحدة'));
   assert.ok(admin.includes('نزّل الملف عندي (احتياطي)'));
   assert.ok(!admin.includes('prefetchPrintFiles'));
   assert.ok(admin.indexOf('افتح محادثة المكتبة بالرسالة والرابط') < admin.indexOf('نزّل الملف عندي (احتياطي)'));

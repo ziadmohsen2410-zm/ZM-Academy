@@ -566,7 +566,6 @@ async function ensurePrintRequests(env){
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_print_file_links_request ON print_file_links(print_request_id,id DESC)`).run();
 }
 const PRINT_LINK_TTL_SECONDS = 2 * 60 * 60;
-const PRINT_LINK_GRACE_SECONDS = 15 * 60;
 function printLinkEscape(value){
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
@@ -581,6 +580,127 @@ function printLinkPage({title, body, status = 200, action = '', button = ''}){
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    },
+  });
+}
+
+function printOnlyPage({token, title, studentName, ext}){
+  const safeTitle = printLinkEscape(title);
+  const safeStudent = printLinkEscape(studentName || '-');
+  const isPdf = ext === 'pdf' ? 'true' : 'false';
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>طباعة فقط — ZM Academy</title><style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#f7ead2;font-family:Tahoma,Arial,sans-serif;-webkit-user-select:none;user-select:none}
+header{position:sticky;top:0;z-index:5;background:#171310;border-bottom:1px solid #8a6d2f;padding:14px 16px;text-align:center}
+h1{color:#e8c66a;font-size:22px;margin:0 0 6px}p{margin:4px 0;line-height:1.8}
+#printBtn{font:inherit;font-weight:bold;font-size:20px;padding:14px 42px;border:0;border-radius:14px;background:linear-gradient(110deg,#c9a227,#e8c66a);color:#171310;cursor:pointer;margin-top:8px}
+#printBtn:disabled{opacity:.45;cursor:wait}.warn{color:#ffb4a2}
+#pages{padding:16px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.page{position:relative;background:#fff;box-shadow:0 4px 24px #0009;line-height:0;max-width:100%}
+.page canvas{max-width:100%;height:auto;display:block}
+.wm{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden}
+.wm span{transform:rotate(-28deg);font-size:34px;font-weight:bold;color:rgba(160,30,30,.16);white-space:nowrap;line-height:1.4;text-align:center}
+@media print{header{display:none!important}body{background:#fff}#pages{padding:0;gap:0}.page{box-shadow:none;width:100%;page-break-after:always;break-after:page}.page:last-child{page-break-after:auto;break-after:auto}.page canvas{width:100%!important;height:auto!important}@page{margin:0}}
+</style></head><body>
+<header id="bar"><h1>طباعة فقط — ${safeTitle}</h1>
+<p>الطالب: ${safeStudent}</p>
+<p id="status">جاري تجهيز الصفحات للطباعة…</p>
+<p class="warn">الرابط ده مرة واحدة: أول دخول بيقفله، وبعد دوسة الطباعة الصفحة بتتقفل. مفيش تنزيل للملف. يرجى عدم إرسال الملف لأحد.</p>
+<button id="printBtn" type="button" disabled>اطبع</button></header>
+<main id="pages"></main>
+<script>
+(function(){
+'use strict';
+var isPdf=${isPdf};
+var statusEl=document.getElementById('status');
+var btn=document.getElementById('printBtn');
+var pagesEl=document.getElementById('pages');
+var ready=false,closed=false;
+document.addEventListener('contextmenu',function(e){e.preventDefault();});
+document.addEventListener('dragstart',function(e){e.preventDefault();});
+document.addEventListener('selectstart',function(e){e.preventDefault();});
+document.addEventListener('keydown',function(e){
+  var k=String(e.key||'').toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&(k==='s'||k==='u')){e.preventDefault();}
+});
+function closePrint(){
+  if(closed)return;closed=true;ready=false;
+  pagesEl.innerHTML='';
+  btn.disabled=true;btn.textContent='انتهت مهلة الرابط';
+  statusEl.textContent='خلاص، الرابط اتقفل وانتهى. لو الطباعة ما تمتش اطلب رابطًا جديدًا من إدارة ZM Academy.';
+  document.title='رابط الطباعة انتهى — ZM Academy';
+}
+window.addEventListener('afterprint',closePrint);
+btn.addEventListener('click',function(){
+  if(!ready||closed)return;
+  window.print();
+});
+function addPage(canvas){
+  var box=document.createElement('div');box.className='page';
+  var wm=document.createElement('div');wm.className='wm';
+  var span=document.createElement('span');span.textContent='ZM Academy — ${safeStudent}';
+  wm.appendChild(span);box.appendChild(canvas);box.appendChild(wm);pagesEl.appendChild(box);
+}
+function loadScript(src){
+  return new Promise(function(resolve,reject){
+    var s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
+  });
+}
+async function preparePdfJs(){
+  var base='https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/';
+  await loadScript(base+'pdf.min.js');
+  try{
+    var workerText=await (await fetch(base+'pdf.worker.min.js')).text();
+    var workerUrl=URL.createObjectURL(new Blob([workerText],{type:'text/javascript'}));
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=workerUrl;
+  }catch(e){
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';
+  }
+}
+async function fetchBytes(){
+  var res=await fetch(location.pathname,{method:'POST',headers:{'X-ZM-Print-Bytes':'1'},cache:'no-store',credentials:'omit'});
+  if(!res.ok)throw new Error('link-used');
+  return await res.arrayBuffer();
+}
+async function render(){
+  try{
+    if(isPdf)await preparePdfJs();
+    var buffer=await fetchBytes();
+    if(isPdf){
+      var pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(buffer)}).promise;
+      for(var n=1;n<=pdf.numPages;n++){
+        statusEl.textContent='جاري تجهيز صفحة '+n+' من '+pdf.numPages+'…';
+        var page=await pdf.getPage(n);
+        var viewport=page.getViewport({scale:2});
+        var canvas=document.createElement('canvas');
+        canvas.width=Math.floor(viewport.width);canvas.height=Math.floor(viewport.height);
+        await page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
+        addPage(canvas);
+      }
+      try{await pdf.destroy();}catch(e){}
+    }else{
+      var bitmap=await createImageBitmap(new Blob([buffer]));
+      var c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+      c.getContext('2d').drawImage(bitmap,0,0);addPage(c);
+    }
+    buffer=null;ready=true;btn.disabled=false;
+    statusEl.textContent='جاهز للطباعة. دوس «اطبع» — بعدها الصفحة هتتقفل والرابط انتهى.';
+  }catch(e){
+    pagesEl.innerHTML='';btn.disabled=true;btn.textContent='انتهت مهلة الرابط';
+    statusEl.textContent='الرابط اتقفل أو انتهى، ومش هيحمّل تاني. اطلب رابطًا جديدًا من إدارة ZM Academy.';
+  }
+}
+render();
+})();
+</script></body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline' https://ziadmohsen2410-zm.github.io; connect-src 'self' https://ziadmohsen2410-zm.github.io; worker-src blob:; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     },
   });
 }
@@ -603,20 +723,37 @@ async function servePrintFileLink(request, env, token){
       body:'<p>الرابط ده مؤقت ومرة واحدة، وخلاص انتهى أو مش موجود.</p><p>اطلب من إدارة ZM Academy تبعت رابط طباعة جديد.</p>'});
   }
   const usedAt = Number(row.used_at || 0);
-  const sameOpener = usedAt && row.used_ip === ip && row.used_ua_hash === uaHash && now - usedAt <= PRINT_LINK_GRACE_SECONDS;
   if (request.method === 'GET' || request.method === 'HEAD') {
     // A plain open (including a WhatsApp preview fetch) never burns the
     // one-time link; only the library's own button press does.
-    if (usedAt && !sameOpener) {
+    if (usedAt) {
       return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
         body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
     }
     if (request.method === 'HEAD') return new Response(null, {status:200, headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
     const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
-    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح الملف للطباعة',
-      body:`<p><strong>${printLinkEscape(title)}</strong>${row.subject_name ? `<br>${printLinkEscape(row.subject_name)}${row.grade ? ' — ' + printLinkEscape(row.grade) : ''}` : ''}</p><p>الطالب: ${printLinkEscape(row.student_name || '-')}</p><p>الرابط مرة واحدة وينتهي بعد أول فتح ناجح. افتحه واطبع على طول.</p><p class="warn">يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة.</p>`});
+    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح صفحة الطباعة فقط',
+      body:`<p><strong>${printLinkEscape(title)}</strong>${row.subject_name ? `<br>${printLinkEscape(row.subject_name)}${row.grade ? ' — ' + printLinkEscape(row.grade) : ''}` : ''}</p><p>الطالب: ${printLinkEscape(row.student_name || '-')}</p><p>الرابط مرة واحدة بس: أول دخول بيقفله نهائيًا، ولو اتبعت لحد تاني مش هيفتح عنده. الصفحة للطباعة فقط ومفيهاش تنزيل للملف.</p><p class="warn">يرجى عدم إرسال الملف لأحد.</p>`});
   }
   if (request.method !== 'POST') return printLinkPage({title:'رابط الطباعة', status:405, body:'<p>طريقة فتح غير صالحة.</p>'});
+  const wantsBytes = request.headers.get('X-ZM-Print-Bytes') === '1';
+  const fileKeyEarly = clean(row.file_key, 500);
+  const extEarly = fileKeyEarly.toLowerCase().split('.').pop() || '';
+  if (!wantsBytes) {
+    // The library's button press opens the print-only page. The page itself
+    // immediately claims the link when it fetches the bytes, so this is the
+    // one and only entry: any later entry, by anyone, finds it dead.
+    if (usedAt) {
+      return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
+        body:'<p>الرابط اتفتح قبل كده واتقفل خلاص، ومش هيحمّل تاني عند أي حد.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
+    }
+    if (!['pdf','jpg','jpeg','png','webp'].includes(extEarly)) {
+      return printLinkPage({title:'الملف مش جاهز للطباعة', status:415,
+        body:'<p>صفحة الطباعة فقط بتطبع ملفات PDF والصور. اطلب من إدارة ZM Academy تحويل الملف إلى PDF وبعت رابط جديد.</p>'});
+    }
+    const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
+    return printOnlyPage({token, title, studentName: row.student_name || '-', ext: extEarly});
+  }
   let newlyClaimed = false;
   if (!usedAt) {
     const claim = await env.DB.prepare(
@@ -627,7 +764,7 @@ async function servePrintFileLink(request, env, token){
         body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
     }
     newlyClaimed = true;
-  } else if (!sameOpener) {
+  } else {
     return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
       body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
   }
@@ -640,10 +777,8 @@ async function servePrintFileLink(request, env, token){
     return printLinkPage({title:'الملف مش جاهز', status:503, body:'<p>تعذر تجهيز ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
   }
   const ext = fileKey.toLowerCase().split('.').pop() || 'bin';
-  const mime = {'pdf':'application/pdf','jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','docx':'application/vnd.openxmlformats-officedocument.wordprocessingml.document','pptx':'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[ext] || 'application/octet-stream';
+  if (!['pdf','jpg','jpeg','png','webp'].includes(ext)) { await releaseClaim(); return printLinkPage({title:'الملف مش جاهز للطباعة', status:415, body:'<p>صفحة الطباعة فقط بتطبع ملفات PDF والصور.</p>'}); }
   const upstreamHeaders = githubHeaders(env, 'application/vnd.github.raw');
-  const range = request.headers.get('Range') || '';
-  if (/^bytes=\d*-\d*$/.test(range)) upstreamHeaders.Range = range;
   let stored;
   try {
     stored = await fetch(githubContentsUrl(fileKey), {headers: upstreamHeaders});
@@ -651,25 +786,23 @@ async function servePrintFileLink(request, env, token){
     await releaseClaim();
     return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
   }
-  if (!stored.ok && stored.status !== 206) {
+  if (!stored.ok) {
     await releaseClaim();
     return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
   }
-  const safeTitle = String(row.material_title || row.material_db_title || 'مذكرة').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'مذكرة';
+  // Bytes go only to the print-only page's own fetch: no filename, no
+  // download disposition, nothing for the browser to save as a file.
   const headers = {
-    'Content-Type': mime,
-    'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent('ZM Academy - ' + safeTitle + '.' + ext)}`,
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': 'inline',
     'Cache-Control': 'private, no-store',
     'Referrer-Policy': 'no-referrer',
     'X-Robots-Tag': 'noindex, nofollow',
     'X-Content-Type-Options': 'nosniff',
   };
-  for (const name of ['Content-Range','Content-Length','ETag']) {
-    const value = stored.headers.get(name);
-    if (value) headers[name] = value;
-  }
-  if (stored.status === 206) headers['Accept-Ranges'] = 'bytes';
-  return new Response(stored.body, {status: stored.status === 206 ? 206 : 200, headers});
+  const length = stored.headers.get('Content-Length');
+  if (length) headers['Content-Length'] = length;
+  return new Response(stored.body, {status: 200, headers});
 }
 // Same payment shape as buying a note: wallet or cash, an optional transfer
 // reference and an optional proof photo, reviewed by the admin before the

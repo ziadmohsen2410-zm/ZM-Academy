@@ -101,6 +101,6 @@ test("print button files a request with the academy; the student never downloads
   assert.match(msg, /رقم تليفون الطالب: /);
   assert.match(msg, /المذكرة: /);
   assert.match(msg, /المكتبة: /);
-  assert.match(msg, /رابط ملف الطباعة من السيرفر/);
+  assert.match(msg, /رابط صفحة الطباعة فقط/);
   assert.match(msg, /يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة\./);
 });
