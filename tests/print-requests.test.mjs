@@ -298,3 +298,61 @@ test('every writing field lifts above the phone keyboard in all portals', () => 
     assert.ok(html.includes('zm-design-2026.js?v=20261231i') && html.includes('interactive-widget=resizes-content'), page + ' loads the keyboard layer');
   }
 });
+
+test('auto-compressed print copy: registered once, link serves the small copy not the original', async () => {
+  const ins = db.prepare(`INSERT INTO print_requests(student_id,material_id,student_name,material_title,status) VALUES (1,22,'طالب تجريبي','مذكرة مدرس','pending')`).run();
+  const reqId = Number(ins.lastInsertRowid);
+  const bad = await call('A1', 'POST', `/api/admin/platform/print-requests/${reqId}/prepare-print`,
+    { print_file_key: '../secret.pdf', print_file_size: 10 });
+  assert.equal(bad.status, 400, 'print copy key must stay inside storage');
+  const ok = await call('A1', 'POST', `/api/admin/platform/print-requests/${reqId}/prepare-print`,
+    { print_file_key: 'materials/print-copy-22.pdf', print_file_size: 12345 });
+  assert.equal(ok.status, 200, JSON.stringify(await ok.clone().json()));
+  const mat = db.prepare(`SELECT file_key,print_file_key,print_file_size FROM materials WHERE id=22`).get();
+  assert.equal(mat.file_key, 'materials/teacher-note.pdf', 'original untouched for students');
+  assert.equal(mat.print_file_key, 'materials/print-copy-22.pdf');
+  assert.equal(mat.print_file_size, 12345);
+  const list = await (await call('A1', 'GET', '/api/admin/platform/print-requests')).json();
+  const listed = list.requests.find((r) => r.id === reqId);
+  assert.equal(listed.print_file_key, 'materials/print-copy-22.pdf');
+  const sent = await call('A1', 'POST', `/api/admin/platform/print-requests/${reqId}/send-link`,
+    { sent_to_name: 'مكتبة الأكاديمية', sent_to_whatsapp: '201000000002' });
+  const sentBody = await sent.json();
+  assert.equal(sentBody.print_optimized, true);
+  assert.equal(sentBody.print_file_size, 12345);
+  const realFetch = globalThis.fetch;
+  env.GITHUB_STORAGE_TOKEN = 'test-only';
+  const fetched = [];
+  globalThis.fetch = async (input, init) => {
+    const target = String(input && input.url ? input.url : input);
+    if (target.includes('api.github.com')) {
+      fetched.push(decodeURIComponent(target));
+      return new Response('%PDF-small-copy', { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Length': '15' } });
+    }
+    return realFetch(input, init);
+  };
+  try {
+    const bytes = await worker.fetch(new Request(sentBody.url, { method: 'POST', headers: {
+      'user-agent': 'LibraryBrowser/1.0', 'CF-Connecting-IP': '203.0.113.10', 'X-ZM-Print-Bytes': '1' } }), env, ctx);
+    assert.equal(bytes.status, 200);
+    assert.equal(await bytes.text(), '%PDF-small-copy');
+    assert.ok(fetched.some((u) => u.includes('print-copy-22.pdf')), 'link streams the compressed copy');
+    assert.ok(!fetched.some((u) => u.includes('teacher-note.pdf')), 'original is not streamed to the library');
+  } finally {
+    globalThis.fetch = realFetch;
+    delete env.GITHUB_STORAGE_TOKEN;
+  }
+});
+
+test('admin and teacher uploads auto-prepare the compressed print copy', () => {
+  const admin = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+  const teacher = fs.readFileSync(new URL('../teacher.html', import.meta.url), 'utf8');
+  const asset = fs.readFileSync(new URL('../assets/zm-print-optimize.js', import.meta.url), 'utf8');
+  assert.ok(admin.includes('queuePrintCopyPreparation'), 'pending requests prepare in background');
+  assert.ok(admin.includes('/prepare-print'));
+  assert.ok(admin.includes('بيتصغّر ملف الطباعة تلقائيًا'));
+  assert.ok(admin.includes('print_file_key=uploaded.file_key') || admin.includes('body.print_file_key=puploaded.file_key'));
+  assert.ok(teacher.includes("form.append('print_file'"), 'teacher upload carries the print copy');
+  assert.ok(asset.includes('makePrintCopy'));
+  assert.ok(asset.includes('grayscale'), 'big colour notes fall back to black-and-white print copy');
+});
