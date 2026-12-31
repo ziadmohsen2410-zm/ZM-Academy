@@ -73,7 +73,7 @@ test('parity pass: fresh asset version, hero order, ads below sponsor', () => {
   const hero = home.slice(home.indexOf('<section class="hero"'));
   assert.ok(hero.indexOf('hero-copy') < hero.indexOf('home-teachers'), 'hero title before teacher card');
   assert.ok(hero.indexOf('zmHeroSearch') < hero.indexOf('hero-actions'), 'search before portal actions');
-  assert.ok(read('sw.js').includes('zm-academy-v48'));
+  assert.ok(read('sw.js').includes('zm-academy-v49'));
 });
 
 test('download page is a designed student download page without admin app', () => {
