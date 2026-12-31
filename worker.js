@@ -4729,7 +4729,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const requestId = Number(inserted.meta?.last_row_id || 0);
       await notifyAdmins(env, {
         title:'طلب طباعة جديد',
-        body:`${clean(session.name,80) || 'طالب'} طلب طباعة «${clean(material.title,120)}»${libraryName ? ` عند ${libraryName}` : ''}. افتح الإعدادات ثم طلبات الطباعة لإتمام الطباعة.`,
+        body:`${clean(session.name,80) || 'طالب'} طلب طباعة «${clean(material.title,120)}»${libraryName ? ` عند ${libraryName}` : ''}. افتح قسم الطباعة لإتمام الطباعة.`,
         type:'print', link:'settings', important:1, dedupe:`print-request:${requestId}`
       }, 'settings', ctx);
       return reply(request, env, {success:true,request_id:requestId,
@@ -7523,8 +7523,8 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       if (method==='PUT') {
         const body = await readBody(request);
-        if (body.general) await setSetting(env,'general', body.general, admin.username);
-        if (body.theme) await setSetting(env,'theme', body.theme, admin.username);
+        if (body.general) { const currentGeneral = await getSetting(env,'general'); await setSetting(env,'general', {...(currentGeneral||{}), ...body.general}, admin.username); }
+        if (body.theme) { const currentTheme = await getSetting(env,'theme'); await setSetting(env,'theme', {...(currentTheme||{}), ...body.theme}, admin.username); }
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'settings.update',entity_type:'settings',entity_id:'platform',details_json:{keys:Object.keys(body||{})},ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
