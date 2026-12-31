@@ -43,45 +43,49 @@ test("academy footer line sits in a reserved strip under every page and image", 
   assert.ok(html.includes("imageBox.append(image,createPersonalWatermark())"));
 });
 
-test("print button sends the file itself to the admin-set library WhatsApp, never a link", () => {
+test("print button files a request with the academy; the student never downloads or sends the file", () => {
   const admin = readFileSync(new URL("../admin.html", import.meta.url), "utf8");
+  const worker = readFileSync(new URL("../worker.js", import.meta.url), "utf8");
   assert.match(html, /id="printPdfBtn"/);
-  assert.ok(html.includes('الطباعة لسه مش مفعّلة'), 'print button visible with not-activated label before admin sets number');
+  assert.ok(html.includes('الطباعة لسه مش مفعّلة'), 'print button visible with not-activated label before activation');
   assert.ok(html.includes('btn.hidden=!activePrintMaterial'), 'print button shown for documents even before activation');
   assert.ok(html.indexOf('id="printPdfBtn"') < html.indexOf('id="completePdfBtn"'), "print sits in the top toolbar row");
   assert.match(html, /printEnabled/);
-  assert.match(html, /printWhatsapp/);
-  assert.match(html, /https:\/\/wa\.me\//);
-  assert.match(html, /normalizeWhatsappNumber/);
   assert.match(admin, /طباعة الملفات/);
   assert.match(admin, /id="printWhatsapp"/);
   assert.match(admin, /id="printLibraryName"/);
   assert.match(admin, /id="savePrintSettingsBtn"/);
-  const start = html.indexOf("function buildPrintMessage()");
-  const body = html.slice(start, html.indexOf("loadPrintConfig();", start));
-  assert.match(body, /lines\.push\('ZM Academy'\)/);
-  assert.ok(body.indexOf("'ZM Academy'") < body.indexOf("printConfig?.message"), "message starts with ZM Academy");
-  assert.match(body, /currentStudent\?\.name/);
-  assert.match(body, /currentStudent\?\.phone/);
-  assert.match(body, /رقم تليفون الطالب: /);
-  assert.match(body, /المذكرة: /);
-  assert.match(body, /المكتبة: /);
-  assert.match(body, /الملف نفسه مرفق مع الرسالة دي للطباعة\./);
-  assert.ok(!html.includes("رابط المذكرة في الأكاديمية"), "no academy link is sent to the library");
-  // The file itself travels: device share sheet with the file attached, or
-  // a download plus the library chat on its exact number for attaching.
-  assert.match(body, /navigator\.canShare/);
-  assert.match(body, /navigator\.share\(shareData\)/);
-  assert.match(body, /files:\[file\]/);
-  assert.match(body, /downloadPrintFile\(file\)/);
-  assert.match(body, /window\.open\(buildPrintWhatsappUrl\(\)/);
-  // The bytes come from the on-device copy or the student's own session,
-  // the same permission check as viewing - never a public URL.
-  assert.match(body, /caches\.open\("zm-material-v1"\)/);
-  assert.match(body, /\/api\/student\/materials\/"\+encodeURIComponent\(material\.id\)\+"\/view"/);
-  assert.match(body, /"Authorization":"Bearer "\+token/);
+  // Student side: a request only, optionally naming his own library.
   assert.match(html, /id="printSheet"/);
-  assert.match(html, /id="printShareBtn"/);
-  assert.match(html, /id="printChatBtn"/);
-  assert.ok(admin.includes("ملف المذكرة نفسه"), "admin explains the file itself is sent");
+  assert.match(html, /id="printRequestBtn"/);
+  assert.match(html, /id="printStudentLibraryName"/);
+  assert.match(html, /id="printStudentLibraryWhatsapp"/);
+  assert.match(html, /\/api\/student\/print-requests/);
+  assert.ok(html.includes('الملف مش هينزل على تليفونك'), 'student is told the file never downloads to his phone');
+  assert.ok(!html.includes('نزّل الملف'), 'no download option for the student');
+  assert.ok(!html.includes('downloadPrintFile'), 'no student download code remains');
+  assert.ok(!html.includes('رابط المذكرة في الأكاديمية'), "no academy link is sent to the library");
+  // Worker: request stored with student/material snapshot, admins notified,
+  // same material-access checks as viewing.
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS print_requests/);
+  assert.match(worker, /path === "\/api\/student\/print-requests"/);
+  assert.match(worker, /title:'طلب طباعة جديد'/);
+  assert.match(worker, /'طلب طباعة جديد'/);
+  // Admin side: requests list, complete sends the file itself from the
+  // admin device with the ZM Academy message and the do-not-forward note.
+  assert.match(admin, /طلبات الطباعة/);
+  assert.match(admin, /إتمام الطباعة/);
+  assert.match(admin, /\/api\/admin\/platform\/print-requests/);
+  assert.match(admin, /\/api\/admin\/materials\/'\+encodeURIComponent\(req\.material_id\)\+'\/download/);
+  assert.match(admin, /navigator\.share\(shareData\)/);
+  assert.match(admin, /files:\[file\]/);
+  const msgStart = admin.indexOf("function buildLibraryPrintMessage");
+  const msg = admin.slice(msgStart, admin.indexOf("async function loadPrintRequests", msgStart));
+  assert.match(msg, /'ZM Academy'/);
+  assert.match(msg, /الطالب: /);
+  assert.match(msg, /رقم تليفون الطالب: /);
+  assert.match(msg, /المذكرة: /);
+  assert.match(msg, /المكتبة: /);
+  assert.match(msg, /الملف نفسه مرفق مع الرسالة دي للطباعة\./);
+  assert.match(msg, /يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة\./);
 });

@@ -822,8 +822,7 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 .print-sheet-card p{margin:0 0 14px;color:#f3ead2!important;font-size:14px;line-height:1.8}
 .print-sheet-actions{display:grid;gap:10px}
 .print-sheet-actions button{min-height:52px;border-radius:13px;padding:10px 14px;font:800 15px/1.5 'Cairo',Tahoma,Arial,sans-serif;cursor:pointer}
-#printShareBtn{background:linear-gradient(135deg,#1faa55,#128C4B)!important;color:#fff!important;border:1px solid rgba(120,255,180,.5)!important;border-radius:13px!important}
-#printChatBtn{background:#0C0B0A!important;color:#FDFCF9!important;border:1px solid rgba(212,175,98,.7)!important;border-radius:13px!important}
+#printRequestBtn{background:linear-gradient(135deg,#1faa55,#128C4B)!important;color:#fff!important;border:1px solid rgba(120,255,180,.5)!important;border-radius:13px!important}
 #printCancelBtn{background:transparent!important;color:#f3ead2!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:13px!important;min-height:44px}
 .print-sheet-actions button:disabled{opacity:.45;cursor:default}
 #printSheetState{margin:12px 0 0;font-size:13px;color:#f2d18a!important;min-height:20px}
@@ -1055,10 +1054,15 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
 <div id="printSheet" hidden role="dialog" aria-modal="true" aria-labelledby="printSheetTitle">
   <div class="print-sheet-card">
    <h3 id="printSheetTitle" style="color:#fff!important">اطبع المذكرة عند المكتبة</h3>
-   <p id="printSheetText" style="color:#f3ead2!important">الملف نفسه هيتبعت للمكتبة من واتسابك، مش لينك.</p>
+   <p id="printSheetText" style="color:#f3ead2!important">طلبك هيروح للإدارة، وهي هتبعت الملف نفسه للمكتبة من رقمها باسمك. الملف مش هينزل على تليفونك.</p>
+   <label style="display:block;margin:0 0 10px;color:#f3ead2;font-size:14px">مكتبة عندك عايز تطبع عندها؟ اكتب اسمها (اختياري)
+    <input id="printStudentLibraryName" maxlength="120" placeholder="اسم المكتبة" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
+   </label>
+   <label style="display:block;margin:0 0 14px;color:#f3ead2;font-size:14px">رقم واتساب مكتبتك (اختياري)
+    <input id="printStudentLibraryWhatsapp" inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
+   </label>
    <div class="print-sheet-actions">
-    <button id="printShareBtn" type="button">ابعت الملف نفسه على واتساب</button>
-    <button id="printChatBtn" type="button">نزّل الملف وافتح محادثة المكتبة</button>
+    <button id="printRequestBtn" type="button">ابعت طلب الطباعة</button>
     <button id="printCancelBtn" type="button">إلغاء</button>
    </div>
    <p id="printSheetState" aria-live="polite" style="color:#f2d18a!important"></p>
@@ -2264,12 +2268,14 @@ $("pdfViewer")?.addEventListener("touchend",ev=>{
 },{passive:true});
 $("pdfViewer")?.addEventListener("touchcancel",stopPdfPinch,{passive:true});
 
-// ---- Print at the library (WhatsApp) ----
-// The admin sets the library WhatsApp number + name in platform settings
-// (general.printWhatsapp / printLibraryName / printEnabled / printMessage),
-// served to every student through /api/public/settings. No number or
-// switched off in admin => the button stays visible but clearly off,
-// never sending to a wrong number. The file itself is sent, not a link.
+// ---- Print requests ----
+// The student never downloads the note and never sends it himself: pressing
+// print files a request with the academy, and the admin sends the file
+// itself to the library from his own WhatsApp under the student's name.
+// The admin sets the library number + name in platform settings
+// (general.printWhatsapp / printLibraryName / printEnabled); the student may
+// also name his own library in the request. Switched off in admin => the
+// button stays visible but clearly off.
 let printConfig=null;
 let activePrintMaterial=null;
 function normalizeWhatsappNumber(raw){
@@ -2279,20 +2285,19 @@ function normalizeWhatsappNumber(raw){
  return /^\d{10,15}$/.test(digits)?digits:'';
 }
 function printButtonReady(){
- return !!(printConfig&&printConfig.enabled&&normalizeWhatsappNumber(printConfig.whatsapp)&&activePrintMaterial);
+ return !!(printConfig&&printConfig.enabled&&activePrintMaterial);
 }
 function paintPrintButton(){
  const btn=$("printPdfBtn");if(!btn)return;
  // Always visible in the top toolbar for a document/image, even before
- // the admin sets the library number: show its place and say plainly
- // that printing is not activated yet instead of hiding it.
+ // printing is activated: show its place and say plainly it is not on yet.
  btn.hidden=!activePrintMaterial;
  const ready=printButtonReady();
  btn.classList.toggle('is-off',!ready);
  btn.setAttribute('aria-disabled',ready?'false':'true');
  const label=btn.querySelector('span');
  if(label)label.textContent=ready?'اطبع المذكرة':'الطباعة لسه مش مفعّلة';
- btn.title=ready?('اطبع المذكرة عند '+(printConfig.libraryName||'المكتبة')):'الطباعة لسه مش مفعّلة من الأدمن';
+ btn.title=ready?'اطبع المذكرة عند المكتبة':'الطباعة لسه مش مفعّلة من الأدمن';
 }
 async function loadPrintConfig(){
  try{
@@ -2308,136 +2313,49 @@ async function loadPrintConfig(){
  }catch(e){printConfig=null;}
  paintPrintButton();
 }
-function buildPrintMessage(){
- const title=String(activePrintMaterial?.title||'مذكرة').trim();
- const studentName=String(currentStudent?.name||'').trim();
- const studentPhone=String(currentStudent?.phone||'').trim();
- const lines=[];
- lines.push('ZM Academy');
- lines.push(printConfig?.message||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
- if(studentName)lines.push('الطالب: '+studentName);
- if(studentPhone)lines.push('رقم تليفون الطالب: '+studentPhone);
- lines.push('المذكرة: '+title);
- if(printConfig?.libraryName)lines.push('المكتبة: '+printConfig.libraryName);
- lines.push('الملف نفسه مرفق مع الرسالة دي للطباعة.');
- return lines.join('\n');
-}
-function buildPrintWhatsappUrl(){
- const number=normalizeWhatsappNumber(printConfig?.whatsapp);
- if(!number||!activePrintMaterial)return '';
- return 'https://wa.me/'+number+'?text='+encodeURIComponent(buildPrintMessage());
-}
-// The note itself, never a link: a library outside the academy cannot open
-// an academy link, so the file the student is already viewing is what gets
-// sent. It comes from the copy kept on this device when the note opened, or
-// is fetched again with the student's own session - same permission check
-// as viewing, nothing public.
-function printFileName(type){
- const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[type]||'pdf';
- const title=String(activePrintMaterial?.title||'مذكرة').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'مذكرة';
- return 'ZM Academy - '+title+'.'+ext;
-}
-async function getActivePrintFile(){
- const material=activePrintMaterial;
- if(!material)throw Error('افتح المذكرة الأول.');
- const viewUrl=API+"/api/student/materials/"+encodeURIComponent(material.id)+"/view";
- let blob=null;
- try{
-  if(window.caches){
-   const store=await caches.open("zm-material-v1");
-   const hit=await store.match(viewUrl);
-   if(hit&&hit.ok)blob=await hit.blob();
-  }
- }catch(e){blob=null;}
- if(!blob||!blob.size){
-  const response=await fetch(viewUrl,{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
-  if(!response.ok)throw Error('تعذر تجهيز ملف المذكرة. جرّب تاني.');
-  blob=await response.blob();
-  try{
-   if(window.caches&&blob.size){
-    const store=await caches.open("zm-material-v1");
-    await store.put(viewUrl,new Response(blob,{headers:{"Content-Type":blob.type||"application/pdf"}}));
-   }
-  }catch(e){}
- }
- if(activePrintMaterial!==material)throw Error('المذكرة اتقفلت قبل ما الملف يجهز.');
- const type=(blob.type||'application/pdf').split(';')[0].toLowerCase();
- return new File([blob],printFileName(type),{type});
-}
 function setPrintSheetState(text){
  const el=$("printSheetState");if(el)el.textContent=text||'';
  const vm=$("viewerMessage");if(vm&&text)vm.textContent=text;
 }
 function setPrintBusy(busy){
- ['printShareBtn','printChatBtn','printCancelBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=!!busy;});
+ ['printRequestBtn','printCancelBtn'].forEach(id=>{const b=$(id);if(b)b.disabled=!!busy;});
  const btn=$("printPdfBtn");
- if(btn){btn.disabled=!!busy;const label=btn.querySelector('span');if(label&&busy)label.textContent='جارٍ تجهيز الملف...';}
+ if(btn){btn.disabled=!!busy;const label=btn.querySelector('span');if(label&&busy)label.textContent='جارٍ إرسال الطلب...';}
  if(!busy)paintPrintButton();
 }
-function downloadPrintFile(file){
- const url=URL.createObjectURL(file);
- const a=document.createElement('a');
- a.href=url;a.download=file.name;
- document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),60000);
-}
-// WhatsApp links (wa.me) can only carry text - no browser or app link can
-// attach a file to one specific chat. So the file itself travels one of two
-// real ways from the student's own WhatsApp: the device share sheet with
-// the file attached (student picks WhatsApp, then the library chat), or a
-// download plus the library chat opened on its exact number, where the
-// student attaches the downloaded file. Never a link on its own.
-async function sharePrintFile(){
+async function submitPrintRequest(){
  if(!printButtonReady())return;
+ const libraryName=String($("printStudentLibraryName")?.value||'').trim();
+ const libraryRaw=String($("printStudentLibraryWhatsapp")?.value||'').trim();
+ const libraryWhatsapp=libraryRaw?normalizeWhatsappNumber(libraryRaw):'';
+ if(libraryRaw&&!libraryWhatsapp){setPrintSheetState('رقم واتساب المكتبة مش مظبوط، اكتبه صح أو سيبه فاضي.');return;}
  setPrintBusy(true);
- setPrintSheetState('جارٍ تجهيز ملف المذكرة...');
+ setPrintSheetState('جارٍ إرسال طلب الطباعة للإدارة...');
  try{
-  const file=await getActivePrintFile();
-  const shareData={files:[file],title:'ZM Academy - '+String(activePrintMaterial.title||'مذكرة'),text:buildPrintMessage()};
-  if(!(navigator.canShare&&navigator.canShare(shareData))){
-   downloadPrintFile(file);
-   window.open(buildPrintWhatsappUrl(),'_blank','noopener,noreferrer');
-   setPrintSheetState('المشاركة المباشرة مش متاحة على الجهاز ده، فنزّلنا الملف وفتحنا محادثة المكتبة على رقمها. ارفق الملف من التنزيلات وابعت.');
-   return;
-  }
-  setPrintSheetState('اختار واتساب، وبعدين محادثة '+(printConfig.libraryName||'المكتبة')+' على رقم '+printConfig.whatsapp+'.');
-  await navigator.share(shareData);
+  const d=await api('/api/student/print-requests',{method:'POST',body:JSON.stringify({
+   material_id:Number(activePrintMaterial.id),library_name:libraryName,library_whatsapp:libraryWhatsapp})});
   $("printSheet")?.setAttribute("hidden","");
-  setPrintSheetState('تمام، الملف اتبعت من واتسابك للمكتبة.');
+  setPrintSheetState(d.message||'تمام، طلب الطباعة وصل للإدارة وهي هتبعت الملف نفسه للمكتبة باسمك.');
+  showMsg(d.message||'تمام، طلب الطباعة وصل للإدارة.',true);
  }catch(e){
-  if(e&&e.name==='AbortError')setPrintSheetState('اتلغت المشاركة، الملف ما اتبعتش.');
-  else setPrintSheetState((e&&e.message)||'تعذر إرسال الملف. جرّب تاني.');
- }finally{setPrintBusy(false);}
-}
-async function chatPrintFile(){
- if(!printButtonReady())return;
- setPrintBusy(true);
- setPrintSheetState('جارٍ تجهيز ملف المذكرة...');
- try{
-  const file=await getActivePrintFile();
-  downloadPrintFile(file);
-  window.open(buildPrintWhatsappUrl(),'_blank','noopener,noreferrer');
-  setPrintSheetState('نزّلنا ملف المذكرة على جهازك وفتحنا محادثة '+(printConfig.libraryName||'المكتبة')+' على رقمها بالظبط. دوس علامة الإرفاق في واتساب، اختار الملف من التنزيلات، وابعت.');
- }catch(e){
-  setPrintSheetState((e&&e.message)||'تعذر تجهيز الملف. جرّب تاني.');
+  setPrintSheetState((e&&e.message)||'تعذر إرسال طلب الطباعة. جرّب تاني.');
  }finally{setPrintBusy(false);}
 }
 function openPrintSheet(){
  if(!printButtonReady()){
-  showMsg('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل');
-  setPrintSheetState('الطباعة لسه مش مفعّلة من الأدمن، أول ما رقم المكتبة يتحط الزرار هيشتغل.');
+  showMsg('الطباعة لسه مش مفعّلة من الأدمن، أول ما تتفعّل الزرار هيشتغل');
+  setPrintSheetState('الطباعة لسه مش مفعّلة من الأدمن، أول ما تتفعّل الزرار هيشتغل.');
   return;
  }
  const sheet=$("printSheet");if(!sheet)return;
- const library=printConfig.libraryName||'المكتبة';
- $("printSheetTitle").textContent='اطبع المذكرة عند '+library;
- $("printSheetText").textContent='الملف نفسه هيتبعت للمكتبة من واتسابك، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية. ابعته على رقم '+library+': '+printConfig.whatsapp+'.';
+ $("printSheetTitle").textContent='اطبع المذكرة عند المكتبة';
+ const library=printConfig.libraryName;
+ $("printSheetText").textContent='طلبك هيروح للإدارة، وهي هتبعت الملف نفسه '+(library?('لـ'+library+' '):'للمكتبة ')+'من رقمها باسمك ورقم تليفونك. الملف مش هينزل على تليفونك ومش هيتبعت من واتسابك.';
  setPrintSheetState('');
  sheet.removeAttribute('hidden');
 }
 $("printPdfBtn")?.addEventListener("click",openPrintSheet);
-$("printShareBtn")?.addEventListener("click",sharePrintFile);
-$("printChatBtn")?.addEventListener("click",chatPrintFile);
+$("printRequestBtn")?.addEventListener("click",submitPrintRequest);
 $("printCancelBtn")?.addEventListener("click",()=>$("printSheet")?.setAttribute("hidden",""));
 loadPrintConfig();
 

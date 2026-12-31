@@ -657,12 +657,19 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
       </div>
       <div class="card" id="printSettingsCard">
         <h3>طباعة الملفات</h3>
-        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. لما يدوسه بيبعت ملف المذكرة نفسه للمكتبة من واتسابه هو، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية، ومعاه رسالة جاهزة فيها ZM Academy واسم الطالب ورقم تليفونه واسم المذكرة واسم المكتبة. الطالب يا يشارك الملف على واتساب ويختار محادثة المكتبة، يا ينزّل الملف وتتفتح محادثة المكتبة على الرقم اللي تكتبه هنا ويرفقه بنفسه. لو الرقم فاضي أو الزرار مقفول، الزرار بيظهر مكتوب عليه إن الطباعة لسه مش مفعّلة ومش بيبعت حاجة.</p>
+        <p class="muted small">زرار «اطبع المذكرة» اللي بيظهر للطالب فوق في عارض المذكرة والصورة والملف، جنب التكبير والإغلاق. الطالب ما بينزّلش الملف على تليفونه ولا بيبعته بنفسه: لما يدوس الزرار بيوصلك طلب طباعة هنا في «طلبات الطباعة»، وانت تدوس «إتمام الطباعة» فتبعت ملف المذكرة نفسه للمكتبة من رقمك باسم الطالب، مش لينك، لأن اللينك ما بيفتحش بره الأكاديمية. الرسالة فيها ZM Academy واسم الطالب ورقم تليفونه والمذكرة واسم المكتبة وتنبيه عدم إرسال الملف لأحد ومسحه بعد الطباعة. الطالب يقدر يكتب اسم ورقم مكتبة عنده في الطلب، وانت تختار تبعت لمكتبتك اللي هنا أو لمكتبته. لو الزرار مقفول، بيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة ومش بيبعت حاجة.</p>
         <label><input type="checkbox" id="printEnabled" style="width:auto;margin-left:8px"> تشغيل زرار طباعة الملفات</label>
         <div class="row"><div><label>رقم واتساب المكتبة</label><input id="printWhatsapp" inputmode="tel" placeholder="01xxxxxxxxx"></div><div><label>اسم المكتبة</label><input id="printLibraryName" placeholder="مكتبة ..."></div></div>
         <label>نص الرسالة (اختياري)</label><input id="printMessage" placeholder="السلام عليكم، عايز أطبع المذكرة دي لو سمحت:">
         <div class="row" style="margin-top:10px"><button id="savePrintSettingsBtn" type="button">حفظ إعدادات الطباعة</button></div>
         <p class="small muted" id="printSettingsState" aria-live="polite"></p>
+      </div>
+      <div class="card" id="printRequestsCard">
+        <h3>طلبات الطباعة</h3>
+        <p class="muted small">طلبات الطلاب بتظهر هنا وبيوصلك إشعار بيها. دوس «إتمام الطباعة» واختار المكتبة، والملف نفسه هيتشارك من جهازك على واتساب مع الرسالة الجاهزة، وبعدها حالة الطلب تتحدث. واتساب ما يقدرش يرفق ملف لمحادثة رقم معين لوحده، فاختار محادثة المكتبة في المشاركة، ولو المشاركة مش متاحة على جهازك هينزل الملف عندك وتتفتح محادثة المكتبة على رقمها وترفقه بنفسك.</p>
+        <div class="row" style="margin-top:10px"><button id="reloadPrintRequestsBtn" type="button" class="ghost">تحديث طلبات الطباعة</button></div>
+        <p class="small muted" id="printRequestsState" aria-live="polite"></p>
+        <div id="printRequestsList"></div>
       </div>
       <div class="card"><h3>إعدادات المنصة</h3>
         <label>اسم الأكاديمية</label><input id="setName">
@@ -2322,7 +2329,8 @@ async function loadSection(key){
   if(key==='homepage') return loadHomepage();
   if(key==='curriculum') return loadOfficialReferences();
   if(key==='pages') return loadPage();
-  if(key==='theme'||key==='settings') return loadSettings();
+  if(key==='theme') return loadSettings();
+  if(key==='settings'){ await loadSettings(); return loadPrintRequests(); }
   if(key==='media') return loadMedia();
   if(key==='roles') return loadRoles();
   if(key==='backups') return loadBackups();
@@ -2742,13 +2750,81 @@ if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
 });
 
 function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim()};}
-function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس الرقم فاضي، فهيظهر للطالب إن الطباعة لسه مش مفعّلة لحد ما تكتب رقم المكتبة.':'الزرار شغال، والطالب هيبعت ملف المذكرة نفسه من واتسابه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
+function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس رقم مكتبتك فاضي، اكتبه عشان تقدر تبعت لها من طلبات الطباعة.':'الزرار شغال، وطلبات الطلاب هتوصلك في طلبات الطباعة وانت تبعت الملف نفسه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+'.');}
+let printRequestsData=[];
+let printRequestsSettings={};
+function normalizePrintWhatsapp(raw){let d=String(raw||'').replace(/\D/g,'');if(d.startsWith('00'))d=d.slice(2);if(d.startsWith('0'))d='20'+d.slice(1);return /^\d{10,15}$/.test(d)?d:'';}
+function buildLibraryPrintMessage(req,libraryName){
+ const lines=['ZM Academy'];
+ lines.push((printRequestsSettings.printMessage||'').trim()||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
+ if(req.student_name)lines.push('الطالب: '+req.student_name);
+ if(req.student_phone)lines.push('رقم تليفون الطالب: '+req.student_phone);
+ lines.push('المذكرة: '+(req.material_title||'مذكرة'));
+ if(req.subject_name)lines.push('المادة: '+req.subject_name+(req.grade?' — '+req.grade:''));
+ if(libraryName)lines.push('المكتبة: '+libraryName);
+ lines.push('الملف نفسه مرفق مع الرسالة دي للطباعة.');
+ lines.push('يرجى عدم إرسال الملف لأحد، ومسح الملف بعد الطباعة.');
+ return lines.join('\n');
+}
+async function loadPrintRequests(){
+ const list=$('#printRequestsList');const stateEl=$('#printRequestsState');if(!list)return;
+ try{
+  const d=await api('/api/admin/platform/print-requests');
+  printRequestsData=Array.isArray(d.requests)?d.requests:[];
+  printRequestsSettings=d.settings||{};
+  const pending=printRequestsData.filter(r=>r.status==='pending').length;
+  if(stateEl)stateEl.textContent=pending?('في '+pending+' طلب طباعة مستني الإتمام.'):'مفيش طلبات طباعة مستنية.';
+  list.innerHTML=printRequestsData.length?printRequestsData.map(r=>{
+   const done=r.status==='completed';
+   const studentLib=r.library_whatsapp?('<div class="small muted">مكتبة الطالب: '+esc(r.library_name||'مكتبة الطالب')+' — '+esc(r.library_whatsapp)+'</div>'):(r.library_name?'<div class="small muted">مكتبة الطالب: '+esc(r.library_name)+' (من غير رقم)</div>':'');
+   const sent=done?('<div class="small muted">اتّبعت لـ'+esc(r.sent_to_name||'المكتبة')+' — '+esc(r.sent_to_whatsapp||'')+' — '+esc(fmtDate(r.completed_at))+'</div>'):'';
+   const target='<label class="small">ابعت لـ <select id="printTarget-'+Number(r.id)+'"><option value="academy">'+esc(printRequestsSettings.printLibraryName||'مكتبتي')+' (اللي في الإعدادات)</option>'+(r.library_whatsapp?'<option value="student">'+esc(r.library_name||'مكتبة الطالب')+' (مكتبة الطالب)</option>':'')+'</select></label>';
+   return '<div class="item"><div><strong>'+esc(r.material_title||'مذكرة')+'</strong> <span class="badge '+(done?'ok':'warn')+'">'+(done?'تمت الطباعة':'مستني')+'</span></div>'
+    +'<div class="small muted">الطالب: '+esc(r.student_name||'-')+' — '+esc(r.student_phone||'-')+(r.subject_name?' — '+esc(r.subject_name):'')+(r.grade?' — '+esc(r.grade):'')+'</div>'
+    +'<div class="small muted">وقت الطلب: '+esc(fmtDate(r.created_at))+'</div>'+studentLib+sent
+    +'<div class="row" style="margin-top:8px;align-items:center">'+target+'<button type="button" onclick="window.__completePrintRequest('+Number(r.id)+')">'+(done?'إعادة إرسال الملف':'إتمام الطباعة')+'</button></div></div>';
+  }).join(''):'<div class="muted">مفيش طلبات طباعة لسه.</div>';
+ }catch(e){ if(stateEl)stateEl.textContent='تعذر تحميل طلبات الطباعة: '+e.message; }
+}
+window.__completePrintRequest=async(id)=>{
+ const req=printRequestsData.find(r=>Number(r.id)===Number(id));if(!req)return;
+ const target=document.getElementById('printTarget-'+Number(id))?.value||'academy';
+ const libraryName=target==='student'?(req.library_name||'مكتبة الطالب'):(printRequestsSettings.printLibraryName||$('#printLibraryName')?.value||'المكتبة');
+ const number=normalizePrintWhatsapp(target==='student'?req.library_whatsapp:(printRequestsSettings.printWhatsapp||$('#printWhatsapp')?.value));
+ if(!number){showMsg('اكتب رقم واتساب المكتبة في إعدادات الطباعة الأول');return;}
+ try{
+  showMsg('جارٍ تجهيز ملف المذكرة...',true);
+  const res=await fetch(API+'/api/admin/materials/'+encodeURIComponent(req.material_id)+'/download',{headers:{Authorization:'Bearer '+state.token}});
+  if(!res.ok)throw new Error('تعذر تجهيز ملف المذكرة من المنصة.');
+  const blob=await res.blob();
+  const ext={'application/pdf':'pdf','image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[(blob.type||'').split(';')[0].toLowerCase()]||'pdf';
+  const safeTitle=String(req.material_title||'مذكرة').replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,80)||'مذكرة';
+  const file=new File([blob],'ZM Academy - '+safeTitle+'.'+ext,{type:blob.type||'application/pdf'});
+  const message=buildLibraryPrintMessage(req,libraryName);
+  const shareData={files:[file],title:'ZM Academy - '+safeTitle,text:message};
+  if(navigator.canShare&&navigator.canShare(shareData)){
+   showMsg('اختار واتساب، وبعدين محادثة '+libraryName+' على رقم '+number+'.',true);
+   await navigator.share(shareData);
+  }else{
+   const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+   window.open('https://wa.me/'+number+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+   showMsg('المشاركة المباشرة مش متاحة على الجهاز ده، فنزّلنا الملف عندك وفتحنا محادثة '+libraryName+' على رقمها. ارفق الملف من التنزيلات وابعت.',true);
+  }
+  await api('/api/admin/platform/print-requests/'+Number(id)+'/complete',{method:'POST',body:JSON.stringify({sent_to_name:libraryName,sent_to_whatsapp:number})});
+  showMsg('تمام، حالة الطلب اتحدثت إنه اتّبعت لـ'+libraryName+'.',true);
+  await loadPrintRequests();
+ }catch(e){
+  if(e&&e.name==='AbortError')showMsg('اتلغت المشاركة، الملف ما اتبعتش وحالة الطلب زي ما هي.');
+  else showMsg(e.message||'تعذر إتمام الطباعة. جرّب تاني.');
+ }
+};
+document.getElementById('reloadPrintRequestsBtn')?.addEventListener('click',()=>loadPrintRequests());
 ['printEnabled','printWhatsapp','printLibraryName','printMessage'].forEach(id=>{const el=document.getElementById(id);if(el)el.addEventListener('input',paintPrintSettingsState);});
 const savePrintBtn=document.getElementById('savePrintSettingsBtn');
 if(savePrintBtn)savePrintBtn.addEventListener('click',async()=>{
  try{
   const p=printSettingsFields();
-  if(p.printEnabled&&p.printWhatsapp.replace(/\D/g,'').length<10){showMsg('اكتب رقم واتساب المكتبة صح قبل ما تشغّل الزرار');return;}
+  if(p.printWhatsapp&&p.printWhatsapp.replace(/\D/g,'').length<10){showMsg('رقم واتساب المكتبة مش مظبوط، اكتبه صح أو سيبه فاضي');return;}
   const d=await api('/api/admin/platform/settings');
   const general={...(d.settings?.general||{}),...p};
   await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})});

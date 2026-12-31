@@ -529,7 +529,8 @@ const ADMIN_QUEUE_TITLES = [
   'تم رفض طلب انضمام',
   'طلب فتح مشاهدة إضافية',
   'رد المدرس على تكملة الكارت',
-  'طلب نقل صف بانتظار موافقتك'
+  'طلب نقل صف بانتظار موافقتك',
+  'طلب طباعة جديد'
 ];
 async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
   try{
@@ -543,6 +544,13 @@ async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
       .map(a=>({type:'admin',id:Number(a.id)}));
     return notifyUsers(env,recipients,payload,ctx);
   }catch(error){ console.error('NOTIFY_ADMINS_FAILED',error?.message||error); return 0; }
+}
+// Print requests: the student never downloads the note. Pressing print only
+// files a request here; the admin sends the file itself to the library from
+// his own WhatsApp and the request is then marked completed.
+async function ensurePrintRequests(env){
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS print_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,material_id INTEGER NOT NULL,student_name TEXT NOT NULL DEFAULT '',student_phone TEXT NOT NULL DEFAULT '',material_title TEXT NOT NULL DEFAULT '',subject_name TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',library_name TEXT NOT NULL DEFAULT '',library_whatsapp TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),completed_at TEXT,completed_by TEXT,sent_to_name TEXT NOT NULL DEFAULT '',sent_to_whatsapp TEXT NOT NULL DEFAULT '')`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_print_requests_status ON print_requests(status,id DESC)`).run();
 }
 async function notifyParentsOfStudent(env, studentId, payload, ctx){
   const id=Number(studentId);
@@ -4210,7 +4218,7 @@ if (method === "POST" && rejectPasswordMatch) {
       );
     }
 
-    const teacherMaterialRoute = path === "/api/student/progress" || path === "/api/student/favorites" || /^\/api\/student\/favorites\/\d+$/.test(path) || path === "/api/student/purchases" || /^\/api\/student\/materials\/\d+\/view$/.test(path);
+    const teacherMaterialRoute = path === "/api/student/print-requests" || path === "/api/student/progress" || path === "/api/student/favorites" || /^\/api\/student\/favorites\/\d+$/.test(path) || path === "/api/student/purchases" || /^\/api\/student\/materials\/\d+\/view$/.test(path);
     if (teacherMaterialRoute) {
       await ensureColumn(env, "materials", "teacher_admin_id", "INTEGER");
       await env.DB.prepare("CREATE TABLE IF NOT EXISTS academy_teacher_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT,display_name TEXT NOT NULL,subject TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',bio TEXT NOT NULL DEFAULT '',photo_url TEXT,contact_url TEXT,is_active INTEGER NOT NULL DEFAULT 1,sort_order INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL DEFAULT (datetime('now')))").run();
@@ -4641,6 +4649,91 @@ if (method === "POST" && rejectPasswordMatch) {
           `data:${contentType};base64,${bytesToBase64(fileBytes)}`,
         message: "تم حفظ الصورة على حسابك.",
       });
+    }
+
+    // طلب طباعة مذكرة: الطالب ما بينزّلش الملف على تليفونه أبدًا، الطلب بس
+    // بيروح للإدارة وهي تبعت الملف نفسه للمكتبة من رقمها.
+    if (method === "POST" && path === "/api/student/print-requests") {
+      const body = await readBody(request);
+      const materialId = Number(body?.material_id);
+      if (!Number.isInteger(materialId) || materialId < 1) {
+        return reply(request, env, {success:false,error:"افتح المذكرة الأول وبعدين اطلب الطباعة."}, 400);
+      }
+      // platform_settings is read directly here: getSetting lives in the
+      // platform-route scope below and is not visible from student routes.
+      let general = {};
+      try {
+        const settingRow = await env.DB.prepare(`SELECT value_json FROM platform_settings WHERE key='general'`).first();
+        general = settingRow ? JSON.parse(settingRow.value_json || '{}') : {};
+      } catch (e) { general = {}; }
+      const printEnabled = general?.printEnabled === true || general?.printEnabled === 1 || general?.printEnabled === '1';
+      if (!printEnabled) {
+        return reply(request, env, {success:false,error:"الطباعة لسه مش مفعّلة من الأدمن."}, 403);
+      }
+      const libraryName = clean(body?.library_name, 120);
+      let libraryWhatsapp = clean(body?.library_whatsapp, 30).replace(/\D/g, '');
+      if (libraryWhatsapp.startsWith('00')) libraryWhatsapp = libraryWhatsapp.slice(2);
+      if (libraryWhatsapp.startsWith('0')) libraryWhatsapp = '20' + libraryWhatsapp.slice(1);
+      if (libraryWhatsapp && !/^\d{10,15}$/.test(libraryWhatsapp)) {
+        return reply(request, env, {success:false,error:"رقم واتساب المكتبة مش مظبوط، اكتبه صح أو سيبه فاضي."}, 400);
+      }
+      await ensureArchivedSubjectsTable(env);
+      await ensureArchivedMaterialsTable(env);
+      const material = await env.DB.prepare(
+        `SELECT m.id, m.title, m.is_free, m.file_key, sub.name AS subject_name, sub.grade AS subject_grade, st.grade AS student_grade
+         FROM materials m
+         JOIN subjects sub ON sub.id = m.subject_id
+         JOIN student_subjects ss ON ss.subject_id = m.subject_id
+         JOIN students st ON st.id = ss.student_id
+         WHERE m.id = ?
+           AND ss.student_id = ?
+           AND m.subject_id NOT IN (SELECT subject_id FROM archived_subjects)
+           AND m.id NOT IN (SELECT material_id FROM archived_materials)
+           AND (m.teacher_admin_id IS NULL OR EXISTS (
+             SELECT 1 FROM academy_teacher_profiles tp JOIN student_teacher_requests tr ON tr.teacher_profile_id=tp.id
+             WHERE tp.teacher_admin_id=m.teacher_admin_id AND tp.is_active=1 AND tr.student_id=ss.student_id AND tr.status='approved'
+           ))`
+      ).bind(materialId, session.student_id).first();
+      if (!material) {
+        return reply(request, env, {success:false,error:"المحتوى غير متاح لحسابك."}, 404);
+      }
+      if (Number(material.is_free) !== 1) {
+        const purchase = await env.DB.prepare(
+          `SELECT id FROM orders WHERE student_id = ? AND material_id = ? AND status IN ('approved','completed') LIMIT 1`
+        ).bind(session.student_id, materialId).first();
+        if (!purchase) {
+          return reply(request, env, {success:false,error:"هذا المحتوى غير متاح. يجب اعتماد طلب الشراء أولاً."}, 403);
+        }
+      }
+      if (!clean(material.file_key, 500)) {
+        return reply(request, env, {success:false,error:"لم يتم ربط ملف بهذا المحتوى بعد."}, 409);
+      }
+      await ensurePrintRequests(env);
+      const existing = await env.DB.prepare(
+        `SELECT id FROM print_requests WHERE student_id=? AND material_id=? AND status='pending' ORDER BY id DESC LIMIT 1`
+      ).bind(session.student_id, materialId).first();
+      if (existing) {
+        if (libraryName || libraryWhatsapp) {
+          await env.DB.prepare(`UPDATE print_requests SET library_name=?, library_whatsapp=? WHERE id=?`)
+            .bind(libraryName, libraryWhatsapp, existing.id).run();
+        }
+        return reply(request, env, {success:true,duplicate:true,request_id:Number(existing.id),
+          message:"طلب الطباعة بتاعك وصل للإدارة قبل كده ولسه بيتنفذ."});
+      }
+      const inserted = await env.DB.prepare(
+        `INSERT INTO print_requests(student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp)
+         VALUES(?,?,?,?,?,?,?,?,?)`
+      ).bind(session.student_id, materialId, clean(session.name,120), clean(session.phone,40),
+        clean(material.title,200), clean(material.subject_name,160),
+        clean(material.student_grade || material.subject_grade,80), libraryName, libraryWhatsapp).run();
+      const requestId = Number(inserted.meta?.last_row_id || 0);
+      await notifyAdmins(env, {
+        title:'طلب طباعة جديد',
+        body:`${clean(session.name,80) || 'طالب'} طلب طباعة «${clean(material.title,120)}»${libraryName ? ` عند ${libraryName}` : ''}. افتح الإعدادات ثم طلبات الطباعة لإتمام الطباعة.`,
+        type:'print', link:'settings', important:1, dedupe:`print-request:${requestId}`
+      }, 'settings', ctx);
+      return reply(request, env, {success:true,request_id:requestId,
+        message:"تمام، طلب الطباعة وصل للإدارة وهي هتبعت الملف نفسه للمكتبة."}, 201);
     }
 
     // عرض ملف PDF بعد التحقق من صلاحية الطالب وعدم أرشفة المحتوى
@@ -7382,6 +7475,45 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Settings
+    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+\/complete$/.test(path)) {
+      if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
+      await ensurePrintRequests(env);
+      if (method==='GET' && path==='/api/admin/platform/print-requests') {
+        const rows = await env.DB.prepare(
+          `SELECT id,student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp,status,created_at,completed_at,completed_by,sent_to_name,sent_to_whatsapp
+           FROM print_requests ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, id DESC LIMIT 100`
+        ).all();
+        const general = await getSetting(env,'general');
+        return reply(request, env, {success:true, requests: rows.results || [],
+          settings:{printEnabled:general?.printEnabled===true||general?.printEnabled===1||general?.printEnabled==='1',
+            printWhatsapp:String(general?.printWhatsapp||''), printLibraryName:String(general?.printLibraryName||''),
+            printMessage:String(general?.printMessage||'')}});
+      }
+      const completeMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/complete$/);
+      if (method==='POST' && completeMatch) {
+        const body = await readBody(request);
+        const sentName = clean(body?.sent_to_name, 120);
+        const sentWhatsapp = clean(body?.sent_to_whatsapp, 30).replace(/\D/g,'');
+        if (!/^\d{10,15}$/.test(sentWhatsapp)) {
+          return reply(request, env, {success:false,error:'رقم واتساب المكتبة مش مظبوط.'},400);
+        }
+        const row = await env.DB.prepare(`SELECT id,student_id,material_title FROM print_requests WHERE id=?`)
+          .bind(Number(completeMatch[1])).first();
+        if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        await env.DB.prepare(
+          `UPDATE print_requests SET status='completed',completed_at=datetime('now'),completed_by=?,sent_to_name=?,sent_to_whatsapp=? WHERE id=?`
+        ).bind(admin.username, sentName, sentWhatsapp, row.id).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.complete',entity_type:'print_request',entity_id:row.id,details_json:{sent_to_name:sentName},ip,user_agent:ua});
+        await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
+          title:'طلب الطباعة اتبعت للمكتبة',
+          body:`ملف «${clean(row.material_title,120)}» اتبعت${sentName ? ` لـ${sentName}` : ' للمكتبة'} للطباعة باسمك.`,
+          type:'print', link:'materials', dedupe:`print-request:${row.id}:completed:${Date.now()}`
+        },ctx);
+        return reply(request, env, {success:true,status:'completed'});
+      }
+      return reply(request, env, {success:false,error:'Not found'},404);
+    }
+
     if (path==='/api/admin/platform/settings') {
       if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') {
