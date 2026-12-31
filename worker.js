@@ -9560,12 +9560,19 @@ async function studentScopePrompt(env, studentId){
     grade=String(row?.grade||'').trim();
   }catch(error){ grade=''; }
   try{
-    const rows=await env.DB.prepare(`SELECT DISTINCT tp.subject AS subject FROM student_teacher_requests r JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id WHERE r.student_id=? AND r.status='approved'`).bind(studentId).all();
+    // Only the student's OWN grade counts: a teacher who also teaches
+    // another grade (philosophy in 1st secondary, psychology/sociology
+    // in 2nd) must never pull that other grade's subject into this
+    // student's scope. Filter by the profile grade matching the
+    // student's grade, normalised so spelling variants still match.
+    const rows=await env.DB.prepare(`SELECT DISTINCT tp.subject AS subject, tp.grade AS grade FROM student_teacher_requests r JOIN academy_teacher_profiles tp ON tp.id=r.teacher_profile_id WHERE r.student_id=? AND r.status='approved'`).bind(studentId).all();
     // Two teacher profiles can spell the same subject differently; the student sees one entry.
     const seenSubjects=new Map();
     for(const row of (rows.results||[])){
       const name=String(row?.subject||'').trim();
       if(!name) continue;
+      const profileGrade=String(row?.grade||'').trim();
+      if(grade&&profileGrade&&examNorm(profileGrade)!==examNorm(grade)) continue;
       // Fold the article and the conjunction so «فلسفه و منطق» and «الفلسفة والمنطق» share one key.
       const key=examNorm(name).split(' ').map(part=>part.replace(/^و/,'').replace(/^ال/,'')).filter(Boolean).join('');
       if(!seenSubjects.has(key)) seenSubjects.set(key,name);
@@ -9574,7 +9581,7 @@ async function studentScopePrompt(env, studentId){
   }catch(error){ subjects=[]; }
   if(!grade&&!subjects.length) return '\n\nمفيش صف ولا مواد مسجلة على حسابك دلوقتي. لو اتسألت عن صف أو مادة معينة، قول إن الإدارة لسه ما ربطتش حسابك بصف ومواد.';
   const scope=[grade?('صفك: '+grade):'', subjects.length?('موادك: '+subjects.join(' · ')):''].filter(Boolean).join(' · ');
-  return '\n\nنطاقك من سجلك إنت بس — '+scope+'. جاوب في النطاق ده فقط. لو السؤال عن صف تاني أو مادة مش من موادك، قول بوضوح إن ده خارج نطاقك، واذكر نطاقك: '+scope+'. وما تجاوبش على السؤال ده.';
+  return '\n\nنطاقك من سجلك إنت بس — '+scope+'. التزم بخطط ومناهج وزارة التربية والتعليم والتعليم الفني المصرية لصف الطالب وترمه ومواده المسجلة فقط، في النظام المصري ونظام البكالوريا. جاوب في النطاق ده فقط، وما تخلطش مواد صف تاني بصف الطالب أبدًا، وما تنسبش للطالب مادة مش في صفه. مثال ثابت: الصف الأول الثانوي عنده الفلسفة والمنطق فقط، وعلم النفس وعلم الاجتماع للصف الثاني الثانوي، فما تقولش لطالب أولى ثانوي إن عنده علم نفس أو علم اجتماع ولا تشرح له منهجهما. لو السؤال عن صف تاني أو مادة مش من موادك، وضّح بوضوح إن المادة دي مش من منهج صفه وخارج نطاقك، واذكر نطاقك: '+scope+'. وما تشرحش المادة اللي بره النطاق.';
 }
 // The admin's assistant works on the curriculum pairs the Ministry blueprints cover, read from the
 // blueprint table on every request. A pair with no paper is named as uncovered instead of answered.

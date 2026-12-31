@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'zm-academy-v47';
+const CACHE_NAME = 'zm-academy-v48';
 const HTML_CACHE = 'zm-academy-html-v30';
 
 self.addEventListener('install', e => { self.skipWaiting(); });
@@ -28,15 +28,23 @@ self.addEventListener('fetch', e => {
   // Pages are always fetched from the network so a deploy is visible immediately.
   if (isHTMLRequest(e.request)) {
     e.respondWith((async () => {
-      try {
-        const fresh = await fetch(new Request(e.request, { cache: 'no-store' }));
+      // Never leave the phone on a blank page while the network crawls:
+      // if the fresh page takes over 2.5s and a saved copy exists, show
+      // the saved copy now and refresh the cache in the background.
+      const cached = await caches.match(e.request);
+      const network = fetch(new Request(e.request, { cache: 'no-store' })).then(async fresh => {
         const cache = await caches.open(HTML_CACHE);
         cache.put(e.request, fresh.clone());
         return fresh;
-      } catch {
-        const cached = await caches.match(e.request);
-        return cached || Response.error();
+      });
+      if (!cached) {
+        try { return await network; } catch { return Response.error(); }
       }
+      const winner = await Promise.race([
+        network.catch(() => null),
+        new Promise(resolve => setTimeout(() => resolve(null), 2500))
+      ]);
+      return winner || cached;
     })());
     return;
   }

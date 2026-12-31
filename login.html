@@ -14,7 +14,6 @@
 <link rel="apple-touch-icon" href="./assets/brand-logo.png">
 <title>دخول الطالب | ZM Academy</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 
 *{box-sizing:border-box}:root{color-scheme:dark;--bg:#071226;--panel:#0D1B35;--panel2:#13284a;--text:#FFFFFF;--muted:#9AA9C4;--accent:#2F80FF;--accent2:#7B61FF;--line:#1B3157}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 0%,rgba(47,128,255,.14),transparent 30%),radial-gradient(ellipse at 88% 100%,rgba(123,97,255,.12),transparent 30%),var(--bg);color:var(--text);font-family:'Cairo',Tahoma,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px;transition:background .25s,color .25s}
@@ -107,7 +106,7 @@ for(const [k,url] of social){if(!url)continue;const a=document.createElement('a'
 fetch(API+'/api/homepage',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.success)apply(d.settings)}).catch(()=>{});
 })();
 </script>
-<link rel="stylesheet" href="./assets/zm-future-theme.css?v=21">
+<link rel="preload" as="style" href="./assets/zm-future-theme.css?v=22" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-future-theme.css?v=22"></noscript>
 <style id="zm-login-social-layout">
 body{flex-direction:column!important;gap:0!important}
 #zmSocialLinks{width:min(100%,460px);margin:16px auto 0!important;display:flex!important;justify-content:center!important;align-items:center;gap:10px;flex-wrap:wrap}
@@ -299,7 +298,7 @@ html[data-zm-mode] body .card .theme-toggle svg *{color:#E7C77A!important;stroke
 html[data-zm-mode] body .card .auth-links .primary-link,
 html[data-zm-mode] body .card .auth-links .primary-link *{color:#fff!important}
 </style>
-<link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231d">
+<link rel="preload" as="style" href="./assets/zm-design-2026.css?v=20261231e" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="./assets/zm-design-2026.css?v=20261231e"></noscript>
 </head>
 <body>
 <div id="zm-paid-ads-slot" class="zm-paid-ads" hidden aria-label="إعلانات مدفوعة"><div class="zm-paid-ads-inner"><div class="zm-paid-ads-head"><span>مساحة إعلانية</span><small>إعلان مدفوع</small></div><div id="zm-paid-ads-list" class="zm-paid-ads-list"></div></div></div>
@@ -386,6 +385,6 @@ apply(localStorage.getItem('zm_lang')||'ar');})();
 
 <script src="./zm-datetime.js"></script>
 <script src="./assets/zm-ad-size.js" defer></script>
-<script src="./assets/zm-design-2026.js?v=20261231d" defer></script>
+<script src="./assets/zm-design-2026.js?v=20261231e" defer></script>
 </body>
 </html>
