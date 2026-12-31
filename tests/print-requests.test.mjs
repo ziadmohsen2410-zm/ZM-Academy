@@ -205,7 +205,19 @@ test('server print link: teacher-uploaded file, landing does not burn it, one su
   env.GITHUB_STORAGE_TOKEN = 'test-only';
   globalThis.fetch = async (input, init) => {
     const target = String(input && input.url ? input.url : input);
-    if (target.includes('api.github.com')) return new Response('%PDF-teacher-note', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    if (target.includes('api.github.com')) {
+      const body = '%PDF-teacher-note';
+      const range = init?.headers?.Range;
+      const m = range && /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (m) {
+        const start = Number(m[1]);
+        const end = m[2] === '' ? body.length - 1 : Math.min(Number(m[2]), body.length - 1);
+        return new Response(body.slice(start, end + 1), { status: 206, headers: {
+          'Content-Type': 'application/pdf', 'Content-Range': `bytes ${start}-${end}/${body.length}`,
+          'Content-Length': String(end - start + 1) } });
+      }
+      return new Response(body, { status: 200, headers: { 'Content-Type': 'application/pdf', 'Content-Length': String(body.length) } });
+    }
     return realFetch(input, init);
   };
   try {
@@ -217,6 +229,10 @@ test('server print link: teacher-uploaded file, landing does not burn it, one su
     assert.match(pageHtml, /id="printBtn"/);
     assert.match(pageHtml, /afterprint/);
     assert.ok(!pageHtml.includes('download'), 'print-only page carries no download');
+    assert.match(pageHtml, /PDFDataRangeTransport/, 'file arrives in chunks, first page first');
+    assert.match(pageHtml, /rangeChunkSize:CHUNK/);
+    assert.match(pageHtml, /الصفحة الأولى ظهرت/, 'first page shows while the rest prepares');
+    assert.match(pageHtml, /rel="preload" as="script"/, 'pdf library preloaded');
     assert.equal(db.prepare(`SELECT used_at FROM print_file_links WHERE id=?`).get(linkRow.id).used_at, null, 'page shell alone does not claim yet');
     // The page's own byte fetch is the one and only entry.
     const bytes = () => worker.fetch(new Request(url, { method: 'POST', headers: { 'user-agent': 'LibraryBrowser/1.0', 'CF-Connecting-IP': '203.0.113.9', 'X-ZM-Print-Bytes': '1' } }), env, ctx);
@@ -234,6 +250,15 @@ test('server print link: teacher-uploaded file, landing does not burn it, one su
     assert.equal(landingAfter.status, 410);
     const landingSame = await open('GET', 'LibraryBrowser/1.0');
     assert.equal(landingSame.status, 410, 'even the first opener cannot re-enter');
+    // Internal range chunks of that same entry, same device only.
+    const chunk = (ua, ip) => worker.fetch(new Request(url, { method: 'POST', headers: {
+      'user-agent': ua, 'CF-Connecting-IP': ip, 'X-ZM-Print-Bytes': '1', Range: 'bytes=0-3' } }), env, ctx);
+    const part = await chunk('LibraryBrowser/1.0', '203.0.113.9');
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), 'bytes 0-3/17');
+    assert.equal(await part.text(), '%PDF');
+    assert.equal((await chunk('SomeoneElse/2.0', '203.0.113.9')).status, 410, 'forwarded link gets no chunks');
+    assert.equal((await chunk('LibraryBrowser/1.0', '198.51.100.7')).status, 410, 'another network gets no chunks');
   } finally {
     globalThis.fetch = realFetch;
     delete env.GITHUB_STORAGE_TOKEN;

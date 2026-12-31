@@ -569,9 +569,10 @@ const PRINT_LINK_TTL_SECONDS = 2 * 60 * 60;
 function printLinkEscape(value){
   return String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function printLinkPage({title, body, status = 200, action = '', button = ''}){
+function printLinkPage({title, body, status = 200, action = '', button = '', preloadPdf = false}){
   const form = action ? `<form method="post" action="${printLinkEscape(action)}"><button type="submit">${printLinkEscape(button || 'افتح ملف الطباعة')}</button></form>` : '';
-  return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${printLinkEscape(title)} — ZM Academy</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a08;color:#f7ead2;font-family:Tahoma,Arial,sans-serif;padding:20px;box-sizing:border-box}.card{max-width:520px;width:100%;background:#171310;border:1px solid #8a6d2f;border-radius:22px;padding:28px;box-sizing:border-box;text-align:center}h1{color:#e8c66a;font-size:26px;margin:0 0 14px}p{line-height:1.9;color:#eadfc8}button{font:inherit;font-weight:bold;width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(110deg,#c9a227,#e8c66a);color:#171310;cursor:pointer}.warn{color:#ffb4a2}</style></head><body><main class="card"><h1>${printLinkEscape(title)}</h1>${body}${form}</main></body></html>`, {
+  const preload = preloadPdf ? '<link rel="preconnect" href="https://ziadmohsen2410-zm.github.io" crossorigin><link rel="preload" as="script" href="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/pdf.min.js"><link rel="preload" as="fetch" crossorigin href="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/pdf.worker.min.js">' : '';
+  return new Response(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${printLinkEscape(title)} — ZM Academy</title>${preload}<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0a08;color:#f7ead2;font-family:Tahoma,Arial,sans-serif;padding:20px;box-sizing:border-box}.card{max-width:520px;width:100%;background:#171310;border:1px solid #8a6d2f;border-radius:22px;padding:28px;box-sizing:border-box;text-align:center}h1{color:#e8c66a;font-size:26px;margin:0 0 14px}p{line-height:1.9;color:#eadfc8}button{font:inherit;font-weight:bold;width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(110deg,#c9a227,#e8c66a);color:#171310;cursor:pointer}.warn{color:#ffb4a2}</style></head><body><main class="card"><h1>${printLinkEscape(title)}</h1>${body}${form}</main></body></html>`, {
     status,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
@@ -579,7 +580,7 @@ function printLinkPage({title, body, status = 200, action = '', button = ''}){
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow',
       'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src https://ziadmohsen2410-zm.github.io; connect-src https://ziadmohsen2410-zm.github.io; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
     },
   });
 }
@@ -588,7 +589,7 @@ function printOnlyPage({token, title, studentName, ext}){
   const safeTitle = printLinkEscape(title);
   const safeStudent = printLinkEscape(studentName || '-');
   const isPdf = ext === 'pdf' ? 'true' : 'false';
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>طباعة فقط — ZM Academy</title><style>
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>طباعة فقط — ZM Academy</title><link rel="preconnect" href="https://ziadmohsen2410-zm.github.io" crossorigin><link rel="preload" as="script" href="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/pdf.min.js"><link rel="preload" as="fetch" crossorigin href="https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/pdf.worker.min.js"><style>
 *{box-sizing:border-box}body{margin:0;background:#111;color:#f7ead2;font-family:Tahoma,Arial,sans-serif;-webkit-user-select:none;user-select:none}
 header{position:sticky;top:0;z-index:5;background:#171310;border-bottom:1px solid #8a6d2f;padding:14px 16px;text-align:center}
 h1{color:#e8c66a;font-size:22px;margin:0 0 6px}p{margin:4px 0;line-height:1.8}
@@ -634,12 +635,16 @@ btn.addEventListener('click',function(){
   if(!ready||closed)return;
   window.print();
 });
-function addPage(canvas){
+var CHUNK=65536;
+function makePageBox(){
   var box=document.createElement('div');box.className='page';
   var wm=document.createElement('div');wm.className='wm';
   var span=document.createElement('span');span.textContent='ZM Academy — ${safeStudent}';
-  wm.appendChild(span);box.appendChild(canvas);box.appendChild(wm);pagesEl.appendChild(box);
+  wm.appendChild(span);box.appendChild(wm);pagesEl.appendChild(box);
+  return box;
 }
+function fillPage(box,canvas){box.insertBefore(canvas,box.firstChild);}
+function addPage(canvas){fillPage(makePageBox(),canvas);}
 function loadScript(src){
   return new Promise(function(resolve,reject){
     var s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=reject;document.head.appendChild(s);
@@ -647,42 +652,117 @@ function loadScript(src){
 }
 async function preparePdfJs(){
   var base='https://ziadmohsen2410-zm.github.io/ZM-Academy/assets/pdfjs/';
-  await loadScript(base+'pdf.min.js');
-  try{
-    var workerText=await (await fetch(base+'pdf.worker.min.js')).text();
-    var workerUrl=URL.createObjectURL(new Blob([workerText],{type:'text/javascript'}));
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc=workerUrl;
-  }catch(e){
+  var scriptP=loadScript(base+'pdf.min.js');
+  var workerP=fetch(base+'pdf.worker.min.js',{cache:'force-cache',credentials:'omit'}).then(function(r){return r.text();}).catch(function(){return null;});
+  await scriptP;
+  var workerText=await workerP;
+  if(workerText){
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([workerText],{type:'text/javascript'}));
+  }else{
     window.pdfjsLib.GlobalWorkerOptions.workerSrc=base+'pdf.worker.min.js';
   }
+}
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+async function fetchRange(begin,end){
+  var lastError=null;
+  for(var attempt=0;attempt<3;attempt++){
+    try{
+      var res=await fetch(location.pathname,{method:'POST',cache:'no-store',credentials:'omit',
+        headers:{'X-ZM-Print-Bytes':'1','Range':'bytes='+begin+'-'+(end-1)}});
+      if(res.status===206){
+        var cr=res.headers.get('Content-Range')||'';
+        var total=Number((cr.split('/')[1]||'').trim())||0;
+        return {buffer:await res.arrayBuffer(),total:total,full:false};
+      }
+      if(res.ok){
+        var buffer=await res.arrayBuffer();
+        return {buffer:buffer,total:buffer.byteLength,full:true};
+      }
+      if(res.status===410||res.status===416)throw new Error('link-used');
+      lastError=new Error('range-'+res.status);
+    }catch(e){
+      if(String(e&&e.message)==='link-used')throw e;
+      lastError=e;
+    }
+    await sleep(350*(attempt+1));
+  }
+  throw lastError||new Error('range-failed');
 }
 async function fetchBytes(){
   var res=await fetch(location.pathname,{method:'POST',headers:{'X-ZM-Print-Bytes':'1'},cache:'no-store',credentials:'omit'});
   if(!res.ok)throw new Error('link-used');
   return await res.arrayBuffer();
 }
+function nextFrame(){return new Promise(function(r){requestAnimationFrame(function(){requestAnimationFrame(r);});});}
+async function renderPdf(){
+  // Library, worker and the first megabyte all travel in parallel; PDF.js
+  // then pulls only the chunks each page needs (tail first), so page one
+  // appears long before a big note has fully arrived.
+  var initialP=fetchRange(0,CHUNK);
+  var pdfJsP=preparePdfJs();
+  var initial=await initialP;
+  await pdfJsP;
+  var pdf;
+  if(initial.full||!initial.total||initial.total<=initial.buffer.byteLength){
+    pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(initial.buffer)}).promise;
+  }else{
+    var Transport=class extends window.pdfjsLib.PDFDataRangeTransport{
+      constructor(){super(initial.total,new Uint8Array(initial.buffer),true);}
+      requestDataRange(begin,end){
+        var self=this;
+        fetchRange(begin,end).then(function(part){
+          var bytes=new Uint8Array(part.buffer);
+          if(part.full)bytes=bytes.subarray(begin,end);
+          self.onDataRange(begin,bytes);
+        }).catch(function(){
+          statusEl.textContent='الاتصال قطع أثناء تجهيز الصفحات. استنى ثواني، ولو ما كملش اطلب رابطًا جديدًا.';
+        });
+      }
+    };
+    pdf=await window.pdfjsLib.getDocument({range:new Transport(),rangeChunkSize:CHUNK,disableAutoFetch:true}).promise;
+  }
+  var totalPages=pdf.numPages;
+  var boxes=[];
+  for(var i=0;i<totalPages;i++)boxes.push(makePageBox());
+  var done=0;
+  async function renderPage(n){
+    var page=await pdf.getPage(n);
+    var base=page.getViewport({scale:1});
+    var target=Math.min(1240,Math.max(1000,Math.ceil(window.innerWidth*Math.min(window.devicePixelRatio||1,2))));
+    var scale=Math.min(2.2,target/base.width);
+    var viewport=page.getViewport({scale:scale});
+    var canvas=document.createElement('canvas');
+    canvas.width=Math.floor(viewport.width);canvas.height=Math.floor(viewport.height);
+    await page.render({canvasContext:canvas.getContext('2d',{alpha:false}),viewport:viewport}).promise;
+    fillPage(boxes[n-1],canvas);
+    done++;
+    if(done<totalPages)statusEl.textContent='الصفحة الأولى ظهرت، جاري تجهيز باقي الصفحات '+done+' من '+totalPages+'…';
+  }
+  await renderPage(1);
+  await nextFrame();
+  var next=2;
+  async function lane(){
+    while(next<=totalPages){var n=next++;await renderPage(n);}
+  }
+  await Promise.all([lane(),lane(),lane()]);
+  try{await pdf.destroy();}catch(e){}
+}
 async function render(){
   try{
-    if(isPdf)await preparePdfJs();
-    var buffer=await fetchBytes();
     if(isPdf){
-      var pdf=await window.pdfjsLib.getDocument({data:new Uint8Array(buffer)}).promise;
-      for(var n=1;n<=pdf.numPages;n++){
-        statusEl.textContent='جاري تجهيز صفحة '+n+' من '+pdf.numPages+'…';
-        var page=await pdf.getPage(n);
-        var viewport=page.getViewport({scale:2});
-        var canvas=document.createElement('canvas');
-        canvas.width=Math.floor(viewport.width);canvas.height=Math.floor(viewport.height);
-        await page.render({canvasContext:canvas.getContext('2d'),viewport:viewport}).promise;
-        addPage(canvas);
-      }
-      try{await pdf.destroy();}catch(e){}
+      await renderPdf();
     }else{
+      var buffer=await fetchBytes();
       var bitmap=await createImageBitmap(new Blob([buffer]));
+      if(bitmap.width>1800){
+        var resized=await createImageBitmap(bitmap,{resizeWidth:1800,resizeQuality:'high'});
+        bitmap.close();bitmap=resized;
+      }
       var c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
-      c.getContext('2d').drawImage(bitmap,0,0);addPage(c);
+      c.getContext('2d',{alpha:false}).drawImage(bitmap,0,0);addPage(c);
+      buffer=null;
     }
-    buffer=null;ready=true;btn.disabled=false;
+    ready=true;btn.disabled=false;
     statusEl.textContent='جاهز للطباعة. دوس «اطبع» — بعدها الصفحة هتتقفل والرابط انتهى.';
   }catch(e){
     pagesEl.innerHTML='';btn.disabled=true;btn.textContent='انتهت مهلة الرابط';
@@ -702,6 +782,27 @@ render();
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline' https://ziadmohsen2410-zm.github.io; connect-src 'self' https://ziadmohsen2410-zm.github.io; worker-src blob:; img-src blob: data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     },
+  });
+}
+function printSliceStream(body, start, end){
+  const reader = body.getReader();
+  let pos = 0;
+  return new ReadableStream({
+    async pull(controller){
+      for (;;) {
+        const {done, value} = await reader.read();
+        if (done) { controller.close(); return; }
+        const chunkStart = pos;
+        pos += value.byteLength;
+        if (pos <= start) continue;
+        const from = Math.max(0, start - chunkStart);
+        const to = Math.min(value.byteLength, end - chunkStart + 1);
+        if (to > from) controller.enqueue(value.subarray(from, to));
+        if (pos > end) { controller.close(); try { await reader.cancel(); } catch (e) {} return; }
+        return;
+      }
+    },
+    cancel(){ return reader.cancel().catch(() => {}); },
   });
 }
 async function servePrintFileLink(request, env, token){
@@ -732,7 +833,7 @@ async function servePrintFileLink(request, env, token){
     }
     if (request.method === 'HEAD') return new Response(null, {status:200, headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}});
     const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
-    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح صفحة الطباعة فقط',
+    return printLinkPage({title:'ملف طباعة ZM Academy', action:`/api/print-file/${encodeURIComponent(token)}`, button:'افتح صفحة الطباعة فقط', preloadPdf: (clean(row.file_key,500).toLowerCase().endsWith('.pdf')),
       body:`<p><strong>${printLinkEscape(title)}</strong>${row.subject_name ? `<br>${printLinkEscape(row.subject_name)}${row.grade ? ' — ' + printLinkEscape(row.grade) : ''}` : ''}</p><p>الطالب: ${printLinkEscape(row.student_name || '-')}</p><p>الرابط مرة واحدة بس: أول دخول بيقفله نهائيًا، ولو اتبعت لحد تاني مش هيفتح عنده. الصفحة للطباعة فقط ومفيهاش تنزيل للملف.</p><p class="warn">يرجى عدم إرسال الملف لأحد.</p>`});
   }
   if (request.method !== 'POST') return printLinkPage({title:'رابط الطباعة', status:405, body:'<p>طريقة فتح غير صالحة.</p>'});
@@ -754,8 +855,21 @@ async function servePrintFileLink(request, env, token){
     const title = clean(row.material_title || row.material_db_title, 160) || 'مذكرة';
     return printOnlyPage({token, title, studentName: row.student_name || '-', ext: extEarly});
   }
+  const rangeMatch = /^bytes=(\d+)-(\d*)$/.exec(String(request.headers.get('Range') || ''));
+  const rangeStart = rangeMatch ? Number(rangeMatch[1]) : null;
+  const rangeEnd = rangeMatch && rangeMatch[2] !== '' ? Number(rangeMatch[2]) : null;
   let newlyClaimed = false;
-  if (!usedAt) {
+  if (usedAt) {
+    // Internal chunk fetches of the one entry already in progress: same
+    // device fingerprint, short window, range requests only. The landing
+    // and page shell above stay dead for everyone, including this device,
+    // so the link can never be re-entered or forwarded.
+    const sameEntry = rangeMatch && ip === row.used_ip && uaHash === row.used_ua_hash && now - usedAt <= 900;
+    if (!sameEntry) {
+      return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
+        body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
+    }
+  } else {
     const claim = await env.DB.prepare(
       `UPDATE print_file_links SET used_at=?,used_ip=?,used_ua_hash=? WHERE id=? AND used_at IS NULL AND expires_at>?`
     ).bind(now, ip, uaHash, row.id, now).run();
@@ -764,9 +878,6 @@ async function servePrintFileLink(request, env, token){
         body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
     }
     newlyClaimed = true;
-  } else {
-    return printLinkPage({title:'رابط الطباعة اتستخدم', status:410,
-      body:'<p>الملف اتفتح قبل كده من الرابط ده، والرابط مرة واحدة بس.</p><p>لو الطباعة ما تمتش، اطلب من إدارة ZM Academy رابطًا جديدًا.</p>'});
   }
   const fileKey = clean(row.file_key, 500);
   const releaseClaim = async () => {
@@ -779,6 +890,7 @@ async function servePrintFileLink(request, env, token){
   const ext = fileKey.toLowerCase().split('.').pop() || 'bin';
   if (!['pdf','jpg','jpeg','png','webp'].includes(ext)) { await releaseClaim(); return printLinkPage({title:'الملف مش جاهز للطباعة', status:415, body:'<p>صفحة الطباعة فقط بتطبع ملفات PDF والصور.</p>'}); }
   const upstreamHeaders = githubHeaders(env, 'application/vnd.github.raw');
+  if (rangeMatch) upstreamHeaders.Range = `bytes=${rangeStart}-${rangeEnd === null ? '' : rangeEnd}`;
   let stored;
   try {
     stored = await fetch(githubContentsUrl(fileKey), {headers: upstreamHeaders});
@@ -786,8 +898,9 @@ async function servePrintFileLink(request, env, token){
     await releaseClaim();
     return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
   }
-  if (!stored.ok) {
+  if (!stored.ok && stored.status !== 206) {
     await releaseClaim();
+    if (stored.status === 416) return new Response(null, {status:416, headers:{'Cache-Control':'private, no-store','Content-Range': stored.headers.get('Content-Range') || 'bytes */*'}});
     return printLinkPage({title:'الملف مش جاهز', status:502, body:'<p>تعذر جلب ملف الطباعة من السيرفر دلوقتي. جرّب تاني بعد شوية، الرابط لسه شغال.</p>'});
   }
   // Bytes go only to the print-only page's own fetch: no filename, no
@@ -800,6 +913,26 @@ async function servePrintFileLink(request, env, token){
     'X-Robots-Tag': 'noindex, nofollow',
     'X-Content-Type-Options': 'nosniff',
   };
+  headers['Accept-Ranges'] = 'bytes';
+  if (rangeMatch && stored.status === 206) {
+    const contentRange = stored.headers.get('Content-Range');
+    const length = stored.headers.get('Content-Length');
+    if (contentRange) headers['Content-Range'] = contentRange;
+    if (length) headers['Content-Length'] = length;
+    return new Response(stored.body, {status: 206, headers});
+  }
+  if (rangeMatch && stored.ok) {
+    // Upstream ignored the range: slice while streaming so the library
+    // still receives only the chunk it asked for, as soon as it arrives.
+    const total = Number(stored.headers.get('Content-Length') || 0);
+    if (total > 0) {
+      if (rangeStart >= total) { try { await stored.body?.cancel(); } catch (e) {} return new Response(null, {status:416, headers:{'Cache-Control':'private, no-store','Content-Range':`bytes */${total}`}}); }
+      const end = Math.min(rangeEnd === null ? total - 1 : rangeEnd, total - 1);
+      headers['Content-Range'] = `bytes ${rangeStart}-${end}/${total}`;
+      headers['Content-Length'] = String(end - rangeStart + 1);
+      return new Response(printSliceStream(stored.body, rangeStart, end), {status: 206, headers});
+    }
+  }
   const length = stored.headers.get('Content-Length');
   if (length) headers['Content-Length'] = length;
   return new Response(stored.body, {status: 200, headers});
