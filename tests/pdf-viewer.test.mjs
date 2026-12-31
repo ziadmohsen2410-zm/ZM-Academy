@@ -55,4 +55,14 @@ test("print button sends the note to the admin-set library WhatsApp", () => {
   assert.match(admin, /id="printWhatsapp"/);
   assert.match(admin, /id="printLibraryName"/);
   assert.match(admin, /id="savePrintSettingsBtn"/);
+  const start = html.indexOf("function buildPrintWhatsappUrl()");
+  const body = html.slice(start, html.indexOf('$("printPdfBtn")', start));
+  assert.match(body, /lines\.push\('ZM Academy'\)/);
+  assert.ok(body.indexOf("'ZM Academy'") < body.indexOf("printConfig.message"), "message starts with ZM Academy");
+  assert.match(body, /currentStudent\?\.name/);
+  assert.match(body, /currentStudent\?\.phone/);
+  assert.match(body, /رقم تليفون الطالب: /);
+  assert.match(body, /المذكرة: /);
+  assert.match(body, /المكتبة: /);
+  assert.match(body, /رابط المذكرة في الأكاديمية: /);
 });

@@ -2275,12 +2275,15 @@ function buildPrintWhatsappUrl(){
  if(!number||!activePrintMaterial)return '';
  const title=String(activePrintMaterial.title||'مذكرة').trim();
  const studentName=String(currentStudent?.name||'').trim();
+ const studentPhone=String(currentStudent?.phone||'').trim();
  const link=location.origin+location.pathname+'?material='+encodeURIComponent(activePrintMaterial.id);
  const lines=[];
+ lines.push('ZM Academy');
  lines.push(printConfig.message||'السلام عليكم، عايز أطبع المذكرة دي لو سمحت:');
+ if(studentName)lines.push('الطالب: '+studentName);
+ if(studentPhone)lines.push('رقم تليفون الطالب: '+studentPhone);
  lines.push('المذكرة: '+title);
  if(printConfig.libraryName)lines.push('المكتبة: '+printConfig.libraryName);
- if(studentName)lines.push('الطالب: '+studentName);
  lines.push('رابط المذكرة في الأكاديمية: '+link);
  return 'https://wa.me/'+number+'?text='+encodeURIComponent(lines.join('\n'));
 }
