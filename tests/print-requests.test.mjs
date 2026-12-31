@@ -99,3 +99,73 @@ test('saving general settings never wipes the print library setup', async () => 
   assert.equal(list.settings.printWhatsapp, '01000000002');
   assert.equal(list.settings.printLibraryName, 'مكتبة الأكاديمية');
 });
+
+test('priced printing: student pays first, admin approves payment before completing', async () => {
+  await call('A1', 'PUT', '/api/admin/platform/settings', { general: { printPrice: 25, extraViewsPrice: 40, extraViewsCount: 5 } });
+  // No payment method chosen yet: refused, like buying a note.
+  const refused = await call('S1', 'POST', '/api/student/print-requests', { material_id: 21 });
+  assert.equal(refused.status, 400);
+  const res = await call('S1', 'POST', '/api/student/print-requests',
+    { material_id: 21, payment_method: 'wallet', payment_reference: 'TXN-1' });
+  assert.equal(res.status, 201, JSON.stringify(await res.clone().json()));
+  const list = await (await call('A1', 'GET', '/api/admin/platform/print-requests')).json();
+  assert.equal(list.settings.printPrice, 25);
+  assert.equal(list.settings.extraViewsPrice, 40);
+  assert.equal(list.settings.extraViewsCount, 5);
+  const req = list.requests.find((r) => r.status === 'pending');
+  assert.equal(Number(req.price), 25);
+  assert.equal(req.payment_method, 'wallet');
+  assert.equal(req.payment_status, 'pending');
+  // Cannot complete (send the file) before the payment is approved.
+  const early = await call('A1', 'POST', `/api/admin/platform/print-requests/${req.id}/complete`,
+    { sent_to_name: 'مكتبة الأكاديمية', sent_to_whatsapp: '201000000002' });
+  assert.equal(early.status, 409);
+  const approved = await call('A1', 'POST', `/api/admin/platform/print-requests/${req.id}/payment`, { decision: 'approve' });
+  assert.equal(approved.status, 200);
+  const done = await call('A1', 'POST', `/api/admin/platform/print-requests/${req.id}/complete`,
+    { sent_to_name: 'مكتبة الأكاديمية', sent_to_whatsapp: '201000000002' });
+  assert.equal(done.status, 200, JSON.stringify(await done.clone().json()));
+});
+
+test('priced extra views: student pays first, admin approval opens the views', async () => {
+  db.exec(`INSERT INTO materials(id,subject_id,title,type,price,is_free,file_key) VALUES (31,11,'درس فيديو','video',0,1,NULL)`);
+  const denied = await call('S1', 'POST', '/api/student/platform/video/sections/41/unlock-request', {});
+  assert.equal(denied.status, 404, 'section must exist first');
+  await call('S1', 'GET', '/api/student/platform/video/materials/31');
+  db.exec(`INSERT INTO video_sections(id,material_id,position,title,file_key) VALUES (41,31,1,'جزء أول','v/41.mp4')`);
+  const refused = await call('S1', 'POST', '/api/student/platform/video/sections/41/unlock-request', {});
+  assert.equal(refused.status, 400, 'priced extra views need a payment method');
+  const res = await call('S1', 'POST', '/api/student/platform/video/sections/41/unlock-request',
+    { payment_method: 'cash' });
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const body = await res.json();
+  assert.equal(body.price, 40);
+  assert.equal(body.requested_views, 5);
+  assert.equal(body.payment_status, 'pending');
+  const list = await (await call('A1', 'GET', '/api/admin/platform/video/materials/unlock-requests')).json();
+  const req = list.requests.find((r) => Number(r.section_id) === 41);
+  assert.equal(Number(req.price), 40);
+  assert.equal(req.payment_method, 'cash');
+  const review = await call('A1', 'POST', `/api/admin/platform/video/materials/unlock-requests/${req.id}/review`,
+    { decision: 'approve' });
+  assert.equal(review.status, 200, JSON.stringify(await review.clone().json()));
+  const row = db.prepare(`SELECT status,payment_status,granted_views FROM video_unlock_requests WHERE id=?`).get(req.id);
+  assert.equal(row.status, 'approved');
+  assert.equal(row.payment_status, 'approved');
+  assert.equal(row.granted_views, 5);
+  const ent = db.prepare(`SELECT views_allowed FROM video_entitlements WHERE student_id=1 AND section_id=41`).get();
+  assert.equal(ent.views_allowed, 8, 'default 3 + 5 paid extra views');
+});
+
+test('pending summary counts every request type for the external menu counters', async () => {
+  db.exec(`INSERT INTO print_requests(student_id,material_id,material_title,status) VALUES (1,21,'مذكرة عدّاد','pending')`);
+  const summary = await (await call('A1', 'GET', '/api/admin/platform/pending-summary')).json();
+  const byKey = Object.fromEntries((summary.items || []).map((i) => [i.key, i]));
+  for (const key of ['print-requests', 'extra-views', 'grade-requests', 'password-resets', 'retakes', 'notif-deletes']) {
+    assert.ok(byKey[key], `missing counter ${key}`);
+    assert.equal(typeof byKey[key].count, 'number');
+    assert.ok(byKey[key].section, `counter ${key} needs a section`);
+  }
+  assert.ok(byKey['print-requests'].count >= 1);
+  assert.equal(byKey['print-requests'].section, 'printing');
+});

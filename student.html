@@ -817,7 +817,7 @@ body.zm-student-dashboard.light .icon-btn{background:#FCFAF5;color:#161514;borde
 @media(max-width:380px){#pdfViewer #printPdfBtn{padding:0 8px!important;font-size:12.5px!important}#pdfViewer #completePdfBtn{padding:0 8px!important;font-size:12.5px!important}}
 #printSheet{position:fixed;inset:0;z-index:100000;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.62);direction:rtl}
 #printSheet[hidden]{display:none!important}
-.print-sheet-card{width:min(560px,100%);background:#14110d;color:#fff;border:1px solid rgba(212,175,98,.45);border-bottom:0;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:'Cairo',Tahoma,Arial,sans-serif}
+.print-sheet-card{width:min(560px,100%);max-height:92vh;overflow:auto;background:#14110d;color:#fff;border:1px solid rgba(212,175,98,.45);border-bottom:0;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom,0px));font-family:'Cairo',Tahoma,Arial,sans-serif}
 .print-sheet-card h3{margin:0 0 8px;font-size:18px;color:#fff!important}
 .print-sheet-card p{margin:0 0 14px;color:#f3ead2!important;font-size:14px;line-height:1.8}
 .print-sheet-actions{display:grid;gap:10px}
@@ -1061,6 +1061,22 @@ html[data-zm-mode="light"] .zm-stat-head span,body.light .zm-stat-head span{colo
    <label style="display:block;margin:0 0 14px;color:#f3ead2;font-size:14px">رقم واتساب مكتبتك (اختياري)
     <input id="printStudentLibraryWhatsapp" inputmode="tel" maxlength="20" placeholder="01xxxxxxxxx" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
    </label>
+   <div id="printPaymentBox" hidden>
+    <p id="printPriceLine" style="color:#f2d18a!important;font-weight:800"></p>
+    <label style="display:block;margin:0 0 10px;color:#f3ead2;font-size:14px">طريقة الدفع
+     <select id="printPaymentMethod" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
+      <option value="wallet">محفظة إلكترونية</option>
+      <option value="cash">كاش في اليد</option>
+     </select>
+    </label>
+    <p id="printWalletLine" style="color:#f3ead2!important;font-size:14px">حوّل على رقم المحفظة <strong dir="ltr">01115336341</strong> وبعدين ابعت الطلب.</p>
+    <label style="display:block;margin:0 0 10px;color:#f3ead2;font-size:14px">رقم عملية التحويل (اختياري)
+     <input id="printPaymentReference" maxlength="100" placeholder="رقم العملية" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
+    </label>
+    <label style="display:block;margin:0 0 14px;color:#f3ead2;font-size:14px">صورة إثبات الدفع (اختياري)
+     <input id="printPaymentProof" type="file" accept="image/*" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;border-radius:12px;border:1px solid rgba(212,175,98,.55);background:#0C0B0A;color:#fff;font:inherit">
+    </label>
+   </div>
    <div class="print-sheet-actions">
     <button id="printRequestBtn" type="button">ابعت طلب الطباعة</button>
     <button id="printCancelBtn" type="button">إلغاء</button>
@@ -1665,13 +1681,13 @@ function shrinkProof(file){
   img.src=url;
  });
 }
-async function requestUnlockForSection(section,button,msg,paint){
+async function requestUnlockForSection(section,button,msg,paint,payment){
  button.disabled=true;
  const original=button.textContent;
  button.textContent="جارٍ الإرسال...";
  try{
-  await api("/api/student/platform/video/sections/"+Number(section.id)+"/unlock-request",{method:"POST",body:JSON.stringify({reason:""})});
-  msg.textContent="تم إرسال طلب فتح مشاهدات إضافية للإدارة.";
+  const d=await api("/api/student/platform/video/sections/"+Number(section.id)+"/unlock-request",{method:"POST",body:JSON.stringify({reason:"",...(payment||{})})});
+  msg.textContent=Number(d.price||0)>0?"تم إرسال طلب المشاهدات الزيادة ودفعك للإدارة، وهيتراجع الدفع الأول وبعدين المشاهدات تتفتح.":"تم إرسال طلب فتح مشاهدات إضافية للإدارة.";
   section.unlock_requested=true;
   button.textContent="الطلب قيد المراجعة";
  }catch(e){
@@ -1705,6 +1721,8 @@ async function appendVideoSections(container,material){
  try{ data=await api("/api/student/platform/video/materials/"+Number(material.id)); }catch(e){ return; }
  const sections=(data&&data.sections)||[];
  if(!sections.length) return;
+ const extraPrice=Math.max(0,Number(data.extra_views_price)||0);
+ const extraCount=Math.max(1,Number(data.extra_views_count)||3);
  const box=document.createElement("div");
  box.className="item";
  box.style.cssText="margin-top:12px";
@@ -1749,8 +1767,37 @@ async function appendVideoSections(container,material){
     const ask=document.createElement("button");
     ask.type="button";
     ask.className="small ghost";
-    ask.textContent="طلب فتح إضافي";
-    ask.addEventListener("click",()=>requestUnlockForSection(s,ask,msg,paint));
+    ask.textContent=extraPrice>0?("طلب "+extraCount+" مشاهدات زيادة بـ"+extraPrice+" جنيه"):"طلب فتح إضافي";
+    ask.addEventListener("click",()=>{
+     if(!(extraPrice>0)){requestUnlockForSection(s,ask,msg,paint);return;}
+     // Same payment shape as buying a note, before the extra views open.
+     const panel=document.createElement("div");
+     panel.className="item";
+     panel.style.cssText="margin-top:10px;display:grid;gap:8px";
+     panel.innerHTML='<strong>دفع المشاهدات الزيادة: '+extraCount+' مشاهدات بـ'+extraPrice+' جنيه</strong>'
+      +'<label>طريقة الدفع <select data-pay-method style="width:100%;padding:10px;border-radius:10px"><option value="wallet">محفظة إلكترونية</option><option value="cash">كاش في اليد</option></select></label>'
+      +'<div class="muted small" data-pay-wallet>حوّل على رقم المحفظة <strong dir="ltr">01115336341</strong> وبعدين ابعت الطلب.</div>'
+      +'<input data-pay-reference maxlength="100" placeholder="رقم عملية التحويل (اختياري)" style="width:100%;padding:10px;border-radius:10px">'
+      +'<label>صورة إثبات الدفع (اختياري) <input data-pay-proof type="file" accept="image/*" style="width:100%;padding:10px;border-radius:10px"></label>';
+     const confirm=document.createElement("button");
+     confirm.type="button";
+     confirm.textContent="ادفع وابعت طلب المشاهدات الزيادة";
+     confirm.addEventListener("click",async()=>{
+      let proofDataUrl="";
+      const picked=panel.querySelector("[data-pay-proof]")?.files?.[0];
+      if(picked){ try{ proofDataUrl=await shrinkProof(picked); }catch(e){ msg.textContent="صورة إثبات الدفع كبيرة أو غير مقروءة. جرّب صورة تانية."; return; } }
+      await requestUnlockForSection(s,confirm,msg,paint,{
+       payment_method:panel.querySelector("[data-pay-method]")?.value||"wallet",
+       payment_reference:String(panel.querySelector("[data-pay-reference]")?.value||"").trim(),
+       payment_proof:proofDataUrl||undefined});
+      panel.remove();
+     });
+     panel.appendChild(confirm);
+     const methodSel=panel.querySelector("[data-pay-method]");
+     methodSel.addEventListener("change",()=>{panel.querySelector("[data-pay-wallet]").style.display=methodSel.value==="wallet"?"block":"none";});
+     box.appendChild(panel);
+     ask.disabled=true;
+    });
     side.appendChild(ask);
    }else if(s.ready){
     const waiting=document.createElement("span");
@@ -2308,7 +2355,8 @@ async function loadPrintConfig(){
    enabled:g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1',
    whatsapp:String(g.printWhatsapp||''),
    libraryName:String(g.printLibraryName||'').trim(),
-   message:String(g.printMessage||'').trim()
+   message:String(g.printMessage||'').trim(),
+   price:Math.max(0,Number(g.printPrice)||0)
   };
  }catch(e){printConfig=null;}
  paintPrintButton();
@@ -2332,8 +2380,14 @@ async function submitPrintRequest(){
  setPrintBusy(true);
  setPrintSheetState('جارٍ إرسال طلب الطباعة للإدارة...');
  try{
+  let proofDataUrl='';
+  const proofFile=$("printPaymentProof")?.files?.[0];
+  if(proofFile) proofDataUrl=await shrinkProof(proofFile);
   const d=await api('/api/student/print-requests',{method:'POST',body:JSON.stringify({
-   material_id:Number(activePrintMaterial.id),library_name:libraryName,library_whatsapp:libraryWhatsapp})});
+   material_id:Number(activePrintMaterial.id),library_name:libraryName,library_whatsapp:libraryWhatsapp,
+   payment_method:$("printPaymentMethod")?.value||'wallet',
+   payment_reference:String($("printPaymentReference")?.value||'').trim(),
+   payment_proof:proofDataUrl||undefined})});
   $("printSheet")?.setAttribute("hidden","");
   setPrintSheetState(d.message||'تمام، طلب الطباعة وصل للإدارة وهي هتبعت الملف نفسه للمكتبة باسمك.');
   showMsg(d.message||'تمام، طلب الطباعة وصل للإدارة.',true);
@@ -2351,6 +2405,12 @@ function openPrintSheet(){
  $("printSheetTitle").textContent='اطبع المذكرة عند المكتبة';
  const library=printConfig.libraryName;
  $("printSheetText").textContent='طلبك هيروح للإدارة، وهي هتبعت الملف نفسه '+(library?('لـ'+library+' '):'للمكتبة ')+'من رقمها باسمك ورقم تليفونك. الملف مش هينزل على تليفونك ومش هيتبعت من واتسابك.';
+ const price=Math.max(0,Number(printConfig.price)||0);
+ const payBox=$("printPaymentBox"); if(payBox)payBox.hidden=!(price>0);
+ if(price>0&&$("printPriceLine"))$("printPriceLine").textContent='سعر الطباعة '+price+' جنيه، يتدفع قبل ما الملف يتبعت للمكتبة، زي شراء المذكرة.';
+ const methodSel=$("printPaymentMethod");
+ const paintWallet=()=>{const wl=$("printWalletLine");if(wl)wl.style.display=(!methodSel||methodSel.value==='wallet')?'block':'none';};
+ if(methodSel){methodSel.onchange=paintWallet;paintWallet();}
  setPrintSheetState('');
  sheet.removeAttribute('hidden');
 }

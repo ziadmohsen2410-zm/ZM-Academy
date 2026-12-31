@@ -548,9 +548,39 @@ async function notifyAdmins(env, payload, perm, ctx, excludeAdminId){
 // Print requests: the student never downloads the note. Pressing print only
 // files a request here; the admin sends the file itself to the library from
 // his own WhatsApp and the request is then marked completed.
+async function ensureServiceColumn(env, table, column, ddl){
+  try { await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`).run(); }
+  catch (e) { if (!/duplicate column|already exists/i.test(String(e?.message||e))) throw e; }
+}
 async function ensurePrintRequests(env){
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS print_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,material_id INTEGER NOT NULL,student_name TEXT NOT NULL DEFAULT '',student_phone TEXT NOT NULL DEFAULT '',material_title TEXT NOT NULL DEFAULT '',subject_name TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',library_name TEXT NOT NULL DEFAULT '',library_whatsapp TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),completed_at TEXT,completed_by TEXT,sent_to_name TEXT NOT NULL DEFAULT '',sent_to_whatsapp TEXT NOT NULL DEFAULT '')`).run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS print_requests (id INTEGER PRIMARY KEY AUTOINCREMENT,student_id INTEGER NOT NULL,material_id INTEGER NOT NULL,student_name TEXT NOT NULL DEFAULT '',student_phone TEXT NOT NULL DEFAULT '',material_title TEXT NOT NULL DEFAULT '',subject_name TEXT NOT NULL DEFAULT '',grade TEXT NOT NULL DEFAULT '',library_name TEXT NOT NULL DEFAULT '',library_whatsapp TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL DEFAULT (datetime('now')),completed_at TEXT,completed_by TEXT,sent_to_name TEXT NOT NULL DEFAULT '',sent_to_whatsapp TEXT NOT NULL DEFAULT '',price REAL NOT NULL DEFAULT 0,payment_method TEXT NOT NULL DEFAULT '',payment_reference TEXT NOT NULL DEFAULT '',payment_proof TEXT,payment_status TEXT NOT NULL DEFAULT 'not_required')`).run();
   await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_print_requests_status ON print_requests(status,id DESC)`).run();
+  for (const [col, def] of [['price',"REAL NOT NULL DEFAULT 0"],['payment_method',"TEXT NOT NULL DEFAULT ''"],['payment_reference',"TEXT NOT NULL DEFAULT ''"],['payment_proof','TEXT'],['payment_status',"TEXT NOT NULL DEFAULT 'not_required'"]]) {
+    await ensureServiceColumn(env, 'print_requests', col, def);
+  }
+}
+// Same payment shape as buying a note: wallet or cash, an optional transfer
+// reference and an optional proof photo, reviewed by the admin before the
+// print is sent or the extra views open. Prices come from admin settings;
+// zero/unset means Ziad has not set a price yet, so nothing is charged.
+function parseServicePayment(body, price){
+  const amount = Math.max(0, Number(price) || 0);
+  const method = clean(body?.payment_method, 30);
+  const reference = clean(body?.payment_reference, 100);
+  const proof = String(body?.payment_proof || '').trim();
+  if (proof) {
+    if (!/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(proof)) return {error:'صورة إثبات الدفع غير صالحة. اختار صورة JPG أو PNG.'};
+    if (proof.length > 2000000) return {error:'صورة إثبات الدفع كبيرة. اختار صورة أصغر.'};
+  }
+  if (amount > 0 && !['cash','wallet'].includes(method)) return {error:'اختار طريقة الدفع الأول: محفظة إلكترونية أو كاش في اليد.'};
+  return {price: amount, method: amount > 0 ? method : '', reference, proof: proof || null,
+    status: amount > 0 ? 'pending' : 'not_required'};
+}
+async function generalSettingsRow(env){
+  try {
+    const row = await env.DB.prepare(`SELECT value_json FROM platform_settings WHERE key='general'`).first();
+    return row ? JSON.parse(row.value_json || '{}') : {};
+  } catch (e) { return {}; }
 }
 async function notifyParentsOfStudent(env, studentId, payload, ctx){
   const id=Number(studentId);
@@ -4708,32 +4738,33 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!clean(material.file_key, 500)) {
         return reply(request, env, {success:false,error:"لم يتم ربط ملف بهذا المحتوى بعد."}, 409);
       }
+      const payment = parseServicePayment(body, general?.printPrice);
+      if (payment.error) return reply(request, env, {success:false,error:payment.error}, 400);
       await ensurePrintRequests(env);
       const existing = await env.DB.prepare(
         `SELECT id FROM print_requests WHERE student_id=? AND material_id=? AND status='pending' ORDER BY id DESC LIMIT 1`
       ).bind(session.student_id, materialId).first();
       if (existing) {
-        if (libraryName || libraryWhatsapp) {
-          await env.DB.prepare(`UPDATE print_requests SET library_name=?, library_whatsapp=? WHERE id=?`)
-            .bind(libraryName, libraryWhatsapp, existing.id).run();
-        }
-        return reply(request, env, {success:true,duplicate:true,request_id:Number(existing.id),
-          message:"طلب الطباعة بتاعك وصل للإدارة قبل كده ولسه بيتنفذ."});
+        await env.DB.prepare(`UPDATE print_requests SET library_name=?, library_whatsapp=?, price=?, payment_method=?, payment_reference=?, payment_proof=COALESCE(?,payment_proof), payment_status=CASE WHEN payment_status='approved' THEN payment_status ELSE ? END WHERE id=?`)
+          .bind(libraryName, libraryWhatsapp, payment.price, payment.method, payment.reference, payment.proof, payment.status, existing.id).run();
+        return reply(request, env, {success:true,duplicate:true,request_id:Number(existing.id),price:payment.price,payment_status:payment.status,
+          message: payment.price > 0 ? "طلب الطباعة ودفعك وصلوا للإدارة، وهيتراجع الدفع الأول وبعدين الملف يتبعت للمكتبة." : "طلب الطباعة بتاعك وصل للإدارة قبل كده ولسه بيتنفذ."});
       }
       const inserted = await env.DB.prepare(
-        `INSERT INTO print_requests(student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp)
-         VALUES(?,?,?,?,?,?,?,?,?)`
+        `INSERT INTO print_requests(student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp,price,payment_method,payment_reference,payment_proof,payment_status)
+         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
       ).bind(session.student_id, materialId, clean(session.name,120), clean(session.phone,40),
         clean(material.title,200), clean(material.subject_name,160),
-        clean(material.student_grade || material.subject_grade,80), libraryName, libraryWhatsapp).run();
+        clean(material.student_grade || material.subject_grade,80), libraryName, libraryWhatsapp,
+        payment.price, payment.method, payment.reference, payment.proof, payment.status).run();
       const requestId = Number(inserted.meta?.last_row_id || 0);
       await notifyAdmins(env, {
         title:'طلب طباعة جديد',
-        body:`${clean(session.name,80) || 'طالب'} طلب طباعة «${clean(material.title,120)}»${libraryName ? ` عند ${libraryName}` : ''}. افتح قسم الطباعة لإتمام الطباعة.`,
+        body:`${clean(session.name,80) || 'طالب'} طلب طباعة «${clean(material.title,120)}»${libraryName ? ` عند ${libraryName}` : ''}${payment.price > 0 ? ` ودفع ${payment.price} جنيه (${payment.method === 'wallet' ? 'محفظة' : 'كاش'}) مستني مراجعة الدفع` : ''}. افتح قسم الطباعة لإتمام الطباعة.`,
         type:'print', link:'settings', important:1, dedupe:`print-request:${requestId}`
       }, 'settings', ctx);
-      return reply(request, env, {success:true,request_id:requestId,
-        message:"تمام، طلب الطباعة وصل للإدارة وهي هتبعت الملف نفسه للمكتبة."}, 201);
+      return reply(request, env, {success:true,request_id:requestId,price:payment.price,payment_status:payment.status,
+        message: payment.price > 0 ? "تمام، طلب الطباعة ودفعك وصلوا للإدارة، وهيتراجع الدفع الأول وبعدين الملف يتبعت للمكتبة." : "تمام، طلب الطباعة وصل للإدارة وهي هتبعت الملف نفسه للمكتبة."}, 201);
     }
 
     // عرض ملف PDF بعد التحقق من صلاحية الطالب وعدم أرشفة المحتوى
@@ -7475,19 +7506,39 @@ if (method === "POST" && rejectPasswordMatch) {
     }
 
     // Settings
-    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+\/complete$/.test(path)) {
+    if (path==='/api/admin/platform/print-requests' || /^\/api\/admin\/platform\/print-requests\/\d+\/(complete|payment)$/.test(path)) {
       if (!hasPerm(admin.role,'settings')) return reply(request, env, {success:false,error:'Forbidden'},403);
       await ensurePrintRequests(env);
       if (method==='GET' && path==='/api/admin/platform/print-requests') {
         const rows = await env.DB.prepare(
-          `SELECT id,student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp,status,created_at,completed_at,completed_by,sent_to_name,sent_to_whatsapp
+          `SELECT id,student_id,material_id,student_name,student_phone,material_title,subject_name,grade,library_name,library_whatsapp,status,created_at,completed_at,completed_by,sent_to_name,sent_to_whatsapp,price,payment_method,payment_reference,payment_proof,payment_status
            FROM print_requests ORDER BY CASE WHEN status='pending' THEN 0 ELSE 1 END, id DESC LIMIT 100`
         ).all();
         const general = await getSetting(env,'general');
         return reply(request, env, {success:true, requests: rows.results || [],
           settings:{printEnabled:general?.printEnabled===true||general?.printEnabled===1||general?.printEnabled==='1',
             printWhatsapp:String(general?.printWhatsapp||''), printLibraryName:String(general?.printLibraryName||''),
-            printMessage:String(general?.printMessage||'')}});
+            printMessage:String(general?.printMessage||''), printPrice:Math.max(0,Number(general?.printPrice)||0),
+            extraViewsPrice:Math.max(0,Number(general?.extraViewsPrice)||0),
+            extraViewsCount:Math.max(1,Math.min(50,Number(general?.extraViewsCount)||3))}});
+      }
+      const paymentMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/payment$/);
+      if (method==='POST' && paymentMatch) {
+        const body = await readBody(request);
+        const decision = clean(body?.decision, 20);
+        if (!['approve','reject'].includes(decision)) return reply(request, env, {success:false,error:'قرار غير صالح.'},400);
+        const row = await env.DB.prepare(`SELECT id,student_id,material_title,price,payment_status FROM print_requests WHERE id=?`)
+          .bind(Number(paymentMatch[1])).first();
+        if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        const next = decision==='approve' ? 'approved' : 'rejected';
+        await env.DB.prepare(`UPDATE print_requests SET payment_status=? WHERE id=?`).bind(next, row.id).run();
+        await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'print_request.payment_'+next,entity_type:'print_request',entity_id:row.id,details_json:{price:Number(row.price||0)},ip,user_agent:ua});
+        await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
+          title: decision==='approve' ? 'اتأكد دفع الطباعة' : 'دفع الطباعة محتاج مراجعة',
+          body: decision==='approve' ? `اتأكد دفع طباعة «${clean(row.material_title,120)}» والملف هيتبعت للمكتبة.` : `دفع طباعة «${clean(row.material_title,120)}» ما اتأكدش، تواصل مع الإدارة.`,
+          type:'print', link:'materials', dedupe:`print-request:${row.id}:payment:${next}:${Date.now()}`
+        },ctx);
+        return reply(request, env, {success:true,payment_status:next});
       }
       const completeMatch = path.match(/^\/api\/admin\/platform\/print-requests\/(\d+)\/complete$/);
       if (method==='POST' && completeMatch) {
@@ -7497,9 +7548,12 @@ if (method === "POST" && rejectPasswordMatch) {
         if (!/^\d{10,15}$/.test(sentWhatsapp)) {
           return reply(request, env, {success:false,error:'رقم واتساب المكتبة مش مظبوط.'},400);
         }
-        const row = await env.DB.prepare(`SELECT id,student_id,material_title FROM print_requests WHERE id=?`)
+        const row = await env.DB.prepare(`SELECT id,student_id,material_title,price,payment_status FROM print_requests WHERE id=?`)
           .bind(Number(completeMatch[1])).first();
         if (!row) return reply(request, env, {success:false,error:'طلب الطباعة مش موجود.'},404);
+        if (Number(row.price||0) > 0 && row.payment_status !== 'approved') {
+          return reply(request, env, {success:false,error:'راجع دفع الطباعة واعتمده الأول قبل ما تبعت الملف للمكتبة.'},409);
+        }
         await env.DB.prepare(
           `UPDATE print_requests SET status='completed',completed_at=datetime('now'),completed_by=?,sent_to_name=?,sent_to_whatsapp=? WHERE id=?`
         ).bind(admin.username, sentName, sentWhatsapp, row.id).run();
@@ -7595,7 +7649,7 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'dashboard')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const count = async (sql) => { try { const row=await env.DB.prepare(sql).first(); return Number(row?.c||0); } catch { return 0; } };
       const newAccounts=await count(`SELECT (SELECT COUNT(*) FROM students WHERE COALESCE(approval_status,'approved')='pending') + (SELECT COUNT(*) FROM parents WHERE approval_status='pending') AS c`);
-      const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks,examReviews]=await Promise.all([
+      const [orders,teacherApplications,joinRequests,contentSubmissions,deletionRequests,devices,parentLinks,examReviews,printRequests,extraViews,gradeRequests,passwordResets,retakes,notifDeletes]=await Promise.all([
         count(`SELECT COUNT(*) AS c FROM orders WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM teacher_applications WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM student_teacher_requests WHERE status='pending'`),
@@ -7603,7 +7657,13 @@ if (method === "POST" && rejectPasswordMatch) {
         count(`SELECT COUNT(*) AS c FROM teacher_content_deletion_requests WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM account_devices WHERE status='pending'`),
         count(`SELECT COUNT(*) AS c FROM parent_student_links WHERE status='pending'`),
-        count(`SELECT COUNT(*) AS c FROM exams WHERE status='pending_review'`)
+        count(`SELECT COUNT(*) AS c FROM exams WHERE status='pending_review'`),
+        count(`SELECT COUNT(*) AS c FROM print_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM video_unlock_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM student_grade_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM password_reset_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM exam_retake_requests WHERE status='pending'`),
+        count(`SELECT COUNT(*) AS c FROM notification_delete_requests WHERE status='pending'`)
       ]);
       const items=[
         {key:'new-accounts',label:'حسابات جديدة بانتظار الموافقة',count:newAccounts,section:'pending-accounts'},
@@ -7614,7 +7674,13 @@ if (method === "POST" && rejectPasswordMatch) {
         {key:'exam-reviews',label:'اختبارات بانتظار المراجعة',count:examReviews,section:'exams'},
         {key:'deletions',label:'طلبات حذف محتوى',count:deletionRequests,section:'teacher-content'},
         {key:'devices',label:'أجهزة بانتظار الاعتماد',count:devices,section:'devices'},
-        {key:'parents',label:'طلبات ربط أولياء أمور',count:parentLinks,section:'parents'}
+        {key:'parents',label:'طلبات ربط أولياء أمور',count:parentLinks,section:'parents'},
+        {key:'print-requests',label:'طلبات الطباعة',count:printRequests,section:'printing'},
+        {key:'extra-views',label:'طلبات مشاهدات زيادة',count:extraViews,section:'orders'},
+        {key:'grade-requests',label:'طلبات نقل الصف',count:gradeRequests,section:'grade-requests'},
+        {key:'password-resets',label:'طلبات استعادة كلمات المرور',count:passwordResets,section:'password-resets'},
+        {key:'retakes',label:'طلبات إعادة الامتحان',count:retakes,section:'exams'},
+        {key:'notif-deletes',label:'طلبات حذف الإشعارات',count:notifDeletes,section:'notifications'}
       ];
       return reply(request, env, {success:true, items, total: items.reduce((sum,item)=>sum+item.count,0)});
     }
@@ -8038,7 +8104,7 @@ if (method === "POST" && rejectPasswordMatch) {
     if (path==='/api/admin/platform/video/materials/unlock-requests') {
       await ensureVideoSchema(env);
       const wanted=clean(new URL(request.url).searchParams.get('status')||'pending',20);
-      const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) AND (?=0 OR m.teacher_admin_id=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted,admin.role==='teacher'?Number(admin.id):0,admin.role==='teacher'?Number(admin.id):0).all();
+      const rows=await env.DB.prepare(`SELECT r.id,r.section_id,r.student_id,r.reason,r.status,r.created_at,r.reviewed_at,r.granted_views,r.requested_views,r.price,r.payment_method,r.payment_reference,r.payment_proof,r.payment_status,s.title AS section_title,m.title AS material_title,(SELECT name FROM students WHERE id=r.student_id) AS student_name,(SELECT views_allowed FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_allowed,(SELECT views_used FROM video_entitlements e WHERE e.student_id=r.student_id AND e.section_id=r.section_id) AS views_used FROM video_unlock_requests r JOIN video_sections s ON s.id=r.section_id JOIN materials m ON m.id=s.material_id WHERE (?='all' OR r.status=?) AND (?=0 OR m.teacher_admin_id=?) ORDER BY CASE WHEN r.status='pending' THEN 0 ELSE 1 END, r.id DESC LIMIT 200`).bind(wanted,wanted,admin.role==='teacher'?Number(admin.id):0,admin.role==='teacher'?Number(admin.id):0).all();
       return reply(request, env, {success:true,requests:rows.results||[]});
     }
     const unlockReviewMatch=path.match(/^\/api\/admin\/platform\/video\/materials\/unlock-requests\/(\d+)\/review$/);
@@ -8052,12 +8118,12 @@ if (method === "POST" && rejectPasswordMatch) {
       const row=await env.DB.prepare('SELECT * FROM video_unlock_requests WHERE id=?').bind(requestId).first();
       if(!row) return reply(request, env, {success:false,error:'الطلب غير موجود.'},404);
       if(row.status!=='pending') return reply(request, env, {success:false,error:'تمت مراجعة الطلب بالفعل.'},409);
-      const grant=Math.max(1,Math.min(50,Number(b?.grant_views||VIDEO_DEFAULT_VIEWS)));
+      const grant=Math.max(1,Math.min(50,Number(b?.grant_views||row.requested_views||VIDEO_DEFAULT_VIEWS)));
       if(decision==='approve'){
         await videoEntitlement(env,row.student_id,row.section_id);
         await env.DB.prepare("UPDATE video_entitlements SET views_allowed=views_allowed+?,updated_at=datetime('now') WHERE student_id=? AND section_id=?").bind(grant,row.student_id,row.section_id).run();
       }
-      await env.DB.prepare("UPDATE video_unlock_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,granted_views=?,note=? WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,decision==='approve'?grant:null,clean(b?.note,300)||null,requestId).run();
+      await env.DB.prepare("UPDATE video_unlock_requests SET status=?,reviewed_at=datetime('now'),reviewed_by=?,granted_views=?,note=?,payment_status=CASE WHEN price>0 THEN ? ELSE payment_status END WHERE id=?").bind(decision==='approve'?'approved':'rejected',admin.username,decision==='approve'?grant:null,clean(b?.note,300)||null,decision==='approve'?'approved':'rejected',requestId).run();
       const section=await env.DB.prepare('SELECT title FROM video_sections WHERE id=?').bind(row.section_id).first();
       await notifyUsers(env,[{type:'student',id:Number(row.student_id)}],{
         title:decision==='approve'?'تم فتح مشاهدات إضافية':'لم تتم الموافقة على مشاهدات إضافية',
@@ -9145,7 +9211,8 @@ if (method === "POST" && rejectPasswordMatch) {
       const access=await videoAccess(env,session.student_id,materialId);
       if(!access.material) return reply(request, env, {success:false,error:'الملف غير موجود.'},404);
       const sections=await videoSectionPayload(env,session.student_id,materialId);
-      return reply(request, env, {success:true,material:{id:Number(access.material.id),title:access.material.title,is_free:Number(access.material.is_free)||0,price:Number(access.material.price||0)},access:access.allowed,paid:!!access.paid,sections});
+      const general=await generalSettingsRow(env);
+      return reply(request, env, {success:true,material:{id:Number(access.material.id),title:access.material.title,is_free:Number(access.material.is_free)||0,price:Number(access.material.price||0)},access:access.allowed,paid:!!access.paid,sections,extra_views_price:Math.max(0,Number(general?.extraViewsPrice)||0),extra_views_count:Math.max(1,Math.min(50,Number(general?.extraViewsCount)||VIDEO_DEFAULT_VIEWS))});
     }
     const studentVideoStart=path.match(/^\/api\/student\/platform\/video\/sections\/(\d+)\/start$/);
     if (method==='POST' && studentVideoStart) {
@@ -9188,18 +9255,28 @@ if (method === "POST" && rejectPasswordMatch) {
       if(!access.allowed) return reply(request, env, {success:false,error:'الملف ده محتاج شراء وموافقة الأول.'},403);
       const b=await readBody(request);
       const reason=clean(b?.reason,300);
+      const general=await generalSettingsRow(env);
+      const payment=parseServicePayment(b, general?.extraViewsPrice);
+      if(payment.error) return reply(request, env, {success:false,error:payment.error},400);
+      const requestedViews=Math.max(1,Math.min(50,Number(general?.extraViewsCount)||VIDEO_DEFAULT_VIEWS));
       const existing=await env.DB.prepare('SELECT id,status FROM video_unlock_requests WHERE student_id=? AND section_id=?').bind(session.student_id,sectionId).first();
-      if(existing?.status==='pending') return reply(request, env, {success:true,status:'pending',already:true});
+      if(existing?.status==='pending'){
+        await env.DB.prepare("UPDATE video_unlock_requests SET reason=?,requested_views=?,price=?,payment_method=?,payment_reference=?,payment_proof=COALESCE(?,payment_proof),payment_status=? WHERE id=?")
+          .bind(reason,requestedViews,payment.price,payment.method,payment.reference,payment.proof,payment.status,existing.id).run();
+        return reply(request, env, {success:true,status:'pending',already:true,price:payment.price,payment_status:payment.status,requested_views:requestedViews});
+      }
       if(existing){
-        await env.DB.prepare("UPDATE video_unlock_requests SET status='pending',created_at=datetime('now'),reviewed_at=NULL,reviewed_by=NULL,note=NULL,granted_views=NULL,reason=? WHERE id=?").bind(reason,existing.id).run();
+        await env.DB.prepare("UPDATE video_unlock_requests SET status='pending',created_at=datetime('now'),reviewed_at=NULL,reviewed_by=NULL,note=NULL,granted_views=NULL,reason=?,requested_views=?,price=?,payment_method=?,payment_reference=?,payment_proof=?,payment_status=? WHERE id=?")
+          .bind(reason,requestedViews,payment.price,payment.method,payment.reference,payment.proof,payment.status,existing.id).run();
       }else{
-        await env.DB.prepare("INSERT INTO video_unlock_requests(section_id,student_id,reason,requested_views,status) VALUES(?,?,?,?,'pending')").bind(sectionId,session.student_id,reason,VIDEO_DEFAULT_VIEWS).run();
+        await env.DB.prepare("INSERT INTO video_unlock_requests(section_id,student_id,reason,requested_views,status,price,payment_method,payment_reference,payment_proof,payment_status) VALUES(?,?,?,?, 'pending',?,?,?,?,?)")
+          .bind(sectionId,session.student_id,reason,requestedViews,payment.price,payment.method,payment.reference,payment.proof,payment.status).run();
       }
       try{
         const student=await env.DB.prepare('SELECT name FROM students WHERE id=?').bind(session.student_id).first();
-        await notifyAdmins(env,{title:'طلب فتح مشاهدة إضافية',body:`«${clean(student?.name,80)||'طالب'}» طلب مشاهدات إضافية للجزء «${clean(section.title,80)}»${reason?` — السبب: ${reason}`:''}.`,type:'content',link:'materials',important:1},'content',null);
+        await notifyAdmins(env,{title:'طلب فتح مشاهدة إضافية',body:`«${clean(student?.name,80)||'طالب'}» طلب ${requestedViews} مشاهدات إضافية للجزء «${clean(section.title,80)}»${payment.price>0?` ودفع ${payment.price} جنيه (${payment.method==='wallet'?'محفظة':'كاش'}) مستني مراجعة الدفع`:''}${reason?` — السبب: ${reason}`:''}.`,type:'content',link:'materials',important:1},'content',null);
       }catch(error){ console.error('VIDEO_UNLOCK_NOTIFY_FAILED',error?.message||error); }
-      return reply(request, env, {success:true,status:'pending'});
+      return reply(request, env, {success:true,status:'pending',price:payment.price,payment_status:payment.status,requested_views:requestedViews});
     }
     if (method==='POST' && (path==='/api/student/platform/notifications/inbox/delete-request' || path==='/api/student/platform/notifications/inbox/delete')) {
       const b=await readBody(request); const asked=await requestInboxDelete(env,'student',session.student_id,b,ctx); return reply(request, env, asked, asked.success?200:400);
@@ -10930,6 +11007,9 @@ async function ensureVideoSchema(env){
     env.DB.prepare('CREATE TABLE IF NOT EXISTS video_secrets(name TEXT PRIMARY KEY,value TEXT NOT NULL,updated_at TEXT NOT NULL DEFAULT (datetime(\'now\')))'),
     env.DB.prepare('CREATE TABLE IF NOT EXISTS video_section_parts(section_id INTEGER NOT NULL,part_index INTEGER NOT NULL,size_bytes INTEGER NOT NULL,asset_id TEXT NOT NULL,asset_name TEXT,created_at TEXT NOT NULL DEFAULT (datetime(\'now\')),PRIMARY KEY(section_id,part_index))'),
   ]);
+  for (const [col, def] of [['price',"REAL NOT NULL DEFAULT 0"],['payment_method',"TEXT NOT NULL DEFAULT ''"],['payment_reference',"TEXT NOT NULL DEFAULT ''"],['payment_proof','TEXT'],['payment_status',"TEXT NOT NULL DEFAULT 'not_required'"]]) {
+    await ensureServiceColumn(env, 'video_unlock_requests', col, def);
+  }
 }
 
 // The playback link is signed with a secret the worker generates once and keeps in D1, so
