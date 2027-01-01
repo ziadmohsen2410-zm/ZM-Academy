@@ -6426,6 +6426,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
       await ensureColumn(env,'ads','size','TEXT');
       await ensureColumn(env,'ads','placements','TEXT');
+      await ensureColumn(env,'ads','coupon_code','TEXT');
       const placement = clean(url.searchParams.get('placement')||'home', 40);
       // Every ad carries its own card size. An ad with no explicit size (a row created
       // before sizes existed) falls back to the platform default the admin panel keeps.
@@ -6433,7 +6434,7 @@ if (method === "POST" && rejectPasswordMatch) {
       const fallbackSize = ['sm','md','lg'].includes(String(general && general.adSize)) ? String(general.adSize) : 'md';
       // An ad can sit in several places: the new placements list holds them all, while the
       // older single placement column still answers on its own so nothing already saved breaks.
-      const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,placement,placements,CASE WHEN lower(size) IN ('sm','md','lg') THEN lower(size) ELSE ? END AS size,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all' OR EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(placements,''),'[]')) je WHERE je.value=? OR je.value='all')) AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(fallbackSize, placement, placement).all();
+      const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,advertiser_name,coupon_code,placement,placements,CASE WHEN lower(size) IN ('sm','md','lg') THEN lower(size) ELSE ? END AS size,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all' OR EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(placements,''),'[]')) je WHERE je.value=? OR je.value='all')) AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(fallbackSize, placement, placement).all();
       return reply(request, env, {success:true, ads: rows.results||[]});
     } catch (error) {
       console.error('PUBLIC_ADS_DEGRADED:', error?.message || String(error));
@@ -8301,6 +8302,7 @@ if (method === "POST" && rejectPasswordMatch) {
       await ensureColumn(env,'ads','payment_status',"TEXT NOT NULL DEFAULT 'paid'");
       await ensureColumn(env,'ads','size','TEXT');
       await ensureColumn(env,'ads','placements','TEXT');
+      await ensureColumn(env,'ads','coupon_code','TEXT');
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
       if (method==='GET') {
         const rows = await env.DB.prepare(`SELECT a.*, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='view') as views, (SELECT COUNT(*) FROM ad_events e WHERE e.ad_id=a.id AND e.event_type='click') as clicks FROM ads a ORDER BY id DESC LIMIT 200`).all();
@@ -8321,8 +8323,8 @@ if (method === "POST" && rejectPasswordMatch) {
         const price=Math.max(0,Number(b?.price_egp)||0);
         const placements = adPlacementsFrom(b);
         const legacyPlacement = placements.includes('all') ? 'all' : placements[0];
-        await env.DB.prepare(`INSERT INTO ads(title,body,image_url,link_url,cta_text,placement,placements,size,audience_type,audience_value,priority,starts_at,ends_at,is_active,advertiser_name,price_egp,payment_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(title,clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),legacyPlacement,JSON.stringify(placements),adSizeFrom(b),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),price,paymentStatus).run();
+        await env.DB.prepare(`INSERT INTO ads(title,body,image_url,link_url,cta_text,placement,placements,size,audience_type,audience_value,priority,starts_at,ends_at,is_active,advertiser_name,coupon_code,price_egp,payment_status) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(title,clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),legacyPlacement,JSON.stringify(placements),adSizeFrom(b),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),clean(b?.coupon_code,40),price,paymentStatus).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'ad.create',entity_type:'ad',ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
@@ -8331,13 +8333,14 @@ if (method === "POST" && rejectPasswordMatch) {
       if (!hasPerm(admin.role,'ads')) return reply(request, env, {success:false,error:'Forbidden'},403);
       const id = Number(path.split('/').pop());
       if (method==='PUT') {
+        await ensureColumn(env,'ads','coupon_code','TEXT');
         const b=await readBody(request);
         const paymentStatus=['pending','paid','rejected'].includes(b?.payment_status)?b.payment_status:'pending';
         const price=Math.max(0,Number(b?.price_egp)||0);
         const placements = adPlacementsFrom(b);
         const legacyPlacement = placements.includes('all') ? 'all' : placements[0];
-        await env.DB.prepare(`UPDATE ads SET title=?,body=?,image_url=?,link_url=?,cta_text=?,placement=?,placements=?,size=?,audience_type=?,audience_value=?,priority=?,starts_at=?,ends_at=?,is_active=?,advertiser_name=?,price_egp=?,payment_status=?,updated_at=datetime('now') WHERE id=?`)
-          .bind(clean(b?.title,120),clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),legacyPlacement,JSON.stringify(placements),adSizeFrom(b),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),price,paymentStatus,id).run();
+        await env.DB.prepare(`UPDATE ads SET title=?,body=?,image_url=?,link_url=?,cta_text=?,placement=?,placements=?,size=?,audience_type=?,audience_value=?,priority=?,starts_at=?,ends_at=?,is_active=?,advertiser_name=?,coupon_code=?,price_egp=?,payment_status=?,updated_at=datetime('now') WHERE id=?`)
+          .bind(clean(b?.title,120),clean(b?.body,2000),clean(b?.image_url,500),clean(b?.link_url,500),clean(b?.cta_text,60),legacyPlacement,JSON.stringify(placements),adSizeFrom(b),clean(b?.audience_type||'all',40),clean(b?.audience_value,120),asInt(b?.priority,0),b?.starts_at||null,b?.ends_at||null,b?.is_active&&paymentStatus==='paid'?1:0,clean(b?.advertiser_name,120),clean(b?.coupon_code,40),price,paymentStatus,id).run();
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'ad.update',entity_type:'ad',entity_id:id,ip,user_agent:ua});
         return reply(request, env, {success:true});
       }
