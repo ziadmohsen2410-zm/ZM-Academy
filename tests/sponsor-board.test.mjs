@@ -88,3 +88,23 @@ test('every board page shows the sponsor, copies the coupon, counts a view only 
   const home = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.ok(home.includes('id="zmSponsorName"'), 'homepage sponsor strip is driven by the real sponsor');
 });
+
+test('sponsor package prices are editable in admin and only saved prices reach the offer', async () => {
+  const before = await (await call('', 'GET', '/api/public/ads?placement=home')).json();
+  assert.deepEqual(before.sponsor_packages, { visibility: 0, ad: 0, coupon: 0 });
+  const save = await call('A1', 'PUT', '/api/admin/platform/settings', {
+    general: { sponsorPackages: { visibility: 350, ad: 650, coupon: 1100 } },
+  });
+  assert.equal(save.status, 200, JSON.stringify(await save.clone().json()));
+  const after = await (await call('', 'GET', '/api/public/ads?placement=home')).json();
+  assert.deepEqual(after.sponsor_packages, { visibility: 350, ad: 650, coupon: 1100 });
+  const settings = await (await call('A1', 'GET', '/api/admin/platform/settings')).json();
+  assert.deepEqual(settings.settings.general.sponsorPackages, { visibility: 350, ad: 650, coupon: 1100 });
+  const admin = fs.readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
+  for (const id of ['sponsorPriceVisibility', 'sponsorPriceAd', 'sponsorPriceCoupon', 'saveSponsorPricesBtn', 'sponsorOfferPreview']) {
+    assert.ok(admin.includes('id="' + id + '"'), 'admin has ' + id);
+  }
+  assert.ok(admin.includes('مقترح: 300') && admin.includes('مش معتمد'), 'proposed prices are labelled unapproved');
+  const home = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok(home.includes('id="zmSponsorPackages"'), 'homepage offer shows saved package prices');
+});

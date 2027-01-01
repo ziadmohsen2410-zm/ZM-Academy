@@ -539,6 +539,18 @@ body[data-theme='light'] .data-row{border-bottom-color:#EFE7D6}
     </section>
 
     <section id="sec-ads" class="section">
+      <div class="card" id="sponsorPricesCard" style="margin-bottom:14px">
+        <h3>أسعار باقات الراعي</h3>
+        <p class="muted small">عدّل الأسعار براحتك هنا. الأرقام اللي في الخانات دي مقترح بس ومش معتمدة، ومش هتظهر في عرض الراعي إلا لما تكتب أسعارك وتدوس حفظ.</p>
+        <div class="row">
+          <div><label for="sponsorPriceVisibility">باقة الظهور (جنيه / شهر)</label><input id="sponsorPriceVisibility" type="number" min="0" step="1" inputmode="numeric" placeholder="مقترح: 300"></div>
+          <div><label for="sponsorPriceAd">باقة الإعلان (جنيه / شهر)</label><input id="sponsorPriceAd" type="number" min="0" step="1" inputmode="numeric" placeholder="مقترح: 600"></div>
+          <div><label for="sponsorPriceCoupon">باقة الكوبون واللوحة المنزلقة (جنيه / شهر)</label><input id="sponsorPriceCoupon" type="number" min="0" step="1" inputmode="numeric" placeholder="مقترح: 1000"></div>
+        </div>
+        <p class="small" id="sponsorPricesState" aria-live="polite">لسه مفيش أسعار محفوظة، والمقترح 300 و600 و1000 مش معتمد.</p>
+        <div class="card" style="margin-top:10px"><h3>عرض الراعي زي ما هيظهر</h3><p id="sponsorOfferPreview" style="white-space:pre-wrap"></p></div>
+        <div class="row" style="margin-top:10px"><button id="saveSponsorPricesBtn" type="button">حفظ أسعار باقات الراعي</button><button class="ghost" id="copySponsorOfferBtn" type="button">انسخ عرض الراعي</button></div>
+      </div>
       <div class="split">
         <div class="card"><h3>إنشاء/تعديل إعلان</h3>
           <input id="adId" type="hidden">
@@ -2239,7 +2251,7 @@ function bindAdminThemeToggle(){
   });
 }
 bindAdminThemeToggle();
-async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} if($('#printEnabled')){$('#printEnabled').checked=g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1';$('#printWhatsapp').value=g.printWhatsapp||'';$('#printLibraryName').value=g.printLibraryName||'';$('#printMessage').value=g.printMessage||'';if($('#printPrice'))$('#printPrice').value=g.printPrice||'';if($('#extraViewsPrice'))$('#extraViewsPrice').value=g.extraViewsPrice||'';if($('#extraViewsCount'))$('#extraViewsCount').value=g.extraViewsCount||3;paintPrintSettingsState();paintExtraViewsPriceState();} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
+async function loadSettings(){ try{ const d=await api('/api/admin/platform/settings'); const g=d.settings?.general||{}; $('#setName').value=g.academyName||''; $('#setDesc').value=g.description||''; $('#setPhone').value=g.supportPhone||''; $('#setWhatsapp').value=g.whatsapp||''; $('#setEmail').value=g.supportEmail||''; $('#setTz').value=g.timezone||'Africa/Cairo'; $('#setMaint').checked=!!g.maintenance; $('#setMaintMsg').value=g.maintenanceMessage||''; const t=d.settings?.theme||{}; $('#themeMode').value=localStorage.getItem('zm_admin_theme_mode')||t.mode||'dark'; $('#themeTemplate').value=t.template||'future'; $('#themePrimary').value=t.primary||'#D9A441'; $('#themeSecondary').value=t.secondary||'#B0791B'; $('#themeBg').value=t.background||'#070707'; $('#themeSurface').value=t.surface||'#121212'; $('#themeRadius').value=t.radius||'18px'; applyAdminTheme({...t,mode:$('#themeMode').value}); previewTheme(); try{ window.__paintAdSize?.(g.adSize||'md'); }catch(e){} if($('#printEnabled')){$('#printEnabled').checked=g.printEnabled===true||g.printEnabled===1||g.printEnabled==='1';$('#printWhatsapp').value=g.printWhatsapp||'';$('#printLibraryName').value=g.printLibraryName||'';$('#printMessage').value=g.printMessage||'';if($('#printPrice'))$('#printPrice').value=g.printPrice||'';if($('#extraViewsPrice'))$('#extraViewsPrice').value=g.extraViewsPrice||'';if($('#extraViewsCount'))$('#extraViewsCount').value=g.extraViewsCount||3;paintPrintSettingsState();paintExtraViewsPriceState();} try{ window.__paintSponsorPrices?.(g.sponsorPackages||{}); }catch(e){} }catch(e){ showMsg('تعذر تحميل الإعدادات: '+e.message); } }
 function previewTheme(){ const r=document.documentElement.style; r.setProperty('--primary',$('#themePrimary').value); r.setProperty('--secondary',$('#themeSecondary').value); r.setProperty('--bg',$('#themeBg').value); r.setProperty('--surface',$('#themeSurface').value); r.setProperty('--radius',$('#themeRadius').value); $('#themePreview').innerHTML=`<div style="padding:18px;border-radius:var(--radius);background:linear-gradient(120deg,${$('#themePrimary').value}22,${$('#themeSecondary').value}22);border:1px solid var(--line)"><h3 style="margin-top:0">معاينة ZM Academy</h3><p class="muted">هذا مثال على الألوان والزوايا.</p><button>زر تجريبي</button></div>`; }
 async function loadSecurityCenter(){ try{ const d=await api('/api/admin/platform/security/overview'); const s=d.stats||{}; const cards=[['جلسات الإدارة النشطة',s.admin_sessions],['جلسات الطلاب النشطة',s.student_sessions],['جلسات أولياء الأمور النشطة',s.parent_sessions],['مفاتيح تحديد الطلبات المرتفعة',s.rate_limited_buckets]]; $('#securityStats').innerHTML=cards.map(([label,value])=>`<div class="card stat"><div class="l">${esc(label)}</div><div class="k">${Number(value||0).toLocaleString('ar-EG')}</div></div>`).join(''); const rows=d.recent_activity||[]; $('#securityActivityTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action||'-')}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">لا توجد أنشطة مسجلة حتى الآن.</td></tr>'; $('#securityUpdatedAt').textContent='آخر تحديث: '+fmtDate(d.generated_at); }catch(e){ $('#securityActivityTbody').innerHTML=`<tr><td colspan="4">${esc(e.message)}</td></tr>`; showMsg('تعذر تحميل مركز الأمن: '+e.message); } }
 async function loadAudit(){ try{ const d=await api('/api/admin/platform/audit?limit=100'); const rows=d.logs||[]; $('#auditTbody').innerHTML=rows.map(r=>`<tr><td>${esc(fmtDate(r.created_at))}</td><td>${esc(r.actor_label||r.actor_type||'-')}</td><td>${esc(r.action)}</td><td>${esc(r.entity_type||'-')} ${esc(r.entity_id||'')}</td><td><div class="small" style="max-width:360px;white-space:pre-wrap">${esc((r.details_json||'').slice(0,300))}</div></td></tr>`).join('')||'<tr><td colspan="5" class="muted">لا يوجد</td></tr>'; }catch(e){ $('#auditTbody').innerHTML=`<tr><td colspan="5">${esc(e.message)}</td></tr>`; } }
@@ -2349,7 +2361,7 @@ async function loadSection(key){
   if(key==='password-resets') return loadPasswordResetRequests();
   if(key==='parents') return loadParents();
   if(key==='exams'){ loadExamAiChoices(); return loadExams(); }
-  if(key==='ads') return loadAds();
+  if(key==='ads'){ loadSettings().catch(()=>{}); return loadAds(); }
   if(key==='notifications'){ loadNotifRequests(); return loadNotifications(); }
   if(key==='homepage') return loadHomepage();
   if(key==='curriculum') return loadOfficialReferences();
@@ -2774,6 +2786,45 @@ if (adSizeSaveBtn) adSizeSaveBtn.addEventListener('click', async () => {
   } catch (e) { showMsg(e.message); }
 });
 
+
+const SPONSOR_PROPOSED={visibility:300,ad:600,coupon:1000};
+const sponsorPriceValue=(id)=>Math.max(0,Number(document.getElementById(id)?.value)||0);
+const sponsorOfferText=()=>{
+  const v=sponsorPriceValue('sponsorPriceVisibility'),a=sponsorPriceValue('sponsorPriceAd'),c=sponsorPriceValue('sponsorPriceCoupon');
+  const line=(name,price,proposed,desc)=>'• '+name+': '+(price>0?price:proposed)+' جنيه في الشهر'+(price>0?'':' (مقترح لسه مش معتمد)')+' — '+desc;
+  return ['باقات رعاية ZM Academy',
+    line('باقة الظهور',v,SPONSOR_PROPOSED.visibility,'اسم الراعي وشعاره «برعاية» في الرئيسية والدخول والبوابات.'),
+    line('باقة الإعلان',a,SPONSOR_PROPOSED.ad,'الظهور كله وإعلان بصري جوه البوابات.'),
+    line('باقة الكوبون',c,SPONSOR_PROPOSED.coupon,'الإعلان كله واللوحة المنزلقة الرئيسية وكود خصم لطلاب الأكاديمية.'),
+    'الدفع مقدمًا، والإعلان ما بيظهرش إلا بعد تأكيد الدفع.'].join('\n');
+};
+window.__paintSponsorPrices=(sp)=>{
+  const set=(id,val)=>{const el=document.getElementById(id);if(el)el.value=Number(val)>0?Number(val):'';};
+  set('sponsorPriceVisibility',sp?.visibility);set('sponsorPriceAd',sp?.ad);set('sponsorPriceCoupon',sp?.coupon);
+  const saved=[sp?.visibility,sp?.ad,sp?.coupon].some(x=>Number(x)>0);
+  const state=document.getElementById('sponsorPricesState');
+  if(state)state.textContent=saved?'دي أسعارك المحفوظة، وهي اللي ظاهرة في عرض الراعي. عدّل ودوس حفظ لو عايز تغيّرها.':'لسه مفيش أسعار محفوظة، والمقترح 300 و600 و1000 مش معتمد ومش ظاهر في عرض الراعي.';
+  const prev=document.getElementById('sponsorOfferPreview');if(prev)prev.textContent=sponsorOfferText();
+};
+['sponsorPriceVisibility','sponsorPriceAd','sponsorPriceCoupon'].forEach(id=>document.getElementById(id)?.addEventListener('input',()=>{
+  const prev=document.getElementById('sponsorOfferPreview');if(prev)prev.textContent=sponsorOfferText();
+}));
+document.getElementById('saveSponsorPricesBtn')?.addEventListener('click',async()=>{
+  try{
+    const sponsorPackages={visibility:sponsorPriceValue('sponsorPriceVisibility'),ad:sponsorPriceValue('sponsorPriceAd'),coupon:sponsorPriceValue('sponsorPriceCoupon')};
+    const d=await api('/api/admin/platform/settings');
+    const general={...(d.settings?.general||{}),sponsorPackages};
+    await api('/api/admin/platform/settings',{method:'PUT',body:JSON.stringify({general})});
+    window.__paintSponsorPrices(sponsorPackages);
+    showMsg('تم حفظ أسعار باقات الراعي، وبقت ظاهرة في عرض الراعي',true);
+  }catch(e){showMsg(e.message);}
+});
+document.getElementById('copySponsorOfferBtn')?.addEventListener('click',async()=>{
+  const text=sponsorOfferText();
+  try{await navigator.clipboard.writeText(text);showMsg('اتنسخ عرض الراعي',true);}
+  catch(e){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');showMsg('اتنسخ عرض الراعي',true);}catch(_){showMsg('تعذر النسخ');}t.remove();}
+});
+window.__paintSponsorPrices({});
 function printSettingsFields(){return{printEnabled:!!$('#printEnabled')?.checked,printWhatsapp:($('#printWhatsapp')?.value||'').trim(),printLibraryName:($('#printLibraryName')?.value||'').trim(),printMessage:($('#printMessage')?.value||'').trim(),printPrice:Math.max(0,Number($('#printPrice')?.value)||0)};}
 function paintPrintSettingsState(){const el=$('#printSettingsState');if(!el)return;const p=printSettingsFields();const digits=p.printWhatsapp.replace(/\D/g,'');el.textContent=!p.printEnabled?'الزرار مقفول، وبيظهر للطالب مكتوب عليه إن الطباعة لسه مش مفعّلة.':(!digits?'الزرار شغال بس رقم مكتبتك فاضي، اكتبه عشان تقدر تبعت لها من طلبات الطباعة.':'الزرار شغال، وطلبات الطلاب هتوصلك في طلبات الطباعة وانت تبعت الملف نفسه لـ'+(p.printLibraryName||'المكتبة')+' على الرقم '+p.printWhatsapp+(p.printPrice>0?('، وسعر الطباعة '+p.printPrice+' جنيه يتدفع قبل الإرسال.'):'. لسه ما حددتش سعر طباعة، فالطلبات من غير دفع.'));}
 let printRequestsData=[];
