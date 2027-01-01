@@ -6367,7 +6367,7 @@ if (method === "POST" && rejectPasswordMatch) {
   }
   function settingDefault(key) {
     const defaults = {
-      general: { academyName:'ZM Academy', tagline:'التعلم بذكاء، والتفكير بلا حدود', logo:'', favicon:'', description:'', supportEmail:'', supportPhone:'', whatsapp:'', facebook:'', youtube:'', telegram:'', language:'ar', timezone:'Africa/Cairo', maintenance:false, maintenanceMessage:'الموقع في وضع الصيانة', registrationEnabled:true },
+      general: { academyName:'ZM Academy', tagline:'التعلم بذكاء، والتفكير بلا حدود', logo:'', favicon:'', description:'', supportEmail:'', supportPhone:'', whatsapp:'', facebook:'', youtube:'', telegram:'', language:'ar', timezone:'Africa/Cairo', maintenance:false, maintenanceMessage:'الموقع في وضع الصيانة', registrationEnabled:true, sponsorPackages:{visibility:0, ad:0, coupon:0} },
       theme: { mode:'dark', primary:'#D4AF62', secondary:'#A9823D', background:'#070707', surface:'#121212', text:'#FFFFFF', muted:'#9AA9C4', radius:'18px', font:'Cairo', template:'future', motion:true },
     };
     return defaults[key] || {};
@@ -6435,7 +6435,9 @@ if (method === "POST" && rejectPasswordMatch) {
       // An ad can sit in several places: the new placements list holds them all, while the
       // older single placement column still answers on its own so nothing already saved breaks.
       const rows = await env.DB.prepare(`SELECT id,title,body,image_url,link_url,cta_text,advertiser_name,coupon_code,placement,placements,CASE WHEN lower(size) IN ('sm','md','lg') THEN lower(size) ELSE ? END AS size,priority,starts_at,ends_at FROM ads WHERE is_active=1 AND payment_status='paid' AND (placement=? OR placement='all' OR EXISTS (SELECT 1 FROM json_each(COALESCE(NULLIF(placements,''),'[]')) je WHERE je.value=? OR je.value='all')) AND (starts_at IS NULL OR starts_at <= datetime('now')) AND (ends_at IS NULL OR ends_at >= datetime('now')) ORDER BY priority DESC, id DESC LIMIT 20`).bind(fallbackSize, placement, placement).all();
-      return reply(request, env, {success:true, ads: rows.results||[]});
+      const sp = (general && general.sponsorPackages) || {};
+      const sponsorPackages = {visibility: Math.max(0, Number(sp.visibility)||0), ad: Math.max(0, Number(sp.ad)||0), coupon: Math.max(0, Number(sp.coupon)||0)};
+      return reply(request, env, {success:true, ads: rows.results||[], sponsor_packages:sponsorPackages});
     } catch (error) {
       console.error('PUBLIC_ADS_DEGRADED:', error?.message || String(error));
       return reply(request, env, {success:true, ads:[], degraded:true});
@@ -8073,7 +8075,7 @@ if (method === "POST" && rejectPasswordMatch) {
       }
       if (method==='PUT') {
         const body = await readBody(request);
-        if (body.general) { const currentGeneral = await getSetting(env,'general'); await setSetting(env,'general', {...(currentGeneral||{}), ...body.general}, admin.username); }
+        if (body.general) { const currentGeneral = await getSetting(env,'general'); const nextGeneral = {...(currentGeneral||{}), ...body.general}; if (body.general.sponsorPackages) { const sp = body.general.sponsorPackages || {}; const price = (v) => Math.min(1000000, Math.max(0, Number(v)||0)); nextGeneral.sponsorPackages = {visibility:price(sp.visibility), ad:price(sp.ad), coupon:price(sp.coupon)}; } await setSetting(env,'general', nextGeneral, admin.username); }
         if (body.theme) { const currentTheme = await getSetting(env,'theme'); await setSetting(env,'theme', {...(currentTheme||{}), ...body.theme}, admin.username); }
         await logAudit(env,{actor_type:'admin',actor_id:admin.id,actor_label:admin.username,action:'settings.update',entity_type:'settings',entity_id:'platform',details_json:{keys:Object.keys(body||{})},ip,user_agent:ua});
         return reply(request, env, {success:true});
