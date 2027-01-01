@@ -1,0 +1,54 @@
+name: Deploy Da3wa Farah (isolated worker)
+# دعوة فرح موقع منفصل تمامًا: Worker وقاعدة بيانات لوحده،
+# بيتنشر من فرع da3wa-farah بس، ومش بيلمس كود الأكاديمية ولا بياناتها.
+on:
+  push:
+    branches: [da3wa-farah]
+    paths:
+      - "da3wa-farah/**"
+      - ".github/workflows/da3wa-farah-deploy.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Wrangler
+        run: npm install --global wrangler@4.169.1
+      - name: Validate Cloudflare credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+      - name: Ensure da3wa-farah-db exists and deploy isolated worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          DB_ID="$(wrangler d1 list --json | python3 -c 'import json,sys; rows=json.load(sys.stdin); print(next((r["uuid"] for r in rows if r.get("name")=="da3wa-farah-db"),""))')"
+          if [ -z "$DB_ID" ]; then
+            DB_ID="$(wrangler d1 create da3wa-farah-db | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | head -n1)"
+          fi
+          test -n "$DB_ID" || { echo "database id not resolved"; exit 1; }
+          python3 - "$DB_ID" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path("da3wa-farah/wrangler.toml")
+          p.write_text(p.read_text().replace("REPLACE_AFTER_CREATE", sys.argv[1]))
+          PY
+          wrangler deploy --config da3wa-farah/wrangler.toml
+      - name: Verify live guest page, admin and backend
+        run: |
+          set -euo pipefail
+          URL="https://da3wa-farah.ziadmohsen4567.workers.dev"
+          curl --fail --silent --show-error --retry 12 --retry-delay 5 --retry-all-errors "$URL/api/login-status"
+          echo
+          curl --fail --silent --show-error "$URL/" | grep -q "دعوة فرح" && echo "guest page OK"
+          curl --fail --silent --show-error "$URL/admin.html" | grep -q "لوحة تحكم" && echo "admin page OK"
+          curl --fail --silent --show-error "https://zm-academy-api.ziadmohsen4567.workers.dev/api/health"
+          echo
+          echo "academy health OK"
