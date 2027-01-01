@@ -107,6 +107,13 @@ check("اتعملت دعوة خطوبة محمد وشهد", await ev(`document.g
   await ev(`document.getElementById('invMsg').textContent`));
 const slug1 = await ev(`window.currentInvitationSlug`);
 check("للدعوة لينك لوحدها", !!slug1 && slug1 !== "main", slug1);
+// لينك الموقع لكل دعوة
+await ev(`(()=>{const set=(k,v)=>{const el=document.querySelector('[data-bind="'+k+'"]');el.value=v;el.dispatchEvent(new Event('input',{bubbles:true}))};set('venue','قاعة النيل');set('address','كورنيش النيل، القاهرة');set('locationUrl','https://maps.app.goo.gl/test-location')})()`);
+await sleep(1600);
+r = await J("/api/invitation?i=" + encodeURIComponent(slug1));
+check("لينك الموقع اتحفظ للدعوة دي", r.d.settings.locationUrl === "https://maps.app.goo.gl/test-location" && r.d.settings.venue === "قاعة النيل");
+check("زرار الموقع باين في معاينة اللوحة وبيفتح اللينك", await ev(`(()=>{const b=document.getElementById('pvMapBtn');return b && b.style.display!=='none' && b.href==='https://maps.app.goo.gl/test-location'})()`));
+await ev(`document.querySelector('[data-bind="locationUrl"]').scrollIntoView({block:'center'})`); await sleep(400); await shot("location-admin-phone.png");
 
 // معاينة وسائط: صورة + فيديو + رسالة صوتية، قبل النشر ما تظهرش للضيف
 await ev(`(async()=>{
@@ -155,6 +162,8 @@ check("برة الظرف نضيف", await ev(`(()=>{const o=document.getElementB
 await ev(`document.getElementById('seal').click()`);
 await sleep(5200);
 check("الصورة المنشورة باينة للضيف بعد الفتح", await ev(`!!document.querySelector('#mainPhoto img')`));
+check("زرار الموقع باين للضيف وبيفتح لينك الموقع", await ev(`(()=>{const b=document.getElementById('mapBtn');return b.style.display!=='none' && b.href==='https://maps.app.goo.gl/test-location' && document.body.textContent.includes('قاعة النيل') && document.body.textContent.includes('كورنيش النيل')})()`));
+await ev(`document.getElementById('mapBtn').scrollIntoView({block:'center'})`); await sleep(400); await shot("location-guest-phone.png");
 await ev(`(()=>{document.getElementById('rname').value='أحمد';document.getElementById('rsend').click();
  document.getElementById('wname').value='أحمد';document.getElementById('wtext').value='ألف مبروك الخطوبة';document.getElementById('wadd').click()})()`);
 await sleep(900);
@@ -194,6 +203,7 @@ check("اتعملت دعوة كتب كتاب محمود وسلمى لوحدها"
 check("وارد الدعوة التانية فاضي ومنفصل", await ev(`document.getElementById('inboxBox').textContent.includes('صور الألبوم: 0')`));
 await goto(base + "/index.html?i=" + encodeURIComponent(slug2));
 check("دعوة كتب الكتاب بكلامها وأسمائها", await ev(`document.querySelector('.inner-card').textContent.includes('محمود') && document.getElementById('programTitle').textContent.includes('كتب الكتاب')`));
+check("دعوة من غير لينك موقع ما فيهاش زرار فاضي", await ev(`(()=>{const b=document.getElementById('mapBtn');return !b || b.style.display==='none'})()`));
 r = await J("/api/public?i=" + encodeURIComponent(slug2));
 check("ألبوم وتمنيات الخطوبة ما ظهروش في كتب الكتاب", r.d.album.length === 0 && r.d.wishes.length === 0);
 

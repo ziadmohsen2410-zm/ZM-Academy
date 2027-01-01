@@ -417,7 +417,7 @@ body[data-t="palace"] .hero:before{border:2px solid var(--line);outline:1px soli
 <div class="row"><span data-out="prog2">كتب الكتاب</span><b data-out="prog2t">٨:٠٠ مساءً</b></div>
 <div class="row"><span data-out="prog3">الحفل</span><b data-out="prog3t">٩:٠٠ مساءً</b></div>
 <p class="mut"><span data-out="venue"></span><br><span data-out="address"></span></p>
-<a class="btn solid" id="mapBtn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=">افتح الموقع على الخريطة</a>
+<a class="btn solid" id="mapBtn" target="_blank" rel="noopener" style="display:none">📍 افتح الموقع على الخريطة</a>
 </section>
 
 <section id="rsvp"><h2>يسعدنا تأكيد حضوركم</h2>
@@ -464,7 +464,7 @@ const fonts=[
 ["alexandria","إسكندرية الحديث","'Alexandria',sans-serif","'Tajawal',sans-serif"],
 ["notokufi","نوتو كوفي","'Noto Kufi Arabic',sans-serif","'Almarai',sans-serif"],
 ["notonaskh","نوتو نسخ","'Noto Naskh Arabic',serif","'Cairo',sans-serif"]];
-const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",theme:"cine",accent:"",opening:"envelope",occasion:"wedding",font:"amiri",target:"2027-01-22T20:00"};
+const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",locationUrl:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",theme:"cine",accent:"",opening:"envelope",occasion:"wedding",font:"amiri",target:"2027-01-22T20:00"};
 let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.getItem("da3wa-preview-v3")||"{}"))}catch(e){}
 if(!S.openLuxV1){S.opening="envelope";S.openLuxV1=1}
 
@@ -488,7 +488,7 @@ function render(){
  const mono=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  document.querySelectorAll("[data-out]").forEach(el=>{const k=el.dataset.out;
   el.textContent=k==="mono"?mono:k==="guestLine"?(S.guest?"أهلًا "+S.guest+"، هذه الدعوة صُنعت خصيصًا لك":"أهلًا بيك في دعوتنا"):(S[k]||"")});
- $("mapBtn").href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(S.mapQuery||S.venue);
+ const loc=(S.locationUrl||"").trim();const locHref=/^https?:\/\//i.test(loc)?loc:(loc?"https://"+loc:"");const mapHref=locHref||((S.mapQuery||"").trim()?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(S.mapQuery.trim()):"");const mb=$("mapBtn");if(mapHref){mb.href=mapHref;mb.style.display=""}else{mb.removeAttribute("href");mb.style.display="none"}
  if(S.guest){$("rname").value=S.guest;$("wname").value=S.guest}
  save();
 }

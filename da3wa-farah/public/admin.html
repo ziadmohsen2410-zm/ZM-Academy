@@ -438,7 +438,7 @@ audio{width:100%;margin:8px 0}
 <div class="phone"><div id="pv" data-open="envelope"><div id="pvLayer"><div class="pp r"></div><div class="pp l"></div></div><div id="pvSealBig"></div><div id="pvOpenLabel"></div>
 <p class="pv-guest" id="pvGuest"></p><div class="pv-seal" id="pvSeal"></div>
 <div class="pv-names" id="pvNames"></div><p class="pv-invite" id="pvInvite"></p>
-<div class="pv-photo" id="pvPhoto"></div><p class="pv-date" id="pvDate"></p><p class="pv-venue" id="pvVenue"></p>
+<div class="pv-photo" id="pvPhoto"></div><p class="pv-date" id="pvDate"></p><p class="pv-venue" id="pvVenue"></p><a class="btn solid" id="pvMapBtn" target="_blank" rel="noopener" style="display:none">📍 افتح الموقع على الخريطة</a>
 <div class="pv-prog" id="pvProg"></div><span class="pv-open" id="pvOpen"></span>
 </div></div>
 <p id="pvStatus"></p><button class="btn solid" id="replayPv">▶ أعد فتح الظرف هنا</button>
@@ -452,7 +452,7 @@ audio{width:100%;margin:8px 0}
 <p id="gDate" style="font-size:20px"></p><p id="gVenue"></p></header>
 <section id="gCdSec"><h2>حتى يحين اللقاء</h2><div class="g-cd"><div><b id="gD">–</b>يوم</div><div><b id="gH">–</b>ساعة</div><div><b id="gM">–</b>دقيقة</div><div><b id="gS">–</b>ثانية</div></div></section>
 <section id="gFilmSec"><h2 id="gFilmTitle">حكايتنا في فيلم</h2><div class="g-photo" id="gVideo" style="aspect-ratio:16/9;width:100%">▶</div><p id="gVoiceNote">رسالتنا الصوتية وأغنيتنا هيظهروا هنا.</p></section>
-<section id="gProgSec"><h2 id="gProgTitle">برنامج ليلة العمر</h2><div id="gProg"></div><p id="gVenue2"></p></section>
+<section id="gProgSec"><h2 id="gProgTitle">برنامج ليلة العمر</h2><div id="gProg"></div><p id="gVenue2"></p><a class="btn solid" id="gMapBtn" target="_blank" rel="noopener" style="display:none">📍 افتح الموقع على الخريطة</a></section>
 <section id="gRsvpSec"><h2>يسعدنا تأكيد حضوركم</h2><p id="gRsvp"></p></section>
 <section id="gGalSec"><h2>ألبوم المعازيم</h2><div class="g-gal" id="gGal"></div></section>
 <section id="gWishSec"><h2>دفتر التمنيات</h2><p>بارك الله لكما وبارك عليكما وجمع بينكما في خير</p></section>
@@ -479,6 +479,7 @@ audio{width:100%;margin:8px 0}
 <label>اسم القاعة / المكان<input data-bind="venue"></label>
 <label>العنوان<input data-bind="address"></label>
 <label>بحث الخريطة<input data-bind="mapQuery" placeholder="اسم القاعة أو العنوان"></label>
+<label>لينك الموقع (خرائط أو أي لينك مكان)<input data-bind="locationUrl" type="url" dir="ltr" placeholder="https://maps.app.goo.gl/..."></label>
 <label>اسم الضيف للينك الدعوة<input data-bind="guest" placeholder="مثال: أحمد"></label>
 <label>برنامج ١<input data-bind="prog1"></label><label>وقته<input data-bind="prog1t"></label>
 <label>برنامج ٢<input data-bind="prog2"></label><label>وقته<input data-bind="prog2t"></label>
@@ -536,7 +537,7 @@ const fonts=[
 ["alexandria","إسكندرية الحديث","'Alexandria',sans-serif","'Tajawal',sans-serif"],
 ["notokufi","نوتو كوفي","'Noto Kufi Arabic',sans-serif","'Almarai',sans-serif"],
 ["notonaskh","نوتو نسخ","'Noto Naskh Arabic',serif","'Cairo',sans-serif"]];
-const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:"",theme:"cine",accent:"",opening:"envelope",font:"amiri",occasion:"wedding",target:"2027-01-22T20:00"};
+const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",locationUrl:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:"",theme:"cine",accent:"",opening:"envelope",font:"amiri",occasion:"wedding",target:"2027-01-22T20:00"};
 
 const OCCASIONS={
  wedding:{label:"فرح",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",film:"حكايتنا في فيلم",program:"برنامج ليلة العمر",wish:"بارك الله لكما وبارك عليكما وجمع بينكما في خير",closing:"حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["كتب الكتاب","٨:٠٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"cine",opening:"envelope",font:"amiri"},
@@ -572,6 +573,7 @@ function renderPreview(){
  $("pvGuest").textContent=S.guest?("أهلًا "+S.guest+"، هذه الدعوة صُنعت خصيصًا لك"):"أهلًا بيك في دعوتنا";
  $("pvInvite").textContent=S.inviteText; $("pvDate").textContent=S.dateText+" — "+S.timeText;
  $("pvVenue").textContent=[S.venue,S.address].filter(Boolean).join(" — ");
+ const _l=(S.locationUrl||"").trim();const _lh=/^https?:\/\//i.test(_l)?_l:(_l?"https://"+_l:"");const _mh=_lh||((S.mapQuery||"").trim()?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(S.mapQuery.trim()):"");const _pb=$("pvMapBtn");if(_pb){if(_mh){_pb.href=_mh;_pb.style.display=""}else{_pb.removeAttribute("href");_pb.style.display="none"}}
  $("pvOpen").textContent="فتح الظرف: "+((openings.find(o=>o[0]===S.opening)||[])[1]||"")+" • الخط: "+f[1];
  $("pvOpen").style.color=acc; $("pvOpen").style.borderColor=acc;
  $("pvPhoto").style.borderColor=acc; $("pvPhoto").style.borderRadius=t.rad; $("pvPhoto").style.color=acc; $("pvPhoto").style.fontFamily=f[2];
@@ -639,6 +641,7 @@ function renderGuestFull(){
  $("gDate").textContent=S.dateText+" — "+S.timeText;
  $("gVenue").textContent=[S.venue,S.address].filter(Boolean).join(" — ");
  $("gVenue2").textContent=[S.venue,S.address].filter(Boolean).join(" — ");
+ const _loc=(S.locationUrl||"").trim();const _locHref=/^https?:\/\//i.test(_loc)?_loc:(_loc?"https://"+_loc:"");const _mapHref=_locHref||((S.mapQuery||"").trim()?"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(S.mapQuery.trim()):"");const _mb=$("gMapBtn");if(_mb){if(_mapHref){_mb.href=_mapHref;_mb.style.display=""}else{_mb.removeAttribute("href");_mb.style.display="none"}}
  const src=M.main||S.mainUrl;$("gPhoto").style.borderColor=acc;$("gPhoto").style.fontFamily=f[2];
  if(src){$("gPhoto").innerHTML="";const im=document.createElement("img");im.src=src;$("gPhoto").appendChild(im)}
  else $("gPhoto").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
@@ -761,7 +764,7 @@ async function refreshInvitations(keepId){
 }
 function presetSettings(occasion,name1,name2){const o=OCCASIONS[occasion]||OCCASIONS.wedding;
  return {...defaults,occasion,groom:name1||"",bride:name2||"",inviteText:o.invite,theme:o.theme,opening:o.opening,font:o.font,
-  prog1:o.prog[0][0],prog1t:o.prog[0][1],prog2:o.prog[1][0],prog2t:o.prog[1][1],prog3:o.prog[2][0],prog3t:o.prog[2][1],guest:"",venue:"",address:"",mapQuery:"",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:""}}
+  prog1:o.prog[0][0],prog1t:o.prog[0][1],prog2:o.prog[1][0],prog2t:o.prog[1][1],prog3:o.prog[2][0],prog3t:o.prog[2][1],guest:"",venue:"",address:"",mapQuery:"",locationUrl:"",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:""}}
 document.getElementById("createInv").onclick=async()=>{
  const occasion=document.getElementById("newOccasion").value;
  const name1=document.getElementById("newName1").value.trim(),name2=document.getElementById("newName2").value.trim();
