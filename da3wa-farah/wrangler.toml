@@ -1,0 +1,15 @@
+# دعوة فرح — موقع كامل مجاني على Cloudflare (Worker واحد: ضيف + لوحة + باك إند، والبيانات في D1)
+name = "da3wa-farah"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# ملفات الموقع: public/index.html صفحة الضيف، public/admin.html لوحة زياد بس
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "da3wa-farah-db"
+database_id = "REPLACE_AFTER_CREATE"
