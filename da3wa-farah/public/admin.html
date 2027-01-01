@@ -422,6 +422,17 @@ audio{width:100%;margin:8px 0}
 <a class="btn solid" href="index.html" target="_blank" rel="noopener">👁 شوف صفحة الدعوة زي الضيف</a>
 <label>اسم الضيف<input id="guestTop" placeholder="اكتب اسم الضيف هنا"></label>
 <button class="btn solid" id="copyGuestTop">انسخ لينك الضيف</button><p class="note" id="dashMsgTop"></p>
+<div class="group" id="invitations-manager-v1"><h2>الدعوات — كل دعوة لوحدها</h2>
+<p class="note">اعمل دعوة لكل ناس ومناسبة لوحدها: فرح، خطوبة، كتب كتاب، شيل عزال، سبوع وغيرها. اختار الدعوة وعدّلها، ولينكها لوحده.</p>
+<div id="invList"></div>
+<label>مناسبة الدعوة الجديدة<select id="newOccasion"><option value="wedding">فرح</option><option value="engagement">خطوبة</option><option value="katb">كتب كتاب</option><option value="moving">شيل عزال</option><option value="baby">سبوع</option><option value="other">مناسبة أخرى</option></select></label>
+<label>الاسم الأول<input id="newName1" placeholder="مثال: محمد"></label>
+<label>الاسم الثاني<input id="newName2" placeholder="مثال: شهد"></label>
+<button class="btn solid" id="createInv">اعمل دعوة جديدة</button>
+<button class="btn" id="dupInv">انسخ الدعوة الحالية</button>
+<button class="btn" id="clearInv">صفّر وارد الدعوة الحالية</button>
+<button class="btn" id="deleteInv">امسح الدعوة الحالية</button>
+<p class="note" id="invMsg"></p></div>
 <div id="liveWrap"><h2>المعاينة الحية — شوف اختيارك قدامك</h2>
 <p class="note">كل لون وشكل وفتح ظرف وخط وبيانات تختارها تحت هتظهر هنا فورًا زي ما الضيف هيشوفها.</p>
 <div class="phone"><div id="pv" data-open="envelope"><div id="pvLayer"><div class="pp r"></div><div class="pp l"></div></div><div id="pvSealBig"></div><div id="pvOpenLabel"></div>
@@ -440,8 +451,8 @@ audio{width:100%;margin:8px 0}
 <p id="gInvite"></p><div class="g-photo" id="gPhoto"></div>
 <p id="gDate" style="font-size:20px"></p><p id="gVenue"></p></header>
 <section id="gCdSec"><h2>حتى يحين اللقاء</h2><div class="g-cd"><div><b id="gD">–</b>يوم</div><div><b id="gH">–</b>ساعة</div><div><b id="gM">–</b>دقيقة</div><div><b id="gS">–</b>ثانية</div></div></section>
-<section id="gFilmSec"><h2>حكايتنا في فيلم</h2><div class="g-photo" id="gVideo" style="aspect-ratio:16/9;width:100%">▶</div><p id="gVoiceNote">رسالتنا الصوتية وأغنيتنا هيظهروا هنا.</p></section>
-<section id="gProgSec"><h2>برنامج ليلة العمر</h2><div id="gProg"></div><p id="gVenue2"></p></section>
+<section id="gFilmSec"><h2 id="gFilmTitle">حكايتنا في فيلم</h2><div class="g-photo" id="gVideo" style="aspect-ratio:16/9;width:100%">▶</div><p id="gVoiceNote">رسالتنا الصوتية وأغنيتنا هيظهروا هنا.</p></section>
+<section id="gProgSec"><h2 id="gProgTitle">برنامج ليلة العمر</h2><div id="gProg"></div><p id="gVenue2"></p></section>
 <section id="gRsvpSec"><h2>يسعدنا تأكيد حضوركم</h2><p id="gRsvp"></p></section>
 <section id="gGalSec"><h2>ألبوم المعازيم</h2><div class="g-gal" id="gGal"></div></section>
 <section id="gWishSec"><h2>دفتر التمنيات</h2><p>بارك الله لكما وبارك عليكما وجمع بينكما في خير</p></section>
@@ -458,8 +469,9 @@ audio{width:100%;margin:8px 0}
 <div id="fontProof"><div class="big" id="fontProofBig">زياد &amp; منة</div><div id="fontProofName" class="note"></div></div></div>
 
 <div class="group"><h2>بيانات الدعوة</h2>
-<label>اسم العريس<input data-bind="groom"></label>
-<label>اسم العروسة<input data-bind="bride"></label>
+<label>المناسبة<select id="occasionSel"><option value="wedding">فرح</option><option value="engagement">خطوبة</option><option value="katb">كتب كتاب</option><option value="moving">شيل عزال</option><option value="baby">سبوع</option><option value="other">مناسبة أخرى</option></select></label>
+<label><span id="groomLabel">اسم العريس</span><input data-bind="groom"></label>
+<label><span id="brideLabel">اسم العروسة</span><input data-bind="bride"></label>
 <label>نص الدعوة<textarea data-bind="inviteText" rows="2"></textarea></label>
 <label>التاريخ مكتوب<input data-bind="dateText"></label>
 <label>الوقت مكتوب<input data-bind="timeText"></label>
@@ -485,7 +497,16 @@ audio{width:100%;margin:8px 0}
 <audio id="songPreview" controls style="display:none"></audio>
 <label class="upbtn">🎙 ارفع الرسالة الصوتية<input type="file" accept="audio/*" id="upVoice" hidden></label>
 <label>أو لينك رسالة صوتية<input data-bind="voiceUrl" placeholder="https://...mp3"></label>
-<p class="note" id="mediaMsg">الملفات المرفوعة بتظهر في صفحة الدعوة على طول.</p>
+<div id="mediaPreview" style="border:1px solid rgba(127,127,127,.35);border-radius:16px;padding:14px;margin:12px 0">
+<h3>معاينة الوسائط قبل ما تظهر للضيوف</h3>
+<p class="note">الصورة والفيديو والرسالة الصوتية والأغنية اللي ترفعها هتتعاين هنا الأول، ومش هتظهر للضيوف غير لما تدوس اعتماد ونشر الوسائط.</p>
+<div id="mpMain"></div><div id="mpGallery" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+<div id="mpVideo"></div>
+<label id="mpSongLabel">الأغنية<audio id="mpSong" controls style="width:100%"></audio></label>
+<label id="mpVoiceLabel">الرسالة الصوتية<audio id="mpVoice" controls style="width:100%"></audio></label>
+<button class="btn solid" id="publishMedia" type="button">اعتمد وانشر الوسائط للضيوف</button>
+<p class="note" id="mediaPreviewMsg"></p></div>
+<p class="note" id="mediaMsg">الملفات المرفوعة بتتعاين هنا الأول قبل النشر للضيوف.</p>
 <button class="btn" id="clearMedia">شيل الملفات المرفوعة</button></div>
 
 <div class="group"><h2>حفظ ومشاركة</h2>
@@ -515,7 +536,17 @@ const fonts=[
 ["alexandria","إسكندرية الحديث","'Alexandria',sans-serif","'Tajawal',sans-serif"],
 ["notokufi","نوتو كوفي","'Noto Kufi Arabic',sans-serif","'Almarai',sans-serif"],
 ["notonaskh","نوتو نسخ","'Noto Naskh Arabic',serif","'Cairo',sans-serif"]];
-const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:"",theme:"cine",accent:"",opening:"envelope",font:"amiri",target:"2027-01-22T20:00"};
+const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:"",theme:"cine",accent:"",opening:"envelope",font:"amiri",occasion:"wedding",target:"2027-01-22T20:00"};
+
+const OCCASIONS={
+ wedding:{label:"فرح",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",film:"حكايتنا في فيلم",program:"برنامج ليلة العمر",wish:"بارك الله لكما وبارك عليكما وجمع بينكما في خير",closing:"حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["كتب الكتاب","٨:٠٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"cine",opening:"envelope",font:"amiri"},
+ engagement:{label:"خطوبة",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور حفل خطوبتنا",film:"حكايتنا في فيلم",program:"برنامج ليلة الخطوبة",wish:"ألف مبروك، وربنا يتمم على خير",closing:"حضوركم يفرّحنا ويكمّل ليلتنا.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["تلبيس الشبكة","٨:٣٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"rose",opening:"rose",font:"mirza"},
+ katb:{label:"كتب كتاب",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور كتب كتابنا",film:"حكايتنا في فيلم",program:"برنامج كتب الكتاب",wish:"بارك الله لكما وبارك عليكما وجمع بينكما في خير",closing:"حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["كتب الكتاب","٨:٠٠ مساءً"],["التهنئة","٨:٤٥ مساءً"]],theme:"andalus",opening:"arch",font:"kufi"},
+ moving:{label:"شيل عزال",name1:"اسم صاحب العزال",name2:"اسم صاحبة العزال",invite:"يسعدنا دعوتكم لمشاركتنا فرحة شيل العزال وبداية بيتنا الجديد",film:"حكاية بيتنا في فيلم",program:"برنامج يوم شيل العزال",wish:"ربنا يجعله بيت عامر بالخير والبركة",closing:"وجودكم معانا يفرّحنا ويبارك بيتنا.",prog:[["التجمع","٤:٠٠ عصرًا"],["شيل العزال","٥:٠٠ مساءً"],["الوصول والتهنئة","٧:٠٠ مساءً"]],theme:"garden",opening:"garden",font:"lateef"},
+ baby:{label:"سبوع",name1:"اسم المولود",name2:"أسماء الوالدين",invite:"يسعدنا دعوتكم لحضور سبوع مولودنا الغالي",film:"أول حكاياته في فيلم",program:"برنامج السبوع",wish:"ربنا يبارك فيه ويجعله من الصالحين",closing:"حضوركم يفرّحنا ويبارك مولودنا.",prog:[["استقبال المعازيم","٦:٠٠ مساءً"],["مراسم السبوع","٧:٠٠ مساءً"],["الحفل","٨:٠٠ مساءً"]],theme:"pastel",opening:"pastel",font:"marhey"},
+ other:{label:"مناسبة أخرى",name1:"الاسم الأول",name2:"الاسم الثاني",invite:"يسعدنا ويشرّفنا دعوتكم لمشاركتنا هذه المناسبة السعيدة",film:"حكايتنا في فيلم",program:"برنامج المناسبة",wish:"ألف مبروك، وربنا يديم الفرحة",closing:"حضوركم يُتمّ فرحتنا.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["المناسبة","٨:٠٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"palace",opening:"doors",font:"amiri"}
+};
+function occ(){return OCCASIONS[S.occasion]||OCCASIONS.wedding}
 let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.getItem("da3wa-preview-v3")||"{}"))}catch(e){}
 if(!S.openLuxV1){S.opening="envelope";S.openLuxV1=1}
 let M={};try{M=JSON.parse(localStorage.getItem("da3wa-media-v1")||"{}")}catch(e){}
@@ -537,7 +568,7 @@ function renderPreview(){
  const n1=document.createElement("span");n1.textContent=S.groom;const amp=document.createElement("span");amp.textContent=" & ";amp.style.color=acc;
  const n2=document.createElement("span");n2.textContent=S.bride;$("pvNames").append(n1,amp,n2);
  $("pvSeal").style.background="radial-gradient(circle at 35% 30%,#fff3c4,"+acc+" 60%,#8a6a1c)";
- $("pvSeal").style.fontFamily=f[2]; $("pvSeal").textContent=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");
+ $("pvSeal").style.fontFamily=f[2]; $("pvSeal").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  $("pvGuest").textContent=S.guest?("أهلًا "+S.guest+"، هذه الدعوة صُنعت خصيصًا لك"):"أهلًا بيك في دعوتنا";
  $("pvInvite").textContent=S.inviteText; $("pvDate").textContent=S.dateText+" — "+S.timeText;
  $("pvVenue").textContent=[S.venue,S.address].filter(Boolean).join(" — ");
@@ -546,14 +577,14 @@ function renderPreview(){
  $("pvPhoto").style.borderColor=acc; $("pvPhoto").style.borderRadius=t.rad; $("pvPhoto").style.color=acc; $("pvPhoto").style.fontFamily=f[2];
  const src=M.main||S.mainUrl;
  if(src){$("pvPhoto").innerHTML="";const im=document.createElement("img");im.src=src;$("pvPhoto").appendChild(im)}
- else $("pvPhoto").textContent=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");
+ else $("pvPhoto").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  $("pvProg").innerHTML="";
  [[S.prog1,S.prog1t],[S.prog2,S.prog2t],[S.prog3,S.prog3t]].forEach(([x,y])=>{if(!x)return;
   const d=document.createElement("div");d.style.borderColor=acc+"66";
   const s1=document.createElement("span");s1.textContent=x;const s2=document.createElement("b");s2.textContent=y||"";s2.style.color=acc;
   d.append(s1,s2);$("pvProg").appendChild(d)});
  document.querySelectorAll("#accentChips button").forEach(b=>b.classList.toggle("on",b.dataset.k===S.accent));
- $("pvSealBig").textContent=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");
+ $("pvSealBig").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  $("pvSealBig").style.fontFamily=f[2];
  $("pvOpenLabel").textContent="فتح الظرف: "+((openings.find(o=>o[0]===S.opening)||[])[1]||"")+" — بيفتح دلوقتي قدامك";
 }
@@ -575,10 +606,12 @@ function render(){
  document.querySelectorAll("#fontChips button").forEach(b=>b.classList.toggle("on",b.dataset.k===S.font));
  const f=fonts.find(x=>x[0]===S.font)||fonts[0];
  $("fontProofBig").style.fontFamily=f[2];
- $("fontProofBig").textContent=S.groom+" & "+S.bride;
+ $("fontProofBig").textContent=S.bride?(S.groom+" & "+S.bride):S.groom;
  $("fontProofName").textContent="الخط المختار: "+f[1]+" — هيظهر كده في الدعوة";
  if(document.fonts&&document.fonts.load)document.fonts.load("700 40px "+f[2].split(",")[0]);
- save();renderPreview();
+ const os=$("occasionSel");if(os)os.value=S.occasion||"wedding";
+ $("groomLabel").textContent=occ().name1;$("brideLabel").textContent=occ().name2;
+ save();renderPreview();if(window.updateMediaPreview)window.updateMediaPreview();
 }
 function chips(id,list,key){const box=$(id);list.forEach(([k,n])=>{const b=document.createElement("button");b.dataset.k=k;
  if(id==="fontChips"){const f=fonts.find(x=>x[0]===k);b.style.fontFamily=f[2];b.textContent=n+" — زياد ومنة"}
@@ -598,8 +631,8 @@ function renderGuestFull(){
  const t=themePal[S.theme]||themePal.palace, acc=S.accent||t.acc, f=fonts.find(x=>x[0]===S.font)||fonts[0];
  const doc=$("guestDoc");doc.dataset.open=S.opening;doc.dataset.t=S.theme;doc.style.background=t.bg;doc.style.color=t.ink;doc.style.fontFamily=f[3];
  $("gHero").style.background=t.bg;$("gNames").style.fontFamily=f[2];
- $("gNames").textContent=S.groom+" & "+S.bride;
- $("gSealBig").textContent=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");$("gSealBig").style.fontFamily=f[2];
+ $("gNames").textContent=S.bride?(S.groom+" & "+S.bride):S.groom;$("gFilmTitle").textContent=occ().film;$("gProgTitle").textContent=occ().program;
+ $("gSealBig").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");$("gSealBig").style.fontFamily=f[2];
  $("gOpenLabel").textContent="فتح الظرف: "+((openings.find(o=>o[0]===S.opening)||[])[1]||"")+" — بيفتح دلوقتي قدامك";
  $("gGuest").textContent=S.guest?("أهلًا "+S.guest+"، هذه الدعوة صُنعت خصيصًا لك"):"أهلًا بيك في دعوتنا";
  $("gInvite").textContent=S.inviteText;
@@ -608,7 +641,7 @@ function renderGuestFull(){
  $("gVenue2").textContent=[S.venue,S.address].filter(Boolean).join(" — ");
  const src=M.main||S.mainUrl;$("gPhoto").style.borderColor=acc;$("gPhoto").style.fontFamily=f[2];
  if(src){$("gPhoto").innerHTML="";const im=document.createElement("img");im.src=src;$("gPhoto").appendChild(im)}
- else $("gPhoto").textContent=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");
+ else $("gPhoto").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  const vsrc=M.video||S.videoUrl;$("gVideo").style.borderColor=acc;
  if(vsrc){$("gVideo").innerHTML="";const v=document.createElement("video");v.src=vsrc;v.controls=true;v.playsInline=true;$("gVideo").appendChild(v)}
  else $("gVideo").textContent="▶";
@@ -643,19 +676,19 @@ document.querySelectorAll('a[href="index.html"]').forEach(el=>el.addEventListene
 document.querySelectorAll("[data-bind]").forEach(el=>el.addEventListener("input",()=>{S[el.dataset.bind]=el.value;render()}));
 $("targetInput").addEventListener("input",e=>{S.target=e.target.value;save()});
 function readFile(file,cb){const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(file)}
-$("upMain").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.main=u;renderPreview();if(saveMedia())$("mediaMsg").textContent="صورة العروسين اتحفظت وهتظهر في الدعوة."})};
+$("upMain").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.main=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الصورة");$("mediaMsg").textContent="الصورة في المعاينة، لسه ما ظهرتش للضيوف."})};
 $("upGal").onchange=e=>{const files=[...e.target.files];let done=0;M.gallery=M.gallery||[];
- files.forEach(f=>readFile(f,u=>{M.gallery.push(u);if(++done===files.length&&saveMedia())$("mediaMsg").textContent="صور الألبوم اتحفظت وهتظهر في الدعوة."}))};
-$("upVideo").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.video=u;renderPreview();if(saveMedia())$("mediaMsg").textContent="الفيديو اتحفظ وهيظهر في الدعوة."})};
+ files.forEach(f=>readFile(f,u=>{M.gallery.push(u);if(++done===files.length){saveMedia();if(window.markMediaDraft)window.markMediaDraft("صور الألبوم");$("mediaMsg").textContent="صور الألبوم في المعاينة، لسه ما ظهرتش للضيوف."}}))};
+$("upVideo").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.video=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الفيديو");$("mediaMsg").textContent="الفيديو في المعاينة، لسه ما ظهرش للضيوف."})};
 $("upSong").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.song=u;const p=$("songPreview");p.src=u;p.style.display="block";
- renderPreview();if(saveMedia())$("mediaMsg").textContent="الأغنية اتحفظت وهتشتغل مع فتح الدعوة."})};
-$("upVoice").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.voice=u;renderPreview();if(saveMedia())$("mediaMsg").textContent="الرسالة الصوتية اتحفظت وهتظهر في الدعوة."})};
+ renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الأغنية");$("mediaMsg").textContent="الأغنية في المعاينة، لسه ما ظهرتش للضيوف."})};
+$("upVoice").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.voice=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الرسالة الصوتية");$("mediaMsg").textContent="الرسالة الصوتية في المعاينة، لسه ما ظهرتش للضيوف."})};
 $("clearMedia").onclick=()=>{M={};try{localStorage.removeItem("da3wa-media-v1")}catch(e){}
- $("mediaMsg").textContent="الملفات المرفوعة اتشالت من المعاينة.";renderPreview()};
+ $("mediaMsg").textContent="الملفات المرفوعة اتشالت من المعاينة.";if(window.markMediaDraft)window.markMediaDraft("شيل الوسائط");renderPreview()};
 async function copyTextNow(text){const ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,text.length);
  let ok=false;try{ok=document.execCommand("copy")}catch(e){}ta.remove();if(ok)return true;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch(e){}return false}
-async function copyGuest(ev){const btn=ev&&ev.currentTarget;const url=new URL("index.html",location.href);url.searchParams.set("g",S.guest||"ضيفنا");
+async function copyGuest(ev){const btn=ev&&ev.currentTarget;const url=new URL("index.html",location.href);if(window.currentInvitationSlug)url.searchParams.set("i",window.currentInvitationSlug);url.searchParams.set("g",S.guest||"ضيفنا");
  const ok=await copyTextNow(url.href);
  if(btn){const old=btn.textContent;btn.textContent=ok?"اتنسخ ✓":"انسخ اللينك من تحت";setTimeout(()=>btn.textContent=old,2200)}
  const m=ok?("اتنسخ لينك الضيف ✓ "+url.href):("انسخ اللينك ده يدويًا: "+url.href);$("dashMsg").textContent=m;$("dashMsgTop").textContent=m;
@@ -665,11 +698,19 @@ $("exportBtn").onclick=()=>{const a=document.createElement("a");
  a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:"application/json"}));a.download="إعدادات-دعوة-الفرح.json";a.click()};
 $("resetBtn").onclick=()=>{try{localStorage.removeItem("da3wa-preview-v3");localStorage.removeItem("da3wa-media-v1")}catch(e){}location.reload()};
 $("guestTop").addEventListener("input",e=>{S.guest=e.target.value;const g=document.querySelector('[data-bind="guest"]');if(g)g.value=S.guest;save();renderPreview()});
+$("occasionSel").addEventListener("change",e=>{const old=occ();S.occasion=e.target.value;const o=occ();
+ const presetTexts=Object.values(OCCASIONS).map(x=>x.invite);
+ if(!S.inviteText||presetTexts.includes(S.inviteText))S.inviteText=o.invite;
+ const presetProgs=Object.values(OCCASIONS).flatMap(x=>x.prog.map(y=>y[0]));
+ if(presetProgs.includes(S.prog1)&&presetProgs.includes(S.prog2)&&presetProgs.includes(S.prog3)){[S.prog1,S.prog1t]=o.prog[0];[S.prog2,S.prog2t]=o.prog[1];[S.prog3,S.prog3t]=o.prog[2]}
+ render()});
 render();
 </script>
 <script>
-/* لوحة حية: دخول زياد بس، حفظ على الخادم، صندوق وارد */
+/* لوحة حية: دعوات كتير، كل دعوة لوحدها — دخول زياد بس، حفظ على الخادم، وارد ومسح صور من هنا بس */
 (function(){const API=(window.DA3WA_API||"")+"/api";let tok=sessionStorage.getItem("da3wa-admin")||"";
+let invitations=[],currentId="",publishedMedia={},mediaDirty=false,loadingInv=false;
+window.currentInvitationSlug="";
 const gate=document.createElement("div");gate.style.cssText="position:fixed;inset:0;background:#050505;color:#fff;z-index:99999;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;font-family:sans-serif;padding:20px;text-align:center";
 gate.innerHTML="<h2>لوحة تحكم دعوة الفرح</h2><p id=gm>لحظة…</p><input id=gp type=password autocomplete=current-password placeholder='كلمة السر' style='padding:12px;border-radius:10px;width:min(320px,90vw);font-size:16px'><input id=gp2 type=password autocomplete=new-password placeholder='اكتبها تاني للتأكيد' style='padding:12px;border-radius:10px;width:min(320px,90vw);font-size:16px;display:none'><button id=gb style='padding:12px 28px;border-radius:10px;background:#c9a227;border:0;font-weight:bold;font-size:16px'>دخول</button>";
 document.body.appendChild(gate);
@@ -689,33 +730,130 @@ async function login(){const p=document.getElementById("gp").value,gm=document.g
 document.getElementById("gb").onclick=login;
 gate.addEventListener("keydown",e=>{if(e.key==="Enter")login()});
 function el(tag,text,css){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(css)n.style.cssText=css;return n}
+const authH=()=>({authorization:"Bearer "+tok});
+const clone=o=>JSON.parse(JSON.stringify(o||{}));
+function invLabel(inv){const s=inv.settings||{},o=(OCCASIONS[inv.occasion]||{}).label||inv.occasion;
+ return o+" — "+(s.groom||"")+(s.bride?" و"+s.bride:"")+" ("+inv.slug+")"}
+function renderInvList(){const box=document.getElementById("invList");box.innerHTML="";
+ invitations.forEach(inv=>{const b=el("button",invLabel(inv),"display:block;width:100%;text-align:right;margin:6px 0;padding:12px;border-radius:12px;border:2px solid "+(inv.id===currentId?"#c9a227":"rgba(127,127,127,.35)")+";background:"+(inv.id===currentId?"rgba(201,162,39,.16)":"transparent")+";font-weight:bold;cursor:pointer");
+  b.type="button";b.onclick=()=>switchInv(inv.id);box.appendChild(b)});
+ const cur=invitations.find(x=>x.id===currentId);
+ document.getElementById("invMsg").textContent=cur?("الدعوة الحالية: "+invLabel(cur)+" — لينكها: "+location.origin+"/index.html?i="+encodeURIComponent(cur.slug)):"";
+}
+async function switchInv(id){if(id===currentId)return;
+ if(mediaDirty&&!confirm("في وسائط في المعاينة لسه ما اتنشرتش، هتضيع لو بدّلت الدعوة. أكمل؟"))return;
+ const inv=invitations.find(x=>x.id===id);if(!inv)return;
+ loadingInv=true;currentId=inv.id;window.currentInvitationSlug=inv.slug;
+ S={...defaults,...clone(inv.settings),occasion:inv.occasion};
+ M=clone(inv.media);publishedMedia=clone(inv.media);mediaDirty=false;
+ try{localStorage.setItem("da3wa-last-inv",currentId);localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}
+ render();renderInvList();updateMediaPreview();loadingInv=false;
+ document.getElementById("mediaPreviewMsg").textContent="دي الوسائط المنشورة حاليًا للضيوف في الدعوة دي.";
+ await loadInbox();
+}
+async function refreshInvitations(keepId){
+ const r=await fetch(API+"/admin/invitations",{headers:authH()});
+ if(!r.ok){sessionStorage.removeItem("da3wa-admin");location.reload();return false}
+ const d=await r.json();invitations=d.invitations||[];
+ const want=keepId||localStorage.getItem("da3wa-last-inv")||"";
+ const target=invitations.find(x=>x.id===want)||invitations[0];
+ currentId="";await switchInv(target.id);return true;
+}
+function presetSettings(occasion,name1,name2){const o=OCCASIONS[occasion]||OCCASIONS.wedding;
+ return {...defaults,occasion,groom:name1||"",bride:name2||"",inviteText:o.invite,theme:o.theme,opening:o.opening,font:o.font,
+  prog1:o.prog[0][0],prog1t:o.prog[0][1],prog2:o.prog[1][0],prog2t:o.prog[1][1],prog3:o.prog[2][0],prog3t:o.prog[2][1],guest:"",venue:"",address:"",mapQuery:"",liveUrl:"",mainUrl:"",videoUrl:"",songUrl:"",voiceUrl:""}}
+document.getElementById("createInv").onclick=async()=>{
+ const occasion=document.getElementById("newOccasion").value;
+ const name1=document.getElementById("newName1").value.trim(),name2=document.getElementById("newName2").value.trim();
+ if(!name1){document.getElementById("invMsg").textContent="اكتب الاسم الأول للدعوة الجديدة.";return}
+ const r=await fetch(API+"/admin/invitations",{method:"POST",headers:{"content-type":"application/json",...authH()},
+  body:JSON.stringify({occasion,settings:presetSettings(occasion,name1,name2),media:{}})});
+ if(!r.ok){document.getElementById("invMsg").textContent="الدعوة ما اتعملتش، جرّب تاني.";return}
+ const d=await r.json();await refreshInvitations(d.invitation.id);
+ document.getElementById("invMsg").textContent="اتعملت دعوة جديدة: "+invLabel(d.invitation);
+};
+document.getElementById("dupInv").onclick=async()=>{
+ const r=await fetch(API+"/admin/invitations",{method:"POST",headers:{"content-type":"application/json",...authH()},
+  body:JSON.stringify({occasion:S.occasion,settings:{...clone(S),guest:""},media:clone(publishedMedia)})});
+ if(!r.ok)return;const d=await r.json();await refreshInvitations(d.invitation.id);
+};
+document.getElementById("deleteInv").onclick=async()=>{
+ if(invitations.length<=1){document.getElementById("invMsg").textContent="دي آخر دعوة، ما ينفعش تتمسح.";return}
+ if(!confirm("امسح الدعوة الحالية وواردها وألبومها نهائيًا؟"))return;
+ const r=await fetch(API+"/admin/invitations/"+encodeURIComponent(currentId),{method:"DELETE",headers:authH()});
+ if(r.ok)await refreshInvitations("");
+};
+document.getElementById("clearInv").onclick=async()=>{
+ if(!confirm("صفّر تأكيدات وتمنيات وصور الدعوة الحالية بس؟ كلمة السر والدعوات التانية مش هتتلمس."))return;
+ const r=await fetch(API+"/admin/invitations/"+encodeURIComponent(currentId)+"/clear",{method:"POST",headers:authH()});
+ if(r.ok)await loadInbox();
+};
+/* معاينة الوسائط قبل النشر */
+function setAudio(id,src){const a=document.getElementById(id);if(!a)return;
+ if(src){if(a.dataset.src!==src){a.src=src;a.dataset.src=src}a.style.display="block"}else{a.removeAttribute("src");a.dataset.src="";a.style.display="none"}}
+window.updateMediaPreview=function(){
+ const main=document.getElementById("mpMain");if(!main)return;
+ const src=M.main||S.mainUrl;main.innerHTML="";
+ if(src){const im=document.createElement("img");im.src=src;im.alt="معاينة الصورة";im.style.cssText="width:min(260px,80vw);aspect-ratio:4/5;object-fit:cover;border-radius:16px;display:block;margin:8px auto";main.appendChild(im)}
+ else main.appendChild(el("p","لسه مفيش صورة مرفوعة.","text-align:center;opacity:.75"));
+ const gal=document.getElementById("mpGallery");gal.innerHTML="";
+ (M.gallery||[]).forEach(u=>{const im=document.createElement("img");im.src=u;im.style.cssText="width:72px;height:72px;object-fit:cover;border-radius:10px";gal.appendChild(im)});
+ const vbox=document.getElementById("mpVideo");const vsrc=M.video||S.videoUrl;
+ if(vsrc){let v=vbox.querySelector("video");
+  if(!v){vbox.innerHTML="";v=document.createElement("video");v.controls=true;v.playsInline=true;v.style.cssText="width:100%;aspect-ratio:16/9;border-radius:14px;background:#000";vbox.appendChild(v)}
+  if(v.dataset.src!==vsrc){v.src=vsrc;v.dataset.src=vsrc}}
+ else vbox.innerHTML="<p style='text-align:center;opacity:.75'>لسه مفيش فيديو مرفوع.</p>";
+ setAudio("mpSong",M.song||S.songUrl);document.getElementById("mpSongLabel").style.display=(M.song||S.songUrl)?"block":"none";
+ setAudio("mpVoice",M.voice||S.voiceUrl);document.getElementById("mpVoiceLabel").style.display=(M.voice||S.voiceUrl)?"block":"none";
+};
+window.markMediaDraft=function(what){mediaDirty=true;updateMediaPreview();
+ document.getElementById("mediaPreviewMsg").textContent=what+" في المعاينة دلوقتي، ولسه ما ظهرتش للضيوف. دوس «اعتمد وانشر الوسائط» لما تعجبك."};
+document.getElementById("publishMedia").onclick=async()=>{
+ publishedMedia=clone(M);
+ const ok=await saveNow();
+ mediaDirty=!ok;
+ document.getElementById("mediaPreviewMsg").textContent=ok?"اتنشرت الوسائط وبقت ظاهرة للضيوف في الدعوة دي ✓":"النشر ما تمش، الملفات ممكن تكون كبيرة — جرّب ملف أصغر أو لينك مباشر.";
+ if(ok){const inv=invitations.find(x=>x.id===currentId);if(inv)inv.media=clone(publishedMedia)}
+};
 async function loadInbox(){
- const ir=await fetch(API+"/inbox",{headers:{authorization:"Bearer "+tok}});
+ if(!currentId)return;
+ const ir=await fetch(API+"/inbox?i="+encodeURIComponent(currentId),{headers:authH()});
  if(!ir.ok){sessionStorage.removeItem("da3wa-admin");location.reload();return}
  const d=await ir.json();
  let box=document.getElementById("inboxBox");
  if(!box){box=document.createElement("section");box.id="inboxBox";box.style.cssText="background:#fff;color:#111;border-radius:16px;padding:16px;margin:16px;font-family:sans-serif";document.body.appendChild(box)}
  box.innerHTML="";
- box.appendChild(el("h3","وارد المعازيم"));
+ box.appendChild(el("h3","وارد المعازيم — الدعوة الحالية بس"));
  box.appendChild(el("p","تأكيدات الحضور: "+d.rsvp.length+" — التمنيات: "+d.wishes.length+" — صور الألبوم: "+d.album.length));
+ box.appendChild(el("p","صور المعازيم بتتمسح من هنا بس، ومفيش تنزيل ليها من صفحة الضيف."));
  const rb=el("button","حدّث الوارد","padding:10px 22px;border-radius:999px;background:#c9a227;border:0;font-weight:bold;margin-bottom:10px");
  rb.onclick=loadInbox;box.appendChild(rb);
  d.rsvp.forEach(x=>box.appendChild(el("div","✓ "+x.name+" — "+x.att+" — "+x.num+(x.note?" — "+x.note:""))));
  d.wishes.forEach(x=>box.appendChild(el("div","💌 "+x.name+": "+x.text)));
- d.album.forEach(x=>{const wrap=el("div",null,"display:inline-block;margin:4px;text-align:center");const im=document.createElement("img");
-  if(/^data:image\/(jpeg|png|webp|gif);base64,/.test(x.data||""))im.src=x.data;
-  im.style.cssText="width:90px;height:90px;object-fit:cover;border-radius:10px;display:block";wrap.appendChild(im);
-  wrap.appendChild(el("small",x.name||"ضيف"));box.appendChild(wrap)});
+ d.album.forEach(x=>{const wrap=el("div",null,"display:inline-block;margin:4px;text-align:center;vertical-align:top");const im=document.createElement("img");
+  im.src=API+"/album-image/"+x.id+"?i="+encodeURIComponent(currentId);im.draggable=false;
+  im.addEventListener("contextmenu",e=>e.preventDefault());
+  im.style.cssText="width:90px;height:90px;object-fit:cover;border-radius:10px;display:block;-webkit-touch-callout:none;user-select:none";wrap.appendChild(im);
+  wrap.appendChild(el("small",x.name||"ضيف"));
+  const del=el("button","امسح الصورة","display:block;margin:6px auto;padding:7px 12px;border-radius:999px;background:#b3261e;color:#fff;border:0;font-weight:bold;cursor:pointer");
+  del.onclick=async()=>{if(!confirm("امسح صورة "+(x.name||"الضيف")+" من الألبوم نهائيًا؟"))return;
+   const r=await fetch(API+"/admin/album/"+x.id,{method:"DELETE",headers:authH()});
+   if(r.ok)loadInbox()};
+  wrap.appendChild(del);box.appendChild(wrap)});
 }
-async function load(){try{const r=await fetch(API+"/settings");const d=await r.json();
- if(d.settings){Object.assign(S,d.settings);if(window.render)render()}
- if(d.media&&Object.keys(d.media).length){try{localStorage.setItem("da3wa-media-v1",JSON.stringify(d.media))}catch(e){}}
- await loadInbox()}catch(e){}}
-let t;const _save=window.save;window.save=function(){_save&&_save();if(!tok)return;clearTimeout(t);t=setTimeout(async()=>{let M={};try{M=JSON.parse(localStorage.getItem("da3wa-media-v1")||"{}")}catch(e){}
- try{const r=await fetch(API+"/settings",{method:"PUT",headers:{"content-type":"application/json",authorization:"Bearer "+tok},body:JSON.stringify({settings:S,media:M})});
+async function saveNow(){
+ if(!tok||!currentId)return false;
+ try{const r=await fetch(API+"/admin/invitations/"+encodeURIComponent(currentId),
+   {method:"PUT",headers:{"content-type":"application/json",...authH()},
+    body:JSON.stringify({occasion:S.occasion,settings:S,media:publishedMedia})});
   const m=document.getElementById("dashMsgTop");
   if(!r.ok&&m)m.textContent=r.status===413?"الحفظ ما تمش: الملفات المرفوعة كبيرة، شيل الفيديو/الأغنية وحط لينك مباشر بدلها.":"الحفظ ما تمش، جرّب تاني.";
- }catch(e){}},600)};
+  if(r.ok){const inv=invitations.find(x=>x.id===currentId);if(inv){inv.settings=clone(S);inv.occasion=S.occasion;inv.media=clone(publishedMedia)}renderInvList()}
+  return r.ok;
+ }catch(e){return false}
+}
+async function load(){await refreshInvitations("")}
+let t;const _save=window.save;window.save=function(){_save&&_save();if(!tok||loadingInv||!currentId)return;clearTimeout(t);t=setTimeout(saveNow,600)};
 if(tok){gate.remove();load()}
 })();
 </script>

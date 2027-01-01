@@ -378,6 +378,10 @@ body[data-t="palace"] .hero:before{border:2px solid var(--line);outline:1px soli
 .env .inner-names{font-family:var(--fd);font-size:clamp(30px,8vw,44px);line-height:1.7;color:#5b430d;overflow-wrap:break-word}
 .env .inner-date{font-family:var(--fb);font-size:16px;line-height:1.9;color:#7a5c14;margin-top:8px;overflow-wrap:break-word}
 </style>
+<style id="album-protected-v1">
+.gal>div{position:relative;overflow:hidden}.gal img{-webkit-user-drag:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;pointer-events:none}
+.gal>div:after{content:"";position:absolute;inset:0;background:transparent}
+</style>
 </head><body data-t="cine">
 <button id="music" aria-label="الموسيقى">♪</button>
 
@@ -403,12 +407,12 @@ body[data-t="palace"] .hero:before{border:2px solid var(--line);outline:1px soli
 
 <section><h2>حتى يحين اللقاء</h2><div class="cd"><div><b id="d">–</b>يوم</div><div><b id="h">–</b>ساعة</div><div><b id="m">–</b>دقيقة</div><div><b id="s">–</b>ثانية</div></div></section>
 
-<section><h2>حكايتنا في فيلم</h2>
+<section><h2 id="filmTitle">حكايتنا في فيلم</h2>
 <div class="photo" id="videoBox" style="aspect-ratio:16/9;width:100%;font-size:64px">▶</div>
 <p class="mut" id="videoNote">فيلمنا هيظهر هنا… استنوه.</p>
 <button class="btn" id="voice">▶ اسمع رسالتنا الصوتية</button></section>
 
-<section><h2>برنامج ليلة العمر</h2>
+<section><h2 id="programTitle">برنامج ليلة العمر</h2>
 <div class="row"><span data-out="prog1">استقبال المعازيم</span><b data-out="prog1t">٧:٣٠ مساءً</b></div>
 <div class="row"><span data-out="prog2">كتب الكتاب</span><b data-out="prog2t">٨:٠٠ مساءً</b></div>
 <div class="row"><span data-out="prog3">الحفل</span><b data-out="prog3t">٩:٠٠ مساءً</b></div>
@@ -426,14 +430,14 @@ body[data-t="palace"] .hero:before{border:2px solid var(--line);outline:1px soli
 <section><h2>ألبوم المعازيم</h2><div class="gal" id="gal"><div>✿</div><div>♡</div><div>✦</div><div>♡</div><div>✿</div><div>✦</div></div>
 <label class="btn solid">شاركنا صورتك<input type="file" accept="image/*" id="up" hidden></label><p class="mut" id="albumMsg">صورتك تظهر في الألبوم على طول.</p></section>
 
-<section><h2>دفتر التمنيات</h2><div id="wishes"><div class="row"><span>بارك الله لكما وبارك عليكما وجمع بينكما في خير</span><b>أهل العريس</b></div></div>
+<section><h2>دفتر التمنيات</h2><div id="wishes"><div class="row"><span id="wishDefault">بارك الله لكما وبارك عليكما وجمع بينكما في خير</span><b>أهل العريس</b></div></div>
 <input id="wname" placeholder="اسمك"><textarea id="wtext" rows="2" placeholder="اكتب أجمل تمنياتك"></textarea>
 <button class="btn solid" id="wadd">انشر التمنية</button></section>
 
 <section><h2>البث المباشر</h2><p class="mut">إن حالت الظروف دون حضوركم، فشاركونا الفرحة من بعيد.</p>
 <button class="btn solid" id="live">اتفرج على البث</button><p class="mut" id="livemsg"></p></section>
 
-<section style="text-align:center"><h2>في انتظاركم</h2><p>حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.</p>
+<section style="text-align:center"><h2>في انتظاركم</h2><p id="closingText">حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.</p>
 <button class="btn" id="share">انسخ لينك الدعوة باسمك</button><p class="mut" id="sharemsg"></p></section>
 </main>
 
@@ -460,16 +464,28 @@ const fonts=[
 ["alexandria","إسكندرية الحديث","'Alexandria',sans-serif","'Tajawal',sans-serif"],
 ["notokufi","نوتو كوفي","'Noto Kufi Arabic',sans-serif","'Almarai',sans-serif"],
 ["notonaskh","نوتو نسخ","'Noto Naskh Arabic',serif","'Cairo',sans-serif"]];
-const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",theme:"cine",accent:"",opening:"envelope",font:"amiri",target:"2027-01-22T20:00"};
+const defaults={groom:"زياد",bride:"منة",inviteText:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",dateText:"الجمعة ٢٢ يناير ٢٠٢٧",timeText:"٨ مساءً",venue:"",address:"",mapQuery:"",guest:"",prog1:"استقبال المعازيم",prog1t:"٧:٣٠ مساءً",prog2:"كتب الكتاب",prog2t:"٨:٠٠ مساءً",prog3:"الحفل",prog3t:"٩:٠٠ مساءً",liveUrl:"",theme:"cine",accent:"",opening:"envelope",occasion:"wedding",font:"amiri",target:"2027-01-22T20:00"};
 let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.getItem("da3wa-preview-v3")||"{}"))}catch(e){}
 if(!S.openLuxV1){S.opening="envelope";S.openLuxV1=1}
+
+const OCCASIONS={
+ wedding:{label:"فرح",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور حفل زفافنا",film:"حكايتنا في فيلم",program:"برنامج ليلة العمر",wish:"بارك الله لكما وبارك عليكما وجمع بينكما في خير",closing:"حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["كتب الكتاب","٨:٠٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"cine",opening:"envelope",font:"amiri"},
+ engagement:{label:"خطوبة",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور حفل خطوبتنا",film:"حكايتنا في فيلم",program:"برنامج ليلة الخطوبة",wish:"ألف مبروك، وربنا يتمم على خير",closing:"حضوركم يفرّحنا ويكمّل ليلتنا.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["تلبيس الشبكة","٨:٣٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"rose",opening:"rose",font:"mirza"},
+ katb:{label:"كتب كتاب",name1:"اسم العريس",name2:"اسم العروسة",invite:"يسعدنا ويشرّفنا دعوتكم لحضور كتب كتابنا",film:"حكايتنا في فيلم",program:"برنامج كتب الكتاب",wish:"بارك الله لكما وبارك عليكما وجمع بينكما في خير",closing:"حضوركم يُتمّ فرحتنا، ووجودكم أجمل هدية.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["كتب الكتاب","٨:٠٠ مساءً"],["التهنئة","٨:٤٥ مساءً"]],theme:"andalus",opening:"arch",font:"kufi"},
+ moving:{label:"شيل عزال",name1:"اسم صاحب العزال",name2:"اسم صاحبة العزال",invite:"يسعدنا دعوتكم لمشاركتنا فرحة شيل العزال وبداية بيتنا الجديد",film:"حكاية بيتنا في فيلم",program:"برنامج يوم شيل العزال",wish:"ربنا يجعله بيت عامر بالخير والبركة",closing:"وجودكم معانا يفرّحنا ويبارك بيتنا.",prog:[["التجمع","٤:٠٠ عصرًا"],["شيل العزال","٥:٠٠ مساءً"],["الوصول والتهنئة","٧:٠٠ مساءً"]],theme:"garden",opening:"garden",font:"lateef"},
+ baby:{label:"سبوع",name1:"اسم المولود",name2:"أسماء الوالدين",invite:"يسعدنا دعوتكم لحضور سبوع مولودنا الغالي",film:"أول حكاياته في فيلم",program:"برنامج السبوع",wish:"ربنا يبارك فيه ويجعله من الصالحين",closing:"حضوركم يفرّحنا ويبارك مولودنا.",prog:[["استقبال المعازيم","٦:٠٠ مساءً"],["مراسم السبوع","٧:٠٠ مساءً"],["الحفل","٨:٠٠ مساءً"]],theme:"pastel",opening:"pastel",font:"marhey"},
+ other:{label:"مناسبة أخرى",name1:"الاسم الأول",name2:"الاسم الثاني",invite:"يسعدنا ويشرّفنا دعوتكم لمشاركتنا هذه المناسبة السعيدة",film:"حكايتنا في فيلم",program:"برنامج المناسبة",wish:"ألف مبروك، وربنا يديم الفرحة",closing:"حضوركم يُتمّ فرحتنا.",prog:[["استقبال المعازيم","٧:٣٠ مساءً"],["المناسبة","٨:٠٠ مساءً"],["الحفل","٩:٠٠ مساءً"]],theme:"palace",opening:"doors",font:"amiri"}
+};
+function occ(){return OCCASIONS[S.occasion]||OCCASIONS.wedding}
 const qGuest=new URLSearchParams(location.search).get("g");if(qGuest)S.guest=qGuest;
+const INV_KEY=new URLSearchParams(location.search).get("i")||"";
 function save(){try{localStorage.setItem("da3wa-preview-v3",JSON.stringify(S))}catch(e){}}
 function render(){
+ const o=occ();document.title="دعوة "+o.label+" — "+S.groom+(S.bride?" و"+S.bride:"");$("filmTitle").textContent=o.film;$("programTitle").textContent=o.program;$("wishDefault").textContent=o.wish;$("closingText").textContent=o.closing;document.querySelectorAll(".amp").forEach(e=>e.style.display=S.bride?"":"none");
  document.body.dataset.t=S.theme;$("open").dataset.open=S.opening;
  const f=fonts.find(x=>x[0]===S.font)||fonts[0];
  if(S.accent){document.body.style.setProperty("--acc",S.accent);document.body.style.setProperty("--line",S.accent+"88")}document.documentElement.style.setProperty("--fd",f[2]);document.documentElement.style.setProperty("--fb",f[3]);
- const mono=(S.groom[0]||"ز")+" & "+(S.bride[0]||"م");
+ const mono=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
  document.querySelectorAll("[data-out]").forEach(el=>{const k=el.dataset.out;
   el.textContent=k==="mono"?mono:k==="guestLine"?(S.guest?"أهلًا "+S.guest+"، هذه الدعوة صُنعت خصيصًا لك":"أهلًا بيك في دعوتنا"):(S[k]||"")});
  $("mapBtn").href="https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(S.mapQuery||S.venue);
@@ -502,7 +518,7 @@ $("seal").onclick=openInv;
 /* الوسائط */
 const mediaUrls=[];
 function setMain(src){$("mainPhoto").innerHTML="";const img=document.createElement("img");img.src=src;img.alt="صورة العروسين";$("mainPhoto").appendChild(img)}
-function addGallery(src){const d=document.createElement("div"),img=document.createElement("img");img.src=src;d.appendChild(img);$("gal").prepend(d)}
+function addGallery(src){const d=document.createElement("div"),img=document.createElement("img");img.src=src;img.alt="صورة من ألبوم المعازيم";img.draggable=false;img.addEventListener("contextmenu",e=>e.preventDefault());d.addEventListener("contextmenu",e=>e.preventDefault());d.appendChild(img);$("gal").prepend(d)}
 function setVideo(src){$("videoBox").innerHTML="";const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;$("videoBox").appendChild(v);
  $("videoNote").textContent="الفيديو جاهز — شغّله من هنا."}
 function setSong(src){$("song").src=src;songReady=true}
@@ -518,7 +534,7 @@ document.querySelectorAll("section").forEach(s=>io.observe(s));
 for(let i=0;i<26;i++){const sp=document.createElement("i");sp.className="spark";sp.style.left=Math.random()*100+"%";
  sp.style.top=(-5-Math.random()*20)+"%";sp.style.animationDuration=(7+Math.random()*8)+"s";sp.style.animationDelay=Math.random()*8+"s";$("hero").appendChild(sp)}
 $("cal").onclick=()=>{const dt=new Date(S.target).toISOString().replace(/[-:]/g,"").split(".")[0]+"Z";
- const ics="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:"+dt+"\r\nSUMMARY:حفل زفاف "+S.groom+" و"+S.bride+"\r\nEND:VEVENT\r\nEND:VCALENDAR";
+ const ics="BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nDTSTART:"+dt+"\r\nSUMMARY:دعوة "+occ().label+" "+S.groom+(S.bride?" و"+S.bride:"")+"\r\nEND:VEVENT\r\nEND:VCALENDAR";
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([ics],{type:"text/calendar"}));a.download="دعوة-الفرح.ics";a.click()};
 $("rsend").onclick=()=>{const name=$("rname").value.trim()||S.guest||"ضيفنا العزيز";$("ticket").style.display="block";
  $("tinfo").textContent=name+" — "+$("ratt").value+" — "+$("rnum").value;
@@ -534,7 +550,7 @@ $("live").onclick=()=>{if(S.liveUrl)window.open(S.liveUrl,"_blank");else $("live
 async function copyTextNow(text){const ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,text.length);
  let ok=false;try{ok=document.execCommand("copy")}catch(e){}ta.remove();if(ok)return true;
  try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);return true}}catch(e){}return false}
-async function copyGuest(msgEl,btn){const url=location.origin+location.pathname+"?g="+encodeURIComponent(S.guest||$("rname").value||"ضيفنا");
+async function copyGuest(msgEl,btn){const url=location.origin+location.pathname+"?"+(INV_KEY?"i="+encodeURIComponent(INV_KEY)+"&":"")+"g="+encodeURIComponent(S.guest||$("rname").value||"ضيفنا");
  const ok=await copyTextNow(url);
  if(btn){const old=btn.textContent;btn.textContent=ok?"اتنسخ ✓":"انسخ اللينك من تحت";setTimeout(()=>btn.textContent=old,2200)}
  msgEl.textContent=ok?("اتنسخ لينك الدعوة ✓ "+url):("انسخ اللينك ده يدويًا: "+url)}
@@ -554,21 +570,23 @@ if(shot){const[k,v]=shot.split(":");if(k==="open"){S.opening=v;render()}
  if(k==="font"){S.font=v;render()}if(k==="opened"){$("open").classList.add("gone");document.body.classList.add("inv-opened")}}
 </script>
 <script>
-/* توصيل حي: إعدادات وألبوم وتمنيات من الخادم */
-(function(){const API=(window.DA3WA_API||"")+"/api";
+/* توصيل حي: كل دعوة لوحدها بمعرّفها في اللينك ?i=slug */
+(function(){const API=(window.DA3WA_API||"")+"/api";const INV=INV_KEY;
 async function j(u,o){const r=await fetch(API+u,o);if(!r.ok)throw 0;return r.json()}
-j("/settings").then(d=>{if(d.settings){Object.assign(S,d.settings);const g=new URLSearchParams(location.search).get("g");if(g)S.guest=g;render();
+j("/invitation?i="+encodeURIComponent(INV)).then(d=>{if(d.settings){Object.assign(S,d.settings);if(d.invitation)S.occasion=d.invitation.occasion||S.occasion;const g=new URLSearchParams(location.search).get("g");if(g)S.guest=g;render();
  const m=d.media||{};if(m.main)setMain(m.main);(m.gallery||[]).slice().reverse().forEach(u=>addGallery(u));
  if(m.video)setVideo(m.video);if(m.song)setSong(m.song);if(m.voice){document.getElementById("voiceAudio").src=m.voice;voiceReady=true}}}).catch(()=>{});
-j("/public").then(d=>{(d.album||[]).forEach(a=>addGallery(a.data));(d.wishes||[]).forEach(w=>{const r=document.createElement("div");r.className="row";r.innerHTML="<span></span><b></b>";r.children[0].textContent=w.text;r.children[1].textContent=w.name;document.getElementById("wishes").appendChild(r)})}).catch(()=>{});
+j("/public?i="+encodeURIComponent(INV)).then(d=>{(d.album||[]).slice().reverse().forEach(a=>addGallery(API+"/album-image/"+a.id+"?i="+encodeURIComponent(INV)));(d.wishes||[]).forEach(w=>{const r=document.createElement("div");r.className="row";r.innerHTML="<span></span><b></b>";r.children[0].textContent=w.text;r.children[1].textContent=w.name;document.getElementById("wishes").appendChild(r)})}).catch(()=>{});
 const _r=document.getElementById("rsend").onclick;
-document.getElementById("rsend").onclick=e=>{_r&&_r(e);fetch(API+"/rsvp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:document.getElementById("rname").value,att:document.getElementById("ratt").value,num:document.getElementById("rnum").value,note:(document.getElementById("rnote")||{}).value||""})}).then(r=>{if(!r.ok)throw 0;document.getElementById("tinfo").textContent+=" — تأكيدك وصل ✓"}).catch(()=>{document.getElementById("tinfo").textContent+=" — التأكيد ما وصلش، دوس إرسال تاني"})};
+document.getElementById("rsend").onclick=e=>{_r&&_r(e);fetch(API+"/rsvp",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({inv:INV,name:document.getElementById("rname").value,att:document.getElementById("ratt").value,num:document.getElementById("rnum").value,note:(document.getElementById("rnote")||{}).value||""})}).then(r=>{if(!r.ok)throw 0;document.getElementById("tinfo").textContent+=" — تأكيدك وصل ✓"}).catch(()=>{document.getElementById("tinfo").textContent+=" — التأكيد ما وصلش، دوس إرسال تاني"})};
 const _w=document.getElementById("wadd").onclick;
-document.getElementById("wadd").onclick=e=>{const t=document.getElementById("wtext").value.trim(),n=document.getElementById("wname").value||"ضيف";_w&&_w(e);if(t)fetch(API+"/wish",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:n,text:t})}).catch(()=>{})};
+document.getElementById("wadd").onclick=e=>{const t=document.getElementById("wtext").value.trim(),n=document.getElementById("wname").value||"ضيف";_w&&_w(e);if(t)fetch(API+"/wish",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({inv:INV,name:n,text:t})}).catch(()=>{})};
 document.getElementById("up").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const msg=document.getElementById("albumMsg");msg.textContent="بنجهّز صورتك ونرفعها…";
 const img=new Image();img.onload=()=>{const sc=Math.min(1,1280/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);
-fetch(API+"/album",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name:S.guest||document.getElementById("rname").value||"ضيف",data:c.toDataURL("image/jpeg",.82)})}).then(r=>{msg.textContent=r.ok?"صورتك وصلت الألبوم ✓":"الصورة ما وصلتش، جرّب تاني."}).catch(()=>{msg.textContent="الصورة ما وصلتش، جرّب تاني."})};
+fetch(API+"/album",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({inv:INV,name:S.guest||document.getElementById("rname").value||"ضيف",data:c.toDataURL("image/jpeg",.82)})}).then(r=>{msg.textContent=r.ok?"صورتك وصلت الألبوم ✓":"الصورة ما وصلتش، جرّب تاني."}).catch(()=>{msg.textContent="الصورة ما وصلتش، جرّب تاني."})};
 img.onerror=()=>{msg.textContent="الصورة دي ما اتقرتش، جرّب صورة تانية."};img.src=URL.createObjectURL(f)});
+document.getElementById("gal").addEventListener("contextmenu",e=>e.preventDefault());
+document.getElementById("gal").addEventListener("dragstart",e=>e.preventDefault());
 })();
 </script>
 </body></html>
