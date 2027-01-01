@@ -61,7 +61,7 @@ audio{width:100%;margin:8px 0}
 #pv .pv-names{font-size:30px;line-height:1.65;margin:4px 0;font-weight:700;overflow-wrap:break-word;padding:2px 0}
 #pv .pv-invite,#pv .pv-date,#pv .pv-venue{margin:4px 0;font-size:15px}
 #pv .pv-photo{width:118px;aspect-ratio:4/5;margin:10px auto;border:1px solid;display:grid;place-items:center;font-size:28px;overflow:hidden;background:rgba(127,127,127,.15)}
-#pv .pv-photo img{width:100%;height:100%;object-fit:cover}
+#pv .pv-photo img{width:100%;height:100%;object-fit:contain;background:rgba(0,0,0,.25)}
 #pv .pv-open{font-size:14px;font-weight:800;border:1px dashed;border-radius:999px;padding:5px 14px;display:inline-block;margin-top:10px}
 #pv .pv-prog{font-size:14px;margin-top:12px;text-align:right}
 #pv .pv-prog div{display:flex;justify-content:space-between;border-bottom:1px dashed;padding:5px 2px}
@@ -114,14 +114,14 @@ audio{width:100%;margin:8px 0}
 #guestDoc h2{font-size:28px;line-height:1.7;margin:0 0 10px;overflow-wrap:break-word}
 #guestDoc section{margin:18px 0;padding:22px 16px;border:1px solid;border-radius:22px}
 #guestDoc .g-photo{width:min(260px,72vw);aspect-ratio:4/5;margin:16px auto;border:1px solid;border-radius:24px;display:grid;place-items:center;font-size:44px;overflow:hidden}
-#guestDoc .g-photo img,#guestDoc .g-photo video{width:100%;height:100%;object-fit:cover;display:block}
+#guestDoc .g-photo img,#guestDoc .g-photo video{width:100%;height:100%;object-fit:contain;background:rgba(0,0,0,.25);display:block}
 #guestDoc .g-cd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center}
 #guestDoc .g-cd div{border:1px solid;border-radius:14px;padding:10px 2px}
 #guestDoc .g-cd b{display:block;font-size:28px;line-height:1.5}
 #guestDoc .g-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px dashed}
 #guestDoc .g-gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 #guestDoc .g-gal div{aspect-ratio:1;border:1px solid;border-radius:14px;display:grid;place-items:center;font-size:24px;overflow:hidden}
-#guestDoc .g-gal img{width:100%;height:100%;object-fit:cover}
+#guestDoc .g-gal img{width:100%;height:100%;object-fit:contain;background:rgba(0,0,0,.25)}
 #gLayer{position:absolute;inset:0;z-index:4;pointer-events:none;transition:opacity .9s}
 #gLayer .pp{position:absolute;top:0;bottom:0;width:51%;transition:transform 1.35s cubic-bezier(.75,0,.2,1)}
 #gLayer .pp.r{right:0}#gLayer .pp.l{left:0}
@@ -224,6 +224,8 @@ audio{width:100%;margin:8px 0}
 /* ===== ١٦ شكل و١٦ فتح في اللوحة ===== */
 .swatches,.openCards{grid-template-columns:repeat(4,1fr)}
 @media(max-width:560px){.swatches,.openCards{grid-template-columns:repeat(3,1fr)}}
+#mediaTools select,#mediaTools input,#aiBox textarea{width:100%;margin:7px 0;padding:13px;border-radius:14px;font-size:16px;box-sizing:border-box}
+#mediaTools label{display:block;margin:10px 0}
 .oc[data-k="lightgate"] .art{background:linear-gradient(90deg,#060d1e 42%,#ffd76a 50%,#060d1e 58%);border-radius:999px 999px 8px 8px}
 .oc[data-k="book"] .art{background:linear-gradient(90deg,#8a4b2a 0 12%,#fffaf0 12% 50%,#e7d7ba 50% 52%,#fffaf0 52%);border-radius:4px 12px 12px 4px}
 .oc[data-k="theatre"] .art{background:repeating-linear-gradient(90deg,#1d0209 0 6px,#93204a 6px 13px);box-shadow:inset 0 12px 0 -4px #e6b65c}
@@ -451,7 +453,7 @@ audio{width:100%;margin:8px 0}
 <p id="gInvite"></p><div class="g-photo" id="gPhoto"></div>
 <p id="gDate" style="font-size:20px"></p><p id="gVenue"></p></header>
 <section id="gCdSec"><h2>حتى يحين اللقاء</h2><div class="g-cd"><div><b id="gD">–</b>يوم</div><div><b id="gH">–</b>ساعة</div><div><b id="gM">–</b>دقيقة</div><div><b id="gS">–</b>ثانية</div></div></section>
-<section id="gFilmSec"><h2 id="gFilmTitle">حكايتنا في فيلم</h2><div class="g-photo" id="gVideo" style="aspect-ratio:16/9;width:100%">▶</div><p id="gVoiceNote">رسالتنا الصوتية وأغنيتنا هيظهروا هنا.</p></section>
+<section id="gFilmSec"><h2 id="gFilmTitle">حكايتنا في فيلم</h2><div class="g-photo" id="gVideo" style="width:100%">▶</div><p id="gVoiceNote">رسالتنا الصوتية وأغنيتنا هيظهروا هنا.</p></section>
 <section id="gProgSec"><h2 id="gProgTitle">برنامج ليلة العمر</h2><div id="gProg"></div><p id="gVenue2"></p><a class="btn solid" id="gMapBtn" target="_blank" rel="noopener" style="display:none">📍 افتح الموقع على الخريطة</a></section>
 <section id="gRsvpSec"><h2>يسعدنا تأكيد حضوركم</h2><p id="gRsvp"></p></section>
 <section id="gGalSec"><h2>ألبوم المعازيم</h2><div class="g-gal" id="gGal"></div></section>
@@ -500,11 +502,55 @@ audio{width:100%;margin:8px 0}
 <label>أو لينك رسالة صوتية<input data-bind="voiceUrl" placeholder="https://...mp3"></label>
 <div id="mediaPreview" style="border:1px solid rgba(127,127,127,.35);border-radius:16px;padding:14px;margin:12px 0">
 <h3>معاينة الوسائط قبل ما تظهر للضيوف</h3>
-<p class="note">الصورة والفيديو والرسالة الصوتية والأغنية اللي ترفعها هتتعاين هنا الأول، ومش هتظهر للضيوف غير لما تدوس اعتماد ونشر الوسائط.</p>
+<p class="note">تقدر تغيّر الصورة والفيديو والأغنية والرسالة الصوتية وصور الألبوم في أي وقت حتى بعد النشر: ارفع الجديد أو غيّر لينكه، هيتعاين هنا الأول، والضيوف يفضلوا شايفين القديم لحد ما تدوس «اعتمد وانشر الوسائط»، وساعتها الجديد يبدّل القديم عندهم.</p>
 <div id="mpMain"></div><div id="mpGallery" style="display:flex;gap:6px;flex-wrap:wrap"></div>
 <div id="mpVideo"></div>
 <label id="mpSongLabel">الأغنية<audio id="mpSong" controls style="width:100%"></audio></label>
 <label id="mpVoiceLabel">الرسالة الصوتية<audio id="mpVoice" controls style="width:100%"></audio></label>
+<div id="mediaTools" style="border-top:1px dashed rgba(127,127,127,.4);margin-top:12px;padding-top:10px;text-align:right">
+<h3>التحكم في العرض والقص والتعديل</h3>
+<p class="note">الأساس إن الصورة والفيديو يظهروا كاملين من غير قص، رأسي أو أفقي. غيّر براحتك وعاين، ومفيش حاجة توصل الضيوف غير لما تدوس اعتماد ونشر الوسائط.</p>
+<label>طريقة عرض الصورة<select id="mainFit"><option value="contain">كاملة من غير قص</option><option value="cover">ملء الإطار مع قص</option></select></label>
+<label>مقاس إطار الصورة<select id="mainAspect"><option value="auto">المقاس الطبيعي للصورة</option><option value="4/5">رأسي ٤:٥</option><option value="3/4">رأسي ٣:٤</option><option value="9/16">رأسي طويل ٩:١٦</option><option value="1/1">مربع</option><option value="16/9">أفقي ١٦:٩</option></select></label>
+<label>تركيز الصورة عند القص<select id="mainPos"><option value="center">النص</option><option value="top">فوق</option><option value="bottom">تحت</option><option value="left">شمال</option><option value="right">يمين</option></select></label>
+<label>طريقة عرض الفيديو<select id="videoFit"><option value="contain">كامل من غير قص</option><option value="cover">ملء الإطار مع قص</option></select></label>
+<label>مقاس إطار الفيديو<select id="videoAspect"><option value="auto">المقاس الطبيعي للفيديو</option><option value="16/9">أفقي ١٦:٩</option><option value="9/16">رأسي ٩:١٦</option><option value="4/5">رأسي ٤:٥</option><option value="1/1">مربع</option></select></label>
+<label>تركيز الفيديو عند القص<select id="videoPos"><option value="center">النص</option><option value="top">فوق</option><option value="bottom">تحت</option><option value="left">شمال</option><option value="right">يمين</option></select></label>
+<label>طريقة عرض صور الألبوم<select id="galleryFit"><option value="contain">كاملة من غير قص</option><option value="cover">ملء المربع مع قص</option></select></label>
+<h3>تعديل الصورة</h3>
+<label>تكبير / قص <span id="zoomVal">١</span><input type="range" id="imgZoom" min="1" max="3" step="0.05" value="1"></label>
+<label>تحريك يمين وشمال<input type="range" id="imgX" min="-50" max="50" step="1" value="0"></label>
+<label>تحريك فوق وتحت<input type="range" id="imgY" min="-50" max="50" step="1" value="0"></label>
+<label>تدوير<input type="range" id="imgRot" min="-180" max="180" step="1" value="0"></label>
+<button class="btn" type="button" id="rotL">دوّر شمال ٩٠°</button><button class="btn" type="button" id="rotR">دوّر يمين ٩٠°</button>
+<label>السطوع<input type="range" id="imgBright" min="50" max="150" step="1" value="100"></label>
+<label>التباين<input type="range" id="imgContrast" min="50" max="150" step="1" value="100"></label>
+<label>تشبع الألوان<input type="range" id="imgSat" min="0" max="200" step="1" value="100"></label>
+<label>فلتر<select id="imgFilter"><option value="none">من غير فلتر</option><option value="grayscale(1)">أبيض وأسود</option><option value="sepia(.7)">قديم دافئ</option><option value="hue-rotate(-15deg) saturate(1.3)">دافئ</option><option value="hue-rotate(15deg) saturate(1.2)">بارد</option></select></label>
+<button class="btn solid" type="button" id="applyImgEdit">طبّق تعديل الصورة في المعاينة</button>
+<p class="note" id="imgEditMsg"></p>
+<h3>قص الأغنية والفيديو</h3>
+<p class="note">اكتب البداية والنهاية بالثواني، وعاين الحتة المقصوصة، وبعد الاعتماد الضيوف يسمعوا ويشوفوا الحتة دي بس. سيب النهاية صفر أو فاضية لآخر الملف.</p>
+<label>بداية الأغنية (ثانية)<input type="number" id="songStart" min="0" step="0.5" value="0"></label>
+<label>نهاية الأغنية (ثانية)<input type="number" id="songEnd" min="0" step="0.5" value="0"></label>
+<button class="btn" type="button" id="previewSongTrim">عاين قص الأغنية</button>
+<label>بداية الفيديو (ثانية)<input type="number" id="videoStart" min="0" step="0.5" value="0"></label>
+<label>نهاية الفيديو (ثانية)<input type="number" id="videoEnd" min="0" step="0.5" value="0"></label>
+<button class="btn" type="button" id="previewVideoTrim">عاين قص الفيديو</button>
+<button class="btn solid" type="button" id="applyTrim">طبّق القص في المعاينة</button>
+<p class="note" id="trimMsg"></p>
+</div>
+<div id="aiBox" style="border:1px solid rgba(127,127,127,.35);border-radius:16px;padding:14px;margin:12px 0;text-align:right">
+<h3>مساعد ذكاء اصطناعي جوه اللوحة</h3>
+<p class="note">يساعدك في كلام الدعوة واختيار الشكل والفتح والفونت. اكتب طلبك أو دوس زرار جاهز، وراجع النتيجة بنفسك قبل ما تستخدمها. طلبك بس هو اللي بيتبعت للمساعد، من غير كلمة السر ولا بيانات المعازيم.</p>
+<textarea id="aiPrompt" rows="3" placeholder="مثال: اكتب نص دعوة خطوبة قصير وفخم"></textarea>
+<button class="btn" type="button" data-ai="invite">اقترح نص دعوة</button>
+<button class="btn" type="button" data-ai="style">اختار شكل وفتح وفونت</button>
+<button class="btn" type="button" data-ai="wish">اقترح كلام تمنيات</button>
+<button class="btn solid" type="button" id="aiAsk">اسأل المساعد</button>
+<p class="note" id="aiMsg"></p><div id="aiOut" style="white-space:pre-wrap;line-height:1.9"></div>
+<button class="btn" type="button" id="aiUse" style="display:none">استخدم النص ده في الدعوة</button>
+</div>
 <button class="btn solid" id="publishMedia" type="button">اعتمد وانشر الوسائط للضيوف</button>
 <p class="note" id="mediaPreviewMsg"></p></div>
 <p class="note" id="mediaMsg">الملفات المرفوعة بتتعاين هنا الأول قبل النشر للضيوف.</p>
@@ -551,6 +597,10 @@ function occ(){return OCCASIONS[S.occasion]||OCCASIONS.wedding}
 let S={...defaults};try{Object.assign(S,JSON.parse(localStorage.getItem("da3wa-preview-v3")||"{}"))}catch(e){}
 if(!S.openLuxV1){S.opening="envelope";S.openLuxV1=1}
 let M={};try{M=JSON.parse(localStorage.getItem("da3wa-media-v1")||"{}")}catch(e){}
+window.mediaDisplay=function(){return{mainFit:"contain",mainAspect:"auto",mainPos:"center",videoFit:"contain",videoAspect:"auto",videoPos:"center",galleryFit:"contain",...(M.display||{})}};
+window.styleMediaBox=function(box,fit,aspect,pos){if(!box)return;box.style.aspectRatio=aspect==="auto"?"auto":aspect;
+ const el=box.querySelector("img,video");if(el){el.style.objectFit=fit;el.style.objectPosition=pos;
+  if(aspect==="auto"){el.style.width="100%";el.style.height="auto"}else{el.style.width="100%";el.style.height="100%"}}};
 function save(){try{localStorage.setItem("da3wa-preview-v3",JSON.stringify(S))}catch(e){}}
 function saveMedia(){try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M));return true}
  catch(e){$("mediaMsg").textContent="الملف كبير على حفظ المعاينة المحلي — جرّب ملف أصغر أو لينك مباشر، والتخزين الحقيقي هيحلها.";return false}}
@@ -580,6 +630,7 @@ function renderPreview(){
  const src=M.main||S.mainUrl;
  if(src){$("pvPhoto").innerHTML="";const im=document.createElement("img");im.src=src;$("pvPhoto").appendChild(im)}
  else $("pvPhoto").textContent=S.bride?((S.groom[0]||"ز")+" & "+(S.bride[0]||"م")):(S.groom[0]||"ز");
+ {const d=mediaDisplay();styleMediaBox($("pvPhoto"),d.mainFit,d.mainAspect,d.mainPos)}
  $("pvProg").innerHTML="";
  [[S.prog1,S.prog1t],[S.prog2,S.prog2t],[S.prog3,S.prog3t]].forEach(([x,y])=>{if(!x)return;
   const d=document.createElement("div");d.style.borderColor=acc+"66";
@@ -648,6 +699,7 @@ function renderGuestFull(){
  const vsrc=M.video||S.videoUrl;$("gVideo").style.borderColor=acc;
  if(vsrc){$("gVideo").innerHTML="";const v=document.createElement("video");v.src=vsrc;v.controls=true;v.playsInline=true;$("gVideo").appendChild(v)}
  else $("gVideo").textContent="▶";
+ {const d=mediaDisplay();styleMediaBox($("gPhoto"),d.mainFit,d.mainAspect,d.mainPos);styleMediaBox($("gVideo"),d.videoFit,d.videoAspect,d.videoPos)}
  $("gVoiceNote").textContent=(M.voice||S.voiceUrl||M.song||S.songUrl)?"الرسالة الصوتية والأغنية جاهزين في الدعوة.":"رسالتنا الصوتية وأغنيتنا هيظهروا هنا.";
  $("gProg").innerHTML="";
  [[S.prog1,S.prog1t],[S.prog2,S.prog2t],[S.prog3,S.prog3t]].forEach(([x,y])=>{if(!x)return;
@@ -657,7 +709,7 @@ function renderGuestFull(){
  $("gRsvp").textContent="أكّد حضورك باسمك وعدد المرافقين، وتطلع لك تذكرة دخول باسمك.";
  $("gGal").innerHTML="";
  const gal=(M.gallery&&M.gallery.length)?M.gallery:null;
- if(gal)gal.forEach(u=>{const d=document.createElement("div");d.style.borderColor=acc;const im=document.createElement("img");im.src=u;d.appendChild(im);$("gGal").appendChild(d)});
+ if(gal)gal.forEach(u=>{const d=document.createElement("div");d.style.borderColor=acc;const im=document.createElement("img");im.src=u;im.style.objectFit=mediaDisplay().galleryFit;d.appendChild(im);$("gGal").appendChild(d)});
  else["✿","♡","✦","♡","✿","✦"].forEach(x=>{const d=document.createElement("div");d.style.borderColor=acc;d.textContent=x;$("gGal").appendChild(d)});
  $("gLive").textContent=S.liveUrl?"البث جاهز من لينك البث اللي حطيته في اللوحة.":"إن حالت الظروف دون حضوركم، فشاركونا الفرحة من بعيد — لينك البث يتحط من اللوحة.";
  doc.querySelectorAll("section").forEach(sec=>{sec.style.borderColor=acc+"88"});
@@ -679,13 +731,13 @@ document.querySelectorAll('a[href="index.html"]').forEach(el=>el.addEventListene
 document.querySelectorAll("[data-bind]").forEach(el=>el.addEventListener("input",()=>{S[el.dataset.bind]=el.value;render()}));
 $("targetInput").addEventListener("input",e=>{S.target=e.target.value;save()});
 function readFile(file,cb){const r=new FileReader();r.onload=()=>cb(r.result);r.readAsDataURL(file)}
-$("upMain").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.main=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الصورة");$("mediaMsg").textContent="الصورة في المعاينة، لسه ما ظهرتش للضيوف."})};
+$("upMain").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.main=u;S.mainUrl="";{const i=document.querySelector('[data-bind="mainUrl"]');if(i)i.value=""}renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الصورة");$("mediaMsg").textContent="الصورة في المعاينة، لسه ما ظهرتش للضيوف."})};
 $("upGal").onchange=e=>{const files=[...e.target.files];let done=0;M.gallery=M.gallery||[];
  files.forEach(f=>readFile(f,u=>{M.gallery.push(u);if(++done===files.length){saveMedia();if(window.markMediaDraft)window.markMediaDraft("صور الألبوم");$("mediaMsg").textContent="صور الألبوم في المعاينة، لسه ما ظهرتش للضيوف."}}))};
-$("upVideo").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.video=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الفيديو");$("mediaMsg").textContent="الفيديو في المعاينة، لسه ما ظهرش للضيوف."})};
-$("upSong").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.song=u;const p=$("songPreview");p.src=u;p.style.display="block";
+$("upVideo").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.video=u;S.videoUrl="";{const i=document.querySelector('[data-bind="videoUrl"]');if(i)i.value=""}renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الفيديو");$("mediaMsg").textContent="الفيديو في المعاينة، لسه ما ظهرش للضيوف."})};
+$("upSong").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.song=u;S.songUrl="";{const i=document.querySelector('[data-bind="songUrl"]');if(i)i.value=""}const p=$("songPreview");p.src=u;p.style.display="block";
  renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الأغنية");$("mediaMsg").textContent="الأغنية في المعاينة، لسه ما ظهرتش للضيوف."})};
-$("upVoice").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.voice=u;renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الرسالة الصوتية");$("mediaMsg").textContent="الرسالة الصوتية في المعاينة، لسه ما ظهرتش للضيوف."})};
+$("upVoice").onchange=e=>{if(e.target.files[0])readFile(e.target.files[0],u=>{M.voice=u;S.voiceUrl="";{const i=document.querySelector('[data-bind="voiceUrl"]');if(i)i.value=""}renderPreview();saveMedia();if(window.markMediaDraft)window.markMediaDraft("الرسالة الصوتية");$("mediaMsg").textContent="الرسالة الصوتية في المعاينة، لسه ما ظهرتش للضيوف."})};
 $("clearMedia").onclick=()=>{M={};try{localStorage.removeItem("da3wa-media-v1")}catch(e){}
  $("mediaMsg").textContent="الملفات المرفوعة اتشالت من المعاينة.";if(window.markMediaDraft)window.markMediaDraft("شيل الوسائط");renderPreview()};
 async function copyTextNow(text){const ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");ta.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(ta);ta.focus();ta.select();ta.setSelectionRange(0,text.length);
@@ -712,7 +764,9 @@ render();
 <script>
 /* لوحة حية: دعوات كتير، كل دعوة لوحدها — دخول زياد بس، حفظ على الخادم، وارد ومسح صور من هنا بس */
 (function(){const API=(window.DA3WA_API||"")+"/api";let tok=sessionStorage.getItem("da3wa-admin")||"";
-let invitations=[],currentId="",publishedMedia={},mediaDirty=false,loadingInv=false;
+let invitations=[],currentId="",publishedMedia={},publishedMediaUrls={},mediaDirty=false,loadingInv=false;
+const MEDIA_URL_KEYS=["mainUrl","videoUrl","songUrl","voiceUrl"];
+const mediaUrlsOf=settings=>Object.fromEntries(MEDIA_URL_KEYS.map(k=>[k,(settings||{})[k]||""]));
 window.currentInvitationSlug="";
 const gate=document.createElement("div");gate.style.cssText="position:fixed;inset:0;background:#050505;color:#fff;z-index:99999;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;font-family:sans-serif;padding:20px;text-align:center";
 gate.innerHTML="<h2>لوحة تحكم دعوة الفرح</h2><p id=gm>لحظة…</p><input id=gp type=password autocomplete=current-password placeholder='كلمة السر' style='padding:12px;border-radius:10px;width:min(320px,90vw);font-size:16px'><input id=gp2 type=password autocomplete=new-password placeholder='اكتبها تاني للتأكيد' style='padding:12px;border-radius:10px;width:min(320px,90vw);font-size:16px;display:none'><button id=gb style='padding:12px 28px;border-radius:10px;background:#c9a227;border:0;font-weight:bold;font-size:16px'>دخول</button>";
@@ -748,7 +802,7 @@ async function switchInv(id){if(id===currentId)return;
  const inv=invitations.find(x=>x.id===id);if(!inv)return;
  loadingInv=true;currentId=inv.id;window.currentInvitationSlug=inv.slug;
  S={...defaults,...clone(inv.settings),occasion:inv.occasion};
- M=clone(inv.media);publishedMedia=clone(inv.media);mediaDirty=false;
+ M=clone(inv.media);publishedMedia=clone(inv.media);publishedMediaUrls=mediaUrlsOf(inv.settings);mediaDirty=false;
  try{localStorage.setItem("da3wa-last-inv",currentId);localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}
  render();renderInvList();updateMediaPreview();loadingInv=false;
  document.getElementById("mediaPreviewMsg").textContent="دي الوسائط المنشورة حاليًا للضيوف في الدعوة دي.";
@@ -777,7 +831,7 @@ document.getElementById("createInv").onclick=async()=>{
 };
 document.getElementById("dupInv").onclick=async()=>{
  const r=await fetch(API+"/admin/invitations",{method:"POST",headers:{"content-type":"application/json",...authH()},
-  body:JSON.stringify({occasion:S.occasion,settings:{...clone(S),guest:""},media:clone(publishedMedia)})});
+  body:JSON.stringify({occasion:S.occasion,settings:{...clone(S),...publishedMediaUrls,guest:""},media:clone(publishedMedia)})});
  if(!r.ok)return;const d=await r.json();await refreshInvitations(d.invitation.id);
 };
 document.getElementById("deleteInv").onclick=async()=>{
@@ -797,14 +851,23 @@ function setAudio(id,src){const a=document.getElementById(id);if(!a)return;
 window.updateMediaPreview=function(){
  const main=document.getElementById("mpMain");if(!main)return;
  const src=M.main||S.mainUrl;main.innerHTML="";
- if(src){const im=document.createElement("img");im.src=src;im.alt="معاينة الصورة";im.style.cssText="width:min(260px,80vw);aspect-ratio:4/5;object-fit:cover;border-radius:16px;display:block;margin:8px auto";main.appendChild(im)}
+ if(src){const im=document.createElement("img");im.src=src;im.alt="معاينة الصورة";const d=window.mediaDisplay();
+  im.style.cssText="width:min(320px,86vw);border-radius:16px;display:block;margin:8px auto;background:rgba(0,0,0,.3)";
+  im.style.aspectRatio=d.mainAspect==="auto"?"auto":d.mainAspect;im.style.objectFit=d.mainFit;im.style.objectPosition=d.mainPos;
+  if(d.mainAspect!=="auto")im.style.height="auto";
+  if(window.applyImgEditPreview)window.applyImgEditPreview(im);
+  main.appendChild(im)}
  else main.appendChild(el("p","لسه مفيش صورة مرفوعة.","text-align:center;opacity:.75"));
  const gal=document.getElementById("mpGallery");gal.innerHTML="";
- (M.gallery||[]).forEach(u=>{const im=document.createElement("img");im.src=u;im.style.cssText="width:72px;height:72px;object-fit:cover;border-radius:10px";gal.appendChild(im)});
+ (M.gallery||[]).forEach((u,i)=>{const wrap=el("div",null,"text-align:center");const im=document.createElement("img");im.src=u;im.style.cssText="width:72px;height:72px;border-radius:10px;display:block;background:rgba(0,0,0,.3)";im.style.objectFit=window.mediaDisplay().galleryFit;wrap.appendChild(im);
+  const del=el("button","امسح","margin-top:4px;padding:4px 12px;border-radius:999px;background:#b3261e;color:#fff;border:0;font-weight:bold;cursor:pointer");del.type="button";
+  del.onclick=()=>{M.gallery.splice(i,1);try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}window.markMediaDraft("مسح صورة من الألبوم")};
+  wrap.appendChild(del);gal.appendChild(wrap)});
  const vbox=document.getElementById("mpVideo");const vsrc=M.video||S.videoUrl;
  if(vsrc){let v=vbox.querySelector("video");
-  if(!v){vbox.innerHTML="";v=document.createElement("video");v.controls=true;v.playsInline=true;v.style.cssText="width:100%;aspect-ratio:16/9;border-radius:14px;background:#000";vbox.appendChild(v)}
-  if(v.dataset.src!==vsrc){v.src=vsrc;v.dataset.src=vsrc}}
+  if(!v){vbox.innerHTML="";v=document.createElement("video");v.controls=true;v.playsInline=true;v.style.cssText="width:100%;border-radius:14px;background:#000";{const d=window.mediaDisplay();v.style.aspectRatio=d.videoAspect==="auto"?"auto":d.videoAspect;v.style.objectFit=d.videoFit;v.style.objectPosition=d.videoPos};vbox.appendChild(v)}
+  if(v.dataset.src!==vsrc){v.src=vsrc;v.dataset.src=vsrc}
+  {const d=window.mediaDisplay();v.style.aspectRatio=d.videoAspect==="auto"?"auto":d.videoAspect;v.style.objectFit=d.videoFit;v.style.objectPosition=d.videoPos}}
  else vbox.innerHTML="<p style='text-align:center;opacity:.75'>لسه مفيش فيديو مرفوع.</p>";
  setAudio("mpSong",M.song||S.songUrl);document.getElementById("mpSongLabel").style.display=(M.song||S.songUrl)?"block":"none";
  setAudio("mpVoice",M.voice||S.voiceUrl);document.getElementById("mpVoiceLabel").style.display=(M.voice||S.voiceUrl)?"block":"none";
@@ -812,11 +875,11 @@ window.updateMediaPreview=function(){
 window.markMediaDraft=function(what){mediaDirty=true;updateMediaPreview();
  document.getElementById("mediaPreviewMsg").textContent=what+" في المعاينة دلوقتي، ولسه ما ظهرتش للضيوف. دوس «اعتمد وانشر الوسائط» لما تعجبك."};
 document.getElementById("publishMedia").onclick=async()=>{
- publishedMedia=clone(M);
- const ok=await saveNow();
+ const candidate=clone(M);
+ const ok=await saveNow(candidate,true);
  mediaDirty=!ok;
- document.getElementById("mediaPreviewMsg").textContent=ok?"اتنشرت الوسائط وبقت ظاهرة للضيوف في الدعوة دي ✓":"النشر ما تمش، الملفات ممكن تكون كبيرة — جرّب ملف أصغر أو لينك مباشر.";
- if(ok){const inv=invitations.find(x=>x.id===currentId);if(inv)inv.media=clone(publishedMedia)}
+ document.getElementById("mediaPreviewMsg").textContent=ok?"اتنشرت الوسائط الجديدة وبدّلت القديمة عند الضيوف في الدعوة دي ✓":"النشر ما تمش، والضيوف لسه شايفين الوسائط القديمة — الملفات ممكن تكون كبيرة، جرّب ملف أصغر أو لينك مباشر.";
+ if(ok){publishedMedia=candidate;publishedMediaUrls=mediaUrlsOf(S);const inv=invitations.find(x=>x.id===currentId);if(inv){inv.media=clone(publishedMedia);inv.settings={...clone(S)}}}
 };
 async function loadInbox(){
  if(!currentId)return;
@@ -844,17 +907,108 @@ async function loadInbox(){
    if(r.ok)loadInbox()};
   wrap.appendChild(del);box.appendChild(wrap)});
 }
-async function saveNow(){
+async function saveNow(mediaOverride,publishUrls){
  if(!tok||!currentId)return false;
+ const settingsToSend=publishUrls?clone(S):{...clone(S),...publishedMediaUrls};
+ const mediaToSend=mediaOverride||publishedMedia;
  try{const r=await fetch(API+"/admin/invitations/"+encodeURIComponent(currentId),
    {method:"PUT",headers:{"content-type":"application/json",...authH()},
-    body:JSON.stringify({occasion:S.occasion,settings:S,media:publishedMedia})});
+    body:JSON.stringify({occasion:S.occasion,settings:settingsToSend,media:mediaToSend})});
   const m=document.getElementById("dashMsgTop");
   if(!r.ok&&m)m.textContent=r.status===413?"الحفظ ما تمش: الملفات المرفوعة كبيرة، شيل الفيديو/الأغنية وحط لينك مباشر بدلها.":"الحفظ ما تمش، جرّب تاني.";
-  if(r.ok){const inv=invitations.find(x=>x.id===currentId);if(inv){inv.settings=clone(S);inv.occasion=S.occasion;inv.media=clone(publishedMedia)}renderInvList()}
+  if(r.ok){const inv=invitations.find(x=>x.id===currentId);if(inv){inv.settings=clone(settingsToSend);inv.occasion=S.occasion;inv.media=clone(mediaToSend)}renderInvList()}
   return r.ok;
  }catch(e){return false}
 }
+const URL_TO_MEDIA={mainUrl:"main",videoUrl:"video",songUrl:"song",voiceUrl:"voice"};
+MEDIA_URL_KEYS.forEach(k=>{const input=document.querySelector('[data-bind="'+k+'"]');if(input)input.addEventListener("input",()=>{
+ delete M[URL_TO_MEDIA[k]];try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}
+ renderPreview();window.markMediaDraft("لينك الوسائط")})});
+
+/* أدوات العرض والتعديل والقص والمساعد — كلها معاينة لحد الاعتماد */
+function syncMediaControls(){const d=window.mediaDisplay();
+ ["mainFit","mainAspect","mainPos","videoFit","videoAspect","videoPos","galleryFit"].forEach(k=>{const el=document.getElementById(k);if(el)el.value=d[k]});
+ const t=M.trim||{};
+ [["songStart",t.songStart],["songEnd",t.songEnd],["videoStart",t.videoStart],["videoEnd",t.videoEnd]]
+  .forEach(([id,v])=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=v||0});}
+const _ump=window.updateMediaPreview;
+window.updateMediaPreview=function(){_ump();syncMediaControls()};
+["mainFit","mainAspect","mainPos","videoFit","videoAspect","videoPos","galleryFit"].forEach(k=>{
+ const el=document.getElementById(k);if(!el)return;
+ el.addEventListener("change",()=>{M.display={...window.mediaDisplay(),[k]:el.value};
+  try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}
+  renderPreview();window.markMediaDraft("طريقة العرض")});});
+function editVals(){const g=id=>+document.getElementById(id).value;
+ return{zoom:g("imgZoom"),x:g("imgX"),y:g("imgY"),rot:g("imgRot"),bright:g("imgBright"),contrast:g("imgContrast"),sat:g("imgSat"),filter:document.getElementById("imgFilter").value}}
+window.applyImgEditPreview=function(im){const e=editVals();
+ im.style.transform=`scale(${e.zoom}) translate(${e.x}%,${e.y}%) rotate(${e.rot}deg)`;
+ im.style.filter=`brightness(${e.bright}%) contrast(${e.contrast}%) saturate(${e.sat}%) ${e.filter==="none"?"":e.filter}`};
+["imgZoom","imgX","imgY","imgRot","imgBright","imgContrast","imgSat","imgFilter"].forEach(id=>{
+ const el=document.getElementById(id);if(el)el.addEventListener("input",()=>{
+  document.getElementById("zoomVal").textContent=document.getElementById("imgZoom").value;
+  const im=document.querySelector("#mpMain img");if(im)window.applyImgEditPreview(im)});});
+document.getElementById("rotL").onclick=()=>{const r=document.getElementById("imgRot");r.value=((+r.value-90+540)%360)-180;r.dispatchEvent(new Event("input"))};
+document.getElementById("rotR").onclick=()=>{const r=document.getElementById("imgRot");r.value=((+r.value+90+540)%360)-180;r.dispatchEvent(new Event("input"))};
+document.getElementById("applyImgEdit").onclick=()=>{
+ const src=M.main||S.mainUrl,msg=document.getElementById("imgEditMsg");
+ if(!src){msg.textContent="ارفع صورة الأول أو حط لينكها، وبعدين عدّلها.";return}
+ const img=new Image();img.crossOrigin="anonymous";
+ img.onload=()=>{try{const e=editVals(),max=1200,sc=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));
+  const W=Math.round(img.naturalWidth*sc),H=Math.round(img.naturalHeight*sc);
+  const swap=Math.abs(e.rot)%180===90;
+  const c=document.createElement("canvas");c.width=swap?H:W;c.height=swap?W:H;
+  const x=c.getContext("2d");x.fillStyle="#000";x.fillRect(0,0,c.width,c.height);
+  x.translate(c.width/2,c.height/2);x.rotate(e.rot*Math.PI/180);x.scale(e.zoom,e.zoom);
+  x.filter=`brightness(${e.bright}%) contrast(${e.contrast}%) saturate(${e.sat}%) ${e.filter==="none"?"":e.filter}`;
+  x.drawImage(img,-W/2+e.x/100*W,-H/2+e.y/100*H,W,H);
+  M.main=c.toDataURL("image/jpeg",.88);S.mainUrl="";
+  const i=document.querySelector('[data-bind="mainUrl"]');if(i)i.value="";
+  try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(err){}
+  ["imgZoom","imgX","imgY","imgRot"].forEach(id=>document.getElementById(id).value=id==="imgZoom"?1:0);
+  ["imgBright","imgContrast","imgSat"].forEach(id=>document.getElementById(id).value=100);
+  document.getElementById("imgFilter").value="none";
+  renderPreview();window.markMediaDraft("تعديل الصورة");
+  msg.textContent="اتطبق تعديل الصورة في المعاينة، ولسه ما ظهرش للضيوف لحد الاعتماد.";
+ }catch(err){msg.textContent="الصورة من لينك خارجي ومش راضية تتعدل هنا، ارفعها كملف وعدّلها."}};
+ img.onerror=()=>{msg.textContent="الصورة ما اتقرتش للتعديل، ارفعها كملف وجرّب تاني."};
+ img.src=src;};
+function trimVals(){const g=id=>Math.max(0,+document.getElementById(id).value||0);
+ return{songStart:g("songStart"),songEnd:g("songEnd"),videoStart:g("videoStart"),videoEnd:g("videoEnd")}}
+function playTrim(el,start,end){if(!el||!el.src){document.getElementById("trimMsg").textContent="ارفع الملف أو حط لينكه الأول.";return}
+ const go=()=>{try{el.currentTime=start}catch(e){}el.play().catch(()=>{})};
+ if(el.readyState>=1)go();else{el.addEventListener("loadedmetadata",go,{once:true});el.load()}
+ el.ontimeupdate=()=>{if(end&&el.currentTime>=end){el.pause();el.ontimeupdate=null;
+  document.getElementById("trimMsg").textContent="دي نهاية الحتة المقصوصة."}};}
+document.getElementById("previewSongTrim").onclick=()=>{const t=trimVals();playTrim(document.getElementById("mpSong"),t.songStart,t.songEnd)};
+document.getElementById("previewVideoTrim").onclick=()=>{const t=trimVals();playTrim(document.querySelector("#mpVideo video"),t.videoStart,t.videoEnd)};
+document.getElementById("applyTrim").onclick=()=>{const t=trimVals();
+ if((t.songEnd&&t.songEnd<=t.songStart)||(t.videoEnd&&t.videoEnd<=t.videoStart)){
+  document.getElementById("trimMsg").textContent="النهاية لازم تبقى بعد البداية.";return}
+ M.trim=t;try{localStorage.setItem("da3wa-media-v1",JSON.stringify(M))}catch(e){}
+ window.markMediaDraft("قص الأغنية والفيديو");
+ document.getElementById("trimMsg").textContent="اتطبق القص في المعاينة، والضيوف لسه على القديم لحد الاعتماد."};
+/* مساعد ذكاء اصطناعي: خادم الدعوة لو متاح، وبديل محلي صادق لو مش متاح */
+let aiLastText="";
+function aiLocal(kind){
+ const o=occ(),names=S.bride?(S.groom+" و"+S.bride):S.groom;
+ if(kind==="style")return `اقتراح محلي من اللوحة: لمناسبة ${o.label} جرّب شكل «${(themes.find(t=>t[0]===o.theme)||[])[1]||o.theme}» وفتح «${(openings.find(t=>t[0]===o.opening)||[])[1]||o.opening}» وخط «${(fonts.find(f=>f[0]===o.font)||[])[1]||o.font}»، وخلي الصورة والفيديو كاملين من غير قص.`;
+ if(kind==="wish")return o.wish+" — ألف مبروك يا "+names+"، وربنا يديم الفرحة.";
+ return o.invite+"، في انتظاركم تشاركونا الفرحة. "+names;}
+async function askAI(kind){
+ const out=document.getElementById("aiOut"),msg=document.getElementById("aiMsg"),use=document.getElementById("aiUse");
+ const prompt=document.getElementById("aiPrompt").value.trim();
+ msg.textContent="المساعد بيفكر…";out.textContent="";use.style.display="none";
+ try{const r=await fetch(API+"/admin/ai",{method:"POST",headers:{"content-type":"application/json",...authH()},
+   body:JSON.stringify({kind,prompt,occasion:S.occasion,groom:S.groom,bride:S.bride,theme:S.theme,opening:S.opening,font:S.font})});
+  if(!r.ok)throw 0;const d=await r.json();if(!d.text)throw 0;
+  aiLastText=d.text;out.textContent=d.text;msg.textContent="ده اقتراح المساعد، راجعه وعدّله براحتك قبل الاستخدام.";
+ }catch(e){aiLastText=aiLocal(kind);out.textContent=aiLastText;
+  msg.textContent="المساعد الذكي على الخادم مش متاح دلوقتي، فده اقتراح محلي من اللوحة نفسها، مش ذكاء اصطناعي."}
+ use.style.display="inline-block";}
+document.querySelectorAll("[data-ai]").forEach(b=>b.onclick=()=>askAI(b.dataset.ai));
+document.getElementById("aiAsk").onclick=()=>askAI("free");
+document.getElementById("aiUse").onclick=()=>{if(!aiLastText)return;S.inviteText=aiLastText;render();
+ document.getElementById("aiMsg").textContent="اتحط النص في الدعوة، راجعه في المعاينة وعدّله براحتك."};
 async function load(){await refreshInvitations("")}
 let t;const _save=window.save;window.save=function(){_save&&_save();if(!tok||loadingInv||!currentId)return;clearTimeout(t);t=setTimeout(saveNow,600)};
 if(tok){gate.remove();load()}

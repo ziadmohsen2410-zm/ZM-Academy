@@ -134,6 +134,31 @@ export default {
       });
     }
 
+    // ---------- مساعد ذكاء اصطناعي جوه اللوحة: زياد بس ----------
+    if (p === "/api/admin/ai" && req.method === "POST") {
+      if (!(await authed())) return J({ error: "auth" }, 401);
+      if (!env.AI) return J({ error: "ai unavailable" }, 503);
+      const d = (await body()) || {};
+      const kind = str(d.kind, 20), prompt = str(d.prompt, 1000);
+      const ctx = `المناسبة: ${str(d.occasion, 30)}، الأسماء: ${str(d.groom, 60)} و${str(d.bride, 60)}، الشكل: ${str(d.theme, 30)}، الفتح: ${str(d.opening, 30)}، الخط: ${str(d.font, 30)}`;
+      const ask = kind === "invite" ? "اكتب نص دعوة قصير وفخم بالعربي المصري الراقي، سطرين بالكتير."
+        : kind === "style" ? "اقترح شكل وفتح ظرف وخط مناسبين وسبب قصير لكل اختيار."
+        : kind === "wish" ? "اكتب كلام تمنيات قصير ومناسب للمناسبة."
+        : (prompt || "ساعد في تحسين دعوة الفرح دي باقتراح عملي قصير.");
+      try {
+        const out = await env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+          messages: [
+            { role: "system", content: "انت مساعد دعوات مناسبات مصري. رد بالعربي ببساطة وباختصار، من غير ما تخترع أسعار أو مواعيد أو أماكن." },
+            { role: "user", content: ctx + "\n" + ask + (prompt && kind !== "free" ? "\nطلب إضافي: " + prompt : "") },
+          ],
+          max_tokens: 400,
+        });
+        const text = str(out && (out.response || out.result || ""), 3000).trim();
+        if (!text) return J({ error: "ai empty" }, 503);
+        return J({ text });
+      } catch (e) { return J({ error: "ai unavailable" }, 503); }
+    }
+
     // ---------- إدارة الدعوات: زياد بس ----------
     if (p === "/api/admin/invitations" && req.method === "GET") {
       if (!(await authed())) return J({ error: "auth" }, 401);

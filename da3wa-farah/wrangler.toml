@@ -13,3 +13,6 @@ binding = "ASSETS"
 binding = "DB"
 database_name = "da3wa-farah-db"
 database_id = "REPLACE_AFTER_CREATE"
+
+[ai]
+binding = "AI"

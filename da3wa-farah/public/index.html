@@ -44,14 +44,14 @@ main{max-width:760px;margin:auto;padding:0 16px 120px}
 .hero{min-height:100svh;display:grid;place-items:center;text-align:center;background:var(--hero);margin:0 -16px;padding:70px 20px 44px;position:relative;overflow:hidden}
 .hero:before{content:"";position:absolute;inset:14px;border:1px solid var(--line);border-radius:var(--rad);pointer-events:none}
 .photo{width:min(300px,74vw);aspect-ratio:4/5;margin:20px auto;border-radius:var(--rad);border:1px solid var(--line);display:grid;place-items:center;font-family:var(--fd);font-size:54px;color:var(--acc);background:radial-gradient(circle at 50% 30%,rgba(255,255,255,.22),transparent 55%),linear-gradient(160deg,rgba(255,255,255,.14),rgba(0,0,0,.18));box-shadow:0 30px 70px rgba(0,0,0,.35);overflow:hidden}
-.photo img,.photo video{width:100%;height:100%;object-fit:cover;display:block}
+.photo img,.photo video{width:100%;height:100%;object-fit:contain;object-position:center;display:block;background:rgba(0,0,0,.25)}
 section{margin:26px 0;padding:26px 20px;background:var(--card);border:1px solid var(--line);border-radius:var(--rad);opacity:0;transform:translateY(26px);transition:.8s ease}
 section.in{opacity:1;transform:none}
 .cd{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center}.cd b{display:block;font-size:34px;font-family:var(--fd);color:var(--acc);line-height:1.4}
 .cd div{border:1px solid var(--line);border-radius:16px;padding:14px 4px}
 .row{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:12px 0;border-bottom:1px dashed var(--line)}.row:last-child{border:0}
 input,select,textarea{width:100%;margin:7px 0;padding:13px;border-radius:14px;border:1px solid var(--line);background:rgba(127,127,127,.12);color:var(--ink);font-family:var(--fb);font-size:16px}
-.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gal div{aspect-ratio:1;border-radius:16px;border:1px solid var(--line);display:grid;place-items:center;font-size:26px;background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(0,0,0,.15));overflow:hidden}.gal img{width:100%;height:100%;object-fit:cover}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.gal div{aspect-ratio:1;border-radius:16px;border:1px solid var(--line);display:grid;place-items:center;font-size:26px;background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(0,0,0,.15));overflow:hidden}.gal img{width:100%;height:100%;object-fit:contain;background:rgba(0,0,0,.25)}
 #ticket{display:none;text-align:center;border:2px dashed var(--acc);border-radius:18px;padding:18px;margin-top:14px}
 #qr{width:150px;height:150px;margin:10px auto;background:#fff;padding:8px;border-radius:10px}
 #music{position:fixed;top:14px;inset-inline-end:14px;z-index:55;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:rgba(0,0,0,.45);color:#fff;font-size:20px;cursor:pointer}
@@ -408,7 +408,7 @@ body[data-t="palace"] .hero:before{border:2px solid var(--line);outline:1px soli
 <section><h2>حتى يحين اللقاء</h2><div class="cd"><div><b id="d">–</b>يوم</div><div><b id="h">–</b>ساعة</div><div><b id="m">–</b>دقيقة</div><div><b id="s">–</b>ثانية</div></div></section>
 
 <section><h2 id="filmTitle">حكايتنا في فيلم</h2>
-<div class="photo" id="videoBox" style="aspect-ratio:16/9;width:100%;font-size:64px">▶</div>
+<div class="photo" id="videoBox" style="width:100%;font-size:64px">▶</div>
 <p class="mut" id="videoNote">فيلمنا هيظهر هنا… استنوه.</p>
 <button class="btn" id="voice">▶ اسمع رسالتنا الصوتية</button></section>
 
@@ -517,11 +517,25 @@ function openInv(){if(openingNow)return;openingNow=true;const o=$("open");o.clas
 $("seal").onclick=openInv;
 /* الوسائط */
 const mediaUrls=[];
-function setMain(src){$("mainPhoto").innerHTML="";const img=document.createElement("img");img.src=src;img.alt="صورة العروسين";$("mainPhoto").appendChild(img)}
+let MEDIA_DISPLAY={},MEDIA_TRIM={};
+function applyMediaDisplay(){
+ const d={mainFit:"contain",mainAspect:"auto",mainPos:"center",videoFit:"contain",videoAspect:"auto",videoPos:"center",galleryFit:"contain",...MEDIA_DISPLAY};
+ const box=(id,fit,aspect,pos)=>{const b=$(id);if(!b)return;b.style.aspectRatio=aspect==="auto"?"auto":aspect;
+  const el=b.querySelector("img,video");if(el){el.style.objectFit=fit;el.style.objectPosition=pos;
+   if(aspect==="auto"){el.style.width="100%";el.style.height="auto"}else{el.style.width="100%";el.style.height="100%"}}};
+ box("mainPhoto",d.mainFit,d.mainAspect,d.mainPos);
+ box("videoBox",d.videoFit,d.videoAspect,d.videoPos);
+ document.querySelectorAll("#gal img").forEach(im=>im.style.objectFit=d.galleryFit);
+}
+function applyTrim(el,start,end){if(!el)return;const st=+start||0,en=+end||0;
+ const go=()=>{try{if(st&&el.currentTime<st)el.currentTime=st}catch(e){}};
+ el.addEventListener("loadedmetadata",go);el.addEventListener("play",go);
+ el.addEventListener("timeupdate",()=>{if(en&&el.currentTime>=en){el.pause();try{el.currentTime=st}catch(e){}}});}
+function setMain(src){$("mainPhoto").innerHTML="";const img=document.createElement("img");img.src=src;img.alt="صورة العروسين";$("mainPhoto").appendChild(img);applyMediaDisplay()}
 function addGallery(src){const d=document.createElement("div"),img=document.createElement("img");img.src=src;img.alt="صورة من ألبوم المعازيم";img.draggable=false;img.addEventListener("contextmenu",e=>e.preventDefault());d.addEventListener("contextmenu",e=>e.preventDefault());d.appendChild(img);$("gal").prepend(d)}
-function setVideo(src){$("videoBox").innerHTML="";const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;$("videoBox").appendChild(v);
+function setVideo(src){$("videoBox").innerHTML="";const v=document.createElement("video");v.src=src;v.controls=true;v.playsInline=true;$("videoBox").appendChild(v);applyMediaDisplay();applyTrim(v,MEDIA_TRIM.videoStart,MEDIA_TRIM.videoEnd);
  $("videoNote").textContent="الفيديو جاهز — شغّله من هنا."}
-function setSong(src){$("song").src=src;songReady=true}
+function setSong(src){$("song").src=src;songReady=true;applyTrim($("song"),MEDIA_TRIM.songStart,MEDIA_TRIM.songEnd)}
 function fileUrl(f){const u=URL.createObjectURL(f);mediaUrls.push(u);return u}
 $("voice").onclick=()=>{if(voiceReady){$("voiceAudio").play();return}
  if(!ac)ac=new(window.AudioContext||webkitAudioContext)();[392,523,659].forEach((f,i)=>note(f,ac.currentTime+i*.35));
@@ -557,7 +571,7 @@ async function copyGuest(msgEl,btn){const url=location.origin+location.pathname+
 $("share").onclick=e=>copyGuest($("sharemsg"),e.currentTarget);
 render();
 /* وسائط محفوظة من صفحة التحكم المنفصلة (معاينة محلية في نفس المتصفح) */
-try{const M=JSON.parse(localStorage.getItem("da3wa-media-v1")||"{}");
+try{const M=JSON.parse(localStorage.getItem("da3wa-media-v1")||"{}");MEDIA_DISPLAY=M.display||{};MEDIA_TRIM=M.trim||{};
  if(M.main||S.mainUrl)setMain(M.main||S.mainUrl);
  (M.gallery||[]).slice().reverse().forEach(u=>addGallery(u));
  if(M.video||S.videoUrl)setVideo(M.video||S.videoUrl);
@@ -574,7 +588,7 @@ if(shot){const[k,v]=shot.split(":");if(k==="open"){S.opening=v;render()}
 (function(){const API=(window.DA3WA_API||"")+"/api";const INV=INV_KEY;
 async function j(u,o){const r=await fetch(API+u,o);if(!r.ok)throw 0;return r.json()}
 j("/invitation?i="+encodeURIComponent(INV)).then(d=>{if(d.settings){Object.assign(S,d.settings);if(d.invitation)S.occasion=d.invitation.occasion||S.occasion;const g=new URLSearchParams(location.search).get("g");if(g)S.guest=g;render();
- const m=d.media||{};if(m.main)setMain(m.main);(m.gallery||[]).slice().reverse().forEach(u=>addGallery(u));
+ const m=d.media||{};MEDIA_DISPLAY=m.display||{};MEDIA_TRIM=m.trim||{};if(m.main)setMain(m.main);applyMediaDisplay();(m.gallery||[]).slice().reverse().forEach(u=>addGallery(u));
  if(m.video)setVideo(m.video);if(m.song)setSong(m.song);if(m.voice){document.getElementById("voiceAudio").src=m.voice;voiceReady=true}}}).catch(()=>{});
 j("/public?i="+encodeURIComponent(INV)).then(d=>{(d.album||[]).slice().reverse().forEach(a=>addGallery(API+"/album-image/"+a.id+"?i="+encodeURIComponent(INV)));(d.wishes||[]).forEach(w=>{const r=document.createElement("div");r.className="row";r.innerHTML="<span></span><b></b>";r.children[0].textContent=w.text;r.children[1].textContent=w.name;document.getElementById("wishes").appendChild(r)})}).catch(()=>{});
 const _r=document.getElementById("rsend").onclick;
